@@ -38,6 +38,7 @@ class CategoryEntryService
     public function __construct(
         private readonly OfficialResultMutationGuard $guard,
         private readonly OfficialResultLockService $locks,
+        private readonly CompetitiveHistoryDeletionGuard $deletionGuard,
     ) {}
 
     /**
@@ -158,16 +159,20 @@ class CategoryEntryService
     {
         $this->locks->assertInsideTransaction();
 
-        return CategoryEntry::query()
+        $entries = CategoryEntry::query()
             ->where('category_id', $lock->category->id)
             ->where('entry_type', 'player')
-            ->where('player_id', $playerId)
-            ->delete();
+            ->where('player_id', $playerId);
+
+        $this->deletionGuard->assertEntriesCanBeDeleted($entries->pluck('id'));
+
+        return $entries->delete();
     }
 
     public function deleteForTeam(OfficialResultLock $lock, int $teamId): int
     {
         $this->locks->assertInsideTransaction();
+        $this->deletionGuard->assertTeamCanBeDeleted($teamId);
 
         return CategoryEntry::query()
             ->where('category_id', $lock->category->id)

@@ -3478,3 +3478,65 @@ cierre previo de staging. Staging y producción tienen **0 legacy y 0 ambiguas**
 se cumplen las condiciones de datos para abordar G5. **G5: PENDING**: falta
 implementar la retirada controlada de la tolerancia legacy `league/NULL/NULL`.
 **5.7-G completo: EN CURSO / OPEN** hasta cerrar G5.
+
+## G0.1 — Protección local del histórico frente a borrados de participantes
+
+Implementación local pendiente de revisión; sin despliegue de staging ni
+producción. Contrato: `01-domain.md`, «Borrado administrativo de participantes
+con historia (G0.1)».
+
+`CompetitiveParticipantDeletionTest` y
+`CompetitiveParticipantDeletionConcurrencyTest` añaden 76 casos de regresión:
+
+- borrado de inscripción individual, equipo, jugador individual o miembro de
+  dobles y entradas mediante el servicio, en los seis estados de partido;
+- referencias como visitante o sólo como ganador; conservación exacta de
+  partidos, reportes, reprogramaciones, miembros e identidad competitiva;
+- autoría de reportes y reprogramaciones sin participación actual, también por
+  el borrado de un usuario cuyo jugador fue revinculado;
+- precedencia del guard oficial de Liga/Copa y conservación de referencias
+  históricas reabiertas, incluso sin entradas vivas;
+- referencias legacy de un equipo desde otra categoría, permisos, rechazo JSON
+  controlado y eliminaciones seguras de registros sin uso;
+- referencias de partido sin autoría en el mismo fixture, para inscripción,
+  equipo, jugador, miembro, compañero que no reportó y entradas, con partidos
+  `scheduled` intactos y `validated`, incluido un 10-0 legítimo de individuales
+  que se conserva exacto;
+- rechazo del borrado de miembros de un equipo sin uso, con y sin entrada,
+  hasta eliminar antes el equipo; equipo huérfano sin categoría ni entradas que
+  no bloquea; precedencia del guard oficial sobre ese aviso;
+- autoría `submitted_by` y `validated_by` de partidos, por separado, que impide
+  borrar un usuario sin jugador, reportes ni reprogramaciones, y que deja de
+  bloquear al retirarse la referencia;
+- tres carreras reales entre procesos sobre MariaDB: partido nuevo en categoría
+  conocida, participación en categoría nueva y reporte sin membresía, todos
+  confirmados después de la consulta inicial del borrado. El borrado conserva
+  la historia y aborta sin adquirir locks de categorías en orden inverso.
+
+Validación del candidato con la remediación de la revisión independiente,
+mediante `bash backend/scripts/run-tests.sh` y el runner Docker/MariaDB aislado:
+**2.295 tests / 21.160 aserciones, PASS, exit 0, 171,69 s**. Una ejecución
+completa anterior falló sólo en
+`BackfillReconciliationCoordinatorTest::test_resolved_terminal_run_retry_is_a_no_op_without_a_new_attempt`
+con `LockBusy`. Ese test no comparte código con G0.1. La causa sospechada, no
+demostrada, es que `AdvisoryLockHandle::close()` libera `GET_LOCK` sólo
+desconectando y que, si MariaDB cierra la sesión de forma asíncrona, un
+`GET_LOCK(…, 0)` inmediato puede devolver `0`. La clase aislada (33 tests) y la
+repetición completa pasaron sin cambios; queda como inestabilidad intermitente
+conocida, pendiente de diagnóstico y fuera de G0.1. Las suites de participantes, integridad de entradas, protección
+oficial, avatares y borrado de la jerarquía pasan. Pint dirigido (`--test`),
+`php -l` sobre los PHP afectados y `git diff --check`: PASS.
+
+`PlayerController::destroy()` sólo fija READ COMMITTED cuando abre la
+transacción raíz. Rechazar una transacción ambiental, como hace
+`VenueDeletionService`, rompería los tests HTTP que usan `RefreshDatabase`, de
+modo que la limitación queda documentada: un llamador con transacción propia
+debe garantizar esa visibilidad. Sólo las carreras entre procesos
+(`DatabaseTruncation`) ejercitan READ COMMITTED real; cubren commits previos a
+la adquisición de locks, mientras que la exclusión posterior descansa en los
+locks de fila y en los locks compartidos de las claves foráneas sobre el
+jugador bloqueado.
+
+No se ejecutaron migraciones fuera de testing ni operaciones sobre datos de
+desarrollo, staging o producción. No cambian las FK: el SQL directo y los
+borrados que omiten los servicios siguen fuera de la garantía de G0.1.

@@ -1,0 +1,144 @@
+<?php
+
+namespace App\Services;
+
+use App\Exceptions\CompetitiveHistoryDeletionBlockedException;
+use App\Models\Category;
+use App\Models\CategoryEntry;
+use App\Models\Player;
+use App\Models\Team;
+use App\Models\User;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/** Participant deletion only; category and ancestor deletion keep their own policy. */
+class CompetitiveHistoryDeletionGuard
+{
+    public function __construct(private readonly OfficialResultLockService $locks) {}
+
+    /** @param iterable<int> $entryIds */
+    public function assertEntriesCanBeDeleted(iterable $entryIds): void
+    {
+        $this->locks->assertInsideTransaction();
+        $ids = collect($entryIds)->all();
+
+        if ($ids === []) {
+            return;
+        }
+
+        foreach (['game_matches', 'category_official_result_match_snapshots'] as $table) {
+            if (DB::table($table)->where(fn ($query) => $query
+                ->whereIn('home_entry_id', $ids)
+                ->orWhereIn('away_entry_id', $ids)
+                ->orWhereIn('winner_entry_id', $ids))->exists()) {
+                throw new CompetitiveHistoryDeletionBlockedException;
+            }
+        }
+
+        $this->assertNoOfficialIdentityReferences('source_entry_id', $ids);
+    }
+
+    /** @return Collection<int, int> */
+    public function playerCategoryIds(int $playerId): Collection
+    {
+        return Category::query()
+            ->where(fn ($query) => $query
+                ->whereHas('entries', fn ($entries) => $entries
+                    ->where('player_id', $playerId)
+                    ->orWhereHas('team.players', fn ($players) => $players->where('players.id', $playerId)))
+                ->orWhereHas('registrations', fn ($registrations) => $registrations->where('player_id', $playerId))
+                ->orWhereHas('teams.players', fn ($players) => $players->where('players.id', $playerId)))
+            ->orderBy('id')
+            ->pluck('id');
+    }
+
+    public function assertTeamCanBeDeleted(int $teamId): void
+    {
+        $this->locks->assertInsideTransaction();
+        // Team deletion cascades through every entry, including incoherent
+        // legacy references outside the team's owning category.
+        $this->assertEntriesCanBeDeleted(CategoryEntry::query()->where('team_id', $teamId)->pluck('id'));
+        $this->assertNoOfficialIdentityReferences('source_team_id', [$teamId]);
+    }
+
+    /**
+     * Caller owns category/competition locks and the Player lock. Player deletion
+     * uses READ COMMITTED so rechecks see commits made during lock acquisition.
+     * New categories cause a rollback instead of acquiring locks in reverse order.
+     * History is checked before team membership so the feedback names the
+     * blocking reason that a team deletion could not resolve.
+     *
+     * @param  Collection<int, int>  $lockedCategoryIds
+     */
+    public function assertPlayerCanBeDeleted(Player $player, Collection $lockedCategoryIds): void
+    {
+        $this->locks->assertInsideTransaction();
+
+        if ($this->playerCategoryIds($player->id)->diff($lockedCategoryIds)->isNotEmpty()) {
+            throw new CompetitiveHistoryDeletionBlockedException(
+                'La participación del jugador ha cambiado durante la operación. Vuelve a intentarlo.'
+            );
+        }
+
+        $teamIds = DB::table('team_members')->where('player_id', $player->id)->pluck('team_id');
+        $entryIds = CategoryEntry::query()
+            ->where(fn ($query) => $query->where('player_id', $player->id)->orWhereIn('team_id', $teamIds))
+            ->pluck('id');
+        $this->assertEntriesCanBeDeleted($entryIds);
+        $this->assertNoOfficialIdentityReferences('source_player_id', [$player->id]);
+        $this->assertNoOfficialIdentityReferences('source_team_id', $teamIds->all());
+
+        // Authorship has its own cascading FK, even without current membership.
+        foreach (['match_result_reports', 'match_reschedule_requests'] as $table) {
+            if (DB::table($table)->where('player_id', $player->id)->exists()) {
+                throw new CompetitiveHistoryDeletionBlockedException;
+            }
+        }
+
+        // Without history, the cascade would still leave a one-member team. Teams
+        // orphaned by a category deletion and without entries are not competitive
+        // and have no deletion workflow, so they do not block.
+        if ($teamIds->isNotEmpty() && Team::query()
+            ->whereKey($teamIds->all())
+            ->where(fn ($query) => $query->whereNotNull('category_id')->orWhereHas('entries'))
+            ->exists()) {
+            throw new CompetitiveHistoryDeletionBlockedException(
+                CompetitiveHistoryDeletionBlockedException::TEAM_MEMBER_MESSAGE
+            );
+        }
+    }
+
+    public function assertUserCanBeDeleted(User $user): void
+    {
+        $this->locks->assertInsideTransaction();
+
+        if ($user->player()->exists()) {
+            throw new CompetitiveHistoryDeletionBlockedException(
+                'No se puede eliminar el usuario porque tiene un jugador asociado. Puedes desactivarlo.'
+            );
+        }
+
+        foreach (['match_result_reports', 'match_reschedule_requests'] as $table) {
+            if (DB::table($table)->where('user_id', $user->id)->exists()) {
+                throw new CompetitiveHistoryDeletionBlockedException;
+            }
+        }
+
+        // Result authorship uses SET NULL: deleting the user would erase it.
+        if (DB::table('game_matches')->where(fn ($query) => $query
+            ->where('submitted_by', $user->id)
+            ->orWhere('validated_by', $user->id))->exists()) {
+            throw new CompetitiveHistoryDeletionBlockedException;
+        }
+    }
+
+    /** @param list<int> $ids */
+    private function assertNoOfficialIdentityReferences(string $column, array $ids): void
+    {
+        foreach (['category_official_league_rows', 'category_official_cup_winners'] as $table) {
+            if (DB::table($table)->whereIn($column, $ids)->exists()) {
+                throw new CompetitiveHistoryDeletionBlockedException;
+            }
+        }
+    }
+}

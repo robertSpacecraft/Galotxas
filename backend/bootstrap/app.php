@@ -1,6 +1,7 @@
 <?php
 
 use App\Exceptions\CategoryEntryIntegrityException;
+use App\Exceptions\CompetitiveHistoryDeletionBlockedException;
 use App\Exceptions\OfficialResultHistoryDeletionBlockedException;
 use App\Exceptions\OfficialResultMutationBlockedException;
 use App\Http\Controllers\LivenessController;
@@ -51,7 +52,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(function (
-            OfficialResultMutationBlockedException|OfficialResultHistoryDeletionBlockedException $exception,
+            OfficialResultMutationBlockedException|OfficialResultHistoryDeletionBlockedException|CompetitiveHistoryDeletionBlockedException $exception,
             Request $request
         ) {
             if ($request->expectsJson()) {

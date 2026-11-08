@@ -112,6 +112,22 @@ canónica posterior. Las mejoras de producto no decididas y el cleanup P3 no
 bloquean el cierre del tranche. `06-roadmap.md` y `05-testing.md` conservan el
 alcance, la evidencia, las gates y los propietarios externos completos.
 
+**G0.1 — Protección del histórico frente a borrados de participantes:
+IMPLEMENTADO Y VERIFICADO LOCALMENTE; NO DESPLEGADO.** Los borrados
+administrativos de inscripción individual, equipo, jugador y usuario rechazan
+eliminar historia competitiva: partidos de cualquier estado, autoría de
+reportes, reprogramaciones y `submitted_by`/`validated_by`, y referencias
+oficiales vigentes o reabiertas. Un jugador tampoco puede borrarse mientras
+pertenezca a un equipo con categoría o con entradas; sólo un equipo huérfano
+(`category_id` nulo) sin entradas ni historia protegida no bloquea. Sin
+migración, cambio de FK ni cambio frontend. Revisión independiente y
+remediación de sus tres hallazgos MEDIUM completadas; suite backend completa
+PASS en MariaDB aislada. Pendiente: despliegue y aceptación en staging y
+producción. Fuera de alcance: retiradas, sustituciones, alineaciones, rankings
+y borrados de categoría/campeonato/temporada. Contrato y limitaciones:
+`01-domain.md` (G0.1); evidencia y test intermitente conocido `LockBusy`:
+`05-testing.md` (G0.1).
+
 | Bloque | Estado |
 | --- | --- |
 | P1.D.1A — fundación de lectura | completado |

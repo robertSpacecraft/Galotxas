@@ -17,6 +17,7 @@ class ProfilePhotoService
         private readonly ResponsiveImagePreparer $images,
         private readonly ResponsiveMediaStorage $storage,
         private readonly ResponsiveMediaLifecycle $lifecycle,
+        private readonly CompetitiveHistoryDeletionGuard $deletionGuard,
     ) {}
 
     public function store(User $user, UploadedFile $photo): User
@@ -53,6 +54,7 @@ class ProfilePhotoService
     {
         $this->lifecycle->mutate(null, function (callable $obsolete) use ($user): void {
             $locked = User::query()->lockForUpdate()->findOrFail($user->getKey());
+            $this->deletionGuard->assertUserCanBeDeleted($locked);
             $obsolete($locked->profile_photo_path, ResponsiveImageProfile::Avatar);
             if (! $locked->delete()) {
                 throw new RuntimeException('No se pudo eliminar el usuario.');

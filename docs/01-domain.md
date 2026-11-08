@@ -695,16 +695,76 @@ Las siguientes reglas forman parte del comportamiento esperado del sistema:
 - MariaDB refuerza la identidad con un `CHECK` y dos `UNIQUE` por categoría. La
   migración es forward-only y aborta con diagnóstico, sin reparar nada, si
   existen datos heredados incoherentes;
-- las acciones `ON DELETE` de las claves foráneas no cambian. Borrar un jugador
-  puede dejar un equipo de dobles con un solo miembro; ese caso pertenece a la
-  gate separada de borrado/archivo de datos competitivos y
-  `invalid_team_composition` de la readiness sigue siendo su respaldo
-  fail-closed;
+- las acciones `ON DELETE` de las claves foráneas no cambian. G0.1 protege los
+  borrados administrativos de participantes con historia, según el apartado
+  siguiente y rechaza borrar a un jugador que pertenece a un equipo de una
+  categoría, por lo que ese flujo ya no deja equipos de un solo miembro;
+  `invalid_team_composition` sigue siendo el respaldo fail-closed de la
+  readiness para datos escritos por otras vías;
 - la regla funcional de `CategoryRegistration` —un jugador no puede estar
   asignado a dos categorías del mismo campeonato— sigue vigente y continúa
   comprobándose sólo en la aplicación al inscribir. No existe garantía DB a ese
   nivel y 5.7-E no serializa de forma concurrente esa comprobación entre las
   categorías del campeonato: es deuda de seguimiento explícita, fuera de 5.7-E.
+
+## Borrado administrativo de participantes con historia (G0.1)
+
+`CompetitiveHistoryDeletionGuard` impide eliminar una entrada o un equipo si
+aparece como local, visitante o ganador en cualquier partido, incluidos los
+programados, aplazados y cancelados. La comprobación se integra en
+`CategoryEntryService::deleteForPlayer()` y `deleteForTeam()`, por lo que también
+protege la eliminación administrativa de inscripciones individuales y equipos.
+El borrado de un equipo revisa todas sus entradas, incluso referencias legacy
+incoherentes en otra categoría.
+
+La protección de calendarios generados es deliberadamente estricta. Que
+`GenerateLeagueScheduleService` pueda sustituir una Liga cuyos partidos siguen
+intactos (`scheduled`, sin tanteo, ganador, actores, reportes ni
+reprogramaciones) es una capacidad técnica de regeneración, no una autorización
+para borrar participantes: una entrada referenciada por cualquier partido
+generado, aunque esté intacto, no puede eliminarse. G0.1 no borra ni regenera
+calendarios automáticamente. Corregir un calendario generado por error requiere
+un flujo controlado separado, fuera de G0.1.
+
+`PlayerController::destroy()` mantiene primero el guard de oficiales y los locks
+de categoría → oficiales → rondas/partidos → entradas/equipos/miembros → jugador.
+Después comprueba los partidos de sus entradas y equipos, la autoría de reportes
+y reprogramaciones y las referencias históricas oficiales. Usa READ COMMITTED
+en su transacción raíz; si aparece una categoría nueva durante la adquisición
+de locks, aborta con feedback controlado para reintentar, sin invertir el orden
+de bloqueos. Los llamadores con transacción propia deben respetar la misma
+visibilidad; el flujo HTTP administrativo abre su propia transacción.
+
+Sin historia, el borrado de un jugador también se rechaza mientras pertenezca a
+un equipo que conserve su categoría o tenga alguna entrada, para no dejarlo con
+un solo miembro. El administrador elimina antes el equipo con su flujo protegido
+y después el jugador. La comprobación se ejecuta tras los mismos locks, que ya
+cubren los equipos y miembros de sus categorías, y después de las de historia,
+de modo que el mensaje indica el motivo que el borrado del equipo no resolvería.
+Un equipo huérfano por el borrado de su categoría y sin entradas no bloquea:
+no es competitivo ni dispone de flujo de eliminación.
+
+También se conservan las referencias de identidad y partidos en snapshots
+oficiales reabiertos. El guard de un oficial vigente conserva precedencia. El
+rechazo devuelve flash `error` en Blade y HTTP `409` con `message` y `data: null`
+cuando se solicita JSON. No modifica el participante ni borra partidos,
+reportes, reprogramaciones o miembros parcialmente.
+
+El borrado de usuarios sin jugador asociado se revalida bajo el lock del usuario
+en `ProfilePhotoService::deleteUser()`: también se rechaza si conserva autoría de
+reportes o reprogramaciones, por ejemplo tras una revinculación del jugador, o
+si figura como `submitted_by` o `validated_by` de algún partido, ya que esas
+claves usan `SET NULL` y el borrado eliminaría la autoría del resultado. Estos
+partidos no guardan un snapshot del nombre del actor, a diferencia de los
+resultados oficiales.
+Las eliminaciones de registros sin uso y la limpieza de avatares tras un borrado
+permitido siguen disponibles.
+
+Esta protección pertenece a los servicios administrativos: no añade estados de
+retirada, sustituciones, snapshots de alineación ni migraciones. No cambia los
+borrados de categoría/campeonato/temporada. SQL directo, borrados Eloquent que
+omitan estos servicios y las cascadas de esas otras operaciones conservan sus
+acciones FK previas y quedan fuera de esta garantía.
 
 ---
 
