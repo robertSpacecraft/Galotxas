@@ -3540,3 +3540,106 @@ jugador bloqueado.
 No se ejecutaron migraciones fuera de testing ni operaciones sobre datos de
 desarrollo, staging o producción. No cambian las FK: el SQL directo y los
 borrados que omiten los servicios siguen fuera de la garantía de G0.1.
+
+## G0.2a — Persistencia e integridad de retiradas
+
+Implementación local pendiente de revisión; sin despliegue de staging ni
+producción y sin ningún flujo que cree retiradas. Contrato: ADR-062 y
+`01-domain.md`, «Retirada competitiva de participantes: persistencia (G0.2a)».
+
+`CategoryEntryWithdrawalPersistenceTest` (44 casos) y
+`CategoryEntryWithdrawalMigrationTest` (16 casos, `DatabaseTruncation`) cubren
+sobre MariaDB:
+
+- reglas `ON DELETE` exactas, índices `UNIQUE` y `CHECK` con nombre; ninguna
+  fecha de retirada en `category_entries` ni columna nueva en `game_matches`;
+- preflight que aborta, sin crear tablas ni modificar filas, ante entradas
+  `withdrawn` sin evidencia; conservación exacta de entradas `approved` y
+  `pending` al crear las tablas; segunda ejecución rechazada y `down()`
+  forward-only;
+- unicidad de una retirada por entrada y de una fila de evidencia por partido
+  (`1062`); motivo en blanco, incluido sólo con tabuladores, y huella corta,
+  mayúscula o no hexadecimal (`4025`); once combinaciones incoherentes de
+  acción y estado previo (`4025`); `postponed` y actores reales válidos;
+- claves foráneas desconocidas (`1452`) y `RESTRICT` del actor, de los actores
+  de resultado preservados y del miembro afectado (`1451`);
+- entrada retirada sin partidos, con estado y retirada, sólo estado o sólo
+  retirada, protegida en los borrados de inscripción, equipo, jugador y entrada
+  de individuales y dobles (18 casos) sin alterar ninguna tabla;
+- ganador previo legacy incoherente, miembro afectado incoherente rechazado por
+  el guard antes que la FK, y usuarios actor, `previous_submitted_by` y
+  `previous_validated_by` rechazados con flash y `409` JSON;
+- el flujo de inscripción no reutiliza ni duplica una entrada retirada, y el
+  borrado de categoría conserva su cascada también con evidencia
+  `legacy_annulled` y `not_played`.
+
+Evidencia inicial registrada antes de la remediación de la revisión independiente,
+con el runner Docker/MariaDB aislado: suites dirigidas de
+retiradas, G0.1, integridad de entradas y borrados protegidos, **162 tests / 812
+aserciones, PASS**; suite completa, **2.343 tests / 21.319 aserciones, PASS,
+exit 0, 184,30 s**. Pint dirigido (`--test`), `php -l` sobre los PHP afectados y
+`git diff --check`: PASS. El intermitente `LockBusy` documentado en G0.1 no se
+reprodujo en esta ejecución y sigue pendiente de diagnóstico.
+
+No se ejecutaron migraciones fuera de testing ni operaciones sobre datos de
+desarrollo, staging o producción. El invariante entre la entrada `withdrawn` y
+su única retirada no tiene garantía de base de datos; su prueba corresponde al
+servicio de G0.2b.
+
+### Remediación de la revisión independiente — 2026-11-09
+
+Se corrigió la ventana entre `CREATE TABLE` y `ALTER TABLE ... COMMENT`: cada
+tabla nace con el marcador y un token aleatorio propio de la ejecución en el
+mismo `CREATE`. La limpieza exige la coincidencia exacta de ese token y conserva
+las tablas ajenas, sin marcador o de otro intento. Si también falla la limpieza,
+la excepción informa de recuperación manual y conserva el fallo original como
+causa. Procedimiento autorizado y límites: `01-domain.md`, «Recuperación de una
+migración G0.2a interrumpida».
+
+Los doce casos nuevos se ejecutan contra MariaDB aislada, sin transacción
+envolvente para el DDL:
+
+- integración real: el evento de cada `CREATE` comprueba que el comentario ya
+  está persistido antes de cualquier `ALTER`; una colisión real de nombre de FK
+  produce `1005`, limpia las dos tablas propias y permite el reintento con los
+  índices, FK y `CHECK` esperados;
+- fallos simulados mediante `beforeExecuting`, con DDL y limpieza reales:
+  excepción antes del primer `CREATE`, en la primera FK con la primera tabla
+  creada, y en cada `CHECK` con ambas tablas creadas. Se comprueban ausencia de
+  restos, conservación de entradas y reintento completo, también usando la
+  misma instancia de migración;
+- concurrencia simulada mediante un hook: otra tabla aparece entre preflight
+  y `CREATE`, para cada nombre, sin marcador o con token ajeno. La colisión
+  `1050` es real de MariaDB; las filas y el comentario ajenos se conservan y
+  sólo se limpian tablas propias;
+- tabla sin marcador ya presente antes del preflight: esquema y filas
+  conservados; fallo de `CHECK` y de `DROP` simulados: tablas parciales
+  conservadas y reintento rechazado para exigir recuperación manual.
+
+Estas inyecciones no simulan una caída real de MariaDB, pérdida de red ni
+terminación del proceso. No acreditan recuperación automática ante esos casos.
+ADR-062 también se corrigió: la readiness actual puede aceptar un retirado sin
+partidos si los restantes `approved` forman una competición válida. G0.3
+definirá la política definitiva; no cambió código de readiness.
+
+Ejecuciones de esta remediación mediante `backend/scripts/run-tests.sh`, con
+Docker y MariaDB 11.4 aislada:
+
+- `--filter='CategoryEntryWithdrawal(Migration|Persistence)Test'`: **60 tests /
+  261 aserciones, PASS, exit 0, 2,72 s**;
+- `--filter='(CategoryEntryWithdrawal(Migration|Persistence)|CompetitiveParticipantDeletion(Concurrency)?|CategoryEntry(Service|IdentityMigration|Concurrency))Test'`:
+  **183 tests / 822 aserciones, PASS, exit 0, 8,48 s**;
+- suite completa, sin filtro: **2.355 tests / 21.421 aserciones, PASS, exit 0,
+  169,61 s**.
+
+Pint dirigido a los ocho PHP de G0.2a (`--test`) y `php -l` sobre esos ocho
+archivos, `git diff --check` y revisión UTF-8/LF, nueva línea final y ausencia de
+espacios finales en los once archivos G0.2a, incluidos los no seguidos:
+**PASS**. La ejecución inicial sin acceso al socket Docker fue
+rechazada por permisos antes de arrancar las pruebas; las ejecuciones anteriores
+se realizaron después con acceso autorizado al runner aislado.
+
+No se ejecutaron migraciones sobre bases de desarrollo, staging o producción,
+ni se hicieron operaciones Git de escritura o despliegues. Los cambios de la
+remediación se limitan a la migración, su suite y `01-domain.md`, `05-testing.md`
+y ADR-062 en `07-decisions.md`; se conserva el resto del árbol G0.2a previo.

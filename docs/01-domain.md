@@ -685,7 +685,8 @@ Las siguientes reglas forman parte del comportamiento esperado del sistema:
 - toda escritura de entradas pasa por `CategoryEntryService`, que exige el
   guard de resultados oficiales y el orden de locks canónico. Las entradas
   nuevas de los flujos administrativos nacen `approved`; `status` no recibe
-  `CHECK` ni un ciclo de vida nuevo;
+  `CHECK`. Su único ciclo de vida es la retirada `approved` → `withdrawn`
+  (ADR-062, G0.2a), todavía sin flujo que la ejecute;
 - cambiar el `type` de un campeonato se rechaza mientras cualquiera de sus
   categorías tenga inscripciones, entradas o equipos; nunca se convierten,
   eliminan ni reparan datos;
@@ -765,6 +766,113 @@ retirada, sustituciones, snapshots de alineación ni migraciones. No cambia los
 borrados de categoría/campeonato/temporada. SQL directo, borrados Eloquent que
 omitan estos servicios y las cascadas de esas otras operaciones conservan sus
 acciones FK previas y quedan fuera de esta garantía.
+
+## Retirada competitiva de participantes: persistencia (G0.2a)
+
+Contrato completo: ADR-062. G0.2a está implementado y verificado localmente,
+**sin ningún flujo que cree retiradas** (ni ruta, comando, acción, job ni API) y
+sin desplegar. G0.2b (servicio transaccional), G0.3 (rankings y oficialización)
+y G0.4 (administración, corrección legacy y presentación) son obligatorios antes
+de activarlo.
+
+Reglas aprobadas:
+
+- la retirada es un estado de la participación, no un borrado: se conservan
+  entrada, inscripciones, equipo, miembros, partidos, reportes y reprogramaciones;
+- en individuales se retira la entrada del jugador; en dobles, el abandono de
+  cualquier miembro retira la entrada completa del equipo, sin sustituciones;
+- se mantiene la regla de una categoría por jugador y campeonato;
+- los resultados jugados reales no cambian y cuentan en los rankings de
+  temporada e histórico; los partidos contra un retirado no cuentan en
+  categoría ni campeonato para ninguno de los dos lados; los no disputados por
+  la retirada no tienen tanteo, ganador ni aportación;
+- un 10-0 artificial heredado sólo se anula si el administrador lo identifica
+  expresamente; un 10-0 real se conserva;
+- la retirada es irreversible por el flujo normal; la evidencia previa permite
+  una rectificación auditada futura.
+
+Persistencia:
+
+- `category_entries.status` admite `withdrawn` (`CategoryEntryService::WITHDRAWN`),
+  sin cast a enum y sin fecha duplicada en la entrada;
+- `category_entry_withdrawals`: una fila por entrada (`UNIQUE`), con
+  administrador, miembro afectado opcional, motivo no vacío, huella SHA-256 de
+  la previsualización confirmada y fecha;
+- `category_entry_withdrawal_matches`: una fila por partido modificado (`UNIQUE`),
+  con la acción `not_played` (sólo desde `scheduled`/`postponed` sin tanteo,
+  ganador ni actores) o `legacy_annulled` (sólo desde `validated` con tanteo no
+  empatado y ganador) y los valores previos tipados;
+- la evidencia sigue en cascada a su entrada y a su partido; el actor, los
+  actores de resultado preservados y el miembro afectado usan `RESTRICT`;
+- el invariante «entrada `withdrawn` ⇔ exactamente una retirada» es del
+  servicio, no de la base de datos: ningún `CHECK` puede garantizarlo entre
+  tablas. La migración aborta, sin reparar, si encuentra entradas `withdrawn`
+  sin evidencia.
+
+`CompetitiveHistoryDeletionGuard` trata la evidencia de retirada como historia
+protegida: una entrada `withdrawn`, con fila de retirada o citada como ganador
+previo no puede borrarse por inscripción, equipo, jugador ni entrada, aunque no
+tenga partidos; tampoco un jugador citado como miembro afectado ni un usuario
+que figure como actor de la retirada o como `submitted_by`/`validated_by`
+preservado. El rechazo es el `409`/flash controlado de G0.1 y precede a las
+claves `RESTRICT`. La excepción del equipo huérfano sin categoría ni entradas no
+cambia. Los borrados de categoría, campeonato y temporada conservan su cascada
+y eliminan también esta evidencia.
+
+### Recuperación de una migración G0.2a interrumpida
+
+Cada `CREATE TABLE` incluye atómicamente un comentario
+`galotxas:g02a:entry-withdrawals:<token aleatorio de ejecución>`. No se usa un
+`ALTER` posterior para establecer la propiedad. Ante una excepción, la limpieza
+recorre las tablas iniciadas en orden hijo → padre y sólo elimina las que
+conserven el token exacto del intento actual. Una tabla preexistente, sin
+marcador o de otro intento nunca se elimina automáticamente. El preflight
+rechaza también tablas parciales de intentos anteriores.
+
+MariaDB confirma cada DDL de forma independiente: ni una transacción ni el
+`down()` forward-only deshacen la secuencia. Una caída del proceso, una pérdida
+de conexión, un fallo de `DROP` o una propiedad que no pueda acreditarse puede
+dejar tablas parciales; no se promete limpieza en esos casos.
+
+Procedimiento manual, sujeto a autorización expresa y al gate de ADR-041:
+
+1. Detener los reintentos y congelar los escritores del entorno. Confirmar la
+   identidad de la base de datos y conservar el error original y el de limpieza.
+2. Inspeccionar `migrate:status` y la fila de esta migración en `migrations`,
+   `SHOW CREATE TABLE` de cada tabla existente, sus `TABLE_COMMENT` en
+   `information_schema.TABLES`, sus conteos y las FK entrantes. Revisar también
+   las entradas `withdrawn`. No ejecutar `down()`, `fresh`, seeders ni desactivar
+   las FK.
+3. Acreditar con la evidencia operacional la procedencia de las tablas y hacer
+   el backup/dump correspondiente. El prefijo del comentario, o incluso dos
+   tokens iguales, no autoriza por sí solo un borrado. Si hay filas, dependencias
+   inesperadas, una migración ya registrada o procedencia ambigua, detenerse y
+   preparar una corrección forward revisada que preserve los datos; no marcar
+   manualmente la migración como completada por inferencia.
+4. Sólo si se acredita que son restos vacíos del intento fallido, no hay
+   dependencias ajenas y se autoriza expresamente su retirada, eliminar
+   manualmente primero `category_entry_withdrawal_matches` y después
+   `category_entry_withdrawals`, únicamente las tablas acreditadas. Si son
+   ajenas o no están marcadas, requieren una decisión específica, nunca la
+   limpieza automática de esta migración.
+5. Repetir las sondas y el preflight, ejecutar únicamente el path de esta
+   migración mediante el procedimiento remoto autorizado y comprobar las dos
+   tablas, índices, FK, `CHECK`, conteos y registro final en `migrations` antes
+   de liberar los escritores.
+
+### Flujo futuro y presentación (G0.2b/G0.4)
+
+El administrador elige «Registrar
+abandono» sobre un jugador o una pareja; la previsualización propone cerrar
+como «no disputado por retirada» los partidos no resueltos y sin reportar y se
+confirma una sola vez el conjunto completo. Un partido sin resultado no es
+necesariamente no jugado: `submitted`, `under_review`, incoherentes o ambiguos
+bloquean la confirmación. En Blade y React se mantienen ambos rivales y la
+identidad original de la pareja, el retirado figura como «Retirado», los
+partidos futuros como «No se disputará · Retirada de [participante/equipo]»,
+las cancelaciones registradas como «No disputado por retirada», sin tanteos
+artificiales, y las entradas retiradas siguen visibles en listas históricas y
+calendarios pese a los filtros `approved`.
 
 ---
 

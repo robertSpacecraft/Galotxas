@@ -11,7 +11,10 @@ use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-/** Participant deletion only; category and ancestor deletion keep their own policy. */
+/**
+ * Participant deletion only; category and ancestor deletion keep their own policy.
+ * Withdrawal evidence (G0.2a) is protected history like matches and snapshots.
+ */
 class CompetitiveHistoryDeletionGuard
 {
     public function __construct(private readonly OfficialResultLockService $locks) {}
@@ -33,6 +36,13 @@ class CompetitiveHistoryDeletionGuard
                 ->orWhereIn('winner_entry_id', $ids))->exists()) {
                 throw new CompetitiveHistoryDeletionBlockedException;
             }
+        }
+
+        // Withdrawal evidence cascades with its entry, even without any match.
+        if (CategoryEntry::query()->whereKey($ids)->where('status', CategoryEntryService::WITHDRAWN)->exists()
+            || DB::table('category_entry_withdrawals')->whereIn('category_entry_id', $ids)->exists()
+            || DB::table('category_entry_withdrawal_matches')->whereIn('previous_winner_entry_id', $ids)->exists()) {
+            throw new CompetitiveHistoryDeletionBlockedException;
         }
 
         $this->assertNoOfficialIdentityReferences('source_entry_id', $ids);
@@ -95,6 +105,10 @@ class CompetitiveHistoryDeletionGuard
             }
         }
 
+        if (DB::table('category_entry_withdrawals')->where('affected_player_id', $player->id)->exists()) {
+            throw new CompetitiveHistoryDeletionBlockedException;
+        }
+
         // Without history, the cascade would still leave a one-member team. Teams
         // orphaned by a category deletion and without entries are not competitive
         // and have no deletion workflow, so they do not block.
@@ -128,6 +142,14 @@ class CompetitiveHistoryDeletionGuard
         if (DB::table('game_matches')->where(fn ($query) => $query
             ->where('submitted_by', $user->id)
             ->orWhere('validated_by', $user->id))->exists()) {
+            throw new CompetitiveHistoryDeletionBlockedException;
+        }
+
+        // Withdrawal actors and the result actors they preserve use RESTRICT keys.
+        if (DB::table('category_entry_withdrawals')->where('actor_user_id', $user->id)->exists()
+            || DB::table('category_entry_withdrawal_matches')->where(fn ($query) => $query
+                ->where('previous_submitted_by', $user->id)
+                ->orWhere('previous_validated_by', $user->id))->exists()) {
             throw new CompetitiveHistoryDeletionBlockedException;
         }
     }

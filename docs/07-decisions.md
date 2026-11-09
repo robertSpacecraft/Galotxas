@@ -2907,3 +2907,111 @@ Consecuencias:
 - Sustituye los supuestos operativos vigentes de coexistencia Bearer, logout remoto legacy y rollback de ADR-059 y ADR-060, que se conservan como registro histórico.
 - La revocación de J1 sigue aplicándose a las sesiones y a cualquier PAT que existiera si se reabre la compatibilidad.
 - No requiere migración de esquema.
+
+# ADR-062 — Retirada competitiva de participantes: persistencia e integridad (G0.2a)
+
+Estado: Aceptada (G0.2a implementado y verificado localmente; sin flujo que cree retiradas; no desplegado)
+
+Fecha: 2026-11-08
+
+Amplía ADR-057.
+
+Contexto:
+- ADR-057 garantizó una identidad competitiva única por categoría y no definió
+  un ciclo de vida de `status`. Un abandono durante la competición no tenía
+  representación: el único recurso era borrar participantes, que G0.1 bloquea
+  cuando existe historia, o introducir resultados artificiales como 10-0.
+- Las reglas deportivas aprobadas exigen conservar los resultados jugados
+  reales, excluir del cómputo de categoría y campeonato los partidos contra un
+  retirado y no inventar tanteos para los partidos no disputados.
+
+Decisión:
+- La retirada es un estado de la participación competitiva, no un borrado del
+  jugador, equipo, inscripción ni partidos. `CategoryEntry.status` sigue siendo
+  texto sin cast a enum y añade el valor canónico `withdrawn`
+  (`CategoryEntryService::WITHDRAWN`). No se duplica la fecha de retirada en
+  `category_entries` ni se añaden estados de `GameMatch`, indicadores de
+  elegibilidad de ranking ni columnas en `game_matches`.
+- En individuales se retira la entrada del jugador. En dobles, el abandono de
+  cualquiera de los dos miembros retira siempre la entrada completa del
+  equipo; no hay sustituciones ni cambios de composición. Equipo, miembros,
+  inscripciones y la regla de una categoría por jugador y campeonato se
+  conservan.
+- `category_entry_withdrawals` guarda una única retirada por entrada (`UNIQUE`):
+  administrador que la registra (`actor_user_id`), miembro afectado cuando se
+  conoce (`affected_player_id`, nullable; nunca se inventa quién inició el
+  abandono), motivo no vacío, huella SHA-256 hexadecimal de la previsualización
+  confirmada y fecha.
+- `category_entry_withdrawal_matches` guarda, por cada partido modificado por la
+  retirada (`UNIQUE` por partido), la acción (`not_played` o `legacy_annulled`)
+  y los valores vivos previos en columnas tipadas: estado, tanteos, ganador,
+  `submitted_by` y `validated_by`. Un `CHECK` ata cada acción a un estado previo
+  coherente: `not_played` sólo procede de `scheduled` o `postponed` sin tanteo,
+  ganador ni actores; `legacy_annulled` sólo de `validated` con tanteo no
+  empatado y ganador.
+- Claves foráneas: la evidencia sigue a su entrada y a su partido en cascada,
+  igual que el resto de la historia de una categoría; el actor, los actores de
+  resultado preservados y el miembro afectado usan `RESTRICT`. Los flujos
+  administrativos de borrado de inscripción, equipo, jugador, entrada y usuario
+  rechazan antes, con el `409`/flash controlado de G0.1, cualquier borrado que
+  destruiría esa evidencia, incluida una entrada retirada sin partidos.
+- Invariante del servicio, no de la base de datos: una entrada `withdrawn` tiene
+  exactamente una retirada y toda retirada pertenece a una entrada `withdrawn`.
+  Ningún `CHECK` puede garantizar esta relación entre tablas; la mantendrá el
+  único escritor (G0.2b) dentro de una transacción. La migración aborta, sin
+  reparar nada, si ya existen entradas `withdrawn` sin evidencia.
+- Los resultados jugados reales no se modifican y siguen contando en los
+  rankings de temporada e histórico. Los partidos contra un retirado no cuentan
+  en categoría ni campeonato para ninguno de los dos lados. Los no disputados
+  por la retirada no tienen tanteo, ganador ni aportación a ranking.
+- Un 10-0 artificial heredado nunca se infiere del tanteo: sólo se anula si el
+  administrador lo identifica expresamente, de forma atómica con la retirada.
+  Un 10-0 real se conserva.
+- La retirada es irreversible por el flujo normal en esta versión. La evidencia
+  previa permite una rectificación auditada futura, que no forma parte de esta
+  decisión.
+
+Flujo administrativo futuro (G0.2b/G0.4):
+- El administrador selecciona un jugador o una pareja y elige «Registrar
+  abandono». El sistema previsualiza todos los partidos afectados y propone
+  cerrar como «no disputado por retirada» los no resueltos y sin reportar. El
+  administrador confirma el conjunto completo una sola vez, no partido a
+  partido.
+- Un partido sin resultado registrado no es necesariamente un partido no
+  jugado. Los partidos `submitted`, `under_review`, incoherentes o ambiguos
+  bloquean la confirmación hasta resolverse por los flujos existentes.
+- G0.2b ejecuta la retirada confirmada de forma atómica, con el orden de locks
+  canónico, el guard de resultados oficiales y la huella de la previsualización.
+
+Contrato de presentación futuro (G0.4), en administración Blade y en React:
+- se mantienen visibles los nombres de ambos rivales en todos los partidos del
+  calendario original, y la identidad y los nombres originales de la pareja;
+- el participante o equipo retirado se muestra claramente como «Retirado»;
+- partido futuro no disputado: «No se disputará · Retirada de
+  [participante/equipo]»; cancelación registrada: «No disputado por retirada»;
+- nunca se muestran tanteos artificiales 0-0 ni 10-0 para esos partidos; los
+  partidos jugados conservan su tanteo real aunque no cuenten en la
+  clasificación de categoría o campeonato;
+- las entradas retiradas siguen visibles en listas históricas de participantes
+  y calendarios, a pesar de los filtros `approved` existentes.
+
+Consecuencias:
+- G0.2a sólo añade persistencia e integridad: no existe ruta, comando, acción,
+  job ni API que cree retiradas. G0.2b (servicio transaccional), G0.3
+  (rankings y oficialización de Liga/Copa) y G0.4 (administración, corrección
+  legacy y presentación) son obligatorios antes de activar la funcionalidad.
+- Cuando existan retiradas, los lectores que filtran `approved` las excluirán
+  automáticamente. La readiness actual no rechaza por sí sola la existencia
+  de una entrada `withdrawn`: las referencias conservadas en los partidos pueden
+  hacer fallar sus comprobaciones, pero puede aceptar una categoría si el
+  retirado no tiene partidos y los restantes `approved` forman una competición
+  válida. G0.3 implementará la política definitiva de oficialización que tenga
+  en cuenta las retiradas; G0.2a no modifica estos lectores.
+- Los borrados de categoría, campeonato y temporada conservan su política en
+  cascada y eliminan también esta evidencia, como el resto de la historia de
+  la categoría (limitación conocida de G0.1).
+- La migración es forward-only, aditiva y exige el gate de ADR-041 en entornos
+  remotos. El marcador de propiedad, único por ejecución, se incorpora al
+  `CREATE TABLE`; la limpieza sólo elimina tablas con el marcador exacto de esa
+  ejecución. Una interrupción del proceso o un fallo de limpieza requiere la
+  recuperación manual autorizada descrita en `01-domain.md` (G0.2a).

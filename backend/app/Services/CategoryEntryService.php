@@ -27,6 +27,9 @@ class CategoryEntryService
 {
     public const APPROVED = 'approved';
 
+    /** Set only by the withdrawal workflow (G0.2b), together with its evidence. */
+    public const WITHDRAWN = 'withdrawn';
+
     public const PLAYER_UNIQUE_INDEX = 'category_entries_category_player_unique';
 
     public const TEAM_UNIQUE_INDEX = 'category_entries_category_team_unique';
