@@ -128,6 +128,18 @@ y borrados de categoría/campeonato/temporada. Contrato y limitaciones:
 `01-domain.md` (G0.1); evidencia y test intermitente conocido `LockBusy`:
 `05-testing.md` (G0.1).
 
+**G0.2b — Servicio interno de retirada transaccional: IMPLEMENTADO; pendiente
+de nueva revisión tras remediación, sin llamador operacional ni despliegue.** Usa el
+esquema G0.2a existente, preview con digest canónico y confirmación atómica con
+evidencia tipada. La remediación interpreta fechas en Europe/Madrid y propone
+también los elegibles pasados/sin fecha con acreditación adicional obligatoria.
+G0.2c (writers), G0.3 (rankings/oficialización) y G0.4 siguen pendientes antes de
+activar retiradas. G0.4 debe incluir la resolución administrativa auditada de
+solicitudes pendientes y reportes huérfanos, hoy bloqueantes sin flujo seguro.
+Contrato y límite de transacciones externas: `01-domain.md`, «Servicio interno
+transaccional (G0.2b)», y ADR-062; validación local: `05-testing.md` (G0.2b).
+Este estado no constituye un checkpoint de traspaso commiteado.
+
 | Bloque | Estado |
 | --- | --- |
 | P1.D.1A — fundación de lectura | completado |

@@ -770,10 +770,10 @@ acciones FK previas y quedan fuera de esta garantía.
 ## Retirada competitiva de participantes: persistencia (G0.2a)
 
 Contrato completo: ADR-062. G0.2a está implementado y verificado localmente,
-**sin ningún flujo que cree retiradas** (ni ruta, comando, acción, job ni API) y
-sin desplegar. G0.2b (servicio transaccional), G0.3 (rankings y oficialización)
-y G0.4 (administración, corrección legacy y presentación) son obligatorios antes
-de activarlo.
+sin desplegar. G0.2b añade el servicio interno descrito más abajo, sin ruta,
+comando, controlador, job ni llamador operacional. G0.2c (protección de writers),
+G0.3 (rankings y oficialización) y G0.4 (administración, corrección legacy y
+presentación) son obligatorios antes de activar la funcionalidad.
 
 Reglas aprobadas:
 
@@ -860,7 +860,141 @@ Procedimiento manual, sujeto a autorización expresa y al gate de ADR-041:
    tablas, índices, FK, `CHECK`, conteos y registro final en `migrations` antes
    de liberar los escritores.
 
-### Flujo futuro y presentación (G0.2b/G0.4)
+### Servicio interno transaccional (G0.2b)
+
+`CategoryEntryWithdrawalService` es el único escritor de retiradas. No está
+conectado a usuarios de producción y no cambia los lectores, rankings ni la
+oficialización. Usa exclusivamente el esquema G0.2a, sin migración nueva.
+
+Contrato interno:
+
+- `preview(categoryId, entryId, affectedPlayerId = null, legacyAnnulledIds = [])`
+  sólo lee. Verifica pertenencia a categoría, identidad y modalidad, entrada
+  aprobada sin retirada previa, inscripciones aprobadas y composición de la
+  pareja (dos jugadores distintos, delantero/zaguero y equipo en la misma
+  categoría). El miembro afectado opcional debe pertenecer a la entrada;
+  `null` conserva el desconocimiento de quién inició el abandono.
+- Devuelve `preserved`, `proposed_not_played`, `proposed_legacy_annulled`,
+  `cancelled`, `blocked`, `eligible` y `digest`, junto con categoría, entrada,
+  miembro afectado y selección legacy. Cada partido incluye sus coordenadas,
+  estado, fecha/pista, tanteos, ganador, actores, reportes y reprogramaciones;
+  cada bloqueo incluye un motivo estable. Es información interna, no un nuevo
+  contrato público ni un recurso serializable directamente al participante.
+- Se proponen automáticamente **todos** los `scheduled`/`postponed` elegibles,
+  sin tanteos, ganador, autoría de resultado, reportes, solicitudes sin resolver
+  ni evidencia contradictoria, independientemente de su fecha. Ni una fecha
+  futura/pasada/ausente ni la ausencia de tanteo acreditan que no se disputara.
+  La declaración administrativa colectiva es obligatoria para todo el conjunto.
+  `submitted`, `under_review`, coordenadas o participantes incoherentes,
+  resultados parciales, ganador incompatible y evidencia inconsistente bloquean.
+- `scheduled_date` conserva el valor crudo de base de datos en **hora civil
+  Europe/Madrid**, no UTC; `scheduled_at` usa el formateador de competición y
+  devuelve ISO con offset CET/CEST. `schedule_timing` distingue `future`, `past`
+  (incluye el instante exacto de inicio) y `undated`, comparando con un único
+  instante de evaluación. La raíz devuelve `schedule_timezone`,
+  `requires_special_verification` y `special_verification_match_ids`. Cada
+  propuesta pasada/sin fecha incluye además `requires_special_verification`
+  verdadero y un `verification_notice` explícito para la futura UI. Son avisos
+  de verificación administrativa especial, no bloqueos por fecha.
+- Los resultados `validated` coherentes se preservan por defecto, incluidos
+  10-0 reales. Sus reportes históricos se conservan aunque reflejen un conflicto
+  que fue resuelto posteriormente mediante validación administrativa. Los
+  reportes en partidos sin resolver bloquean; la autoría debe corresponder al
+  lado registrado. Una solicitud pendiente bloquea incluso si hay resultado;
+  una pareja coherente de solicitudes `validated` es historia que se conserva.
+- Sólo `legacyAnnulledIds` identifica resultados artificiales heredados: deben
+  ser partidos validados coherentes de esa entrada. No hay inferencia por tanteo.
+  La selección forma parte de la previsualización y de su digest.
+- Cualquier ronda de Copa de la categoría o resultado oficial activo de Liga
+  o Copa rechaza la operación mediante los guards existentes. No hay bypass.
+- La huella SHA-256 usa JSON canónico versionado: claves de objetos ordenadas,
+  filas ordenadas por ID, valores crudos de persistencia y decisión completa.
+  Cubre categoría/campeonato, entradas, equipos/miembros, inscripciones,
+  identidades de jugadores, rondas, fixtures, tanteos, ganadores y actores,
+  reportes/reprogramaciones completos y retiradas/evidencia existentes. Incluye
+  también filas de la categoría que pueden invalidar conservadoramente un
+  preview aunque no cambien el conjunto final. El estado oficial se revalida
+  separadamente mediante el guard al confirmar.
+  La versión 2 incluye la clasificación temporal y los requisitos de
+  verificación. No incorpora la hora de evaluación como valor volátil: el
+  digest cambia al cambiar una clasificación, por ejemplo al alcanzar la hora
+  programada, pero es estable mientras se mantengan los hechos y la decisión.
+- `confirm(categoryId, entryId, actor, reason, expectedDigest,
+  confirmAllNotPlayed, confirmedNotPlayedIds, affectedPlayerId = null,
+  legacyAnnulledIds = [], attestPastOrUndatedNotPlayed = false)` exige
+  administrador activo, motivo no vacío, digest y `confirmAllNotPlayed = true`:
+  declaración explícita de que **todos** los partidos propuestos no se jugaron.
+  Exige también la devolución íntegra de los IDs de `proposed_not_played`,
+  incluso si el conjunto está vacío: es una devolución del conjunto completo,
+  no una selección mediante casillas por partido. El servicio vuelve a derivar
+  el conjunto y rechaza omisiones, IDs adicionales, duplicados y selección
+  legacy distinta de la previsualizada.
+- Si hay propuestas pasadas o sin fecha, exige adicionalmente
+  `attestPastOrUndatedNotPlayed = true`: acreditación expresa, tras verificación
+  administrativa especial, de que tampoco se disputaron esos partidos. Una
+  declaración no sustituye a la otra. Ninguna permite saltar bloqueos por
+  reportes, resultados o reprogramaciones. Si el tiempo o una escritura cambian
+  la clasificación/digest, se requiere una nueva previsualización y confirmación.
+
+La confirmación usa `DB::transaction` y `lockForParticipantMutation`: categoría
+→ resultados oficiales vigentes → rondas/partidos → entradas/equipos/miembros.
+Después relee con locks las filas de competición y evidencia, inscripciones y
+jugadores; revalida el administrador, la elegibilidad y la huella. Escribe una
+única retirada y, **antes** de limpiar cada partido cambiado, la evidencia
+tipada con todos sus valores previos. Cambia a `cancelled` tanto los
+`not_played` como los `legacy_annulled`, con tanteos, ganador y actores vivos
+nulos. Finalmente marca la entrada `withdrawn`; cualquier fallo revierte todo.
+No toca reportes, reprogramaciones, inscripciones, equipos ni miembros.
+
+Una cancelación preexistente coherente se conserva sin evidencia nueva,
+incluida una anulación legacy documentada por una retirada anterior, con sus
+reportes históricos. Un reintento con el mismo digest, actor, motivo normalizado,
+miembro y ambos conjuntos devuelve la retirada original sin escribir. Un
+reintento diferente, o una discrepancia entre estado de entrada y existencia de
+su retirada, se rechaza; no se repara historia implícitamente.
+La acreditación especial sigue siendo obligatoria en reintentos que la
+requirieron. Su requisito se evalúa usando `withdrawn_at`, guardado como el
+instante original de decisión: un partido entonces futuro no exige una nueva
+acreditación sólo porque el reintento llegue días después. La huella confirmada
+vincula los avisos y requisitos originales; no se añade columna ni migración.
+
+**Bloqueos sin resolución administrativa actual:** una solicitud de
+reprogramación pendiente (`pending_reschedule`) puede impedir la retirada; el
+flujo actual permite su acuerdo entre participantes, pero no ofrece una
+resolución administrativa auditada. Un reporte huérfano que persiste en un
+partido `scheduled`/`postponed` o cancelado sin anulación legacy documentada
+también bloquea (`unresolved_reports`): los reportes son evidencia inmutable y
+el flujo de conflictos sólo resuelve partidos `under_review` con un resultado
+real. No existe un flujo administrativo seguro que cierre estos reportes
+huérfanos como incidencia sin jugar. No se promete que todos los bloqueos puedan
+resolverse hoy. G0.2b mantiene el rechazo conservador y nunca fabrica un tanteo
+ni elimina reportes para permitir una retirada.
+
+**Dependencia obligatoria G0.4:** antes de activar el flujo de retiradas, debe
+existir un mecanismo administrativo auditado para resolver solicitudes
+pendientes y reportes huérfanos, preservando su evidencia y sin resultados
+fabricados. Debe distinguir resolución de incidencia y partido genuinamente
+jugado; no se implementa ese mecanismo en G0.2b.
+
+**Límite de aislamiento:** se recomienda invocar `confirm` como transacción
+propia. En una transacción externa MariaDB `REPEATABLE READ`, el llamador debe
+adquirir el lock de categoría antes de su primera lectura consistente. Los
+savepoints no renuevan ese snapshot. La modalidad/campeonato se lee sin lock
+para no invertir el orden del writer de campeonato (campeonato → categorías);
+un snapshot externo previo puede observar esa información antigua. Las filas
+mutables de competición/evidencia sí se releen con lecturas actuales `FOR
+UPDATE`, también en reintentos; eso no elimina el límite de la modalidad.
+
+G0.2c debe proteger explícitamente todos los writers de resultados, reportes y
+reprogramaciones frente a entradas retiradas, bajo locks compatibles: el lock
+de esta transacción no impide que un writer actual actúe **después** del commit.
+G0.2b prueba carreras con cambios que se confirman antes de la retirada, pero
+no acredita esa protección posterior. G0.3 debe adaptar rankings de categoría/
+campeonato y política de oficialización preservando temporada/histórico; G0.4
+aportará el flujo administrativo y la presentación. La funcionalidad sigue
+inactiva para usuarios y no desplegada.
+
+### Flujo futuro y presentación (G0.4)
 
 El administrador elige «Registrar
 abandono» sobre un jugador o una pareja; la previsualización propone cerrar

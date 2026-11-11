@@ -3643,3 +3643,109 @@ No se ejecutaron migraciones sobre bases de desarrollo, staging o producción,
 ni se hicieron operaciones Git de escritura o despliegues. Los cambios de la
 remediación se limitan a la migración, su suite y `01-domain.md`, `05-testing.md`
 y ADR-062 en `07-decisions.md`; se conserva el resto del árbol G0.2a previo.
+
+## G0.2b — Servicio interno de retirada transaccional
+
+Implementación local pendiente de revisión independiente, sin despliegue ni
+llamador operacional. Contrato: ADR-062 y `01-domain.md`, «Servicio interno
+transaccional (G0.2b)». No se ha activado la funcionalidad de retiradas.
+
+Pruebas focales en MariaDB 11.4 aislada:
+
+- `CategoryEntryWithdrawalServiceTest`: individuales y dobles, ambos miembros
+  posibles y miembro desconocido; retirada sin fixtures; confirmación única de
+  varios `scheduled`/`postponed`; conservación de cancelaciones previas sin
+  evidencia inventada, incluso al retirarse después el rival; conservación de
+  entradas, inscripciones, equipos, miembros, reportes y reprogramaciones.
+- Propuestas futuras, pasadas y sin fecha para ambos estados, con declaración
+  colectiva obligatoria y acreditación adicional de verificación especial
+  para pasados/sin fecha. Una propuesta mixta se confirma de una vez, con el
+  conjunto completo derivado en backend; se rechazan omisiones y declaraciones
+  incompletas o contradictorias.
+- Conservación íntegra de resultados genuinos, incluidos 10-0, y reportes
+  históricos de conflictos resueltos por validación; anulación legacy sólo
+  seleccionada explícitamente, con estado/tanteos/ganador/actores previos
+  tipados, incluidos actores nulos, sin inferir valores ausentes.
+- Bloqueo de `submitted`, `under_review`, resultados parciales, ganadores y
+  coordenadas incoherentes y autoría residual de resultado,
+  reportes sin resolver o con autoría ajena al lado y solicitudes pendientes o
+  inconsistentes; Copa aun sin partidos; guard oficial de Liga y Copa.
+- Hora civil Madrid con `app.timezone = UTC`: invierno/verano, medianoche con
+  fecha UTC distinta, justo antes/en/después del inicio y fechas válidas junto
+  a los cambios CET/CEST. Se comprueban hora ISO/offset, clasificación y valor
+  crudo de base de datos sin alterar el almacenamiento. El cambio de futuro a
+  pasado invalida el digest, incluso sin escrituras entre preview y confirm.
+- Preview sin escrituras: dos lecturas idénticas con futuros/pasados/sin fecha,
+  selección legacy y una solicitud bloqueante; snapshot de 14 tablas idéntico,
+  sin DML, DDL ni `FOR UPDATE` en las consultas observadas.
+- Identidad/categoría/modalidad, estado de entrada e inscripción, pertenencia
+  del miembro y composición de pareja; equipo legacy con categoría ajena;
+  discrepancias entre `withdrawn` y existencia de retirada; administrador
+  activo, motivo y confirmación obligatorios, conjuntos incompletos/adicionales/
+  duplicados, digest caducado y selección legacy distinta de la previsualizada.
+- Estabilidad del digest y rechazo tras cambiar tanteos, ganador, actores,
+  reportes, solicitudes, rondas, fixtures, entradas, equipo o miembros;
+  reintento exacto sin duplicar retirada/evidencia y reintentos incompatibles.
+- Fallo inyectado en la **segunda** escritura de evidencia: revierte la primera
+  evidencia, el partido ya cancelado y la retirada, sin alterar el resto de la
+  historia ni el estado original de la entrada, también tras acreditar una
+  propuesta mixta pasada/sin fecha.
+- `CategoryEntryWithdrawalConcurrencyTest` y su worker dedicado: cinco carreras
+  reales con procesos PHP distintos y espera observada en el `FOR UPDATE` de
+  categoría de MariaDB. Un primer writer mantiene su transacción abierta;
+  el segundo establece además un snapshot externo anterior al commit. Tras
+  liberar el primero, el segundo observa el resultado validado, reporte u
+  oficialización nuevos y rechaza la confirmación, devuelve la retirada ya
+  creada en un reintento idéntico o rechaza el reintento de motivo distinto.
+
+Comando focal oficial:
+
+```bash
+bash backend/scripts/run-tests.sh --filter='CategoryEntryWithdrawal(Service|Concurrency)Test|CompetitionScheduleDateTimeContractTest'
+```
+
+Evidencia de la implementación inicial, **anterior a la revisión independiente
+y a esta remediación**: focal 70 tests / 322 aserciones / 3,43 s y suite backend
+completa 2.425 tests / 21.743 aserciones / 168,38 s, ambas PASS. Esta evidencia
+no acreditaba la interpretación local de fechas ni el contrato aprobado para
+pasados/sin fecha, corregidos en la remediación.
+Las primeras ejecuciones detectaron fixtures con estado aleatorio de la factory
+y comparaciones entre modelos recién insertados y recargados; se corrigieron
+los datos/comparaciones de prueba antes del resultado final.
+
+Validación focal final de la remediación de revisión independiente:
+**99 tests / 756 aserciones / 5,09 s — PASS**, incluyendo los siete tests del
+contrato de fechas de competición y las cinco carreras G0.2b originales sin
+modificar. Cubre seis combinaciones de estado/fecha, trece límites temporales,
+confirmación mixta, caducidad por paso del tiempo, preview sin escrituras,
+rollback tras la acreditación especial y persistencia de bloqueos aun con ambas
+declaraciones afirmadas. Los reintentos de propuestas originalmente futuras
+siguen siendo idempotentes cuando se convierten en pasadas; los que requirieron
+acreditación especial no la omiten en el reintento.
+
+Suite backend completa posterior a la remediación mediante
+`bash backend/scripts/run-tests.sh`, sobre MariaDB aislada y con salida 0:
+**2.447 tests / 22.034 aserciones / 192,76 s — PASS**, sin fallos ni advertencias
+del runner.
+
+Pint dirigido (`--test`) y `php -l` de los cinco PHP afectados: PASS.
+`git diff --check` y comprobación explícita de UTF-8, LF, ausencia de BOM y
+espacios finales, incluidos archivos nuevos sin seguimiento: PASS.
+
+**Límite conservado:** los locks de G0.2b serializan esta operación, pero no
+impiden escrituras futuras tras su commit. G0.2c debe añadir guards de retirada
+a todos los writers de resultados/reportes/reprogramaciones y probar el orden
+inverso de las carreras (retirada confirma primero, writer intenta escribir
+después). La prueba de snapshot externo acredita lecturas actuales de filas
+mutables, no renueva el snapshot de modalidad/campeonato de una transacción
+ambiental `REPEATABLE READ`; el requisito del llamador está documentado en
+`01-domain.md`. G0.3 y G0.4 siguen pendientes; no se han cambiado rankings,
+oficialización, rutas, comandos ni presentación.
+
+**Dependencia obligatoria G0.4:** las solicitudes de reprogramación pendientes
+y los reportes huérfanos que persisten fuera de un partido resuelto pueden
+impedir la retirada sin que exista hoy una vía administrativa segura para
+cerrar esas incidencias. Las pruebas preservan el bloqueo y toda su evidencia,
+incluso cuando ambas declaraciones de confirmación son verdaderas. G0.4 debe
+aportar su resolución administrativa auditada, sin resultados inventados ni
+destrucción de reportes o trazabilidad. G0.2b no implementa ese mecanismo.

@@ -9,7 +9,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * Evidence of a competitive withdrawal (G0.2a). Its entry carries the
  * `withdrawn` status; the pairing is maintained by the withdrawal service, not
- * by the database. Persistence only: no workflow creates these rows yet.
+ * by the database. Only the internal withdrawal service writes these rows;
+ * there is no operational caller until the remaining withdrawal gates close.
  */
 class CategoryEntryWithdrawal extends Model
 {

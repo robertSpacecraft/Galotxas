@@ -1,0 +1,404 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\OfficialResultMutationImpact;
+use App\Exceptions\CategoryEntryIntegrityException;
+use App\Models\Category;
+use App\Models\CategoryEntry;
+use App\Models\CategoryEntryWithdrawal;
+use App\Models\CategoryEntryWithdrawalMatch;
+use App\Models\CategoryOfficialResult;
+use App\Models\GameMatch;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Internal only: no operational caller until G0.2c, G0.3 and G0.4 are complete.
+ *
+ * A caller using an ambient transaction must acquire the category lock before
+ * its first consistent read (notably championship modality). Savepoints cannot
+ * reset an existing REPEATABLE READ snapshot. Mutable competition/evidence rows
+ * are reread with current, locking reads during confirmation.
+ */
+class CategoryEntryWithdrawalService
+{
+    private const RESULT_FIELDS = ['home_score', 'away_score', 'winner_entry_id', 'submitted_by', 'validated_by'];
+
+    private const SCHEDULE_TIMEZONE = 'Europe/Madrid';
+
+    public function __construct(
+        private readonly CategoryEntryService $entries,
+        private readonly OfficialResultMutationGuard $guard,
+    ) {}
+
+    /**
+     * Read-only summary. IDs are sorted; legacy selection is explicit and bound
+     * into the digest. Dates describe the proposal, never whether it was played.
+     *
+     * @param  list<int>  $legacyAnnulledIds
+     * @return array{category_id: int, entry_id: int, affected_player_id: ?int, legacy_annulled_ids: list<int>, schedule_timezone: string, preserved: array, proposed_not_played: array, proposed_legacy_annulled: array, cancelled: array, blocked: array, special_verification_match_ids: list<int>, requires_special_verification: bool, eligible: bool, digest: string}
+     */
+    public function preview(int $categoryId, int $entryId, ?int $affectedPlayerId = null, array $legacyAnnulledIds = []): array
+    {
+        $legacyAnnulledIds = $this->ids($legacyAnnulledIds);
+
+        return DB::transaction(function () use ($categoryId, $entryId, $affectedPlayerId, $legacyAnnulledIds): array {
+            $category = Category::query()->findOrFail($categoryId);
+            $this->guard->assertAllowed(new OfficialResultLock(
+                $category,
+                CategoryOfficialResult::query()->where('category_id', $categoryId)->where('status', 'official')->get(),
+            ), OfficialResultMutationImpact::PARTICIPANTS);
+
+            $state = $this->snapshot($categoryId, $entryId, false);
+
+            return $this->analyse($state, $entryId, $affectedPlayerId, $legacyAnnulledIds, CarbonImmutable::now());
+        });
+    }
+
+    /**
+     * Round-trip the complete proposed_not_played IDs; these attest to the whole
+     * set, rather than selecting fixtures. The service derives all changes again.
+     * An empty set also requires explicit confirmation. Exact retries return the
+     * original record; different actor/reason/member/digest/sets fail closed.
+     * Past/undated proposals additionally require an explicit attestation after
+     * administrative verification; this never bypasses a result/report blocker.
+     *
+     * @param  list<int>  $confirmedNotPlayedIds
+     * @param  list<int>  $legacyAnnulledIds
+     */
+    public function confirm(
+        int $categoryId,
+        int $entryId,
+        User $actor,
+        string $reason,
+        string $expectedDigest,
+        bool $confirmAllNotPlayed,
+        array $confirmedNotPlayedIds,
+        ?int $affectedPlayerId = null,
+        array $legacyAnnulledIds = [],
+        bool $attestPastOrUndatedNotPlayed = false,
+    ): CategoryEntryWithdrawal {
+        $reason = trim($reason);
+        $this->require($reason !== '' && preg_match('/[^\s]/u', $reason) === 1, 'El motivo de retirada es obligatorio.');
+        $this->require($confirmAllNotPlayed, 'Debes confirmar expresamente que todos los partidos propuestos no se disputaron.');
+        $this->require(preg_match('/^[a-f0-9]{64}$/D', $expectedDigest) === 1, 'La huella de previsualización no es válida.');
+        $confirmedNotPlayedIds = $this->ids($confirmedNotPlayedIds);
+        $legacyAnnulledIds = $this->ids($legacyAnnulledIds);
+
+        return DB::transaction(function () use ($categoryId, $entryId, $actor, $reason, $expectedDigest, $confirmedNotPlayedIds, $affectedPlayerId, $legacyAnnulledIds, $attestPastOrUndatedNotPlayed): CategoryEntryWithdrawal {
+            $category = new Category;
+            $category->id = $categoryId;
+            $this->entries->lockForParticipantMutation($category);
+            $state = $this->snapshot($categoryId, $entryId, true);
+            $entry = $this->identity($state, $entryId, $affectedPlayerId);
+            $this->assertNoCup($state);
+            $currentActor = User::query()->whereKey($actor->id)->lockForUpdate()->first();
+            $this->require($currentActor !== null && $currentActor->active && $currentActor->role === 'admin', 'La retirada requiere un administrador activo.');
+
+            $withdrawals = collect($state['withdrawals'])->where('category_entry_id', $entryId);
+            $this->require(($entry['status'] === CategoryEntryService::WITHDRAWN) === ($withdrawals->count() === 1), 'El estado de la entrada y su retirada no son coherentes.');
+            if ($withdrawals->isNotEmpty()) {
+                $existing = $withdrawals->sole();
+                $evidence = collect($state['withdrawal_matches'])->where('withdrawal_id', $existing['id']);
+                $this->require(
+                    $existing['confirmed_digest'] === $expectedDigest
+                    && (int) $existing['actor_user_id'] === (int) $actor->id
+                    && $existing['reason'] === $reason
+                    && $existing['affected_player_id'] === $affectedPlayerId
+                    && $this->ids($evidence->where('action', 'not_played')->pluck('game_match_id')->all()) === $confirmedNotPlayedIds
+                    && $this->ids($evidence->where('action', 'legacy_annulled')->pluck('game_match_id')->all()) === $legacyAnnulledIds,
+                    'La confirmación no coincide con la retirada ya registrada.',
+                );
+                // Replay against the original decision time: a future fixture
+                // becoming overdue later must not invalidate an exact retry.
+                $originalDecisionTime = CarbonImmutable::parse($existing['withdrawn_at'], config('app.timezone'));
+                $requiresSpecialVerification = $evidence->where('action', 'not_played')->contains(function (array $row) use ($state, $originalDecisionTime): bool {
+                    $match = collect($state['matches'])->firstWhere('id', $row['game_match_id']);
+
+                    return $this->scheduleTiming($match, $originalDecisionTime)['schedule_timing'] !== 'future';
+                });
+                $this->assertSpecialAttestation($requiresSpecialVerification, $attestPastOrUndatedNotPlayed);
+
+                return CategoryEntryWithdrawal::query()->lockForUpdate()->findOrFail($existing['id']);
+            }
+
+            $decisionTime = CarbonImmutable::now();
+            $preview = $this->analyse($state, $entryId, $affectedPlayerId, $legacyAnnulledIds, $decisionTime);
+            $this->require(hash_equals($preview['digest'], $expectedDigest), 'La previsualización ha caducado; vuelve a previsualizar.');
+            $this->require($preview['eligible'], 'Hay partidos bloqueados que deben resolverse antes de retirar la entrada.');
+            $this->require(array_column($preview['proposed_not_played'], 'id') === $confirmedNotPlayedIds, 'La confirmación no coincide con el conjunto completo propuesto.');
+            $this->assertSpecialAttestation($preview['requires_special_verification'], $attestPastOrUndatedNotPlayed);
+
+            $withdrawal = CategoryEntryWithdrawal::query()->create([
+                'category_entry_id' => $entryId,
+                'actor_user_id' => $actor->id,
+                'affected_player_id' => $affectedPlayerId,
+                'reason' => $reason,
+                'confirmed_digest' => $expectedDigest,
+                'withdrawn_at' => $decisionTime,
+            ]);
+            foreach (array_merge($preview['proposed_not_played'], $preview['proposed_legacy_annulled']) as $proposal) {
+                $match = collect($state['matches'])->firstWhere('id', $proposal['id']);
+                $evidence = [
+                    'withdrawal_id' => $withdrawal->id,
+                    'game_match_id' => $match['id'],
+                    'action' => $proposal['action'],
+                    'previous_status' => $match['status'],
+                ];
+                foreach (self::RESULT_FIELDS as $field) {
+                    $evidence['previous_'.$field] = $match[$field];
+                }
+                CategoryEntryWithdrawalMatch::query()->create($evidence);
+                GameMatch::query()->lockForUpdate()->findOrFail($match['id'])->update(array_merge(
+                    ['status' => 'cancelled'], array_fill_keys(self::RESULT_FIELDS, null),
+                ));
+            }
+            CategoryEntry::query()->lockForUpdate()->findOrFail($entryId)->update(['status' => CategoryEntryService::WITHDRAWN]);
+
+            return $withdrawal;
+        });
+    }
+
+    private function analyse(array $state, int $entryId, ?int $affectedPlayerId, array $legacyIds, CarbonImmutable $asOf): array
+    {
+        $entry = $this->identity($state, $entryId, $affectedPlayerId);
+        $this->require($entry['status'] === CategoryEntryService::APPROVED && ! collect($state['withdrawals'])->contains('category_entry_id', $entryId), 'La entrada no está aprobada o ya tiene una retirada.');
+        $this->assertNoCup($state);
+        $summary = [
+            'category_id' => $entry['category_id'], 'entry_id' => $entryId,
+            'affected_player_id' => $affectedPlayerId, 'legacy_annulled_ids' => $legacyIds,
+            'schedule_timezone' => self::SCHEDULE_TIMEZONE,
+            'preserved' => [], 'proposed_not_played' => [], 'proposed_legacy_annulled' => [], 'cancelled' => [], 'blocked' => [],
+        ];
+        $involved = collect($state['matches'])->filter(fn (array $match): bool => in_array($entryId, [$match['home_entry_id'], $match['away_entry_id']], true));
+        $this->require(collect($legacyIds)->diff($involved->where('status', 'validated')->pluck('id'))->isEmpty(), 'Sólo se pueden seleccionar resultados validados de esta entrada para anulación legacy.');
+        foreach ($involved as $match) {
+            $reason = $this->matchBlocker($state, $match);
+            $item = array_diff_key($match, array_flip(['occupancy_guard', 'created_at', 'updated_at']));
+            $item += $this->scheduleTiming($match, $asOf);
+            $item['reports'] = collect($state['reports'])->where('game_match_id', $match['id'])->values()->all();
+            $item['reschedule_requests'] = collect($state['requests'])->where('game_match_id', $match['id'])->values()->all();
+            if ($reason !== null) {
+                $summary['blocked'][] = $item + ['reason' => $reason];
+            } elseif ($match['status'] === 'validated') {
+                $selected = in_array($match['id'], $legacyIds, true);
+                $summary[$selected ? 'proposed_legacy_annulled' : 'preserved'][] = $item + ['action' => $selected ? 'legacy_annulled' : 'preserve'];
+            } elseif ($match['status'] === 'cancelled') {
+                $summary['cancelled'][] = $item;
+            } else {
+                $requiresSpecialVerification = $item['schedule_timing'] !== 'future';
+                $summary['proposed_not_played'][] = $item + [
+                    'action' => 'not_played',
+                    'requires_special_verification' => $requiresSpecialVerification,
+                    'verification_notice' => $requiresSpecialVerification
+                        ? 'Fecha pasada o ausente: requiere verificación administrativa especial de que no se disputó.'
+                        : null,
+                ];
+            }
+        }
+        $summary['special_verification_match_ids'] = array_column(array_filter($summary['proposed_not_played'], fn (array $proposal): bool => $proposal['requires_special_verification']), 'id');
+        $summary['requires_special_verification'] = $summary['special_verification_match_ids'] !== [];
+        $summary['eligible'] = $summary['blocked'] === [];
+        $summary['digest'] = hash('sha256', json_encode($this->canonical(['version' => 2, 'state' => $state, 'decision' => $summary]), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+
+        return $summary;
+    }
+
+    private function scheduleTiming(array $match, CarbonImmutable $asOf): array
+    {
+        // Raw database components are Madrid civil time, even when app.timezone
+        // is UTC. Parse in that zone; never convert them from a UTC instant.
+        $scheduledAt = $match['scheduled_date'] === null
+            ? null
+            : CarbonImmutable::parse($match['scheduled_date'], self::SCHEDULE_TIMEZONE);
+
+        return [
+            'scheduled_at' => CompetitionScheduleDateTimeFormatter::format($scheduledAt),
+            // At the exact start instant, include the fixture in special review.
+            'schedule_timing' => $scheduledAt === null ? 'undated' : ($scheduledAt->lte($asOf) ? 'past' : 'future'),
+        ];
+    }
+
+    private function assertSpecialAttestation(bool $required, bool $attested): void
+    {
+        $this->require(! $required || $attested, 'Debes acreditar expresamente, tras su verificación administrativa especial, que los partidos con fecha pasada o ausente no se disputaron.');
+    }
+
+    private function identity(array $state, int $entryId, ?int $affectedPlayerId): array
+    {
+        $entry = collect($state['entries'])->firstWhere('id', $entryId);
+        $this->require($entry !== null && $entry['category_id'] === $state['category'][0]['id'], 'La entrada no pertenece a la categoría indicada.');
+        $singles = $state['championship'][0]['type'] === 'singles';
+        $this->require(in_array($state['championship'][0]['type'], ['singles', 'doubles'], true), 'La modalidad no es válida.');
+        $this->require($singles
+            ? $entry['entry_type'] === 'player' && $entry['player_id'] !== null && $entry['team_id'] === null
+            : $entry['entry_type'] === 'team' && $entry['team_id'] !== null && $entry['player_id'] === null,
+            'La identidad de la entrada no coincide con la modalidad.');
+        $players = [$entry['player_id']];
+        if (! $singles) {
+            $team = collect($state['teams'])->firstWhere('id', $entry['team_id']);
+            $this->require($team !== null && $team['category_id'] === $entry['category_id'], 'El equipo no pertenece a esta categoría.');
+            $members = collect($state['members'])->where('team_id', $entry['team_id']);
+            $players = $members->pluck('player_id')->all();
+            $this->require(count($players) === 2 && count(array_unique($players)) === 2 && $members->pluck('role_in_team')->sort()->values()->all() === ['back', 'front'], 'La composición del equipo no es coherente.');
+        }
+        $this->require($affectedPlayerId === null || in_array($affectedPlayerId, $players, true), 'El jugador afectado no pertenece a la entrada.');
+        foreach ($players as $playerId) {
+            $this->require(collect($state['players'])->contains('id', $playerId)
+                && collect($state['registrations'])->where('player_id', $playerId)->where('status', 'approved')->count() === 1,
+                'Los participantes deben conservar su inscripción aprobada en la categoría.');
+        }
+
+        return $entry;
+    }
+
+    private function assertNoCup(array $state): void
+    {
+        $this->require(! collect($state['rounds'])->contains(fn (array $round): bool => $round['type'] === 'cup' || $round['phase'] === 'cup'), 'No se puede retirar una entrada cuando existe una ronda de Copa.');
+    }
+
+    private function matchBlocker(array $state, array $match): ?string
+    {
+        $round = collect($state['rounds'])->firstWhere('id', $match['round_id']);
+        $entries = collect($state['entries'])->keyBy('id');
+        if ($round === null || $round['category_id'] !== $state['category'][0]['id']
+            || $round['type'] !== 'league' || ! in_array($round['phase'], [null, 'league'], true)
+            || ! in_array($round['stage'], [null, 'matchday'], true)
+            || $match['home_entry_id'] === $match['away_entry_id']) {
+            return 'inconsistent_fixture';
+        }
+        foreach (['home_entry_id', 'away_entry_id'] as $side) {
+            $entry = $entries->get($match[$side]);
+            if ($entry === null || $entry['category_id'] !== $round['category_id'] || ! in_array($entry['status'], ['approved', 'withdrawn'], true)) {
+                return 'inconsistent_participants';
+            }
+            try {
+                $this->identity($state, $entry['id'], null);
+            } catch (CategoryEntryIntegrityException) {
+                return 'inconsistent_participants';
+            }
+            if (($entry['status'] === 'withdrawn') !== (collect($state['withdrawals'])->where('category_entry_id', $entry['id'])->count() === 1)) {
+                return 'inconsistent_participants';
+            }
+        }
+        $requests = collect($state['requests'])->where('game_match_id', $match['id']);
+        if ($requests->contains(fn (array $request): bool => $request['status'] !== 'validated')) {
+            return 'pending_reschedule';
+        }
+        if ($requests->isNotEmpty() && ($requests->count() !== 2
+            || $requests->pluck('side')->sort()->values()->all() !== ['away', 'home']
+            || $requests->pluck('requested_scheduled_date')->unique()->count() !== 1
+            || $requests->pluck('requested_venue_id')->unique()->count() !== 1
+            || $requests->contains(fn (array $request): bool => ! $this->sideContainsAuthor($state, $match, $request)))) {
+            return 'inconsistent_reschedule';
+        }
+        if (in_array($match['status'], ['submitted', 'under_review'], true)) {
+            return 'unresolved_result';
+        }
+        $reports = collect($state['reports'])->where('game_match_id', $match['id']);
+        $previousWithdrawal = collect($state['withdrawal_matches'])->firstWhere('game_match_id', $match['id']);
+        // A validated live result resolves its historical reports, including a
+        // conflict later adjudicated by an administrator. An earlier withdrawal
+        // also retains its immutable reports when the other entry later leaves.
+        $resolvedReports = $match['status'] === 'validated'
+            || ($match['status'] === 'cancelled' && ($previousWithdrawal['action'] ?? null) === 'legacy_annulled');
+        if ($reports->isNotEmpty() && (! $resolvedReports
+            || $reports->pluck('side')->unique()->count() !== $reports->count()
+            || $reports->contains(fn (array $report): bool => ! $this->sideContainsAuthor($state, $match, $report)))) {
+            return 'unresolved_reports';
+        }
+        if ($previousWithdrawal !== null && $match['status'] !== 'cancelled') {
+            return 'inconsistent_withdrawal_evidence';
+        }
+        if ($match['status'] === 'validated') {
+            if ($match['home_score'] === null || $match['away_score'] === null
+                || min($match['home_score'], $match['away_score']) < 0 || $match['home_score'] === $match['away_score']
+                || $match['winner_entry_id'] !== ($match['home_score'] > $match['away_score'] ? $match['home_entry_id'] : $match['away_entry_id'])) {
+                return 'inconsistent_validated_result';
+            }
+
+            return null;
+        }
+        if (! in_array($match['status'], ['scheduled', 'postponed', 'cancelled'], true)
+            || collect(self::RESULT_FIELDS)->contains(fn (string $field): bool => $match[$field] !== null)) {
+            return 'ambiguous_result';
+        }
+
+        return null;
+    }
+
+    private function sideContainsAuthor(array $state, array $match, array $evidence): bool
+    {
+        if (! in_array($evidence['side'], ['home', 'away'], true)) {
+            return false;
+        }
+        $entry = collect($state['entries'])->firstWhere('id', $match[$evidence['side'].'_entry_id']);
+        $playerIds = $entry['entry_type'] === 'player'
+            ? [$entry['player_id']]
+            : collect($state['members'])->where('team_id', $entry['team_id'])->pluck('player_id')->all();
+        $player = collect($state['players'])->firstWhere('id', $evidence['player_id']);
+
+        return in_array($evidence['player_id'], $playerIds, true) && $player !== null && $player['user_id'] === $evidence['user_id'];
+    }
+
+    /** Raw, deterministically ordered values avoid model casts/accessors in hashes. */
+    private function snapshot(int $categoryId, int $entryId, bool $lock): array
+    {
+        $read = function (Builder $query, bool $current = true) use ($lock): array {
+            return ($lock && $current ? $query->lockForUpdate() : $query)->orderBy('id')->get()->map(fn ($row): array => (array) $row)->all();
+        };
+        $state['category'] = $read(DB::table('categories')->where('id', $categoryId));
+        // Do not invert the championship writer's championship -> category order.
+        $state['championship'] = $read(DB::table('championships')->where('id', $state['category'][0]['championship_id']), false);
+        $state['rounds'] = $read(DB::table('rounds')->where('category_id', $categoryId));
+        $state['matches'] = $read(DB::table('game_matches')->where(fn (Builder $query) => $query
+            ->whereIn('round_id', array_column($state['rounds'], 'id'))->orWhere('home_entry_id', $entryId)->orWhere('away_entry_id', $entryId)));
+        $state['entries'] = $read(DB::table('category_entries')->where(fn (Builder $query) => $query->where('category_id', $categoryId)
+            ->orWhereIn('id', array_merge(array_column($state['matches'], 'home_entry_id'), array_column($state['matches'], 'away_entry_id')))));
+        $state['teams'] = $read(DB::table('teams')->where(fn (Builder $query) => $query->where('category_id', $categoryId)->orWhereIn('id', array_column($state['entries'], 'team_id'))));
+        $state['members'] = $read(DB::table('team_members')->whereIn('team_id', array_column($state['teams'], 'id')));
+        $state['registrations'] = $read(DB::table('category_registrations')->where('category_id', $categoryId));
+        $state['players'] = $read(DB::table('players')->select('id', 'user_id', 'active')->whereIn('id', array_merge(array_column($state['entries'], 'player_id'), array_column($state['members'], 'player_id'))));
+        $matchIds = array_column($state['matches'], 'id');
+        $state['reports'] = $read(DB::table('match_result_reports')->whereIn('game_match_id', $matchIds));
+        $state['requests'] = $read(DB::table('match_reschedule_requests')->whereIn('game_match_id', $matchIds));
+        $state['withdrawals'] = $read(DB::table('category_entry_withdrawals')->whereIn('category_entry_id', array_column($state['entries'], 'id')));
+        $state['withdrawal_matches'] = $read(DB::table('category_entry_withdrawal_matches')->where(fn (Builder $query) => $query->whereIn('withdrawal_id', array_column($state['withdrawals'], 'id'))->orWhereIn('game_match_id', $matchIds)));
+
+        return $state;
+    }
+
+    private function canonical(array $value): array
+    {
+        if (! array_is_list($value)) {
+            ksort($value, SORT_STRING);
+        }
+        foreach ($value as &$item) {
+            if (is_array($item)) {
+                $item = $this->canonical($item);
+            }
+        }
+
+        return $value;
+    }
+
+    /** @return list<int> */
+    private function ids(array $ids): array
+    {
+        $this->require(array_is_list($ids) && count(array_unique($ids, SORT_REGULAR)) === count($ids)
+            && collect($ids)->every(fn ($id): bool => is_int($id) && $id > 0), 'El conjunto de partidos debe contener identificadores enteros únicos.');
+        sort($ids, SORT_NUMERIC);
+
+        return $ids;
+    }
+
+    private function require(bool $condition, string $message): void
+    {
+        if (! $condition) {
+            throw new CategoryEntryIntegrityException($message, 'withdrawal');
+        }
+    }
+}

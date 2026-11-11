@@ -2910,7 +2910,7 @@ Consecuencias:
 
 # ADR-062 — Retirada competitiva de participantes: persistencia e integridad (G0.2a)
 
-Estado: Aceptada (G0.2a implementado y verificado localmente; sin flujo que cree retiradas; no desplegado)
+Estado: Aceptada (G0.2a y servicio interno G0.2b implementados; sin llamador operacional; no desplegado)
 
 Fecha: 2026-11-08
 
@@ -2971,7 +2971,7 @@ Decisión:
   previa permite una rectificación auditada futura, que no forma parte de esta
   decisión.
 
-Flujo administrativo futuro (G0.2b/G0.4):
+Servicio interno G0.2b y flujo administrativo futuro G0.4:
 - El administrador selecciona un jugador o una pareja y elige «Registrar
   abandono». El sistema previsualiza todos los partidos afectados y propone
   cerrar como «no disputado por retirada» los no resueltos y sin reportar. El
@@ -2979,9 +2979,38 @@ Flujo administrativo futuro (G0.2b/G0.4):
   partido.
 - Un partido sin resultado registrado no es necesariamente un partido no
   jugado. Los partidos `submitted`, `under_review`, incoherentes o ambiguos
-  bloquean la confirmación hasta resolverse por los flujos existentes.
+  bloquean la confirmación. No todos los bloqueos tienen hoy una resolución
+  administrativa segura: solicitudes pendientes y reportes huérfanos requieren
+  el mecanismo auditado obligatorio de G0.4 descrito más abajo.
 - G0.2b ejecuta la retirada confirmada de forma atómica, con el orden de locks
   canónico, el guard de resultados oficiales y la huella de la previsualización.
+  El contrato implementado se describe en `01-domain.md`, «Servicio interno
+  transaccional (G0.2b)»: preview read-only, confirmación del conjunto completo,
+  anulación legacy exclusivamente explícita, conservación de reportes y
+  reintentos exactos sin duplicación. Propone todos los `scheduled`/`postponed`
+  elegibles, independientemente de su fecha, sin inferir que se jugaron o no por
+  la fecha o la ausencia de tanteo. `scheduled_date` es hora civil Europe/Madrid;
+  preview distingue futuros, pasados (incluido el instante exacto de inicio) y
+  sin fecha, muestra ISO CET/CEST y marca los dos últimos para verificación
+  administrativa especial. La confirmación exige digest canónico vigente y
+  declaración colectiva expresa de que **todos** los propuestos no se
+  disputaron; si hay pasados/sin fecha exige además una acreditación explícita
+  de su verificación especial. El conjunto completo se deriva en backend,
+  sin selección mediante casillas por partido. Ninguna declaración salta
+  bloqueos por resultados, reportes o solicitudes. Cualquier ronda de Copa
+  impide la retirada, aunque no tenga partidos.
+- G0.2b conserva el rechazo de solicitudes pendientes y reportes huérfanos en
+  partidos sin resolver. No se exige ni permite inventar resultados o destruir
+  evidencia para desbloquearlos. **G0.4 debe aportar, antes de activar retiradas,
+  un mecanismo administrativo auditado de resolución de estas incidencias**,
+  preservando reportes y trazabilidad de reprogramaciones. El flujo actual de
+  conflictos sólo resuelve `under_review` con un resultado real y no sustituye
+  ese mecanismo. G0.2b no lo implementa.
+- No se conecta el servicio a ninguna superficie operacional. G0.2c sigue
+  pendiente para impedir escrituras posteriores a la retirada. Las lecturas
+  actuales de competición bajo locks no renuevan el snapshot de modalidad de
+  una transacción externa `REPEATABLE READ`; el llamador debe tomar el lock de
+  categoría antes de su primera lectura consistente (detalle en `01-domain.md`).
 
 Contrato de presentación futuro (G0.4), en administración Blade y en React:
 - se mantienen visibles los nombres de ambos rivales en todos los partidos del
@@ -2996,10 +3025,11 @@ Contrato de presentación futuro (G0.4), en administración Blade y en React:
   y calendarios, a pesar de los filtros `approved` existentes.
 
 Consecuencias:
-- G0.2a sólo añade persistencia e integridad: no existe ruta, comando, acción,
-  job ni API que cree retiradas. G0.2b (servicio transaccional), G0.3
-  (rankings y oficialización de Liga/Copa) y G0.4 (administración, corrección
-  legacy y presentación) son obligatorios antes de activar la funcionalidad.
+- G0.2a sólo añadió persistencia e integridad. G0.2b añade el servicio interno;
+  no existe ruta, comando, controlador, job ni API que lo invoque. G0.2c
+  (guards de writers), G0.3 (rankings y oficialización de Liga/Copa) y G0.4
+  (administración, corrección legacy y presentación) son obligatorios antes de
+  activar la funcionalidad.
 - Cuando existan retiradas, los lectores que filtran `approved` las excluirán
   automáticamente. La readiness actual no rechaza por sí sola la existencia
   de una entrada `withdrawn`: las referencias conservadas en los partidos pueden
