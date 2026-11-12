@@ -11,14 +11,14 @@ use App\Models\MatchResultReport;
 use App\Models\Player;
 use App\Models\User;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 class MatchResultReportService
 {
     public function __construct(
         protected MatchResultService $matchResultService,
-        private readonly OfficialResultMutationGuard $mutationGuard,
+        private readonly CompetitionWithdrawalGuard $mutationGuard,
+        private readonly MatchParticipantTransaction $transaction,
     ) {}
 
     public function submitReport(
@@ -34,7 +34,7 @@ class MatchResultReportService
             throw new InvalidArgumentException('El usuario autenticado no tiene un perfil de jugador asociado.');
         }
 
-        return DB::transaction(function () use ($match, $user, $player, $homeScore, $awayScore, $comment) {
+        return $this->transaction->run(function () use ($match, $user, $player, $homeScore, $awayScore, $comment) {
             $lockedMatch = $this->mutationGuard->lockAndGuardMatch($match);
 
             $this->matchResultService->validateScores(
@@ -59,7 +59,7 @@ class MatchResultReportService
             $sameSideReport = MatchResultReport::query()
                 ->where('game_match_id', $lockedMatch->id)
                 ->where('side', $side->value)
-                ->first();
+                ->lockForUpdate()->first();
 
             $oppositeSide = $side === MatchResultReportSide::HOME
                 ? MatchResultReportSide::AWAY
@@ -69,7 +69,7 @@ class MatchResultReportService
             $oppositeReport = MatchResultReport::query()
                 ->where('game_match_id', $lockedMatch->id)
                 ->where('side', $oppositeSide->value)
-                ->first();
+                ->lockForUpdate()->first();
 
             if ($sameSideReport) {
                 if ((int) $sameSideReport->player_id === (int) $player->id) {
@@ -92,6 +92,10 @@ class MatchResultReportService
                     'comment' => $comment,
                 ]);
             } catch (QueryException $exception) {
+                if (($exception->errorInfo[1] ?? null) !== 1062
+                    || ! str_contains($exception->getMessage(), 'match_result_reports_game_match_id_side_unique')) {
+                    throw $exception;
+                }
                 throw new InvalidArgumentException('Se ha producido un conflicto al guardar el reporte. Inténtalo de nuevo.');
             }
 
@@ -99,7 +103,7 @@ class MatchResultReportService
             $oppositeReport = MatchResultReport::query()
                 ->where('game_match_id', $lockedMatch->id)
                 ->where('side', $oppositeSide->value)
-                ->first();
+                ->lockForUpdate()->first();
 
             if (! $oppositeReport) {
                 $lockedMatch->update([

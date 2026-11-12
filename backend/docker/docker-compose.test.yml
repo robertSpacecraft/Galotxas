@@ -27,6 +27,7 @@ services:
       - ..:/var/www
     environment:
       APP_ENV: testing
+      SPA_SESSION_AUTH_ENABLED: "false"
       DB_CONNECTION: mariadb
       DB_HOST: test-db
       DB_PORT: 3306

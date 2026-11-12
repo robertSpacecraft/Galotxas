@@ -11,15 +11,15 @@ use App\Models\MatchRescheduleRequest;
 use App\Models\Player;
 use App\Models\User;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 class MatchRescheduleRequestService
 {
     public function __construct(
-        private readonly OfficialResultMutationGuard $mutationGuard,
+        private readonly CompetitionWithdrawalGuard $mutationGuard,
         private readonly MatchScheduleTimePolicy $timePolicy,
         private readonly VenueOccupancyService $occupancy,
+        private readonly MatchParticipantTransaction $transaction,
     ) {}
 
     public function submitRequest(
@@ -39,12 +39,8 @@ class MatchRescheduleRequestService
         $requestedDateTime = $this->timePolicy->fromHumanInput($scheduledDate, $scheduledTime);
         $this->timePolicy->assertCanonicalStart($requestedDateTime);
 
-        return DB::transaction(function () use ($match, $user, $player, $requestedDateTime, $venueId, $comment) {
-            /** @var GameMatch $lockedMatch */
-            $lockedMatch = GameMatch::query()
-                ->whereKey($match->id)
-                ->lockForUpdate()
-                ->firstOrFail();
+        return $this->transaction->run(function () use ($match, $user, $player, $requestedDateTime, $venueId, $comment) {
+            $lockedMatch = $this->mutationGuard->lockAndGuardMatch($match, guardOfficialResults: false);
 
             $lockedMatch->load([
                 'homeEntry.player',
@@ -62,7 +58,7 @@ class MatchRescheduleRequestService
             $sameSideRequest = MatchRescheduleRequest::query()
                 ->where('game_match_id', $lockedMatch->id)
                 ->where('side', $side->value)
-                ->first();
+                ->lockForUpdate()->first();
 
             if ($sameSideRequest && (int) $sameSideRequest->player_id !== (int) $player->id) {
                 throw new InvalidArgumentException('Tu lado ya ha enviado una solicitud de reprogramación para este partido.');
@@ -76,7 +72,7 @@ class MatchRescheduleRequestService
             $oppositeRequest = MatchRescheduleRequest::query()
                 ->where('game_match_id', $lockedMatch->id)
                 ->where('side', $oppositeSide->value)
-                ->first();
+                ->lockForUpdate()->first();
 
             if ($oppositeRequest !== null) {
                 throw new InvalidArgumentException('Ya existe una solicitud rival pendiente. Debes confirmarla, no crear una nueva.');
@@ -85,22 +81,30 @@ class MatchRescheduleRequestService
             $this->occupancy->assertSoftAvailable($lockedMatch, $requestedDateTime, $venueId);
 
             try {
-                /** @var MatchRescheduleRequest $request */
-                $request = MatchRescheduleRequest::query()->updateOrCreate(
-                    [
+                $values = [
+                    'user_id' => $user->id,
+                    'player_id' => $player->id,
+                    'requested_scheduled_date' => $requestedDateTime,
+                    'requested_venue_id' => $venueId,
+                    'status' => MatchRescheduleRequestStatus::SUBMITTED->value,
+                    'comment' => $comment,
+                ];
+                // Reuse the current locked row instead of updateOrCreate's
+                // consistent read, which may see an old caller snapshot.
+                if ($sameSideRequest !== null) {
+                    $sameSideRequest->update($values);
+                    $request = $sameSideRequest;
+                } else {
+                    $request = MatchRescheduleRequest::query()->create($values + [
                         'game_match_id' => $lockedMatch->id,
                         'side' => $side->value,
-                    ],
-                    [
-                        'user_id' => $user->id,
-                        'player_id' => $player->id,
-                        'requested_scheduled_date' => $requestedDateTime,
-                        'requested_venue_id' => $venueId,
-                        'status' => MatchRescheduleRequestStatus::SUBMITTED->value,
-                        'comment' => $comment,
-                    ]
-                );
+                    ]);
+                }
             } catch (QueryException $exception) {
+                if (($exception->errorInfo[1] ?? null) !== 1062
+                    || ! str_contains($exception->getMessage(), 'match_reschedule_requests_match_side_unique')) {
+                    throw $exception;
+                }
                 throw new InvalidArgumentException('Se ha producido un conflicto al guardar la solicitud. Inténtalo de nuevo.');
             }
 
@@ -118,7 +122,7 @@ class MatchRescheduleRequestService
             throw new InvalidArgumentException('El usuario autenticado no tiene un perfil de jugador asociado.');
         }
 
-        return DB::transaction(function () use ($match, $user, $player) {
+        return $this->transaction->run(function () use ($match, $user, $player) {
             $lockedMatch = $this->mutationGuard->lockAndGuardMatch($match);
 
             $lockedMatch->load([
@@ -137,7 +141,7 @@ class MatchRescheduleRequestService
             $mySideRequest = MatchRescheduleRequest::query()
                 ->where('game_match_id', $lockedMatch->id)
                 ->where('side', $side->value)
-                ->first();
+                ->lockForUpdate()->first();
 
             if ($mySideRequest !== null) {
                 throw new InvalidArgumentException('Tu lado ya ha enviado una solicitud de reprogramación para este partido.');
@@ -151,7 +155,7 @@ class MatchRescheduleRequestService
             $oppositeRequest = MatchRescheduleRequest::query()
                 ->where('game_match_id', $lockedMatch->id)
                 ->where('side', $oppositeSide->value)
-                ->first();
+                ->lockForUpdate()->first();
 
             if ($oppositeRequest === null) {
                 throw new InvalidArgumentException('No existe ninguna solicitud rival para confirmar.');

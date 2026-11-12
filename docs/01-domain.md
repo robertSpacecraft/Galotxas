@@ -686,7 +686,7 @@ Las siguientes reglas forman parte del comportamiento esperado del sistema:
   guard de resultados oficiales y el orden de locks canónico. Las entradas
   nuevas de los flujos administrativos nacen `approved`; `status` no recibe
   `CHECK`. Su único ciclo de vida es la retirada `approved` → `withdrawn`
-  (ADR-062, G0.2a), todavía sin flujo que la ejecute;
+  (ADR-062); G0.2b lo ejecuta sólo como servicio interno sin llamador operacional;
 - cambiar el `type` de un campeonato se rechaza mientras cualquiera de sus
   categorías tenga inscripciones, entradas o equipos; nunca se convierten,
   eliminan ni reparan datos;
@@ -771,9 +771,10 @@ acciones FK previas y quedan fuera de esta garantía.
 
 Contrato completo: ADR-062. G0.2a está implementado y verificado localmente,
 sin desplegar. G0.2b añade el servicio interno descrito más abajo, sin ruta,
-comando, controlador, job ni llamador operacional. G0.2c (protección de writers),
-G0.3 (rankings y oficialización) y G0.4 (administración, corrección legacy y
-presentación) son obligatorios antes de activar la funcionalidad.
+comando, controlador, job ni llamador operacional. G0.2c protege los writers
+existentes, pendiente de revisión independiente; G0.3 (rankings y
+oficialización) y G0.4 (administración, corrección legacy y presentación) son
+obligatorios antes de activar la funcionalidad.
 
 Reglas aprobadas:
 
@@ -985,14 +986,185 @@ un snapshot externo previo puede observar esa información antigua. Las filas
 mutables de competición/evidencia sí se releen con lecturas actuales `FOR
 UPDATE`, también en reintentos; eso no elimina el límite de la modalidad.
 
-G0.2c debe proteger explícitamente todos los writers de resultados, reportes y
-reprogramaciones frente a entradas retiradas, bajo locks compatibles: el lock
-de esta transacción no impide que un writer actual actúe **después** del commit.
-G0.2b prueba carreras con cambios que se confirman antes de la retirada, pero
-no acredita esa protección posterior. G0.3 debe adaptar rankings de categoría/
-campeonato y política de oficialización preservando temporada/histórico; G0.4
-aportará el flujo administrativo y la presentación. La funcionalidad sigue
-inactiva para usuarios y no desplegada.
+### Protección de writers tras la retirada (G0.2c)
+
+Implementada localmente, pendiente de revisión independiente. La retirada sigue
+sin ruta, API, comando, job ni llamador operacional. No hay migraciones nuevas
+ni cambios de lectores, rankings o presentación.
+
+Auditoría de invocaciones reales:
+
+| Escritura | Llamador actual | Protección |
+| --- | --- | --- |
+| `MatchResultService::updateFromAdmin` | Blade `Admin\GameMatchController::update` | Guard común antes de calendario, estado, tanteos, ganador o actores. |
+| `validateExistingResult` | `Api\V1\Admin\MatchController::validateResult` | Mismo guard; tampoco permite revalidar un resultado genuino y sustituir su autor. |
+| `resolveConflict` | Blade `Admin\MatchConflictController::resolve` y API admin | Mismo guard antes de resolver. |
+| `MatchResultReportService::submitReport` | API `MatchController::submitResult` y `confirmResult` | Mismo guard antes de crear reportes o cambiar reportes/resultados. `submitReport` no pertenece a `MatchResultService`. |
+| `MatchRescheduleRequestService::submitRequest` / `confirmRequest` | API `MatchController::requestReschedule` / `confirmReschedule` | Ambos serializan por categoría y aplican el guard de retirada antes de tocar solicitudes o partido. |
+| `GenerateLeagueScheduleService::generate` | Blade `ChampionshipController::generateLeague` | Entradas aprobadas obtenidas bajo locks y sin registro de retirada; no reemplaza partidos con evidencia de retirada. |
+| `GenerateCupService::generateSemifinals` / `generateFinals` | Blade `CategoryController::generateCup` / `generateFinals` | Bloqueo conservador si la categoría tiene una entrada retirada o registro de retirada. G0.3 definirá la elegibilidad y clasificación definitivas. |
+| `GenerateCupService::deleteCup` y reemplazos | Blade `CategoryController::deleteCup` y generación | No destruyen evidencia tipada, aunque el estado vivo del partido sea incoherente. Se mantienen las barreras previas de resultados, reportes y solicitudes. |
+| `CategoryEntryService::create*` / `ensureForPlayer` | Blade `CategoryRegistrationController::store` y `CategoryTeamController::store` | Alta siempre aprobada, unicidad independiente del estado y reutilización sólo de una entrada ya aprobada y coherente. `ensureForPlayer` relee ahora con lock. No hay writer normal que cambie `status` de una entrada existente salvo retirada. |
+| Bajas de entrada, equipo, inscripción y jugador | Controladores admin y `CompetitiveHistoryDeletionGuard` | Conservan G0.1. Las consultas de estado/evidencia de retirada y los IDs de entrada en bajas individuales/de equipo usan lecturas actuales, incluso sin fixtures. |
+| Borrado de usuario y sus cascadas/`SET NULL` | `Admin\UserController::destroy` → `ProfilePhotoService::deleteUser` | Categorías y competición antes de User; referencias actuales impiden borrar autores de resultados genuinos preservados, reportes y evidencia, aunque no existieran en el snapshot del llamador. |
+| Equipos y miembros | `CategoryTeamController::store` / `destroy` | Sólo alta de pareja nueva o borrado protegido; no existe edición/sustitución de miembros ni de sus roles. Los miembros retirados siguen asignados y no pueden formar otra pareja en la categoría. La consulta de asignados usa locks y `createForTeam` rechaza miembros de entradas retiradas también sin la comprobación del controlador. |
+
+Se revisaron también modelos, rutas, servicios de mutación de categoría y
+campeonato, inscripciones de campeonato, seeders y comandos. La aprobación de
+una solicitud de campeonato no crea/reactiva entradas. El cambio de modalidad
+rechaza dependencias, incluidas entradas retiradas. Las bajas de categoría y
+ancestros mantienen la política en cascada ya documentada por G0.1/ADR-062.
+`DatabaseSeeder` crea entidades de ejemplo nuevas; `E2ESmokeSeeder` escribe
+fixtures deterministas directamente, pero su gate exige simultáneamente
+`APP_ENV=e2e` y `galotxas_e2e`: no es un writer operacional de competición ni
+puede ejecutarse en producción. Factories y escrituras SQL arbitrarias no son
+superficies de dominio protegidas por estos servicios.
+
+`CompetitionWithdrawalGuard` compone el guard oficial y centraliza las lecturas
+actuales de entradas, registros de retirada y evidencia por partido. Rechaza
+si **cualquiera de los dos lados** está `withdrawn`, tiene registro de retirada,
+o el partido tiene evidencia tipada. Las condiciones son independientes y
+fallan cerradas también ante discrepancias del estado vivo. Se rechaza toda
+mutación, incluso una revalidación o edición aparentemente idéntica: los
+resultados genuinos previos conservan exactamente tanteos, ganador, autoría,
+reportes y calendario. Una cancelación ordinaria sin retirada conserva su
+comportamiento anterior, incluida la edición administrativa.
+
+El orden de locks de los writers de partido es categoría → resultados
+oficiales vigentes → ronda → partido → entradas → registros/evidencia de
+retirada; después, reportes/solicitudes y pistas cuando corresponda. La
+categoría se obtiene antes del partido, también en `submitRequest`, que antes
+bloqueaba sólo el partido. Generadores mantienen campeonato → categorías
+ordenadas → resultados oficiales → rondas/partidos → entradas/equipos/miembros;
+las comprobaciones nuevas no adquieren categorías adicionales después.
+El borrado de usuario toma **todas** las categorías ordenadas, resultados
+oficiales y rondas/partidos antes de User. Se evita descubrir sólo categorías
+a partir de referencias que un snapshot externo antiguo podría ocultar. Es una
+operación administrativa destructiva poco frecuente: se acepta la contención
+global adicional para proteger las cascadas y `SET NULL`, sin adquirir categorías
+después de User/partidos. Sus referencias se verifican con lecturas actuales.
+La confirmación de retirada conserva íntegramente su protocolo, digest y
+escrituras de G0.2b. El mutex de categoría serializa ambas operaciones antes de
+adquirir los locks subordinados; no hay nuevo orden partido → categoría.
+
+Las comprobaciones decisivas usan `FOR UPDATE`, no modelos recibidos, relaciones
+precargadas ni lecturas consistentes previas. Reportes y solicitudes existentes
+también se releen con locks; la actualización de propuesta propia reutiliza la
+fila actual y no `updateOrCreate`, cuyo SELECT podía usar el snapshot antiguo.
+La propuesta preliminar conserva su política previa respecto a resultados
+oficiales: adquiere sus locks pero sólo la confirmación aplica el bloqueo
+oficial de mutación; **ambas** aplican siempre el guard de retirada.
+Los duplicados del índice exacto partido/lado conservan su traducción
+controlada. Reportes y reprogramaciones usan `MatchParticipantTransaction`:
+cuando abren la transacción raíz fijan **sólo esa transacción** a READ COMMITTED,
+como los generadores existentes. Se conservan todos los `FOR UPDATE`: siguen
+siendo lecturas actuales y mantienen el mutex de categoría y las filas
+existentes bloqueadas hasta terminar. Se evitan así los gap locks sobre lados
+ausentes de partidos independientes, cuyos IDs se intercalan entre categorías.
+No se modifica el aislamiento por defecto de la sesión ni de la aplicación.
+
+Se ha preferido READ COMMITTED a reintentos acotados: elimina la causa conocida
+en la invocación operacional raíz; repetir REPEATABLE READ mantendría el patrón
+de huecos y podría volver a agotar los intentos. No hay reintento automático.
+En transacciones externas no se ejecuta `SET TRANSACTION`, no se renueva su
+snapshot y se conserva el aislamiento del propietario. Una externa REPEATABLE
+READ aún puede sufrir contención de huecos entre categorías. MariaDB 1213
+(deadlock) y 1205 (timeout), incluidos los envueltos por Laravel al anidar,
+abortan **toda** la transacción y normalizan el nivel de transacción a cero
+antes de lanzar la excepción correspondiente al propietario de la unidad:
+
+- En raíz, `InvalidArgumentException` mantiene el mensaje de concurrencia y
+  la respuesta habitual **422** de los controladores, con `message` y
+  `data: null`; no se cambia el contrato global a 409.
+- Si ya había una transacción externa al entrar en `run`, se lanza
+  `MatchParticipantTransactionInvalidatedException`, que hereda de
+  `RuntimeException`, **no** de `InvalidArgumentException`. Conserva la causa
+  SQL y declara invalidada toda la transacción externa. Los handlers de
+  errores de dominio de los controladores no deben absorberla como 422.
+  No existe hoy un llamador operacional que envuelva estos servicios en una
+  transacción externa; las invocaciones actuales mantienen el contrato raíz.
+
+Esta distinción corrige M2: la primera remediación M1 usaba también
+`InvalidArgumentException` al anidar y permitía confundir un rollback total
+con un error de dominio recuperable. El propietario externo debe propagar el
+fatal fuera de su unidad y abortar la operación completa; sólo puede capturarlo
+en una frontera que dé la operación por abortada. No debe continuar escribiendo,
+confirmar trabajo anterior ni reintentar sólo el servicio. Un error de dominio
+ordinario sí revierte únicamente el savepoint del servicio y conserva la
+transacción del llamador.
+
+**El tipo de excepción no es una barrera de escritura.** Si un llamador ignora
+el fatal y continúa después del rollback total, las sentencias posteriores
+pueden persistir en autocommit. No se envenena la conexión ni se impide ese uso
+incorrecto; abortar sigue siendo responsabilidad explícita del llamador.
+Esto es necesario también para 1205, que puede revertir sólo la sentencia en
+InnoDB. Los demás fallos SQL conservan su excepción y rollback ordinarios;
+no se ocultan FK inválidas, errores de esquema ni fallos de conexión.
+
+Límite de reconnect/aislamiento (observación de auditoría, sin ampliar alcance):
+`SET TRANSACTION` configura la siguiente transacción en la conexión física
+actual. Si se pierde esa conexión después del SET y Laravel reconecta al
+iniciar BEGIN, la conexión nueva puede abrir con el aislamiento por defecto,
+sin repetir READ COMMITTED. Este patrón existente no garantiza el aislamiento
+a través de esa ventana de reconexión; no se han añadido hooks de reconnect,
+reintentos ni un cambio global de aislamiento. Los fallos de concurrencia
+siguen teniendo los contratos anteriores, y los fallos de conexión no se
+disfrazan de errores de dominio. Las carreras de tests no simulan ese reconnect.
+
+Revisión del mismo patrón en los otros writers protegidos: los guards de
+retirada leen huecos en sus tablas de evidencia, pero no insertan en ellas;
+los writers de resultados sólo actualizan el partido y reportes existentes.
+Los generadores de Liga/Copa ya usan READ COMMITTED cuando son raíz.
+**N1 — altas individuales:** el lookup `FOR UPDATE` de `ensureForPlayer`
+fue introducido por G0.2c; no se atribuye a código anterior. Sí existían
+los locks de rango de `lockEntriesAndTeams`, sobre las mismas tablas. Ambos
+pueden bloquear huecos de categorías distintas bajo REPEATABLE READ antes de
+insertar una entrada. `CategoryRegistrationController::store`, propietario de
+la unidad inscripción + entrada, ahora elige READ COMMITTED sólo si abre raíz,
+antes de `DB::transaction`. Conserva el lookup actual, los guards, el orden de
+locks y la atomicidad de ambas altas. No intenta cambiar una transacción
+externa: ésta debe aportar el aislamiento adecuado para evitar ese patrón.
+No se extiende `MatchParticipantTransaction` a inscripciones ni se cambia el
+contrato de sus errores SQL. La corrección no rediseña inscripciones, alta de
+equipos ni unicidad entre categorías; no garantiza ausencia universal de
+deadlocks en esas altas, en transacciones externas o en SQL arbitrario.
+Los borrados no realizan el INSERT sobre los huecos consultados y el borrado
+de usuario mantiene sus mutexes globales. No se rediseñan estas operaciones.
+
+Si la retirada confirma primero, los writers esperan y rechazan después sin
+escrituras. Si confirma primero el writer, la retirada relee los hechos y
+rechaza el preview anterior (o la estructura de Copa). Los savepoints de un
+llamador no renuevan su snapshot `REPEATABLE READ`: las lecturas actuales
+acreditan esta protección de retirada, pero no eliminan el límite de modalidad/
+campeonato de G0.2b ni los requisitos de aislamiento de ocupación de pistas ya
+documentados. Un llamador debe respetar el orden antes de invocar el servicio;
+no puede tomar primero locks de partido/evidencia y pedir después categoría.
+
+Las solicitudes pendientes y reportes huérfanos siguen bloqueando retirada;
+no se borran ni se cierran implícitamente. G0.4 debe aportar su resolución
+administrativa auditada. G0.3 debe adaptar rankings y oficialización y resolver
+la generación de Copa con retiradas; temporada/histórico deben conservar los
+resultados genuinos. Ambas dependencias son obligatorias antes de activar el
+flujo. Pruebas y límites de concurrencia: `05-testing.md`, G0.2c.
+
+Hallazgos LOW de la auditoría independiente de G0.2c, tras remediar M1:
+
+| Hallazgo | Estado y límite conservado |
+| --- | --- |
+| L1 — Borrado de usuario con bloqueo global | Deuda aceptada para una operación administrativa rara. `deleteUser` bloquea todas las categorías, resultados oficiales, rondas y partidos; los locks de rango también pueden impedir altas. No se encontraron ciclos en el orden auditado, pero puede paralizar writers y agotar `innodb_lock_wait_timeout` al coincidir con una generación de Liga larga. La auditoría considera prescindible `lockRoundsAndMatches(todas)` porque el guard rechaza antes del `SET NULL`; no se optimiza en este bloque. |
+| L2 — Tipo de excepción de miembros retirados | Deuda conservada, fail-closed: un equipo legacy sin entrada que incluya un miembro retirado puede provocar `InvalidArgumentException` desde `assertTeamPlayersWritable` y HTTP 500 en `Api\V1\Admin\CategoryController::storeEntry`, que no la captura, en lugar del 422 de `CategoryEntryIntegrityException`. No se habilita esa alta ni se amplía esta remediación a datos legacy. |
+| L3 — Cambio de contrato de errores SQL | Corregido para M1 y endurecido en M2: 1213/1205 en reportes y reprogramaciones mantienen 422 en raíz; si invalidan una transacción externa se propaga el fatal diferenciado, siempre tras rollback íntegro. Los demás `QueryException`, salvo el 1062 del índice esperado, siguen propagándose y pueden producir HTTP 500. Es deliberado: no se disfraza una FK inválida u otro fallo de base de datos de conflicto funcional. |
+| L4 — Fixtures legacy entre categorías | Deuda conservada, detectada por análisis. Un partido de ronda A con entradas de B puede invertir partido → entradas frente a una retirada de B, cuyo snapshot también busca partidos por las entradas. Puede producir deadlock/rollback; la retirada ya clasifica la fixture como `inconsistent_fixture`. No se corrigen ni normalizan esos datos en G0.2c. |
+| L5 — Reproducibilidad documental | Corregido: los comandos de `05-testing.md` no requieren el bootstrap temporal eliminado; Compose de tests y PHPUnit fijan `SPA_SESSION_AUTH_ENABLED=false`. Es una fragilidad previa de pruebas, no una regresión funcional de G0.2c. |
+| L6 — Robustez de las carreras originales | Deuda de tests conservada: `CompetitionWithdrawalWriterConcurrencyTest::race` identifica la consulta por su texto en `SHOW FULL PROCESSLIST`, sin filtrar la conexión del worker ni acreditar `INNODB_TRX.trx_state = 'LOCK WAIT'`; además comprueba fragmentos de mensaje. Serían más estrictos la conexión/espera real y mensajes exactos. Las nuevas carreras entre categorías añaden barreras explícitas antes del INSERT, pero no se presenta ese cambio como cierre de L6. |
+| L7 — Lecturas consistentes en el guard de borrado | Informativo, heredado de G0.1: `assertEntriesCanBeDeleted` conserva `exists()` sobre `game_matches` y snapshots oficiales, mientras que las comprobaciones de retirada son actuales. Los llamadores operacionales bloquean antes de su primera lectura consistente; una transacción externa con snapshot previo puede leer historia obsoleta. Es distinto del límite de modalidad/campeonato de G0.2b. |
+
+El snapshot externo antiguo de modalidad/campeonato sigue siendo una limitación
+heredada de G0.2b, descrita arriba y en ADR-062; no es un LOW nuevo de esta
+auditoría. La observación N1 sobre altas tampoco se atribuye a un identificador
+LOW de Claude. M2/N1 y el límite de reconnect se documentan
+separadamente, sin borrar el rastro de L1–L7. No se rediseñan bajas ni datos
+legacy para cerrar estas correcciones.
 
 ### Flujo futuro y presentación (G0.4)
 

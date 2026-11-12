@@ -25,6 +25,12 @@ class CategoryRegistrationController extends Controller
 
         $playerId = (int) $validated['player_id'];
 
+        // Missing-entry current reads must not gap-lock independent categories.
+        // As with competition generators, only choose isolation for our own root.
+        if (DB::transactionLevel() === 0) {
+            DB::statement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+        }
+
         $error = DB::transaction(function () use ($category, $playerId, $entries): ?string {
             $lock = $entries->lockForParticipantMutation($category);
             $championshipId = $lock->category->championship_id;

@@ -23,6 +23,7 @@ class GenerateLeagueScheduleService
         private readonly ChampionshipCalendarWindow $window,
         private readonly LeagueCourtPolicy $courts,
         private readonly LeagueWeekendAllocator $allocator,
+        private readonly CompetitionWithdrawalGuard $withdrawals,
     ) {}
 
     public function generate(Championship $championship): void
@@ -49,12 +50,14 @@ class GenerateLeagueScheduleService
             }
             $structure = $this->locks->lockRoundsAndMatches($ids);
             $participants = $this->locks->lockEntriesAndTeams($ids);
+            $this->withdrawals->assertMatchesReplaceable($structure['matches']->modelKeys());
             $this->assertReplaceable($structure);
             $rounds = [];
             $maxRounds = 0;
             foreach ($categories as $category) {
                 $entries = $participants['entries']->where('category_id', $category->id)
                     ->where('status', 'approved')->sortBy('id')->values();
+                $this->withdrawals->assertEntriesWritable($entries->modelKeys());
                 if ($entries->count() < 2 || $entries->count() > 10) {
                     throw new RuntimeException("La categoría {$category->id} debe tener entre 2 y 10 participantes aprobados para generar la liga.");
                 }

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Category;
 use App\Models\User;
 use App\Services\Media\ImagePreparationPolicy;
 use App\Services\Media\ResponsiveImagePreparer;
@@ -18,6 +19,7 @@ class ProfilePhotoService
         private readonly ResponsiveMediaStorage $storage,
         private readonly ResponsiveMediaLifecycle $lifecycle,
         private readonly CompetitiveHistoryDeletionGuard $deletionGuard,
+        private readonly OfficialResultLockService $competitionLocks,
     ) {}
 
     public function store(User $user, UploadedFile $photo): User
@@ -53,6 +55,13 @@ class ProfilePhotoService
     public function deleteUser(User $user): void
     {
         $this->lifecycle->mutate(null, function (callable $obsolete) use ($user): void {
+            // Deleting a result author can SET NULL live authorship or cascade
+            // reports. Discovering only their categories from a caller's old RR
+            // snapshot can miss new references. This rare destructive operation
+            // therefore takes all category mutexes before competition and User.
+            $categoryIds = Category::query()->orderBy('id')->lockForUpdate()->pluck('id');
+            $this->competitionLocks->lockCategoriesAndCurrentOfficialResults($categoryIds);
+            $this->competitionLocks->lockRoundsAndMatches($categoryIds);
             $locked = User::query()->lockForUpdate()->findOrFail($user->getKey());
             $this->deletionGuard->assertUserCanBeDeleted($locked);
             $obsolete($locked->profile_photo_path, ResponsiveImageProfile::Avatar);

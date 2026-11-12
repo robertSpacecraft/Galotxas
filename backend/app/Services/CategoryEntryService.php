@@ -42,6 +42,7 @@ class CategoryEntryService
         private readonly OfficialResultMutationGuard $guard,
         private readonly OfficialResultLockService $locks,
         private readonly CompetitiveHistoryDeletionGuard $deletionGuard,
+        private readonly CompetitionWithdrawalGuard $withdrawals,
     ) {}
 
     /**
@@ -126,6 +127,7 @@ class CategoryEntryService
             ->where('category_id', $lock->category->id)
             ->where('player_id', $playerId)
             ->orderBy('id')
+            ->lockForUpdate()
             ->get();
 
         if ($existing->isEmpty()) {
@@ -167,7 +169,7 @@ class CategoryEntryService
             ->where('entry_type', 'player')
             ->where('player_id', $playerId);
 
-        $this->deletionGuard->assertEntriesCanBeDeleted($entries->pluck('id'));
+        $this->deletionGuard->assertEntriesCanBeDeleted($entries->orderBy('id')->lockForUpdate()->pluck('id'));
 
         return $entries->delete();
     }
@@ -200,6 +202,8 @@ class CategoryEntryService
         return DB::table('team_members')
             ->join('teams', 'teams.id', '=', 'team_members.team_id')
             ->where('teams.category_id', $lock->category->id)
+            ->orderBy('team_members.id')
+            ->lockForUpdate()
             ->pluck('team_members.player_id')
             ->map(fn ($id): int => (int) $id);
     }
@@ -306,6 +310,7 @@ class CategoryEntryService
 
         $members = DB::table('team_members')
             ->where('team_id', $teamId)
+            ->orderBy('id')->lockForUpdate()
             ->get(['player_id', 'role_in_team']);
         $memberIds = $members->pluck('player_id')->map(fn ($id): int => (int) $id);
 
@@ -317,6 +322,7 @@ class CategoryEntryService
             throw CategoryEntryIntegrityException::invalidTeamComposition();
         }
 
+        $this->withdrawals->assertTeamPlayersWritable($category->id, $memberIds);
         $this->assertTeamPlayersRegistered($category, $memberIds);
     }
 

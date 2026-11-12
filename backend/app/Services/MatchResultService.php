@@ -14,7 +14,7 @@ class MatchResultService
     private readonly MatchScoreRulesService $scoreRules;
 
     public function __construct(
-        private readonly OfficialResultMutationGuard $mutationGuard,
+        private readonly CompetitionWithdrawalGuard $mutationGuard,
         private readonly VenueOccupancyService $occupancy,
         ?MatchScoreRulesService $scoreRules = null,
     ) {

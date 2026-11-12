@@ -41,7 +41,7 @@ class OfficialResultMutationGuard
         return $locks;
     }
 
-    public function lockAndGuardMatch(GameMatch|int $match): GameMatch
+    public function lockAndGuardMatch(GameMatch|int $match, bool $guardOfficialResults = true): GameMatch
     {
         $this->locks->assertInsideTransaction();
 
@@ -76,7 +76,9 @@ class OfficialResultMutationGuard
 
         $impact = $this->classifyMatchImpact($lockedRound);
 
-        if ($impact !== null) {
+        // Preliminary reschedule proposals historically do not mutate official
+        // results. They still need the same category-first serialization.
+        if ($guardOfficialResults && $impact !== null) {
             $this->assertAllowed($categoryLock, $impact);
         }
 

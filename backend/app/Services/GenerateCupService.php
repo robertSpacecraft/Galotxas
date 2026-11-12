@@ -25,12 +25,14 @@ class GenerateCupService
         private readonly CupSchedulePolicy $schedule,
         private readonly VenueOccupancyService $occupancy,
         private readonly MatchScheduleTimePolicy $timePolicy,
+        private readonly CompetitionWithdrawalGuard $withdrawals,
     ) {}
 
     public function generateSemifinals(Category $category): void
     {
         $this->mutate($category, function (Category $category, Championship $championship, array $structure): void {
             $this->locks->lockEntriesAndTeams([$category->id]);
+            $this->withdrawals->assertCupGenerationAllowed($category->id);
 
             $ranking = $this->rankingService->build($category);
 
@@ -145,6 +147,7 @@ class GenerateCupService
                 ->values();
 
             $this->locks->lockEntriesAndTeams([$category->id]);
+            $this->withdrawals->assertCupGenerationAllowed($category->id);
             $hour = $this->schedule->finalHour($category);
             $friday = $this->window->weekends($championship, 0)['cup'][1];
             $this->assertReplaceable($existingFinals, $structure['matches']);
@@ -223,6 +226,7 @@ class GenerateCupService
     private function assertReplaceable(Collection $rounds, Collection $matches): void
     {
         $matches = $matches->whereIn('round_id', $rounds->modelKeys());
+        $this->withdrawals->assertMatchesReplaceable($matches->modelKeys());
         foreach ($matches as $match) {
             if ($match->status !== GameMatchStatus::SCHEDULED
                 || $match->home_score !== null || $match->away_score !== null

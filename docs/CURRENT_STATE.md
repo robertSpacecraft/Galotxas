@@ -133,12 +133,34 @@ de nueva revisión tras remediación, sin llamador operacional ni despliegue.** 
 esquema G0.2a existente, preview con digest canónico y confirmación atómica con
 evidencia tipada. La remediación interpreta fechas en Europe/Madrid y propone
 también los elegibles pasados/sin fecha con acreditación adicional obligatoria.
-G0.2c (writers), G0.3 (rankings/oficialización) y G0.4 siguen pendientes antes de
-activar retiradas. G0.4 debe incluir la resolución administrativa auditada de
-solicitudes pendientes y reportes huérfanos, hoy bloqueantes sin flujo seguro.
+G0.2c protege los writers existentes y está pendiente de revisión independiente;
+G0.3 (rankings/oficialización) y G0.4 siguen pendientes antes de activar
+retiradas. G0.4 debe incluir la resolución administrativa auditada de solicitudes
+pendientes y reportes huérfanos, hoy bloqueantes sin flujo seguro.
 Contrato y límite de transacciones externas: `01-domain.md`, «Servicio interno
 transaccional (G0.2b)», y ADR-062; validación local: `05-testing.md` (G0.2b).
 Este estado no constituye un checkpoint de traspaso commiteado.
+
+**G0.2c — Protección de writers tras retirada: IMPLEMENTADO LOCALMENTE,
+con remediaciones M1/M2 de auditoría independiente; pendiente de nueva revisión;
+sin despliegue.** Reportes/reprogramaciones abren transacción raíz READ
+COMMITTED y traducen 1213/1205 a 422 en raíz. Al anidar, el rollback completo
+invalida la unidad externa y lanza un fatal propio (`RuntimeException`), que
+exige abortar; ignorarlo aún permite autocommit posterior. N1 aplica READ
+COMMITTED en la raíz del alta de inscripción individual. No cambian el
+aislamiento externo ni reintentan dentro de él. Guard común para
+resultados, reportes y reprogramaciones, con categoría antes de partido y
+lecturas actuales bajo locks. Liga excluye retirados y preserva evidencia;
+Copa no se genera con retiradas hasta G0.3. Se conservan los bloqueos de
+solicitudes/reportes pendientes para G0.4. Auditoría de writers y contrato:
+`01-domain.md`, «Protección de writers tras la retirada (G0.2c)» y ADR-062;
+validación y límites: `05-testing.md` (G0.2c). No se ha conectado retirada a
+ninguna superficie operacional ni se han cambiado frontend/knowledge.
+Los LOW L1/L2/L4/L6/L7 se conservan documentados en `01-domain.md`; L3 queda
+acotado por el manejo de 1213/1205 y L5 está corregido.
+Regresión final M2/N1 PASS: foco 632 tests / 4.262 aserciones, altas 52 / 196
+y suite completa 2.585 / 23.012 en MariaDB aislada. Comandos y límite de
+reconexión/aislamiento en `05-testing.md`; contrato externo en `01-domain.md`.
 
 | Bloque | Estado |
 | --- | --- |

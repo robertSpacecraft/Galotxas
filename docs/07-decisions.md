@@ -2910,7 +2910,7 @@ Consecuencias:
 
 # ADR-062 — Retirada competitiva de participantes: persistencia e integridad (G0.2a)
 
-Estado: Aceptada (G0.2a y servicio interno G0.2b implementados; sin llamador operacional; no desplegado)
+Estado: Aceptada (G0.2a, servicio interno G0.2b y guards G0.2c implementados localmente; M1/M2 remediados y N1 acotado, pendiente de nueva revisión independiente; sin llamador operacional ni despliegue)
 
 Fecha: 2026-11-08
 
@@ -3006,11 +3006,32 @@ Servicio interno G0.2b y flujo administrativo futuro G0.4:
   preservando reportes y trazabilidad de reprogramaciones. El flujo actual de
   conflictos sólo resuelve `under_review` con un resultado real y no sustituye
   ese mecanismo. G0.2b no lo implementa.
-- No se conecta el servicio a ninguna superficie operacional. G0.2c sigue
-  pendiente para impedir escrituras posteriores a la retirada. Las lecturas
+- No se conecta el servicio a ninguna superficie operacional. G0.2c añade
+  guards comunes de resultados/reportes/reprogramaciones y generación, con
+  lecturas actuales bajo el mutex de categoría; conserva resultados genuinos,
+  evidencia tipada y solicitudes anteriores sin reabrir fixtures. La generación
+  de Copa en categorías con retiradas queda bloqueada hasta G0.3, sin definir
+  ahora la política de clasificación. Auditoría de llamadores, locks y límites:
+  `01-domain.md`, «Protección de writers tras la retirada (G0.2c)». Las lecturas
   actuales de competición bajo locks no renuevan el snapshot de modalidad de
   una transacción externa `REPEATABLE READ`; el llamador debe tomar el lock de
   categoría antes de su primera lectura consistente (detalle en `01-domain.md`).
+  Tras la auditoría independiente M1, reportes y reprogramaciones abren sus
+  transacciones propias en READ COMMITTED para evitar gap locks cruzados entre
+  categorías sobre lados ausentes, preservando todos los locks actuales.
+  Se prefiere prevenir ese patrón a repetirlo mediante reintentos. No se cambia
+  el aislamiento de una transacción externa ni se reintenta dentro de ella:
+  1213/1205 abortan toda la unidad externa. M2 distingue su invalidación fatal
+  con `MatchParticipantTransactionInvalidatedException` (`RuntimeException`,
+  no `InvalidArgumentException`); el llamador debe abortar la operación y no
+  continuar escribiendo. El tipo por sí solo no impide autocommit posterior si
+  se ignora el fatal. En raíz se conserva el conflicto 422 existente; otros
+  errores SQL se propagan. N1 aplica READ COMMITTED sólo en raíz del alta de
+  inscripción individual, manteniendo el lookup actual de `ensureForPlayer`
+  introducido por G0.2c. El SET previo a BEGIN no garantiza el aislamiento si
+  Laravel reconecta entre ambos; ese límite se documenta sin hooks nuevos ni
+  cambio global de aislamiento. Contrato y límites completos en
+  `01-domain.md`, G0.2c; evidencia reproducible en `05-testing.md`.
 
 Contrato de presentación futuro (G0.4), en administración Blade y en React:
 - se mantienen visibles los nombres de ambos rivales en todos los partidos del
@@ -3027,9 +3048,10 @@ Contrato de presentación futuro (G0.4), en administración Blade y en React:
 Consecuencias:
 - G0.2a sólo añadió persistencia e integridad. G0.2b añade el servicio interno;
   no existe ruta, comando, controlador, job ni API que lo invoque. G0.2c
-  (guards de writers), G0.3 (rankings y oficialización de Liga/Copa) y G0.4
-  (administración, corrección legacy y presentación) son obligatorios antes de
-  activar la funcionalidad.
+  (guards de writers) está implementado localmente, pendiente de revisión
+  independiente. G0.3 (rankings y oficialización de Liga/Copa) y G0.4
+  (administración, corrección legacy y presentación) siguen siendo obligatorios
+  antes de activar la funcionalidad.
 - Cuando existan retiradas, los lectores que filtran `approved` las excluirán
   automáticamente. La readiness actual no rechaza por sí sola la existencia
   de una entrada `withdrawn`: las referencias conservadas en los partidos pueden

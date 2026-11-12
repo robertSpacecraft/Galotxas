@@ -3732,8 +3732,9 @@ Pint dirigido (`--test`) y `php -l` de los cinco PHP afectados: PASS.
 `git diff --check` y comprobación explícita de UTF-8, LF, ausencia de BOM y
 espacios finales, incluidos archivos nuevos sin seguimiento: PASS.
 
-**Límite conservado:** los locks de G0.2b serializan esta operación, pero no
-impiden escrituras futuras tras su commit. G0.2c debe añadir guards de retirada
+**Límite de G0.2b (cubierto por G0.2c más abajo):** sus locks serializan esta
+operación, pero por sí solos no impiden escrituras futuras tras su commit.
+G0.2c debe añadir guards de retirada
 a todos los writers de resultados/reportes/reprogramaciones y probar el orden
 inverso de las carreras (retirada confirma primero, writer intenta escribir
 después). La prueba de snapshot externo acredita lecturas actuales de filas
@@ -3749,3 +3750,285 @@ cerrar esas incidencias. Las pruebas preservan el bloqueo y toda su evidencia,
 incluso cuando ambas declaraciones de confirmación son verdaderas. G0.4 debe
 aportar su resolución administrativa auditada, sin resultados inventados ni
 destrucción de reportes o trazabilidad. G0.2b no implementa ese mecanismo.
+
+
+## G0.2c — Protección de writers tras retirada
+
+Implementación local pendiente de revisión independiente; sin despliegue ni
+activación operacional. Contrato y auditoría completa de llamadores:
+`01-domain.md`, «Protección de writers tras la retirada (G0.2c)» y ADR-062.
+No modifica el digest, la semántica ni las pruebas originales de G0.2b.
+
+Pruebas añadidas:
+
+- `CompetitionWithdrawalWritersTest`: matriz de seis operaciones de servicio
+  (edición admin, validación, conflicto, reporte, propuesta y confirmación de
+  reprogramación) con individuales/dobles y tres clases de historia
+  (`not_played`, resultado genuino preservado y `legacy_annulled`). Compara
+  snapshots completos de nueve tablas antes/después del rechazo, incluidos
+  autores, reportes, solicitudes, equipos/miembros y evidencia tipada. Los
+  resultados genuinos se crean mediante los dos reportes reales del servicio
+  (10-0 individual / 12-0 dobles) y se conservan íntegros.
+- Lado retirado visitante, ambos lados y ambos miembros de la pareja;
+  cancelaciones por retirada imposibles de reabrir y cancelación ordinaria
+  todavía editable. Registros de retirada y evidencia por partido protegen
+  independientemente del estado vivo deliberadamente incoherente.
+- Liga genera sólo con los aprobados restantes tras retirada sin fixtures,
+  tanto en individuales como en dobles; sus reemplazos no destruyen evidencia.
+  Copa bloquea semifinales y finales con retiradas; el borrado conserva la
+  evidencia incluso con coordenadas/estado vivos manipulados en la fixture.
+- Solicitud pendiente anterior sigue bloqueando retirada y no se elimina;
+  propuestas/confirmaciones posteriores tampoco sobrescriben esa evidencia en
+  un estado legacy incoherente. Las dos solicitudes validadas por servicios
+  reales sobreviven a la retirada. No implementa la resolución de G0.4.
+- Entrada retirada sin partidos no reutilizable ni borrable; miembros de
+  dobles no reasignables mediante el alta administrativa existente ni mediante
+  `CategoryEntryService::createForTeam` sin comprobaciones del controlador.
+  La creación fallida revierte también el nuevo equipo y sus miembros. Fallos de
+  FK 1452 en reportes y solicitudes se propagan y revierten, sin convertirse
+  en un supuesto conflicto de duplicado ni dejar escrituras parciales.
+- `CompetitionWithdrawalWriterConcurrencyTest`: 38 carreras con procesos PHP
+  independientes y métodos de servicio reales. Se verifica que el segundo
+  proceso alcanza el `FOR UPDATE` de categoría mientras el primero conserva
+  abierta su transacción; no se usan sleeps como única evidencia de carrera.
+  El segundo abre además un snapshot externo MariaDB `REPEATABLE READ` previo
+  al commit/rollback del primero.
+- Doce carreras retirada → writer y doce writer → retirada (seis operaciones,
+  individuales/dobles). En el primer orden el writer relee estado actual y
+  rechaza sin alterar nada; en el segundo la confirmación detecta el digest
+  caducado. Hay cuatro carreras adicionales de generación Liga/Copa en ambos
+  órdenes, tres de reutilización/borrado de participantes sin fixtures y cuatro
+  de rollback: admin/reporte/solicitud revertidos dejan confirmar retirada;
+  retirada revertida permite el reporte y no deja evidencia. La carrera
+  adicional comprueba que una propuesta propia espera y actualiza la fila
+  actual, aun cuando no existiera en su snapshot externo. Otra crea y retira
+  una pareja dentro de la primera transacción: el alta competidora no puede
+  reutilizar sus miembros, aunque la pareja no exista en su snapshot. La última
+  intenta borrar al autor de un resultado creado y preservado por la primera
+  transacción; espera en categoría y conserva el usuario y la autoría. El actor
+  de retirada es distinto para no enmascarar la protección mediante su FK
+  `RESTRICT`. El borrado de usuario toma todas las categorías antes de User;
+  su coste de contención global queda explícito en el contrato de dominio.
+
+Validación focal final sobre MariaDB 11.4 aislada, mediante el runner oficial:
+
+```bash
+bash backend/scripts/run-tests.sh --filter='CompetitionWithdrawal|CategoryEntryWithdrawal|MatchParticipantConcurrency|MatchResultWorkflow|MatchReschedule|MatchConflict|OfficialResultMutationGuard|GenerateLeagueScheduleService|GenerateCup|Cup.*|VenueOccupancyConcurrency|CategoryEntryIntegrity|CompetitiveHistory|ProductionReadiness|SpaSessionAuthentication|ProfilePhotoLifecycle'
+```
+
+Evidencia anterior a M1: **582 tests / 3.694 aserciones / 41,55 s — PASS**,
+salida 0 y sin advertencias (sin las nuevas carreras entre categorías).
+Incluye las 88 pruebas nuevas (50 funcionales y 38 carreras), la regresión
+G0.2a/G0.2b, writers ordinarios, generación, guards oficiales, concurrencia de
+ocupación, lifecycle de fotos y sesión/readiness.
+
+Aislamiento de configuración reproducible: se requiere
+`SPA_SESSION_AUTH_ENABLED=false` como valor base de tests. El servicio `test`
+de `backend/docker/docker-compose.test.yml` lo fija antes de arrancar Artisan,
+y `backend/phpunit.xml` lo fuerza también para PHPUnit, con bootstrap estándar
+`vendor/autoload.php`. No hay archivos temporales necesarios ni pasos manuales
+de edición de `.env`. Las pruebas SPA que necesitan activarlo lo hacen con su
+configuración propia. El override es exclusivamente de tests: no cambia
+`config/spa_session.php`, CORS ni la autenticación en ejecución.
+Las variables DB se fuerzan hacia MariaDB desechable; el runner aplica el guard
+de aislamiento, tmpfs y limpieza del proyecto de pruebas. Esto elimina la
+dependencia conocida del flag SPA del `.env` del desarrollador, sin prometer
+hermeticidad de todas las demás variables locales de configuración.
+Históricamente, sin override, se observaron ocho fallos de SPA/readiness; las
+ejecuciones finales anteriores a M1 usaron un bootstrap temporal ya eliminado.
+Los comandos de esta sección describen la invocación actual reproducible.
+
+Una primera ejecución de pruebas nuevas detectó fixtures de dobles con tanteo
+individual y reutilización del mismo número de pista en un test compuesto;
+se corrigieron los datos antes de la validación. El primer foco nuevo corregido
+dio 81 tests / 376 aserciones. Antes del último endurecimiento de parejas y
+borrado de autor, el foco combinado dio 526 tests / 3.368 aserciones / 42,24 s;
+la evidencia final es la de 582 tests anterior.
+
+Suite backend completa final:
+
+```bash
+bash backend/scripts/run-tests.sh
+```
+
+Evidencia anterior a M1: **2.535 tests / 22.444 aserciones / 181,97 s — PASS**,
+salida 0, sin fallos ni advertencias. Incluye las regresiones de borrado de
+participantes y usuarios, además de todos los writers ordinarios.
+
+Pint dirigido (`--test`) y `php -l` de los 16 PHP afectados: PASS.
+`git diff --check` y comprobación explícita de UTF-8, LF, ausencia de BOM y
+espacios finales, incluidos los seis archivos nuevos sin seguimiento: PASS.
+No se realizaron operaciones de escritura en Git ni despliegues.
+
+La auditoría independiente posterior reprodujo M1: las carreras anteriores
+sólo serializaban operaciones por una misma categoría y no cubrían los gap
+locks de categorías distintas. Su PASS histórico no acredita esa propiedad.
+La remediación y las carreras entre categorías se describen a continuación.
+Los llamadores deben respetar categoría antes de
+partido/evidencia. Las lecturas actuales no renuevan la modalidad/campeonato
+que G0.2b lee sin lock en una transacción externa, ni cambian las restricciones
+de aislamiento de ocupación ya documentadas. Las bajas de categoría y
+ancestros mantienen su cascada histórica; el seeder E2E permanece limitado a
+su base/entorno desechables. G0.3 y G0.4 siguen siendo gates obligatorias.
+
+### G0.2c — Remediación de auditoría independiente M1
+
+La regresión estaba en las lecturas `FOR UPDATE` por `(game_match_id, side)`
+ausente, antes de INSERT, en reportes, propuestas y confirmaciones. Los índices
+únicos son `match_result_reports_game_match_id_side_unique` y
+`match_reschedule_requests_match_side_unique`; sus claves ordenan por partido,
+no por categoría. Bajo REPEATABLE READ, dos mutexes de categorías distintas no
+impiden que ambos lectores adquieran gap locks compatibles sobre un hueco
+compartido y luego se bloqueen mutuamente al insertar. No se ha cambiado el
+esquema ni eliminado las lecturas actuales. La corrección preventiva y el
+tratamiento de transacciones externas están en `01-domain.md`, G0.2c.
+
+M1 añadió 40 casos en `MatchParticipantConcurrencyTest`, sobre MariaDB real.
+La lista siguiente refleja el contrato actual tras M2; los resultados de M1
+se conservan más abajo como evidencia histórica:
+
+- Diez carreras independientes con IDs de partido A1/B1/A2/B2 intercalados,
+  mediante dos procesos y servicios de producción: reporte/reporte,
+  propuesta/propuesta, confirmación/confirmación, propuesta/confirmación y
+  reporte/propuesta; cada par se ejecuta como raíz y bajo transacciones externas
+  READ COMMITTED. Ambos procesos alcanzan la barrera antes del INSERT, después
+  de sus lecturas bloqueantes. Se termina A mientras B conserva esos locks;
+  después termina B. Se verifican filas, estados, calendario y evidencia vacía.
+- Dos carreras externas REPEATABLE READ reproducen **1213 real** en reportes y
+  propuestas: ambos INSERT se liberan tras la barrera. Un servicio completa;
+  el otro propaga el fatal de invalidación externa, con causa SQL conservada,
+  nivel de transacción cero y rollback de la escritura previa del llamador.
+- Tres rollbacks externos de servicios exitosos (reporte, propuesta y
+  confirmación) restauran el snapshot completo, incluidas las dos solicitudes
+  y el calendario de confirmación; no hay commit interno de la unidad externa.
+- Tres carreras de la misma categoría comprueban mediante el processlist que
+  el segundo servicio espera en categoría. Tras el commit del primero rechaza
+  el reporte repetido, la propuesta rival o la confirmación repetida con su
+  error de dominio, conservando el estado final correcto.
+- Seis timeouts **1205 reales**, con una segunda conexión que conserva el lock
+  de categoría durante toda la petición HTTP. Los tres endpoints devuelven
+  422 y `data: null` en raíz; con unidad externa dejan salir el fatal, sin
+  convertirlo en un error de dominio. No queda trabajo previo confirmable.
+- Doce fallos SQL deterministas 1213/1205 en la frontera de escritura de los
+  tres servicios, con/sin transacción externa. Reportes y confirmaciones fallan
+  después de escribir filas subordinadas: se comprueba HTTP 422 en raíz,
+  propagación fatal al anidar y rollback íntegro. Se usa `SIGNAL`,
+  complementario a los deadlocks/timeouts InnoDB
+  reales anteriores, para asegurar esa posición exacta del fallo.
+- Tres errores 1452 distintos de concurrencia se propagan como `QueryException`
+  y revierten las escrituras parciales. Un caso adicional comprueba que SET
+  READ COMMITTED sólo se ejecuta en raíz, no cambia el valor de sesión y no se
+  intenta dentro de una transacción externa.
+
+Las barreras usan stdout/stdin de procesos y callbacks de consulta previos al
+INSERT; no hay sleeps como criterio de ordenación. Los sondeos sólo esperan
+marcadores explícitos o consultas visibles. No se añaden hooks de producción.
+Los procesos y conexiones de bloqueo se cierran también si falla una aserción.
+
+Comando focal de los casos nuevos y workflows de resultado:
+
+```bash
+bash backend/scripts/run-tests.sh --filter='MatchParticipantConcurrencyTest|MatchResultWorkflowTest'
+```
+
+Evidencia histórica M1: el foco combinado se ejecutó sin
+bootstrap temporal: **622 tests / 4.151 aserciones / 48,21 s — PASS**, salida 0,
+sin fallos ni advertencias. Incluye los 40 casos nuevos y conserva la evidencia
+de regresión G0.2a/G0.2b y de writers de la misma categoría.
+
+Suite backend completa con `bash backend/scripts/run-tests.sh`, MariaDB 11.4
+aislada: **2.575 tests / 22.901 aserciones / 192,89 s — PASS**, salida 0, sin
+fallos ni advertencias. No se modificó `.env` ni configuración de autenticación
+en ejecución. Pint dirigido (`--test`) y `php -l` de los 19 PHP del árbol G0.2c:
+PASS; `git diff --check` e higiene UTF-8/LF/sin BOM/sin espacios finales de los
+25 archivos modificados o nuevos: PASS. Sin operaciones de escritura Git,
+despliegues ni cambios en frontend/knowledge. M1 queda remediado localmente,
+pendiente de revisión independiente.
+
+Límites conservados: una transacción externa REPEATABLE READ puede recibir un
+fatal de invalidación y debe abandonar su unidad completa; no se garantiza que
+ambas operaciones externas completen bajo ese aislamiento. Las pruebas no
+abarcan todos los intercalados ni writers SQL que ignoren los mutexes. La
+revisión de otros writers y la observación N1 sobre altas de participantes se
+documentan en `01-domain.md`. No cambia G0.2b ni se habilita retirada operacional,
+G0.3 o G0.4.
+La tabla LOW de `01-domain.md`, G0.2c, conserva L1/L2/L4/L6/L7 como deuda o
+información heredada, delimita L3 tras gestionar 1213/1205 y cierra L5. En
+particular, las nuevas barreras no acreditan ni cierran el hallazgo L6 de las
+carreras originales. No se reclasifica como LOW nuevo la limitación de
+modalidad/campeonato de G0.2b.
+
+### G0.2c — Corrección final M2 y observación N1
+
+M2 conserva el rollback total y nivel Laravel cero tras 1205/1213, pero
+distingue la unidad externa ya invalidada mediante
+`MatchParticipantTransactionInvalidatedException`, basada en `RuntimeException`.
+Los controladores existentes siguen capturando sólo `InvalidArgumentException`:
+en raíz mantienen HTTP 422; al anidar, el fatal sale hasta el propietario de
+la operación. No se añade un renderer que lo absorba como error recuperable.
+La causa SQL se conserva. Contrato y responsabilidad del llamador:
+`01-domain.md`, G0.2c, y ADR-062.
+
+Se añaden diez casos a `MatchParticipantConcurrencyTest` (50 en total):
+
+- Tres rechazos de dominio reales (reporte repetido, propuesta rival y
+  confirmación repetida) dentro de `DB::transaction`: el llamador captura
+  `InvalidArgumentException`, conserva nivel 1/PDO activo y confirma trabajo
+  anterior y posterior, sin cambiar los hechos del partido rechazado.
+- Dos fallos tras escrituras previas y creación del reporte, uno por cada
+  código 1205/1213. El catch ordinario de dominio no los absorbe; salen de
+  `DB::transaction` y el propietario captura el fatal fuera de esa unidad.
+  Se verifica rollback de servicio y llamador, causa SQL y nivel/PDO sin
+  transacción; la escritura posterior al catch ordinario no llega a ejecutarse.
+- Dos capturas deliberadamente incorrectas del fatal: tras comprobar la
+  invalidación completa, el llamador continúa escribiendo. Una segunda
+  conexión acredita que esa escritura se autoconfirmó. Estos tests documentan
+  el límite, **no** avalan ese uso: el tipo no es una barrera de autocommit y
+  el llamador debe abortar explícitamente.
+- Dos carreras N1 llaman a `CategoryRegistrationController::store` real, en
+  raíz y con unidad externa READ COMMITTED. Categorías distintas y entradas
+  inicialmente ausentes; ambos procesos esperan antes del INSERT de entrada,
+  tras el lookup bloqueante de `ensureForPlayer`. Se completa el primero
+  mientras el segundo retiene sus locks, luego el segundo. Se verifican ambas
+  inscripciones y entradas aprobadas. Un tercer caso conserva una unidad
+  externa REPEATABLE READ y revierte inscripción, entrada y trabajo previo
+  mediante rollback del propietario.
+
+Los 18 casos HTTP de fallos de M1 y las dos carreras InnoDB 1213 se ajustan al
+contrato diferenciado de M2: 422 sólo en raíz, fatal al anidar. Se conservan los
+timeouts 1205 reales, los errores 1452 sin traducción y el SET raíz de una sola
+transacción. No se cambia la autenticación ni el entorno aislado documentado.
+
+N1: la consulta `FOR UPDATE` de `ensureForPlayer` sí fue introducida por
+G0.2c; el rango previo de `lockEntriesAndTeams` no justifica atribuirle otro
+origen. El ajuste estrecho fija READ COMMITTED sólo al abrir la raíz de
+`CategoryRegistrationController::store`, dejando inscripción y entrada en una
+sola transacción y sin modificar el servicio, los guards ni las transacciones
+externas. No se rediseña el alta ni el tratamiento de sus errores SQL.
+
+N2/N3 y límites: se conserva íntegra la clasificación de los LOW L1–L7 en
+`01-domain.md`, separada de las limitaciones heredadas de G0.2b. El SET previo
+a BEGIN depende de la conexión física: una reconexión de Laravel entre ambos
+puede perder el aislamiento elegido. Las carreras prueban conexiones estables;
+no cubren esa ventana ni se añaden hooks/reintentos para cerrarla. No se
+presenta la excepción fatal como protección frente a un llamador que la ignore.
+
+Validación focal M2/N1, mediante el comando combinado G0.2c de arriba:
+**632 tests / 4.262 aserciones / 49,85 s — PASS**, salida 0, sin advertencias.
+La regresión de los flujos administrativos existentes y del servicio de
+entradas se ejecutó además con:
+
+```bash
+bash backend/scripts/run-tests.sh --filter='CategoryRegistrationAdmin|CategoryParticipantFlows|CategoryEntryServiceTest|CategoryEntryConcurrencyTest'
+```
+
+**52 tests / 196 aserciones / 3,96 s — PASS**, salida 0, sin advertencias.
+
+Suite completa, con `bash backend/scripts/run-tests.sh` y MariaDB 11.4 aislada:
+**2.585 tests / 23.012 aserciones / 194,53 s — PASS**, salida 0, sin fallos ni
+advertencias. Pint dirigido (`--test`), sintaxis de los 21 PHP del árbol G0.2c,
+`git diff --check` e higiene UTF-8/LF/sin BOM/sin espacios finales de sus 27
+archivos modificados/nuevos: PASS. Se conserva el entorno SPA de pruebas ya
+fijado; no hay cambios de autenticación runtime, migraciones, G0.3/G0.4 ni
+acceso operacional a retiradas. Sin operaciones de escritura Git ni despliegue;
+pendiente de revisión independiente.

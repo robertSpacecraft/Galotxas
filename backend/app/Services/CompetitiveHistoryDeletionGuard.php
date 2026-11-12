@@ -39,9 +39,14 @@ class CompetitiveHistoryDeletionGuard
         }
 
         // Withdrawal evidence cascades with its entry, even without any match.
-        if (CategoryEntry::query()->whereKey($ids)->where('status', CategoryEntryService::WITHDRAWN)->exists()
-            || DB::table('category_entry_withdrawals')->whereIn('category_entry_id', $ids)->exists()
-            || DB::table('category_entry_withdrawal_matches')->whereIn('previous_winner_entry_id', $ids)->exists()) {
+        // Current reads are essential for an ambient REPEATABLE READ transaction
+        // whose snapshot predates withdrawal (even an entry without fixtures).
+        if (CategoryEntry::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get(['status'])
+            ->contains('status', CategoryEntryService::WITHDRAWN)
+            || DB::table('category_entry_withdrawals')->whereIn('category_entry_id', $ids)
+                ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()
+            || DB::table('category_entry_withdrawal_matches')->whereIn('previous_winner_entry_id', $ids)
+                ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) {
             throw new CompetitiveHistoryDeletionBlockedException;
         }
 
@@ -67,7 +72,7 @@ class CompetitiveHistoryDeletionGuard
         $this->locks->assertInsideTransaction();
         // Team deletion cascades through every entry, including incoherent
         // legacy references outside the team's owning category.
-        $this->assertEntriesCanBeDeleted(CategoryEntry::query()->where('team_id', $teamId)->pluck('id'));
+        $this->assertEntriesCanBeDeleted(CategoryEntry::query()->where('team_id', $teamId)->orderBy('id')->lockForUpdate()->pluck('id'));
         $this->assertNoOfficialIdentityReferences('source_team_id', [$teamId]);
     }
 
@@ -126,14 +131,18 @@ class CompetitiveHistoryDeletionGuard
     {
         $this->locks->assertInsideTransaction();
 
-        if ($user->player()->exists()) {
+        // deleteUser owns category/competition locks before locking User. Use
+        // current reads here: SET NULL/CASCADE must never erase history hidden
+        // by an ambient snapshot, including genuinely preserved results.
+        if ($user->player()->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) {
             throw new CompetitiveHistoryDeletionBlockedException(
                 'No se puede eliminar el usuario porque tiene un jugador asociado. Puedes desactivarlo.'
             );
         }
 
         foreach (['match_result_reports', 'match_reschedule_requests'] as $table) {
-            if (DB::table($table)->where('user_id', $user->id)->exists()) {
+            if (DB::table($table)->where('user_id', $user->id)
+                ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) {
                 throw new CompetitiveHistoryDeletionBlockedException;
             }
         }
@@ -141,15 +150,16 @@ class CompetitiveHistoryDeletionGuard
         // Result authorship uses SET NULL: deleting the user would erase it.
         if (DB::table('game_matches')->where(fn ($query) => $query
             ->where('submitted_by', $user->id)
-            ->orWhere('validated_by', $user->id))->exists()) {
+            ->orWhere('validated_by', $user->id))->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) {
             throw new CompetitiveHistoryDeletionBlockedException;
         }
 
         // Withdrawal actors and the result actors they preserve use RESTRICT keys.
-        if (DB::table('category_entry_withdrawals')->where('actor_user_id', $user->id)->exists()
+        if (DB::table('category_entry_withdrawals')->where('actor_user_id', $user->id)
+            ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()
             || DB::table('category_entry_withdrawal_matches')->where(fn ($query) => $query
                 ->where('previous_submitted_by', $user->id)
-                ->orWhere('previous_validated_by', $user->id))->exists()) {
+                ->orWhere('previous_validated_by', $user->id))->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) {
             throw new CompetitiveHistoryDeletionBlockedException;
         }
     }
