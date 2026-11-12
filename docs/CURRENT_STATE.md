@@ -162,6 +162,18 @@ Regresión final M2/N1 PASS: foco 632 tests / 4.262 aserciones, altas 52 / 196
 y suite completa 2.585 / 23.012 en MariaDB aislada. Comandos y límite de
 reconexión/aislamiento en `05-testing.md`; contrato externo en `01-domain.md`.
 
+**G0.3-B1 — Elegibilidad de rankings competitivos tras retirada: IMPLEMENTADO
+LOCALMENTE; pendiente de revisión independiente, sin despliegue.** Categoría y
+campeonato excluyen el partido completo para ambos rivales si cualquiera tiene
+estado `withdrawn` o registro de retirada. Temporada e histórico conservan los
+resultados genuinos y sus pesos. Sin migración, cambio de fórmulas, snapshots,
+readiness, Copa ni acceso operacional. B2/B3 deben resolver completitud y
+evidencia oficial e incoherencias estado/retirada; B4 conserva las decisiones
+pendientes de Copa y B5 el cierre integrado. G0.3 y G0.4 siguen abiertos.
+Contrato: `01-domain.md`, «Elegibilidad competitiva tras retirada (G0.3-B1)»;
+validación focal y límites: `05-testing.md`, G0.3-B1. No es un checkpoint de
+traspaso commiteado.
+
 | Bloque | Estado |
 | --- | --- |
 | P1.D.1A — fundación de lectura | completado |

@@ -4032,3 +4032,63 @@ archivos modificados/nuevos: PASS. Se conserva el entorno SPA de pruebas ya
 fijado; no hay cambios de autenticación runtime, migraciones, G0.3/G0.4 ni
 acceso operacional a retiradas. Sin operaciones de escritura Git ni despliegue;
 pendiente de revisión independiente.
+
+## G0.3-B1 — Elegibilidad de rankings competitivos tras retirada
+
+Implementación local pendiente de revisión independiente; sin despliegue ni
+activación operacional. Contrato: `01-domain.md`, «Elegibilidad competitiva tras
+retirada (G0.3-B1)», `03-api-contract.md` y ADR-062.
+
+`RankingServicesTest` añade 26 casos sobre las pruebas previas de puntuación:
+
+- retirada real mediante el servicio interno tras dos reportes genuinos:
+  local/visitante, individuales/dobles y perdedor con 7/8 juegos;
+- comparación de todas las estadísticas y posiciones competitivas con la
+  clasificación sin ese partido, manteniendo otro partido y participantes
+  activos; conservación exacta de temporada e histórico para ambos rivales;
+- igualdad de la fila genuina de `game_matches` antes/después de retirada,
+  incluidos ganador y actores; snapshots de nueve tablas antes/después de las
+  lecturas, con reportes, reprogramaciones, participantes y evidencia;
+- estado `withdrawn` sin registro y registro con estado `approved`, en ambos
+  lados/modalidades: exclusión conservadora sin reparación ni pérdida del
+  resultado individual;
+- cancelaciones `not_played` y anulaciones legacy explícitas: sin aportación
+  en los cuatro rankings y sin reutilizar los tanteos previos de su evidencia;
+- categoría conserva `approved`; campeonato conserva su comportamiento previo
+  con entradas `pending`/`rejected` sin retirada;
+- fallback de dobles `0.50` y multiplicadores de nivel `1.60/1.35/1.15/1.00`
+  en campeonato, temporada e histórico con una retirada ajena;
+- contratos de API de campeonato (envelope, allowlist exacta, estadísticas y
+  posiciones), standings, Mi Panel y consumidor Blade; categorías y
+  campeonatos ajenos preservados.
+
+La matriz compara los rankings individuales completos antes/después de una
+retirada, incluidos puntos ponderados, juegos, pesos y métricas históricas.
+La prueba numérica previa de dobles `0.75/0.25` y el resolvedor unitario de
+3-0/2-1 siguen siendo la cobertura de sus fórmulas, sin duplicarlas.
+
+Validación final con Docker y MariaDB 11.4 aislada:
+
+```bash
+bash backend/scripts/run-tests.sh --filter='(RankingServices|ResolveMatchBasePointsService|CompetitionPublicVisibility|PublicCompetitionIdentity|GenerateCupService|CategoryEntryWithdrawalService)Test'
+```
+
+**190 tests / 1.795 aserciones / 8,25 s — PASS**, salida 0. Incluye lectores de
+ranking, privacidad/visibilidad, retirada y generación de Copa como consumidor
+del ranking de categoría. No se ejecuta la suite backend completa: el cambio
+productivo se limita a dos lectores y un predicado compartido de consultas,
+sin modificar modelos globales, fórmulas, writers, esquema ni workflows. La
+suite completa queda reservada al cierre integrado de G0.3 o a un cambio que
+justifique ampliar la regresión.
+
+Pint dirigido (`--test`), `php -l` de los cuatro PHP afectados y
+`git diff --check`: PASS. El intento inicial desde sandbox fue rechazado por
+acceso al socket Docker antes de arrancar pruebas; las ejecuciones focales
+usaron el runner aislado con acceso autorizado. No hubo pruebas ni migraciones
+sobre desarrollo, staging o producción, ni operaciones de escritura Git.
+
+Límites: B1 no modifica snapshots oficiales ni readiness. B2/B3 deben detectar
+la discordancia estado/evidencia y resolver completitud y persistencia oficial;
+B4 mantiene pendiente la política de elegibilidad de Copa y B5 el cierre
+integrado. No se ha cambiado frontend ni conocimiento normativo: sus reglas y
+contratos se conservan. No existe acceso operacional nuevo a retiradas.

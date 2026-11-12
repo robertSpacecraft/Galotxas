@@ -551,7 +551,7 @@ Todo partido validado distribuye exactamente tres puntos de clasificación. Si q
 
 Los rankings de categoría aplican esos puntos a la entrada competitiva. Los rankings agregados de campeonato, temporada e histórico parten del mismo reparto base, lo distribuyen entre jugadores según la contribución ya definida para individuales o roles de dobles y aplican después el multiplicador del nivel de categoría para obtener los puntos ponderados. Mi Panel reutiliza el ranking de categoría y no mantiene una fórmula propia.
 
-El alcance de rondas no cambia con esta regla: categoría agrega únicamente rondas de liga, mientras campeonato, temporada e histórico agregan todos los partidos validados de su ámbito. Estos rankings vivos se calculan dinámicamente desde `game_matches`, por lo que reflejan la regla vigente en la siguiente consulta y no requieren migración ni backfill. Los snapshots de `CategoryOfficialResult` son otra fuente histórica y nunca se recalculan de este modo.
+El alcance de rondas no cambia con esta regla: categoría agrega únicamente rondas de liga, mientras campeonato, temporada e histórico agregan partidos validados de todas las rondas de su ámbito, sujetos a la elegibilidad por retirada descrita a continuación. Estos rankings vivos se calculan dinámicamente desde `game_matches`, por lo que reflejan la regla vigente en la siguiente consulta y no requieren migración ni backfill. Los snapshots de `CategoryOfficialResult` son otra fuente histórica y nunca se recalculan de este modo.
 
 Por tanto, una Copa validada no altera la clasificación de categoría ni Mi
 Panel, que reutiliza ese cálculo de Liga, pero sí contribuye a los agregados de
@@ -560,6 +560,37 @@ campeón no conceden bonus: se conserva exactamente el reparto base, la
 contribución individual o de dobles y el multiplicador de nivel ya definidos.
 
 La generación de semifinales de copa consume el orden actual del ranking de categoría. Los cruces ya generados están persistidos y no se vuelven a sembrar automáticamente cuando cambia el cálculo; cualquier regeneración debe ser una decisión operativa explícita.
+
+## Elegibilidad competitiva tras retirada (G0.3-B1)
+
+`CompetitiveRankingEligibilityService` excluye una entrada cuando su estado es
+`withdrawn` **o** existe su registro en `category_entry_withdrawals`. Se aplica
+exclusivamente en los lectores vivos de categoría y campeonato. Categoría
+mantiene además su filtro previo `approved`; campeonato conserva su tratamiento
+anterior de los demás estados, sin introducir una exigencia nueva de aprobación.
+
+Categoría selecciona ambos rivales entre sus entradas elegibles antes de pasar
+los partidos al calculador existente. Campeonato exige que ambos rivales estén
+libres de retirada en su consulta de partidos. Si cualquiera está retirado se
+excluye el partido completo: puntos, juegos, partidos jugados, victorias,
+derrotas, contribuciones individuales, categorías contabilizadas y ordenación.
+El retirado no recibe fila ni posición competitiva; sus rivales conservan sólo
+las aportaciones de los demás partidos elegibles. Mi Panel hereda categoría.
+
+Los partidos genuinos validados se conservan íntegros, incluidos ganador,
+autoría y reportes. Temporada e histórico siguen computándolos para ambos lados
+y mantienen pesos de dobles (`back=0.75`, `front=0.25`, fallback `0.50`) y
+multiplicadores de nivel existentes. Una cancelación por retirada o anulación
+legacy explícita queda fuera de todos estos rankings por su estado `cancelled`;
+su evidencia previa no se utiliza como resultado deportivo.
+
+Estado y evidencia discordantes se excluyen conservadoramente del cómputo
+competitivo sin reparar datos. **Pendiente de G0.3-B2/B3:** la readiness de
+oficialización debe detectar expresamente esa inconsistencia y distinguir
+calendario original, elegibles, resultados genuinos y cancelaciones acreditadas.
+B1 no cambia esa readiness, snapshots oficiales, esquema ni generación o
+elegibilidad de Copa; el bloqueo de generación con retiradas de G0.2c continúa.
+No activa ningún flujo de retirada ni define resultados por incomparecencia.
 
 ## Desempates del ranking de categoría
 
@@ -573,7 +604,7 @@ El ranking de categoría conserva este orden:
 
 Cuando tres o más participantes empatan a puntos, no se comparan enfrentamientos directos por parejas. Se aplican directamente diferencia de juegos, juegos a favor, nombre e identificador. El identificador solo garantiza un resultado reproducible y no concede una ventaja deportiva adicional.
 
-La regla se aplica por igual a entradas individuales y de equipo. Los participantes aprobados sin partidos aparecen con estadísticas numéricas a cero.
+La regla se aplica por igual a entradas individuales y de equipo. Los participantes aprobados y sin retirada que no tienen partidos elegibles aparecen con estadísticas numéricas a cero.
 
 ## Porcentaje del ranking histórico
 

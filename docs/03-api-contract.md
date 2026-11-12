@@ -666,6 +666,30 @@ reparto base, contribución por jugador y multiplicador de nivel.
 
 ---
 
+## Elegibilidad de rankings tras retirada (G0.3-B1)
+
+`GET /categories/{category}/standings`, `GET /championships/{championship}/ranking`
+y, por reutilización de categoría, `GET /me/rankings` excluyen los partidos
+completos contra una entrada con estado `withdrawn` o registro de retirada,
+para ambos rivales. Categoría mantiene su restricción a entradas `approved`;
+campeonato no incorpora un filtro nuevo para los demás estados. Las posiciones
+y estadísticas se calculan sólo con las aportaciones restantes.
+
+`GET /seasons/{season}/ranking` y `GET /rankings/all-time` conservan los
+resultados genuinos validados, incluidos los de participantes posteriormente
+retirados, con los mismos puntos, juegos y pesos de dobles. Los partidos
+cancelados por retirada y las anulaciones legacy explícitas no aportan a
+ningún ranking; nunca se reconstruye un marcador desde la evidencia previa.
+
+No cambian envelopes, campos, tipos, Resources ni visibilidad pública. No se
+exponen motivo, actor o evidencia de retirada. La lectura oficial de
+`/categories/{category}/official-results` sigue usando snapshots persistidos.
+B1 no modifica esos snapshots ni readiness o Copa. Las discrepancias entre
+estado y registro de retirada se excluyen conservadoramente sin reparar datos;
+su validación explícita en readiness queda pendiente de G0.3-B2/B3.
+
+---
+
 ## Rankings privados del participante
 
 `GET /api/v1/me/rankings` mantiene el envelope habitual y devuelve una fila por cada categoría en la que se localiza al jugador autenticado:
