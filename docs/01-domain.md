@@ -585,12 +585,113 @@ legacy explícita queda fuera de todos estos rankings por su estado `cancelled`;
 su evidencia previa no se utiliza como resultado deportivo.
 
 Estado y evidencia discordantes se excluyen conservadoramente del cómputo
-competitivo sin reparar datos. **Pendiente de G0.3-B2/B3:** la readiness de
-oficialización debe detectar expresamente esa inconsistencia y distinguir
-calendario original, elegibles, resultados genuinos y cancelaciones acreditadas.
-B1 no cambia esa readiness, snapshots oficiales, esquema ni generación o
+competitivo sin reparar datos. B1 no cambia la readiness. G0.3-B2.a bloquea
+después cualquier retirada en la fuente v1, como se detalla a continuación.
+**Pendiente de G0.3-B2.b/B3:** distinguir en v2 calendario original, elegibles,
+resultados genuinos, cancelaciones acreditadas e inconsistencias.
+B1 no cambia snapshots oficiales, esquema ni generación o
 elegibilidad de Copa; el bloqueo de generación con retiradas de G0.2c continúa.
 No activa ningún flujo de retirada ni define resultados por incomparecencia.
+
+### Cierre de la vía insegura de oficialización v1 (G0.3-B2.a)
+
+La readiness compartida de Liga añade el código estable
+`withdrawals_require_v2` si cualquier entrada de la categoría tiene estado
+`withdrawn`, si existe su registro en `category_entry_withdrawals` aunque siga
+`approved`, o si existe evidencia en `category_entry_withdrawal_matches`
+vinculada a cualquiera de sus partidos o a una entrada local como ganador
+previo. Se consideran todas las entradas y todas las rondas de la categoría,
+incluidas las de Copa; no se confía en el propietario de la retirada ni en el
+estado vivo del partido. Una evidencia con retirada de otra categoría, un
+partido cancelado, programado o restaurado a validado y una referencia previa
+discordante también bloquean. Una retirada sin fixtures bloquea igualmente,
+aunque las otras tres entradas aprobadas formen una Liga completa.
+
+El mensaje administrativo es: «La categoría contiene retiradas o evidencia de
+retirada. No se puede oficializar la Liga hasta disponer de la oficialización
+compatible con retiradas (v2).» No se devuelve `LeagueOfficializationSource`
+cuando hay incidencias. El mínimo vigente sigue siendo **tres entradas
+aprobadas**; su incidencia puede coexistir con el nuevo código. Las categorías
+sin retirada conservan la elegibilidad y el digest `league-source-v1` previos.
+
+La presentación usa la misma regla, pero sólo la revalidación operacional es
+autoridad: el POST Blade y la invocación directa de
+`OfficializeLeagueResultService::officialize` pasan por `evaluateLocked`
+antes de obtener fuente, identidad, digest o insertar snapshots. Conservan el
+orden categoría → resultados oficiales vigentes → rondas/partidos →
+entradas/equipos/miembros → evidencia de retirada. Entradas y partidos ya se
+leen con locks; los registros y la evidencia se consultan con `FOR UPDATE`,
+sin reutilizar el snapshot de una transacción externa REPEATABLE READ. Las
+consultas separadas fuerzan los índices existentes por entrada, partido y
+ganador previo para acotar el acceso; **eso no elimina los locks de hueco de
+REPEATABLE READ**, incluso si la consulta no devuelve filas. No siguen esas
+referencias hacia locks de categorías, participantes ni retiradas extranjeras.
+El mutex de categoría serializa con la confirmación interna de retirada.
+
+Remediación M-1: cuando `officialize` abre una **transacción raíz**, establece
+`SET TRANSACTION ISOLATION LEVEL READ COMMITTED` **antes de BEGIN**, sólo para
+esa transacción, sin cambiar el default de sesión. Así las búsquedas negativas
+de evidencia no retienen los gap/next-key locks de REPEATABLE READ que podían
+bloquear una retirada ajena y formar un ciclo con el administrador o jugador
+compartido. Se mantienen las lecturas actuales, locks deterministas y toda la
+escritura del agregado dentro de una única transacción, sin reintentos.
+READ COMMITTED no implica independencia completa entre categorías: identidades
+compartidas, integridad referencial y otros writers pueden requerir esperas.
+
+En raíz, sólo los códigos MariaDB **1213/1205** se traducen, tras rollback, a
+`OfficialResultConcurrencyConflictException`, que el controlador ya convierte
+en redirect con mensaje administrativo controlado. También se conserva la
+traducción de 1062 para los dos índices oficiales conocidos. Otros errores SQL
+se propagan sin convertirlos en conflictos. La causa original se conserva.
+
+Si existe transacción externa, no se emite `SET TRANSACTION` ni se altera su
+aislamiento. Una externa REPEATABLE READ conserva sus locks de hueco y puede
+reproducir M-1; los índices explícitos no son una garantía de aislamiento entre
+categorías. Ante 1213/1205, incluido el wrapper `DeadlockException` de Laravel,
+el servicio ejecuta explícitamente `rollBack(0)` y lanza
+`OfficialResultTransactionInvalidatedException` (`RuntimeException`), fuera
+del catch recuperable del controlador. El propietario debe abortar la unidad
+externa completa y propagar el fatal; no continuar ni reintentar sólo el
+servicio. Un savepoint no garantiza rollback completo: 1213 puede abortar ya
+todo InnoDB y 1205 sólo la sentencia; se normalizan el estado PDO y el contador
+de Laravel. Ignorar el fatal permitiría nuevas escrituras en autocommit: no
+existe una barrera de escritura posterior en la conexión. Los rechazos normales
+de dominio mantienen su semántica previa de rollback del servicio/savepoint.
+No se promete ausencia universal de deadlocks ni protección frente a SQL
+arbitrario que omita el protocolo de locks.
+
+B2.a **sólo cierra la vía insegura v1**. No modifica persistencia ni snapshots
+oficiales existentes, fórmulas, puntos, clasificación o generación de Copa,
+ni activa retiradas operacionales. La implementación del payload y la
+serialización v1 se conservan íntegros; un vector fijo de dobles en
+`tests/Fixtures/official-results/league-source-v1.json` congela sus bytes y
+SHA-256 sin depender de IDs autogenerados.
+
+**Decisiones B2.b pendientes, sin esquema v2 aprobado por B2.a:**
+
+- Representación y discriminación persistida de la fuente v2, manteniendo la
+  lectura y verificación de todas las fuentes v1 históricas.
+- Representación separada del calendario/participantes originales y de los
+  elegibles, con su relación con las filas oficiales del ranking.
+- Evidencia oficial de retiradas, resultados genuinos conservados y
+  cancelaciones/anulaciones acreditadas; referencias tipadas, minimización y
+  conservación de sus valores previos.
+- Contrato de completitud y clasificación fail-closed de referencias ajenas,
+  estados discordantes y evidencia incoherente, sin reparación implícita.
+
+El guard se mantiene hasta que B3 implemente y valide independientemente la
+oficialización v2. Su diseño, writer, clasificador, activación, corrección
+histórica y acreditación administrativa siguen pendientes y fuera de B2.a.
+La nomenclatura queda explícita (L-4): B2.a es este cierre legacy y su
+regresión v1; B2.b es el diseño de persistencia/esquema v2 pendiente; B3 es la
+implementación y validación independiente de oficialización v2.
+
+L-1 queda registrado como cobertura focal a considerar antes del refactor B3:
+el vector fijo congela el payload/serialización del servicio de digest, pero
+construye su fuente desde el propio fixture; no congela de extremo a extremo
+la fuente generada por readiness. No se amplía esa cobertura en M-1 ni se
+cierran por inferencia otros LOW de la auditoría. Los límites previos de
+writers y fixtures legacy documentados en G0.2c permanecen vigentes.
 
 ## Desempates del ranking de categoría
 

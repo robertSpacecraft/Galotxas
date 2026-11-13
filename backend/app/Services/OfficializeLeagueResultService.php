@@ -8,13 +8,16 @@ use App\Exceptions\LeagueAlreadyOfficialException;
 use App\Exceptions\LeagueOfficializationNotReadyException;
 use App\Exceptions\OfficialResultConcurrencyConflictException;
 use App\Exceptions\OfficialResultSourceIntegrityException;
+use App\Exceptions\OfficialResultTransactionInvalidatedException;
 use App\Models\Category;
 use App\Models\CategoryEntry;
 use App\Models\CategoryOfficialResult;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use PDOException;
 
 class OfficializeLeagueResultService
 {
@@ -26,10 +29,20 @@ class OfficializeLeagueResultService
         private readonly OfficialResultSourceDigestService $digests,
     ) {}
 
+    /** @throws OfficialResultTransactionInvalidatedException Abort the entire ambient operation; never continue writing. */
     public function officialize(Category|int $category, User $actor): CategoryOfficialResult
     {
+        $connection = DB::connection();
+        $ambient = $connection->transactionLevel() > 0;
+
+        // One-shot isolation, before BEGIN. Never change a caller-owned
+        // transaction or the session default; keep all authoritative locks.
+        if (! $ambient) {
+            $connection->statement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+        }
+
         try {
-            return DB::transaction(function () use ($category, $actor): CategoryOfficialResult {
+            return $connection->transaction(function () use ($category, $actor): CategoryOfficialResult {
                 $categoryLock = $this->locks->lockCategoryAndCurrentOfficialResults($category);
 
                 if ($categoryLock->currentOfficialResults->contains(
@@ -118,9 +131,25 @@ class OfficializeLeagueResultService
 
                 return $result;
             });
-        } catch (QueryException $exception) {
-            if ($this->isKnownConcurrencyConstraint($exception)) {
-                throw new OfficialResultConcurrencyConflictException;
+        } catch (QueryException|DeadlockException $exception) {
+            // Laravel may wrap an ambient InnoDB conflict. Only the specific
+            // MariaDB codes invalidate the whole unit; do not hide other SQL errors.
+            for ($cause = $exception; $cause !== null; $cause = $cause->getPrevious()) {
+                if ($cause instanceof PDOException && in_array($cause->errorInfo[1] ?? null, [1213, 1205], true)) {
+                    // 1213 aborts InnoDB's transaction; 1205 can abort just one
+                    // statement. Normalize Laravel/PDO and discard all caller work.
+                    $connection->rollBack(0);
+
+                    if ($ambient) {
+                        throw new OfficialResultTransactionInvalidatedException($exception);
+                    }
+
+                    throw new OfficialResultConcurrencyConflictException($exception);
+                }
+            }
+
+            if ($exception instanceof QueryException && $this->isKnownConcurrencyConstraint($exception)) {
+                throw new OfficialResultConcurrencyConflictException($exception);
             }
 
             throw $exception;
@@ -214,7 +243,8 @@ class OfficializeLeagueResultService
     {
         $message = $exception->getMessage();
 
-        return str_contains($message, 'category_official_results_current_unique')
-            || str_contains($message, 'category_official_results_version_unique');
+        return ($exception->errorInfo[1] ?? null) === 1062
+            && (str_contains($message, 'category_official_results_current_unique')
+                || str_contains($message, 'category_official_results_version_unique'));
     }
 }

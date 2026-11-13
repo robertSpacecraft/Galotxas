@@ -3052,13 +3052,20 @@ Consecuencias:
   independiente. G0.3 (rankings y oficialización de Liga/Copa) y G0.4
   (administración, corrección legacy y presentación) siguen siendo obligatorios
   antes de activar la funcionalidad.
-- Cuando existan retiradas, los lectores que filtran `approved` las excluirán
-  automáticamente. La readiness actual no rechaza por sí sola la existencia
-  de una entrada `withdrawn`: las referencias conservadas en los partidos pueden
-  hacer fallar sus comprobaciones, pero puede aceptar una categoría si el
-  retirado no tiene partidos y los restantes `approved` forman una competición
-  válida. G0.3 implementará la política definitiva de oficialización que tenga
-  en cuenta las retiradas; G0.2a no modifica estos lectores.
+- G0.2a no modificó los lectores `approved` ni la readiness: ésta podía aceptar
+  una categoría si el retirado no tenía partidos y los restantes `approved`
+  formaban una competición válida. G0.3-B1 excluye retiradas del ranking vivo
+  competitivo y G0.3-B2.a cierra expresamente esa vía v1 con
+  `withdrawals_require_v2`, también ante registro sin cambio de estado o
+  evidencia de partidos con referencias discordantes/ajenas. El guard se aplica
+  en la revalidación operacional bajo locks y permanece hasta implementar y
+  validar independientemente v2 en B3. B2.a no define ni activa esa versión ni
+  cambia el esquema oficial. B2.b conserva el diseño de persistencia v2
+  pendiente. La remediación M-1 abre la oficialización de Liga raíz con READ
+  COMMITTED y controla 1213/1205; en transacción externa preserva aislamiento,
+  revierte explícitamente toda la unidad y propaga invalidación fatal.
+  Contrato y decisiones B2.b pendientes:
+  `01-domain.md`, «Cierre de la vía insegura de oficialización v1».
 - Los borrados de categoría, campeonato y temporada conservan su política en
   cascada y eliminan también esta evidencia, como el resto de la historia de
   la categoría (limitación conocida de G0.1).

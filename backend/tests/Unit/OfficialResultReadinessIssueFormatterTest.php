@@ -12,6 +12,7 @@ class OfficialResultReadinessIssueFormatterTest extends TestCase
     {
         $this->assertKnownCodes(OfficialResultCompetitionPart::LEAGUE, [
             'league_already_official',
+            'withdrawals_require_v2',
             'insufficient_entries',
             'incoherent_entry_type',
             'missing_entry_source',

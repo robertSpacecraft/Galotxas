@@ -167,12 +167,29 @@ LOCALMENTE; pendiente de revisión independiente, sin despliegue.** Categoría y
 campeonato excluyen el partido completo para ambos rivales si cualquiera tiene
 estado `withdrawn` o registro de retirada. Temporada e histórico conservan los
 resultados genuinos y sus pesos. Sin migración, cambio de fórmulas, snapshots,
-readiness, Copa ni acceso operacional. B2/B3 deben resolver completitud y
+readiness, Copa ni acceso operacional. B2.b/B3 deben resolver completitud y
 evidencia oficial e incoherencias estado/retirada; B4 conserva las decisiones
 pendientes de Copa y B5 el cierre integrado. G0.3 y G0.4 siguen abiertos.
 Contrato: `01-domain.md`, «Elegibilidad competitiva tras retirada (G0.3-B1)»;
 validación focal y límites: `05-testing.md`, G0.3-B1. No es un checkpoint de
 traspaso commiteado.
+
+**G0.3-B2.a — Cierre fail-closed de la oficialización legacy de Liga:
+IMPLEMENTADO LOCALMENTE; pendiente de revisión independiente, sin despliegue.**
+Readiness y oficialización directa rechazan estado, registro o evidencia de
+retirada con `withdrawals_require_v2`, sin fuente v1 ni nuevos snapshots.
+Lecturas actuales bajo el orden de locks existente y vector SHA-256 fijo de
+dobles; payload/serialización v1 intactos. M-1 remediado localmente: raíz READ
+COMMITTED antes de BEGIN y 1213/1205 con respuesta controlada; aislamiento
+externo preservado, rollback completo explícito y fatal propagado ante conflicto
+anidado. Pendiente de nueva revisión independiente. No cambia esquema, Copa,
+fórmulas ni acceso operacional. B2.b conserva pendientes las decisiones de
+persistencia v2; B3 debe implementar y validar independientemente v2 antes de
+retirar el guard. L-1 (vector sin generación completa de fuente) queda como
+cobertura a considerar antes de B3; nomenclatura B2.a/B2.b corregida (L-4).
+Contrato y decisiones: `01-domain.md`, «Cierre de la vía insegura de
+oficialización v1» y ADR-062; pruebas: `05-testing.md`, G0.3-B2.a. No es un
+checkpoint de traspaso commiteado.
 
 | Bloque | Estado |
 | --- | --- |

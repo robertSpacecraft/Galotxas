@@ -4092,3 +4092,158 @@ la discordancia estado/evidencia y resolver completitud y persistencia oficial;
 B4 mantiene pendiente la política de elegibilidad de Copa y B5 el cierre
 integrado. No se ha cambiado frontend ni conocimiento normativo: sus reglas y
 contratos se conservan. No existe acceso operacional nuevo a retiradas.
+
+## G0.3-B2.a — Cierre fail-closed de Liga v1 y vector fijo de digest
+
+Contrato: `01-domain.md`, «Cierre de la vía insegura de oficialización v1»,
+y ADR-062. B2.a sólo cierra la vía insegura v1; B2.b conserva pendiente el
+diseño de persistencia/esquema v2 y B3 su implementación y validación
+independiente. Writer, clasificador y activación v2 siguen pendientes (L-4).
+
+`LeagueOfficializationWithdrawalTest` comprueba, en individuales y dobles:
+
+- Estado `withdrawn` sin registro, registro con estado `approved`, retirada
+  antes de programar y entrada retirada sin fixtures con otros tres
+  participantes que sí forman una Liga completa.
+- Evidencia de retirada con propietario de otra categoría sobre partidos
+  programados, cancelados o restaurados a validados y sobre fixtures de Copa;
+  también un ganador previo local en evidencia de un partido extranjero.
+- Readiness sin fuente y llamada directa rechazada con
+  `withdrawals_require_v2`, sin calcular digest ni insertar historia; mínimo
+  de tres aprobados conservado y evidencia viva idéntica antes/después.
+- Ligas ordinarias de ambas modalidades que siguen oficializándose como v1
+  con retiradas ajenas; POST real que revalida tras presentar una página lista.
+- Reapertura seguida de rechazo: digest, filas y partidos de la versión
+  original conservados sin sobrescritura ni versión adicional.
+
+`LeagueOfficializationWithdrawalConcurrencyTest` usa procesos/conexiones
+reales y observa la espera del mutex de categoría en MariaDB. Un llamador
+externo establece REPEATABLE READ y lee entradas, partidos y ambas tablas de
+evidencia antes del commit concurrente. Tras esperar, la llamada real a
+`officialize` rechaza estado nuevo, registro nuevo, evidencia nueva sobre
+partido local y evidencia con ganador previo local. Otra conexión mantiene
+bloqueada una categoría ajena, su retirada y su evidencia: esa prueba sólo
+comprueba locks sobre filas existentes. **No comprobaba inserciones en rangos
+vacíos y no acredita aislamiento entre categorías.** Aunque se fuerzan los
+índices existentes, las lecturas negativas bajo REPEATABLE READ pueden retener
+gap/next-key locks y formar M-1 con identidades compartidas. La remediación y
+su cobertura real se detallan a continuación. Los locks preexistentes de
+`lockEntriesAndTeams` y los demás límites de writers siguen documentados.
+
+`OfficialResultSourceDigestTest` añade un vector fijo de dobles con categoría
+42, tres entradas/equipos, seis miembros con roles, tres fixtures y ranking
+completo. Incluye tanteos 12-8, 12-3 y 9-12, reglas de reparto 3-0/2-1,
+desempates y diferencias negativas. El JSON canónico UTF-8 se conserva en
+`backend/tests/Fixtures/official-results/league-source-v1.json`; su SHA-256,
+excluido el LF final, se calculó independientemente con Python `hashlib` y
+se fija literalmente en el test:
+
+```text
+a1f19c80c674b815dcf0ad8c7099bbfd134783132d4f83dc72ea8431a12e77ca
+```
+
+El test invierte entradas, miembros, fixtures y ranking al construir la fuente
+y exige los bytes canónicos exactos y ese hash. Detecta cambios de campos,
+tipos, orden canónico o serialización, sin generar el esperado mediante el
+servicio probado. `OfficialResultSourceDigestService` y el constructor del
+payload v1 permanecen sin cambios.
+
+**L-1:** el vector se construye desde el fixture, no desde la fuente completa
+generada por readiness. Su garantía es la serialización/payload del digest;
+una regresión focal de esa generación completa queda a considerar antes del
+refactor B3, sin ampliarla en M-1. Los demás LOW no se dan por cerrados por
+esta remediación.
+
+Validación focal con Docker y MariaDB 11.4 aislada:
+
+```bash
+bash backend/scripts/run-tests.sh --filter='(LeagueOfficialization(Readiness|Withdrawal(Concurrency)?)|LeagueOfficialResultLifecycle|OfficialResult(SourceDigest|Concurrency|MutationGuard|LockService|ReadinessIssueFormatter)|AdminCategoryOfficialResult)Test'
+```
+
+**Validación inicial, anterior a la auditoría M-1: 123 tests / 1.191
+aserciones / 9,80 s — PASS**, salida 0. Incluye lifecycle,
+orden de locks, mutaciones protegidas y administración existentes. Pint
+dirigido (`--test`), `php -l` de los siete PHP afectados y
+`git diff --check`: PASS. No se ejecutó la suite backend completa; el alcance
+productivo son la readiness de Liga y su mensaje administrativo. El primer
+intento sandbox no pudo acceder al socket Docker; las pruebas usaron después
+el runner aislado con acceso autorizado. Sin migraciones nuevas ni ejecución
+operacional de migraciones, cambios frontend/knowledge, escrituras Git o
+despliegues. Pendiente de revisión independiente.
+
+### Remediación M-1 — Transacción raíz READ COMMITTED
+
+La auditoría independiente confirmó H-1 y M-4 y reprodujo M-1 en MariaDB
+11.4: una lectura negativa `FOR UPDATE` bajo REPEATABLE READ puede retener
+gap/next-key locks de evidencia ajena. La retirada B conserva una identidad
+compartida y espera insertar en ese rango; la oficialización A conserva el
+rango y espera esa identidad. El índice explícito no evita el ciclo.
+
+`OfficializeLeagueResultService` establece READ COMMITTED únicamente antes de
+abrir su transacción raíz. Conserva locks y atomicidad; no altera el default
+de sesión ni una transacción externa. Traduce exclusivamente 1213/1205 a la
+excepción de concurrencia oficial recuperable en raíz, conservando la causa;
+el controlador devuelve su redirect/mensaje existente. Ante esos códigos en
+externa, incluso envueltos por Laravel, ejecuta `rollBack(0)` y propaga
+`OfficialResultTransactionInvalidatedException` como fatal para el propietario.
+No reintenta ni continúa el trabajo. 1062 sólo se traduce para los dos índices
+oficiales conocidos; otros SQL fallan con su excepción original.
+
+`LeagueOfficializationWithdrawalInterleavingTest` ejecuta ambos servicios
+reales en procesos separados, con barreras de archivo atómicas antes del
+lock de identidad de oficialización y antes del insert de retirada. Las
+esperas se confirman con `SHOW FULL PROCESSLIST`; no se sincroniza sólo por
+tiempo. Comprueba:
+
+- Ambos órdenes entre categorías, con administrador compartido o jugador
+  compartido y administradores diferentes. B confirma una retirada antes de
+  tener calendario. Si A llega primero, B debe terminar mientras A conserva
+  sus lecturas negativas; si B llega primero, A puede esperar la identidad
+  compartida y después completar. Ambas operaciones persisten completas.
+- Ambos órdenes en la misma categoría: el mutex serializa; oficializar
+  primero bloquea la retirada sin dejar evidencia, y retirar primero impide
+  v1 con `withdrawals_require_v2` sin agregado oficial parcial.
+- Externa REPEATABLE READ: reproduce el ciclo y un 1213 **real**. Se da más
+  peso de undo a B con escrituras auxiliares por clave primaria para que
+  InnoDB elija A como víctima. A propaga invalidación fatal, su trabajo previo
+  se revierte, Laravel queda en nivel 0 y PDO sin transacción; B termina con
+  su única retirada íntegra.
+
+Para aislar el índice de evidencia se usa una categoría intermedia con 40
+participantes y 1.000 fixtures auxiliares y se actualizan estadísticas con
+`ANALYZE TABLE` dentro de la base aislada, antes de iniciar las carreras.
+B no tiene fixtures: así no se confunde M-1 con los scans/locks legacy de
+participantes y la selección OR de partidos ya documentados en G0.2c. La
+prueba no extiende su garantía a esos scans ni los modifica. La evidencia
+por partido y el rollback de retirada siguen cubiertos por los tests
+existentes del servicio de retirada incluidos en el foco.
+
+`LeagueOfficializationTransactionTest` comprueba el SET antes de BEGIN sólo
+en raíz, ausencia del SET en externa y default de sesión intacto; timeouts
+1205 reales; y señales MariaDB 1213/1205 después de insertar cabecera y filas
+oficiales. Verifica rollback completo, trabajo previo externo revertido,
+redirect controlado en raíz y fatal sin conversión recuperable en externa.
+Un SQL 1452 cuyo texto menciona el índice oficial se propaga sin ocultarlo y
+sin conservar un agregado parcial.
+
+Garantía acotada: READ COMMITTED raíz elimina los locks de hueco de las
+consultas negativas introducidas por el guard; no elimina esperas legítimas
+por identidades compartidas, FK u otros writers. Una externa conserva su
+aislamiento y puede seguir formando el ciclo. La invalidación explícita exige
+abortar la unidad externa; ignorar el fatal permite escrituras posteriores
+en autocommit. Los savepoints por sí solos no acreditan rollback completo.
+Contrato: `01-domain.md`. L-1 permanece como cobertura focal previa a B3;
+B2.a/B2.b quedan diferenciados (L-4). No se cierran otros LOW por inferencia.
+
+Verificación final focal, Docker/MariaDB aislada:
+
+```bash
+bash backend/scripts/run-tests.sh --filter='(LeagueOfficialization(Readiness|Transaction|Withdrawal(Concurrency|Interleaving)?)|LeagueOfficialResultLifecycle|OfficialResult(SourceDigest|Concurrency|MutationGuard|LockService|ReadinessIssueFormatter)|AdminCategoryOfficialResult|CategoryEntryWithdrawal(Service|Concurrency))Test'
+```
+
+**231 tests / 1.963 aserciones / 18,08 s — PASS**, salida 0. Pint dirigido
+(`--test`), sintaxis de los 13 PHP del árbol B2.a y `git diff --check`: PASS.
+El digest, su serialización, su vector fijo y los snapshots históricos se
+preservan. Sin suite completa, nuevas migraciones, cambios en Copa, activación
+de retiradas, escrituras Git ni despliegue. M-1 queda remediado localmente,
+pendiente de nueva revisión independiente.

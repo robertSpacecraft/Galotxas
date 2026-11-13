@@ -74,6 +74,7 @@ class EvaluateLeagueOfficializationReadinessService
             $participants['entries'],
             $participants['teams'],
             $participants['team_members'],
+            locked: true,
         );
     }
 
@@ -93,6 +94,7 @@ class EvaluateLeagueOfficializationReadinessService
         EloquentCollection $allEntries,
         EloquentCollection $teams,
         Collection $teamMembers,
+        bool $locked = false,
     ): LeagueOfficializationReadiness {
         $issues = [];
         $add = static function (string $code, array $context = []) use (&$issues): void {
@@ -114,6 +116,10 @@ class EvaluateLeagueOfficializationReadinessService
 
         if ($entries->count() < 3) {
             $add('insufficient_entries', ['approved_entries' => $entries->count()]);
+        }
+
+        if ($this->hasWithdrawalEvidence($allEntries, $matches, $locked)) {
+            $add('withdrawals_require_v2');
         }
 
         $championshipType = $category->championship->type;
@@ -360,6 +366,47 @@ class EvaluateLeagueOfficializationReadinessService
             $canonicalMatches,
             $ranking,
         ));
+    }
+
+    /**
+     * Reject v1 even when status, withdrawal ownership and match state disagree.
+     * The operational caller already owns category -> competition -> participants.
+     * Current reads must not reuse an ambient REPEATABLE READ snapshot. Do not
+     * follow foreign evidence back to its category, entry or withdrawal locks.
+     *
+     * @param  EloquentCollection<int, CategoryEntry>  $entries
+     * @param  EloquentCollection<int, GameMatch>  $matches
+     */
+    private function hasWithdrawalEvidence(
+        EloquentCollection $entries,
+        EloquentCollection $matches,
+        bool $locked,
+    ): bool {
+        if ($entries->contains('status', CategoryEntryService::WITHDRAWN)) {
+            return true;
+        }
+
+        // Force the existing relation indexes: on small tables MariaDB may
+        // otherwise scan and lock unrelated rows, even with indexed predicates.
+        $queries = [
+            DB::table('category_entry_withdrawals')
+                ->forceIndex('category_entry_withdrawals_entry_unique')
+                ->whereIn('category_entry_id', $entries->modelKeys()),
+            DB::table('category_entry_withdrawal_matches')
+                ->forceIndex('category_entry_withdrawal_matches_match_unique')
+                ->whereIn('game_match_id', $matches->modelKeys()),
+            DB::table('category_entry_withdrawal_matches')
+                ->forceIndex('entry_withdrawal_matches_previous_winner_foreign')
+                ->whereIn('previous_winner_entry_id', $entries->modelKeys()),
+        ];
+
+        foreach ($queries as $query) {
+            if (($locked ? $query->lockForUpdate() : $query)->orderBy('id')->get(['id'])->isNotEmpty()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @return Collection<int, object> */

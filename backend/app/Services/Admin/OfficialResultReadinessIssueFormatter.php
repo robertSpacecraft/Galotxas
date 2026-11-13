@@ -30,6 +30,7 @@ class OfficialResultReadinessIssueFormatter
     ): string {
         return match ($code) {
             'league_already_official' => 'La Liga ya tiene un resultado oficial vigente.',
+            'withdrawals_require_v2' => 'La categoría contiene retiradas o evidencia de retirada. No se puede oficializar la Liga hasta disponer de la oficialización compatible con retiradas (v2).',
             'cup_already_official' => 'La Copa ya tiene un resultado oficial vigente.',
             'insufficient_entries' => sprintf(
                 'Hay %d inscripciones aprobadas; se necesitan al menos %d para oficializar la %s.',
