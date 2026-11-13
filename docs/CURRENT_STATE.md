@@ -167,8 +167,8 @@ LOCALMENTE; pendiente de revisión independiente, sin despliegue.** Categoría y
 campeonato excluyen el partido completo para ambos rivales si cualquiera tiene
 estado `withdrawn` o registro de retirada. Temporada e histórico conservan los
 resultados genuinos y sus pesos. Sin migración, cambio de fórmulas, snapshots,
-readiness, Copa ni acceso operacional. B2.b/B3 deben resolver completitud y
-evidencia oficial e incoherencias estado/retirada; B4 conserva las decisiones
+readiness, Copa ni acceso operacional. B2.b añade clasificación interna y
+B2.c/B3 conservan la persistencia de evidencia y oficialización pendientes; B4 conserva las decisiones
 pendientes de Copa y B5 el cierre integrado. G0.3 y G0.4 siguen abiertos.
 Contrato: `01-domain.md`, «Elegibilidad competitiva tras retirada (G0.3-B1)»;
 validación focal y límites: `05-testing.md`, G0.3-B1. No es un checkpoint de
@@ -183,13 +183,31 @@ dobles; payload/serialización v1 intactos. M-1 remediado localmente: raíz READ
 COMMITTED antes de BEGIN y 1213/1205 con respuesta controlada; aislamiento
 externo preservado, rollback completo explícito y fatal propagado ante conflicto
 anidado. Pendiente de nueva revisión independiente. No cambia esquema, Copa,
-fórmulas ni acceso operacional. B2.b conserva pendientes las decisiones de
+fórmulas ni acceso operacional. B2.c conserva pendientes las decisiones de
 persistencia v2; B3 debe implementar y validar independientemente v2 antes de
 retirar el guard. L-1 (vector sin generación completa de fuente) queda como
 cobertura a considerar antes de B3; nomenclatura B2.a/B2.b corregida (L-4).
 Contrato y decisiones: `01-domain.md`, «Cierre de la vía insegura de
 oficialización v1» y ADR-062; pruebas: `05-testing.md`, G0.3-B2.a. No es un
 checkpoint de traspaso commiteado.
+
+**G0.3-B2.b — Clasificador interno read-only de Liga: IMPLEMENTADO
+LOCALMENTE; pendiente de revisión independiente, sin commit ni despliegue.**
+Snapshot explícito sin consultas ni escrituras; desenlaces exclusivos, evidencia
+causal tipada, exclusión de ambos rivales del cómputo competitivo y comprobación
+del round robin contra S observado. Procedencia siempre
+`original_cohort_unproven`, incluso ante estructura completa o retirado sin
+fixtures; mínimo de tres elegibles sólo descriptivo. Sin loader operacional,
+persistencia oficial, migración, digest v2 ni modificación del guard B2.a.
+M-1/M-2/M-3 de revisión independiente remediados localmente: formas completas
+con errores estructurados, todas las rondas de categoría antes del filtrado y
+regresión par de cuatro/seis participantes. Foco final 305 tests / 2.428
+aserciones, PASS; pendiente de revisión focal final. Los cinco LOW se conservan
+como consideraciones futuras en el contrato, sin ampliar implementación.
+La subdivisión vigente reserva B2.b al clasificador y B2.c a persistencia v2;
+B3 conserva activación y validación independiente. Contrato y límites:
+`01-domain.md`, «Clasificador interno de Liga (G0.3-B2.b)»; evidencia focal:
+`05-testing.md`, G0.3-B2.b. No es un checkpoint de traspaso commiteado.
 
 | Bloque | Estado |
 | --- | --- |

@@ -4096,9 +4096,10 @@ contratos se conservan. No existe acceso operacional nuevo a retiradas.
 ## G0.3-B2.a — Cierre fail-closed de Liga v1 y vector fijo de digest
 
 Contrato: `01-domain.md`, «Cierre de la vía insegura de oficialización v1»,
-y ADR-062. B2.a sólo cierra la vía insegura v1; B2.b conserva pendiente el
-diseño de persistencia/esquema v2 y B3 su implementación y validación
-independiente. Writer, clasificador y activación v2 siguen pendientes (L-4).
+y ADR-062. B2.a sólo cierra la vía insegura v1; B2.b implementa el
+clasificador interno read-only. B2.c conserva pendiente el diseño de
+persistencia/esquema v2 y B3 su implementación y validación independiente.
+Writer y activación v2 siguen pendientes; la subdivisión vigente precisa L-4.
 
 `LeagueOfficializationWithdrawalTest` comprueba, en individuales y dobles:
 
@@ -4233,7 +4234,8 @@ aislamiento y puede seguir formando el ciclo. La invalidación explícita exige
 abortar la unidad externa; ignorar el fatal permite escrituras posteriores
 en autocommit. Los savepoints por sí solos no acreditan rollback completo.
 Contrato: `01-domain.md`. L-1 permanece como cobertura focal previa a B3;
-B2.a/B2.b quedan diferenciados (L-4). No se cierran otros LOW por inferencia.
+B2.a (cierre v1), B2.b (clasificador) y B2.c (persistencia pendiente) quedan
+diferenciados. No se cierran otros LOW por inferencia.
 
 Verificación final focal, Docker/MariaDB aislada:
 
@@ -4247,3 +4249,86 @@ El digest, su serialización, su vector fijo y los snapshots históricos se
 preservan. Sin suite completa, nuevas migraciones, cambios en Copa, activación
 de retiradas, escrituras Git ni despliegue. M-1 queda remediado localmente,
 pendiente de nueva revisión independiente.
+
+## G0.3-B2.b — Clasificador interno read-only de Liga
+
+Contrato: `01-domain.md`, «Clasificador interno de Liga (G0.3-B2.b)» y ADR-062.
+
+Validación focal sobre Docker/MariaDB aislada:
+
+```bash
+bash backend/scripts/run-tests.sh --filter='(LeagueCompetitionClassifier|RankingServices|LeagueOfficializationWithdrawal|LeagueOfficializationReadiness)Test'
+```
+
+Resultado local: **149 tests / 1.670 aserciones, PASS**. Pint limitado a los
+siete PHP afectados, `php -l` sobre los siete y `git diff --check`: PASS.
+
+`LeagueCompetitionClassifierTest` construye el calendario base y las identidades
+reales en MariaDB y entrega filas escalares explícitas al clasificador. Las
+variantes de retirada/evidencia y corrupción se construyen en memoria: permiten
+ensayar contradicciones que los CHECK/FK actuales impedirían persistir, sin
+deshabilitarlos ni fabricar remediaciones. Cubre ambas modalidades, lados y
+frontera 7/8, tanteos genuinos 10-0/12-0, retiradas simples/múltiples/de ambos
+lados, `not_played`, legacy explícito, evidencia previa incompleta o discordante,
+resultados restaurados, campos vivos residuales, identidad/roles/equipos,
+jugadores compartidos, cruces ausentes/duplicados, jornadas inválidas o
+incompletas, lados ajenos/ausentes, cancelaciones ordinarias, reportes históricos
+y sin resolver, autoría y reprogramaciones pendientes/validadas.
+
+Comprueba exclusividad por fixture, conservación del snapshot y de los resultados
+históricos, suma de puntos/partidos sólo desde `rankingMatches` por los servicios
+existentes, dependencia efectiva de `MatchScoreRulesService` y cero SQL durante
+la clasificación (tampoco hay lecturas). El caso de una entrada retirada sin
+fixtures deja completo el calendario observado de los demás y exige aun así
+`original_cohort_unproven`; nunca acredita retirada anterior al calendario.
+Una jornada incompleta bloquea estructura, sin convertir los otros resultados
+genuinos en incoherentes.
+
+El foco de rankings protege pesos/roles, multiplicadores, desempates y semántica
+histórica B1; readiness y retirada protegen la vía v1 y el guard B2.a. No se
+repiten carreras porque no cambia ningún writer, lock ni loader. No se ejecuta
+la suite completa: no hay migración, API, frontend ni cambio de Copa. Estos tests
+no acreditan un futuro loader bloqueado, procedencia histórica ni persistencia
+oficial v2; B2.c/B3 deben definir y verificar esas fronteras por separado.
+
+
+### Remediación de revisión independiente G0.3-B2.b — M-1/M-2/M-3
+
+Foco final sobre Docker/MariaDB aislada:
+
+```bash
+bash backend/scripts/run-tests.sh --filter='(LeagueCompetition(Classifier|Snapshot)|RankingServices|LeagueOfficializationWithdrawal)Test'
+```
+
+Resultado: **305 tests / 2.428 aserciones, PASS**. No se ejecutó la suite completa.
+
+- M-1: `LeagueCompetitionSnapshotTest` es puro y recorre cada columna de las
+  diez proyecciones, eliminándola y sustituyéndola por un tipo inválido. Verifica
+  errores estructurados deterministas, claves anulables requeridas, conservación
+  de valores legacy y `null`, IDs duplicados, listas/filas mal formadas,
+  strings numéricos, fechas objeto y columnas adicionales no escalares.
+  El test Feature comprueba que omitir `validated_by` de un calendario válido
+  impide llegar a la validación deportiva y devolver fixtures aceptables. Los
+  antiguos casos de columnas ausentes pasan a esta frontera de entrada.
+- M-2: metadata de todas las rondas antes del filtrado, firmas de Copa exactas
+  (semifinal/final/tercer puesto), firmas parciales y ronda desconocida vacía.
+  Una ambigüedad bloquea aunque no tenga fixtures; Copa reconocida no contamina
+  la completitud de Liga. No se implementa loader: su consulta real debe probarse
+  en B2.c mediante el criterio obligatorio de `01-domain.md`.
+- M-3: individuales y dobles con cuatro entradas, calendario completo, cruce
+  ausente, jornada ausente y dos retiradas. Con cuatro entradas/dos retiradas
+  conserva un partido genuino competitivo y bloquea el mínimo de tres elegibles;
+  con seis/dos conserva seis partidos entre cuatro elegibles. Todos los partidos
+  genuinos contra retirados se excluyen para ambos lados y se conservan íntegros.
+  En ambos casos la procedencia sigue `original_cohort_unproven`.
+
+El helper compartido incrementa el tanteo perdedor para desempates y, con seis
+entradas, supera el objetivo deportivo; los nuevos fixtures pares se ajustan
+localmente a tanteos genuinos válidos antes de construir el snapshot, usando
+`MatchScoreRulesService` para el objetivo. No se cambia el helper compartido ni
+se introduce una fórmula de puntos.
+
+Pint dirigido, sintaxis PHP de los nueve archivos del bloque y
+`git diff --check`: PASS. Sin cambios de esquema, loader, writers, oficialización,
+Copa ni frontend/knowledge. Los cinco LOW conservados y dependencias de B2.c
+quedan explícitos en `01-domain.md`; no se dan por resueltos por estos tests.

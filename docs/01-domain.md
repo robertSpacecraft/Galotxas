@@ -587,8 +587,9 @@ su evidencia previa no se utiliza como resultado deportivo.
 Estado y evidencia discordantes se excluyen conservadoramente del cómputo
 competitivo sin reparar datos. B1 no cambia la readiness. G0.3-B2.a bloquea
 después cualquier retirada en la fuente v1, como se detalla a continuación.
-**Pendiente de G0.3-B2.b/B3:** distinguir en v2 calendario original, elegibles,
-resultados genuinos, cancelaciones acreditadas e inconsistencias.
+**G0.3-B2.b** distingue internamente calendario observado, elegibles,
+resultados genuinos, cancelaciones acreditadas e inconsistencias, sin fuente
+oficial v2. B2.c/B3 conservan persistencia y activación pendientes.
 B1 no cambia snapshots oficiales, esquema ni generación o
 elegibilidad de Copa; el bloqueo de generación con retiradas de G0.2c continúa.
 No activa ningún flujo de retirada ni define resultados por incomparecencia.
@@ -667,7 +668,7 @@ serialización v1 se conservan íntegros; un vector fijo de dobles en
 `tests/Fixtures/official-results/league-source-v1.json` congela sus bytes y
 SHA-256 sin depender de IDs autogenerados.
 
-**Decisiones B2.b pendientes, sin esquema v2 aprobado por B2.a:**
+**Decisiones B2.c pendientes, sin esquema v2 aprobado por B2.a/B2.b:**
 
 - Representación y discriminación persistida de la fuente v2, manteniendo la
   lectura y verificación de todas las fuentes v1 históricas.
@@ -680,11 +681,11 @@ SHA-256 sin depender de IDs autogenerados.
   estados discordantes y evidencia incoherente, sin reparación implícita.
 
 El guard se mantiene hasta que B3 implemente y valide independientemente la
-oficialización v2. Su diseño, writer, clasificador, activación, corrección
-histórica y acreditación administrativa siguen pendientes y fuera de B2.a.
-La nomenclatura queda explícita (L-4): B2.a es este cierre legacy y su
-regresión v1; B2.b es el diseño de persistencia/esquema v2 pendiente; B3 es la
-implementación y validación independiente de oficialización v2.
+oficialización v2. El clasificador read-only B2.b se describe a continuación;
+writer, activación, corrección histórica y acreditación administrativa siguen
+pendientes. La subdivisión vigente es B2.a (cierre legacy y regresión v1),
+B2.b (clasificador interno), B2.c (diseño de persistencia/esquema v2) y B3
+(implementación y validación independiente de oficialización v2).
 
 L-1 queda registrado como cobertura focal a considerar antes del refactor B3:
 el vector fijo congela el payload/serialización del servicio de digest, pero
@@ -692,6 +693,210 @@ construye su fuente desde el propio fixture; no congela de extremo a extremo
 la fuente generada por readiness. No se amplía esa cobertura en M-1 ni se
 cierran por inferencia otros LOW de la auditoría. Los límites previos de
 writers y fixtures legacy documentados en G0.2c permanecen vigentes.
+
+
+### Clasificador interno de Liga (G0.3-B2.b)
+
+`LeagueCompetition\ClassifyLeagueCompetitionService::classify(CompetitionSnapshot)`
+es puro y no tiene llamador operacional. No habilita oficialización con
+retiradas ni sustituye la readiness v1. No genera filas oficiales, snapshots,
+puntos, digest ni payload versionado; no repara datos.
+
+**Entrada:** `CompetitionSnapshot` readonly contiene categoría, modalidad enum y
+las diez listas explícitas de la proyección de dominio descrita a continuación.
+Cada lista debe tener índices contiguos desde 0, filas array e IDs enteros únicos.
+Todas las columnas enumeradas son obligatorias, aunque el clasificador aún no
+lea su valor. `?int` y `?string` permiten un valor `null`, nunca omitir la clave.
+No se sustituyen columnas ausentes por `null` ni se convierten strings numéricos.
+
+Todas las filas requieren además `id: int`:
+
+| Grupo | Columnas requeridas y tipos |
+| --- | --- |
+| `entries` | `category_id: int`, `status: string`, `entry_type: string`, `player_id: ?int`, `team_id: ?int` |
+| `rounds` | `category_id: int`, `name: string`, `order: int`, `type: string`, `phase: ?string`, `stage: ?string` |
+| `matches` | `round_id: int`, `venue_id: ?int`, `scheduled_date: ?string`, `home_entry_id: ?int`, `away_entry_id: ?int`, `status: string`, `home_score: ?int`, `away_score: ?int`, `winner_entry_id: ?int`, `submitted_by: ?int`, `validated_by: ?int` |
+| `withdrawals` | `category_entry_id: int`, `actor_user_id: int`, `affected_player_id: ?int`, `reason: string`, `confirmed_digest: string`, `withdrawn_at: string` |
+| `withdrawalMatches` | `withdrawal_id: int`, `game_match_id: int`, `action: string`, `previous_status: string`, `previous_home_score: ?int`, `previous_away_score: ?int`, `previous_winner_entry_id: ?int`, `previous_submitted_by: ?int`, `previous_validated_by: ?int` |
+| `teams` | `category_id: ?int`, `name: string` |
+| `members` | `team_id: int`, `player_id: int`, `role_in_team: ?string` |
+| `players` | `user_id: ?int` |
+| `reports` | `game_match_id: int`, `user_id: int`, `player_id: int`, `side: string`, `home_score: int`, `away_score: int`, `status: string`, `comment: ?string` |
+| `requests` | `game_match_id: int`, `user_id: int`, `player_id: int`, `side: string`, `requested_scheduled_date: string`, `requested_venue_id: int`, `status: string`, `comment: ?string` |
+
+Es una proyección de dominio, no una copia del esquema completo: no exige
+columnas editoriales/de perfil ni timestamps de mantenimiento fuera del
+contrato. Se permiten columnas adicionales escalares `int|string|null` y se
+conservan sin mutación. No se admiten modelos, relaciones, objetos, floats ni
+booleanos. El validador genérico recorre las formas declaradas una sola vez,
+sin DB/Eloquent, y no duplica validaciones deportivas ni restricciones SQL.
+
+El constructor lanza `InvalidCompetitionSnapshot` antes de devolver cualquier
+desenlace. Su `issue` estructurada reutiliza `LeagueOfficializationIssue` con
+`code` estable y contexto `group`, `row_index`, `column`, tipos esperado/recibido
+o ID según corresponda. Códigos: `snapshot_invalid_list`,
+`snapshot_invalid_row`, `snapshot_missing_column`,
+`snapshot_invalid_column_type`, `snapshot_duplicate_id`,
+`snapshot_invalid_scalar`. El primer error sigue el orden declarado de grupos,
+filas y columnas; el mensaje es el código, sin exponer valores de evidencia ni
+requerir parsearlo. La columna ausente se rechaza aunque admita `null`, incluidos
+`validated_by`, `affected_player_id`, actores previos y `comment`.
+
+Las formas validan tipos, no intentan modernizar valores legacy: se conservan
+estados textuales, rondas `league/null/null`, autoría histórica anulable,
+`role_in_team: null`, equipo sin categoría y jugador sin usuario. Que una fila
+sea estructuralmente válida no declara coherente su identidad o resultado;
+esas comprobaciones y bloqueos corresponden al clasificador.
+
+**Alcance de rondas (M-2):** se suministran **todas las rondas de la categoría**,
+incluidas vacías, ambiguas y no reconocidas. No es válido precargarlas filtrando
+por `type=league`, `phase=league` ni por la firma normalizada. El clasificador
+revisa su metadata antes de excluir del calendario de Liga únicamente las
+rondas locales con firma exacta `cup/cup/semifinal|final|third_place`, igual que
+la readiness v1. Las rondas de Liga reconocidas son `league/null/null` o
+`league/league/matchday`; las restantes se conservan y bloquean como
+`invalid_round`, incluso sin partidos. La propiedad `rounds` no significa
+«sólo Liga». Copa reconocida no cuenta en jornadas, órdenes ni completitud de
+Liga; esto no modifica su lógica deportiva ni su oficialización.
+
+`matches` contiene todos los fixtures de las rondas de Liga y de las rondas
+ambiguas/no reconocidas, sin eliminarlos por estados, lados o evidencia.
+Los fixtures de Copa reconocida quedan fuera del contrato de clasificación de
+Liga; sólo pueden excluirse tras revisar la firma completa de su ronda.
+Si se suministran por error, reciben `invalid_fixture_round` e `inconsistent`,
+nunca un resultado competitivo aceptable. Cada fixture suministrado conserva
+un único desenlace. La evidencia incidente no se descarta por referencias
+incoherentes; los grupos vacíos son explícitos.
+
+No se implementa loader en este bloque. El futuro loader debe garantizar el
+alcance completo, incluidas referencias discordantes y evidencia incidente
+ajena, sin eliminarlas mediante joins de identidad válida. Debe tomar categoría
+primero y respetar oficiales → rondas/partidos → participantes/evidencia,
+con lecturas actuales y sin reutilizar una vista REPEATABLE READ anterior.
+No debe perseguir referencias ajenas tomando locks en otra categoría. El
+clasificador no puede detectar filas que el llamador omita; su salida no prueba
+que el snapshot se haya obtenido bajo locks. `isNotWithdrawn` es la contraparte
+pura del criterio de `CompetitiveRankingEligibilityService`; no consulta DB.
+
+**Salida:** `CompetitionState` readonly devuelve `scheduledCohort` (S),
+`eligibleEntries` (E), un `ClassifiedFixture` por ID de partido con enum e
+incidencias, `structurallyComplete`, `structuralIssues`, `blockingIssues` y
+`rankingMatches` (filas originales genuinas entre elegibles). Las incidencias
+reutilizan `LeagueOfficializationIssue`: `code` estable y `context` estructurado;
+no se inspeccionan textos de excepciones. `hasMinimumEligibleEntries()` informa
+del mínimo de tres y `insufficient_eligible_entries` lo bloquea descriptivamente;
+no existe método que autorice oficializar.
+
+Desenlaces exclusivos, con precedencia de inconsistencia:
+
+| Enum / código | Regla |
+| --- | --- |
+| `Inconsistent / inconsistent` | Identidad, coordenadas, resultado o evidencia contradictorios; prevalece sobre cualquier estado terminal o pendiente. |
+| `GenuineEligible / genuine_eligible` | `validated`, tanteo válido por `MatchScoreRulesService`, ganador correcto y ambos lados en E, sin incidencias relevantes. |
+| `GenuineWithdrawn / genuine_withdrawn` | Resultado genuino igual de válido, con al menos un lado retirado; se conserva pero se excluye entero de `rankingMatches`. |
+| `NotPlayed / not_played` | `cancelled`, sin resultado ni actores actuales y evidencia única `not_played`, causal válida, previa `scheduled/postponed` sin resultado ni actores. |
+| `LegacyAnnulled / legacy_annulled` | Cancelación vacía con evidencia única explícita `legacy_annulled`, causal válida y previa `validated` con tanteo y ganador válidos. |
+| `Pending / pending` | `scheduled`, `postponed`, `submitted` o `under_review`, sin contradicciones; nunca aporta ranking. |
+| `Ambiguous / ambiguous` | Cancelación ordinaria sin evidencia, reportes sin resolver o reprogramación pendiente que impiden aceptar un aparente terminal. |
+
+Los reportes históricos de un validado o legacy anulado pueden conservarse,
+incluso si reflejan un conflicto adjudicado: la autoría debe corresponder al
+jugador/usuario del lado y no puede haber lados duplicados. En los demás casos
+bloquean como `unresolved_reports`. Una solicitud `submitted` bloquea como
+`pending_reschedule`; no se exige que una solicitud pendiente solitaria tenga
+contraparte. Una historia de reprogramación totalmente validada requiere dos
+lados, misma fecha/pista y autorías válidas. Formas/estados/autorías inválidos
+son `inconsistent_reschedule`. Pendiente no equivale a resolución administrativa.
+
+Integridad bloqueante adicional:
+
+- `withdrawal_status_mismatch`: estado `withdrawn` iff existe exactamente una
+  retirada. `foreign_withdrawal` e `invalid_withdrawal_member` detectan referencias
+  ajenas o miembro causal incompatible. `invalid_entry_identity`,
+  `duplicate_entry_identity` y `player_in_multiple_entries` verifican categoría,
+  modalidad, fuente y composición/identidad de parejas. Sus fixtures son
+  `inconsistent_fixture_entry` y se excluyen; no se reparan.
+- `invalid_withdrawal_cause`, `duplicate_withdrawal_evidence`,
+  `withdrawal_evidence_live_result`, `unknown_withdrawal_action`,
+  `invalid_not_played_previous_state` e `invalid_legacy_previous_state` impiden
+  aceptar evidencia cruzada, duplicada o contradictoria. Dos retiradas de ambos
+  lados conservan un único desenlace y la evidencia causal original.
+- `invalid_validated_result`, `cancelled_result_present`,
+  `pending_result_present`, `inconsistent_pending_result` y
+  `unknown_fixture_status` detectan contradicciones del resultado vivo.
+  `inconsistent_reports` y `foreign_fixture_evidence` conservan visibles los
+  defectos de reportes o referencias a fixtures fuera del snapshot.
+- `unresolved_fixture` y `ordinary_cancellation_unresolved` mantienen bloqueados
+  los estados pendientes y cancelaciones sin evidencia de retirada.
+
+No hay fórmula deportiva nueva: individuales a 10, dobles a 12 se validan por
+el servicio existente. `rankingMatches` se entrega a los calculadores existentes
+para puntos, desempates, pesos y niveles. Ni un 10-0 ni un 12-0 acreditan
+artificialidad; sólo la evidencia legacy explícita permite anular. Temporada,
+histórico, Copa, frontend y el guard B2.a no cambian.
+
+**Completitud y procedencia son independientes.** S se infiere de lados locales
+presentes en fixtures de rondas de Liga reconocidas (legacy `null/null` o
+normalizadas `league/matchday`); E exige `approved`, identidad coherente y
+ninguna retirada por estado ni registro. Contra S se comprueba round robin de
+una vuelta: cada pareja exactamente una vez, `n-1` jornadas para n par o n para
+impar, órdenes contiguos desde 1, `floor(n/2)` fixtures por jornada y ninguna
+repetición de participante en ella. No se exige una rotación concreta ni orden
+de rivales diferente del generador existente.
+
+Códigos estructurales: `missing_scheduled_cohort`, `invalid_fixture_round`,
+`foreign_or_missing_entry`, `self_pairing`, `duplicate_pairing`,
+`entry_repeated_in_round`, `invalid_round_count`, `invalid_round`,
+`incomplete_round`, `duplicate_round_order`, `missing_round_order`,
+`missing_pairing`, `eligible_entry_absent_from_calendar`. Una contradicción
+atribuible a fixtures los marca inconsistentes a todos, incluido el primer
+fixture de un duplicado. Un cruce ausente o jornada incompleta bloquea la
+estructura global sin invalidar otros resultados genuinos.
+
+`provenanceStatus()` devuelve siempre `original_cohort_unproven` y añade ese
+bloqueo, incluso si la estructura observada es completa. No existe prueba
+persistida de que S sea toda la cohorte original. Una retirada sin fixtures
+produce además `withdrawn_entry_without_fixtures`, sin incorporarse por ello a
+S ni acreditarse como anterior al calendario. El calendario de los restantes
+puede ser estructuralmente completo y seguir sin procedencia demostrada. Ni
+fechas, ausencia de cruces ni digest de preview resuelven esa limitación. No se
+inventa ni persiste una acreditación administrativa.
+
+**B2.c pendiente:** aprobar representación v2 y compatibilidad v1, procedencia
+original demostrable (incluido el caso sin fixtures), evidencia oficial mínima,
+relación S/E/filas de ranking, cobertura del loader bloqueado y alcance de su
+digest. No hay columna de número de fixtures, migración ni atestación nueva.
+B3 debe validar independientemente el contrato persistido antes de retirar el
+guard B2.a; G0.4 conserva la resolución administrativa auditada.
+
+**Criterio de aceptación obligatorio del loader B2.c:** bajo el lock de
+categoría y mediante lecturas actuales, debe entregar toda la metadata de
+rondas, incluidas vacías. Una regresión de integración debe añadir una ronda
+ambigua a una Liga completa y comprobar que su ID llega al snapshot y produce
+un bloqueo antes de cualquier aceptación/persistencia oficial. Debe probar
+además firmas parciales de Copa y Liga, ronda no reconocida vacía y Copa
+reconocida; sólo esta última se excluye. No basta un test del clasificador con
+arrays: debe cubrir la consulta real para detectar pérdidas anteriores a la
+clasificación. La validez de la estructura nunca acredita procedencia.
+
+**LOW conservados como consideraciones futuras, sin ampliación de B2.b:**
+
+- Cronología causal de cancelaciones cuando ambos lados se retiraron: B2.b
+  verifica pertenencia y evidencia única, sin probar orden temporal ni reasignar
+  la causa. B2.c debe decidir qué evidencia cronológica puede acreditar.
+- Tolerancia de autoría legacy: un resultado deportivo válido puede conservar
+  actores nulos. Exigir autoría completa o verificar actores históricos requiere
+  una decisión explícita de compatibilidad; no se endurece aquí.
+- Normalización de escalares en el loader: deberá especificar y probar los tipos
+  de PDO/MariaDB y normalizar antes del DTO cuando corresponda. El DTO no
+  convierte silenciosamente IDs/tanteos string ni fechas/estados objeto.
+- Entradas legacy `pending` fuera del calendario: hoy conservan el bloqueo
+  conservador `invalid_entry_identity`; una política distinta para entradas no
+  competitivas ausentes exige decisión futura, sin inferir pertenencia a S.
+- Robustez del dispatch de desenlaces: considerar un dispatch exhaustivo por
+  acción tipada al ampliar el contrato. Hoy las acciones desconocidas bloquean
+  como `unknown_withdrawal_action` y prevalece `inconsistent`; no se amplía el
+  enum ni se cambia esa política en esta remediación.
 
 ## Desempates del ranking de categoría
 
