@@ -881,31 +881,54 @@ incorporar la revisión final. Contrato propuesto:
 [36-league-provenance-and-official-evidence.md](36-league-provenance-and-official-evidence.md):
 genesis, manifests, observaciones de retirada, revisiones append-only y fuente
 oficial v2 con participantes relacionales. Preserva v1 byte por byte y separa
-adopción legacy del calendario original no demostrado. E1–E6 permanecen
-pendientes de aprobación explícita de producto; **B2.c2 no está autorizado**.
+adopción legacy del calendario original no demostrado. **E6 APPROVED** por
+ADR-063 el 2026-11-14, pendiente de implementación. E1–E5 permanecen pendientes
+de aprobación explícita de producto; **B2.c2 NO AUTORIZADO**.
 
 Secuencia única de implementación, sin autorización implícita:
 
 | Bloque | Alcance |
 | --- | --- |
 | B2.c1 | Arquitectura y contrato de producto. |
-| B2.c2 | Esquema de persistencia de procedencia; sólo infraestructura de procedencia, vacía. |
-| B2.c2b | Persistencia append-only de revisiones de resultado, writer y protección de regeneración. |
-| B2.c3 | Writers de procedencia: genesis de categoría, generación de calendario, observaciones de retirada y preview de retirada v3. |
+| B2.c2 | Sólo esquema vacío de procedencia; sin guards operacionales ni writers. |
+| B2.c2b | Implementar guards administrativos E6 de historia legacy y revisiones, además del writer de revisiones y protección de regeneración. Núcleo legacy independiente de aprobar E3, que sigue pendiente. |
+| B2.c3 | Writers de genesis, generación, observaciones y preview v3; extender protección E6 y pruebas de concurrencia para manifests/observaciones operacionales. |
 | B2.c4 | Loader de snapshot bloqueado, validación de procedencia e integración del clasificador. |
-| B2.c5 | Esquema de persistencia oficial v2, payload canónico de fuente y evidencia relacional de participantes. |
+| B2.c5 | Esquema oficial v2, payload canónico y participantes; integrar su evidencia en la protección histórica de borrados existente. |
 | B2.c6 | Reconstrucción histórica, integridad del agregado y verificación de compatibilidad. |
 | B3 | Oficialización operacional de Liga compatible con retiradas. |
 | B4 | Política de Copa. |
 | G0.4 | Activación administrativa de retirada y adopción legacy auditada. |
 
-E6 es requisito previo para autorizar c2; acciones FK de borrado por decidir y
-verificar en las rutas reales, sin cambiar ADR-062. C2 no contiene revisiones
-ni tablas oficiales v2. C5 requiere formato/decisiones relevantes aprobados
-antes de su persistencia. C1 no aprueba DDL final. B3 mantiene validación
+E6 satisface sólo la decisión de producto previa a c2. ADR-063 sustituye
+expresamente la consecuencia de borrado de ADR-062; no reescribe el pasado ni
+cambia sus demás reglas deportivas. Genesis sola no protege; cualquier manifest
+y la historia real, incluso legacy sin procedencia, bloquean categoría y
+ancestros atómicamente, sin limpieza de media. El código aún conserva sus
+cascadas anteriores. La regeneración segura conserva procedencia; Copa comprueba
+los fixtures afectados; actores conservan atribución sin retención innecesaria
+de cuentas. No se autoriza purga excepcional ni anulación administrativa.
+
+Antes de implementar guards, cerrar su diseño para entradas aprobadas o
+inscripciones sin calendario, fixtures legacy sólo programados sin manifests
+y catálogo de evidencia protegida. No equiparar inscripción e historia jugada,
+ni ausencia de manifests y ausencia histórica. Todos los puntos operacionales,
+incluidos Blade/API de categoría/campeonato/temporada, deben cumplir E6.
+Hay una brecha temporal con el código desplegado: producción no será descrita
+como conforme con E6 hasta implementar y verificar la protección exigida por
+toda evidencia que realmente se escriba. La aprobación documental no la cierra.
+
+**Siguiente actividad: revisión independiente del DDL propuesto y del plan de
+implementación, validación y recuperación; sin ejecución.** Acciones FK por
+revisar y verificar en MariaDB 11.4 y rutas reales antes de cerrar definiciones.
+Siguen pendientes cierre independiente de c1 y autorización específica de c2;
+aprobar E6 no los satisface. C2 no contiene guards, revisiones ni tablas
+oficiales v2. C5 requiere formato/decisiones relevantes aprobados
+antes de su persistencia. C1/E6 no aprueban DDL final. B3 mantiene validación
 independiente antes de revisar el guard B2.a; B5 conserva el cierre integrado.
 C1 no activa retiradas ni reordena 5.7-G/G5.
-Validación documental y criterios futuros: `05-testing.md`, G0.3-B2.c1.
+Validación documental y criterios futuros: `05-testing.md`, G0.3-B2.c1 y E6;
+aceptación exacta de c2: `36-league-provenance-and-official-evidence.md`.
 
 #### 5.7-F — Contrato implementado y cierre productivo
 

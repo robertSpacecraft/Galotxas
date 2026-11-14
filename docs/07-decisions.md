@@ -2916,6 +2916,12 @@ Fecha: 2026-11-08
 
 Amplía ADR-057.
 
+**Supersesión parcial posterior (2026-11-14):** [ADR-063 — E6](#adr-063--e6-conservación-de-procedencia-e-historia-frente-a-borrados)
+sustituye únicamente la consecuencia que permite borrar evidencia de retirada
+al eliminar categoría, campeonato o temporada. El texto original se conserva
+como registro histórico; las demás reglas deportivas de ADR-062 siguen vigentes.
+La aprobación normativa de E6 no acredita implementación ni cambia las FK existentes.
+
 Contexto:
 - ADR-057 garantizó una identidad competitiva única por categoría y no definió
   un ciclo de vida de `status`. Un abandono durante la competición no tenía
@@ -3080,6 +3086,11 @@ Consecuencias:
 
 ### Anexo arquitectónico NO NORMATIVO a ADR-062 — G0.3-B2.c1
 
+**Nota de lectura posterior:** este anexo conserva el estado histórico de c1,
+anterior a la aprobación de E6. El estado vigente es **E6 APPROVED** por ADR-063;
+E1–E5 siguen pendientes. C1 no aprobó esas decisiones ni DDL final. La
+supersesión limitada de borrados procede de ADR-063, no de este anexo.
+
 Fecha: 2026-11-13; correcciones de auditoría: 2026-11-14. C1 está verificado
 localmente y pendiente de cierre independiente tras incorporar la revisión
 final. Este anexo describe una propuesta futura; **no modifica la decisión
@@ -3124,3 +3135,118 @@ B4 política de Copa → G0.4 activación administrativa y adopción legacy audi
 Las tablas oficiales v2 pertenecen a c5, tras aprobar formato y decisiones
 relevantes; c2 sólo crea infraestructura de procedencia. Sólo documentación
 en c1, sin activación ni retirada del guard B2.a.
+
+---
+
+# ADR-063 — E6: conservación de procedencia e historia frente a borrados
+
+Estado: Aceptada — **E6 APPROVED**; implementación pendiente, **B2.c2 NO AUTORIZADO**.
+
+Fecha: 2026-11-14
+
+Autoridad: aprobación de producto expresamente delegada por el usuario para
+registrar la alternativa B sobre el baseline `develop @ a2af5d9`.
+
+Sustituye **sólo** la consecuencia de ADR-062 que permite que el borrado de
+categoría/campeonato/temporada elimine en cascada la evidencia de retirada.
+Se identifica en su apartado «Consecuencias», en el párrafo que comienza
+«Los borrados de categoría, campeonato y temporada conservan su política en
+cascada». Ese párrafo histórico se conserva íntegro.
+No reescribe su historia ni sustituye sus demás reglas deportivas, de retirada,
+resultados genuinos, rankings, composición de parejas o ausencia de tanteos
+artificiales. Tampoco aprueba cambios concretos de las FK de retirada existentes.
+
+Contexto:
+
+- `OfficialResultProtectedDeletionService` protege oficiales vigentes e
+  históricos, incluidos reabiertos, pero no bloquea por partidos jugados ni
+  retiradas sin oficial. Las cascadas actuales pueden destruir esa historia.
+- G0.1 protege bajas de participantes; no cubre el borrado de sus contenedores.
+- Genesis acredita una frontera de procedencia, no una competición realizada.
+  Un manifest append-only conserva un acto de generación o adopción incluso
+  cuando el calendario no ha llegado a jugarse. Una revisión conserva historia
+  que puede haber desaparecido del estado vivo del partido.
+
+Decisión:
+
+- Las categorías vacías, incluidas las que sólo contienen genesis, siguen
+  siendo eliminables por el flujo ordinario. Genesis por sí sola no bloquea.
+- Desde el primer manifest append-only de calendario, generado o adoptado,
+  se prohíbe el borrado ordinario de la categoría, aunque no haya partidos jugados.
+  Conservar una adopción no aprueba su admisibilidad para oficializar (E1).
+- La historia deportiva real protege también categorías legacy sin manifests:
+  resultados validados, reportes relevantes, retiradas y su evidencia, revisiones,
+  oficiales y demás evidencia histórica de competición, incluidas reprogramaciones
+  y autoría de resultados. Ausencia de procedencia no equivale a ausencia de historia.
+- Campeonato y temporada se borran sólo si ninguna categoría descendiente está
+  protegida. El rechazo debe ser atómico: sin bajas parciales ni limpieza de media.
+- La regeneración legítima de calendarios conserva sus reglas de seguridad y
+  toda la procedencia histórica. Corregir o sustituir estructura permitida no
+  permite borrar manifests, revisiones ni evidencia para superar un guard.
+- Si una operación de Copa elimina o reemplaza un partido que tiene evidencia
+  append-only de revisiones de resultado, se rechaza esa operación. Estar hoy
+  `scheduled` no lo hace reemplazable si conserva revisiones históricas.
+  No se bloquean operaciones que afectan sólo a fixtures ajenos; se preserva
+  la generación legítima de finales que retiene las semifinales existentes.
+  Esta preservación de fixtures con historia deriva de E6, sin aprobar la
+  decisión más amplia E3. No decide elegibilidad de retirados, seeding ni B4.
+- La atribución histórica de actores conocidos debe sobrevivir como evidencia
+  adecuada, sin hacer innecesariamente indelebles las cuentas administrativas.
+  El formato histórico y cualquier vínculo vivo se revisan en cada DDL; un
+  `SET NULL` sin otra evidencia de autoría no cumple esta regla. No se inventa actor
+  para legacy ni se aprueba una acción nueva de anonimización.
+- El borrado ordinario de historia protegida queda prohibido. Purgas auditadas
+  excepcionales o anulación administrativa de la competición quedan fuera de
+  alcance y **NO AUTORIZADAS**; no se incorpora force-delete ni bypass.
+
+Consecuencias y límites:
+
+- E6 es normativa desde esta aprobación, pero el código de `a2af5d9` mantiene
+  el comportamiento anterior hasta una implementación autorizada y verificada.
+  Existe una brecha temporal entre aprobación normativa e implementación en
+  código desplegado: aprobar o commitear este registro no la cierra. Ningún
+  despliegue de producción se describirá como conforme con E6 hasta implementar
+  y verificar toda la protección exigida por la evidencia que realmente escribe.
+  El test que espera borrar una categoría con retirada deberá cambiar en ese
+  bloque; hoy no se modifica ni se presenta como conforme con E6.
+- Los guards futuros deben cubrir Blade y API mediante servicio común, todas
+  las categorías descendientes, lecturas actuales bajo locks y referencias
+  legacy incoherentes que amplíen una cascada; rechazo controlado `409`/flash,
+  conservando la precedencia de los guards oficiales y sin efectos parciales.
+- La integridad DB debe impedir que borrar los padres de la nueva evidencia
+  protegida la destruya por una cascada alternativa, preservando a la vez el
+  borrado con sólo genesis. Se mantienen las garantías oficiales de ADR-048/049,
+  también para `reopened`. FK y guards se complementan: una FK no protege por
+  sí sola del DELETE directo de la evidencia hija ni de SQL privilegiado.
+- No se fijan acciones FK definitivas: el DDL propuesto y todas sus rutas de
+  borrado requieren revisión independiente y verificación real en MariaDB 11.4
+  antes de cerrar las definiciones. La preferencia aditiva no autoriza ALTER de
+  tablas existentes ni sustituye guards para historia legacy sin procedencia.
+- E1–E5 permanecen pendientes. Se preservan v1 byte por byte, el guard B2.a y
+  todos los gates de activación. Aprobar E6 no autoriza c2, c2b, c3, c5 ni despliegues.
+- Antes de implementar los guards, su diseño debe cerrar la clasificación
+  operacional exacta de categorías con entradas aprobadas o inscripciones
+  `category_registrations` pero sin calendario, fixtures legacy sólo programados
+  sin manifests, y el catálogo de evidencia histórica protegida. Registrar un
+  participante no equivale a historia jugada; ausencia de manifest no demuestra
+  que nunca hubo historia. No se concede un permiso automático de borrado para
+  esos casos pendientes. Genesis sola sigue sin impedir el borrado aprobado.
+- Responsabilidades de implementación, sin cambiar la numeración c1–c6:
+  B2.c2 sólo crea el esquema de procedencia vacío, sin guards operacionales ni
+  writers. B2.c2b **implementa** los guards administrativos E6 de historia legacy
+  y revisiones, además del writer de revisiones y protección de regeneración;
+  los guards básicos de historia legacy **no dependen de aprobar E3**. B2.c3
+  amplía protección y pruebas de concurrencia para manifests/observaciones
+  cuando sus writers pasan a ser operacionales. B2.c5 integra la evidencia
+  oficial v2 en la protección histórica existente. Todos los puntos de borrado
+  operacional, incluidos categoría/campeonato/temporada en Blade y API, deben
+  cumplir E6 y rechazar atómicamente ancestros con algún descendiente protegido.
+- El siguiente paso es **revisión independiente del DDL propuesto y del plan de
+  implementación/validación/recuperación**, sin ejecución. C2 sólo reservará las
+  tres tablas de procedencia vacías; c2b implementará revisiones y guards básicos
+  antes de activar c3, con autorización propia. Remotos conservan ADR-041.
+
+Contrato y aceptación detallados:
+[dominio](01-domain.md#borrado-de-categoría-y-ancestros--e6-aprobada-pendiente-de-implementar),
+[arquitectura de procedencia](36-league-provenance-and-official-evidence.md#e6-approved--contrato-normativo-de-borrado),
+[pruebas](05-testing.md#e6--expectativas-de-borrado-aprobadas-implementación-pendiente).

@@ -213,8 +213,20 @@ B3 conserva activación y validación independiente. Contrato y límites:
 pendiente de cierre independiente tras incorporar la revisión final, sin
 implementación ni despliegue.** Contrato propuesto y límites:
 [36-league-provenance-and-official-evidence.md](36-league-provenance-and-official-evidence.md).
-E1–E6 requieren aprobación explícita; E6 es previa a autorizar c2 y elegir
-acciones FK de borrado. **B2.c2 no está autorizado** y c1 no aprueba DDL final.
+**E6 APPROVED** (ADR-063, 2026-11-14), pendiente de implementación; E1–E5 siguen
+pendientes. Sustituye sólo la consecuencia de borrado de ADR-062: genesis sola
+eliminable; manifest o historia real, también legacy, protegen categoría y
+ancestros. El código conserva todavía la conducta anterior. **B2.c2 NO
+AUTORIZADO**; siguiente actividad: revisión independiente del DDL propuesto y
+plan de implementación/validación/recuperación, sin ejecución. FK definitivas
+sólo tras verificación MariaDB 11.4; c1/E6 no aprueban DDL final. Contrato y
+aceptación: documento 36 y `05-testing.md`, E6. Sin purgas ni anulación autorizadas.
+C2 sólo esquema vacío; c2b implementa guards E6 de historia legacy/revisiones,
+independientes de E3 para el núcleo legacy; c3 amplía protección/concurrencia de
+manifests/observaciones y c5 integra oficial v2. Cerrar clasificación M-1 en
+diseño antes de implementar guards. Existe brecha con el código desplegado:
+no declarar producción conforme con E6 hasta verificar toda protección requerida
+por la evidencia realmente escrita y todos los puntos de borrado operacional.
 Secuencia: c1 contrato → c2 esquema sólo de procedencia → c2b persistencia de
 revisiones/writer/protección de regeneración → c3 genesis/generación/
 observaciones/preview v3 → c4 loader bloqueado/validación/clasificador →

@@ -1234,10 +1234,40 @@ Después de modificar un lock son obligatorias una nueva auditoría, la validaci
 La dirección futura de procedencia de Liga y evidencia oficial v2 se recoge en
 [36-league-provenance-and-official-evidence.md](36-league-provenance-and-official-evidence.md)
 (G0.3-B2.c1, verificado localmente, pendiente de cierre independiente final).
-Distingue invariantes vigentes, estructuras propuestas y E1–E6 pendientes;
-c2 reserva sólo procedencia, c2b revisiones y c5 evidencia oficial v2. E6 es
-previa a autorizar c2 y elegir acciones FK de borrado. C1 no aprueba DDL final,
-no autoriza B2.c2 ni cambia la arquitectura ejecutable.
+Distingue invariantes vigentes, estructuras propuestas y E1–E5 pendientes.
+**E6 APPROVED** por ADR-063 (2026-11-14) sustituye sólo la consecuencia de
+ADR-062 que permite perder evidencia de retirada al borrar categoría/ancestros;
+el texto histórico y las demás reglas deportivas de ADR-062 se preservan.
+La arquitectura ejecutable sigue sin implementar esa protección E6.
+
+El contrato aprobado permite borrar categoría vacía con sólo genesis, pero
+protege cualquier manifest generado/adoptado y toda historia deportiva real,
+también legacy sin procedencia. Campeonato/temporada deben rechazar el borrado
+completo si algún descendiente está protegido, sin bajas ni limpieza de media
+parciales. Requiere guards comunes Blade/API bajo locks y defensa DB contra
+todas las rutas de cascada destructivas, preservando la protección oficial
+vigente/reabierta. La regeneración legítima conserva procedencia; Copa revisa
+los fixtures realmente reemplazados/eliminados, sin bloquear por evidencia ajena.
+La atribución histórica se conserva sin retener innecesariamente cuentas de actor.
+
+C2 reserva sólo tres tablas de procedencia vacías, sin guards ni writers.
+C2b implementa los guards administrativos E6 de historia legacy y revisiones,
+además del writer de revisiones y protección de regeneración; el núcleo legacy
+no depende de aprobar E3. C3 extiende protección y concurrencia para manifests y
+observaciones operacionales; c5 integra oficial v2 en la protección histórica.
+El diseño de guards debe cerrar antes de implementarse las categorías con
+entradas aprobadas/inscripciones sin calendario, fixtures legacy sólo programados
+sin manifests y el catálogo de historia protegida. Inscripción no equivale a
+historia jugada; ausencia de manifest no demuestra ausencia histórica.
+Se preserva genesis aislada eliminable. No declarar producción conforme con E6
+hasta implementar y verificar la protección de toda evidencia realmente escrita
+y todos los puntos de borrado; la aprobación documental no cierra la brecha
+temporal con el código desplegado. Se mantiene la numeración c1–c6.
+No hay acciones FK definitivas antes de revisión y verificación MariaDB 11.4.
+**B2.c2 NO AUTORIZADO**: el siguiente paso es revisión independiente del DDL
+propuesto y del plan de implementación/validación/recuperación, sin ejecución.
+C1 y la aprobación de E6 no autorizan código, migraciones, despliegues, purgas
+excepcionales ni anulación administrativa, ni aprueban E1–E5 o política de Copa.
 
 - `00-glossary.md`
 - `01-domain.md`

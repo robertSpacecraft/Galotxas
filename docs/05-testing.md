@@ -4338,8 +4338,11 @@ quedan explícitos en `01-domain.md`; no se dan por resueltos por estos tests.
 Contrato:
 [36-league-provenance-and-official-evidence.md](36-league-provenance-and-official-evidence.md),
 referenciado desde dominio, arquitectura, decisiones, roadmap, índice y estado
-actual. B2.c1 sólo documenta la dirección propuesta; E1–E6 siguen pendientes
-de aprobación explícita y **B2.c2 no está autorizado**.
+actual. B2.c1 sólo documentó la dirección propuesta. Posteriormente ADR-063
+registra **E6 APPROVED** (2026-11-14), pendiente de implementación; E1–E5
+siguen pendientes y **B2.c2 NO AUTORIZADO**. La aprobación no acredita pruebas
+funcionales ni MariaDB; la siguiente actividad es revisión independiente del
+DDL propuesto y del plan, sin ejecución.
 
 La validación de c1 se limita a enlaces locales y referencias cruzadas,
 distinción entre invariantes/esquema propuesto/aprobaciones pendientes,
@@ -4349,7 +4352,8 @@ y que el fixture v1 y la implementación permanezcan intactos. No se ejecutan
 suites, Docker, migraciones ni checks de frontend/Knowledge; no se atribuye
 PASS funcional a tablas, servicios o evidencia que aún no existen.
 
-Resultado documental de c1: **PASS local; pendiente de cierre independiente
+Resultado documental histórico de c1, anterior a la aprobación de E6:
+**PASS local; pendiente de cierre independiente
 tras incorporar la revisión final**. Ocho archivos Markdown en UTF-8/LF,
 17 enlaces locales añadidos resueltos, referencias desde los siete documentos
 existentes; E1–E5 conservan numeración/significado y E6 se añade como pendiente
@@ -4366,12 +4370,12 @@ se comprueba con `--no-index --check` contra `/dev/null`. Sin suites ni DDL.
 
 | Bloque | Alcance | Evidencia que deberá aportar, tras autorización propia |
 | --- | --- | --- |
-| B2.c1 | Arquitectura y contrato de producto. | Sólo verificación documental local, sin atribuir cierre independiente. E1–E6 pendientes; no DDL final aprobado. |
-| B2.c2 | Esquema de persistencia de procedencia. | Sólo las tres tablas de procedencia vacías, sin revisiones ni evidencia oficial v2; E6 aprobada antes de autorizar el bloque. DDL real MariaDB 11.4 y comparación SHOW CREATE TABLE con definiciones aprobadas; efectos de tablas nuevas vacías sobre rutas reales de borrado; evaluación/ensayo de metadata locks al crear FK; constraints/índices/JSON y rechazos SQL; preservación de datos/digests; colisiones, cada fallo DDL, marcador único, recuperación parcial y down no destructivo. Sin despliegue ni writers antes de aprobaciones. |
-| B2.c2b | Persistencia append-only de revisiones de resultado, writer y protección de regeneración. | Persistencia propia, según E3/E6 aprobadas; writer real validado → programado sin reportes conserva antes/después, correcciones sucesivas y rollback atómico; regeneración revisa todas las categorías y no elimina historia; guards y auditoría de todos los writers. Ausencia de revisiones legacy no prueba que nunca existieron. |
-| B2.c3 | Writers de procedencia: genesis de categoría, generación de calendario, observaciones de retirada y preview de retirada v3. | Inventario de todas las altas operacionales; categoría/genesis en la misma transacción, rollback y retry atómicos; frontera legacy con origen explícito, sin genesis retroactiva ni falsa continuidad de binarios mixtos. Secuencia/run por campeonato y rollback de lote. Observación/retirada/revisiones atómicas y causalidad de ambas retiradas. Snapshot de retirada con columnas explícitas, v3 con procedencia/generación/digest, confirmación exacta del estado bloqueado, invalidación de preview obsoleta, evidencia previa y retries v2/v3 exactos sin reinterpretar confirmed_digest ni duplicar hechos. Depende de c2b. |
+| B2.c1 | Arquitectura y contrato de producto. | Sólo verificación documental local, sin atribuir cierre independiente. E6 aprobada posteriormente por ADR-063; E1–E5 pendientes; no DDL final aprobado. |
+| B2.c2 | Esquema de persistencia de procedencia. | Sólo tres tablas vacías, sin revisiones, oficial v2, guards ni writers; E6 APPROVED no autoriza el bloque. Revisión independiente DDL/plan, verificación MariaDB 11.4 antes de cerrar FK, SHOW CREATE TABLE, matriz SQL sintética genesis/manifest/observación y rutas alternativas, regresión Blade/API con tablas nuevas vacías, actores, metadata locks, preservación de datos/digests y recuperación forward-only. Criterios exactos: documento 36, apartado B2.c2 (1–12). Sin ejecución ni despliegue por esta aprobación. |
+| B2.c2b | Revisiones, writer, protección de regeneración e implementación de guards administrativos básicos E6 de historia legacy y revisiones. | Cerrar clasificación M-1 antes de implementar guards; núcleo legacy independiente de aprobar E3, que sigue pendiente. Writer real validado → programado sin reportes conserva antes/después; correcciones sucesivas y rollback atómicos. Guard real en todos los puntos Blade/API de categoría/ancestros, rechazo íntegro, concurrencia y auditoría de writers/borrados antes de c3. Copa rechaza borrar/reemplazar partidos revisados; E6 no aprueba la política amplia E3. Ausencia de revisiones legacy no prueba ausencia histórica. |
+| B2.c3 | Writers de procedencia: genesis de categoría, generación de calendario, observaciones de retirada y preview de retirada v3. | Inventario de todas las altas operacionales; categoría/genesis en la misma transacción, rollback y retry atómicos; frontera legacy con origen explícito, sin genesis retroactiva ni falsa continuidad de binarios mixtos. Secuencia/run por campeonato y rollback de lote. Observación/retirada/revisiones atómicas y causalidad de ambas retiradas. Snapshot de retirada con columnas explícitas, v3 con procedencia/generación/digest, confirmación exacta del estado bloqueado, invalidación de preview obsoleta, evidencia previa y retries v2/v3 exactos sin reinterpretar confirmed_digest ni duplicar hechos. Extender protección E6 y pruebas de concurrencia para manifests/observaciones cuando sus writers sean operacionales. Depende de guards básicos y revisiones implementados/verificados en c2b. |
 | B2.c4 | Loader de snapshot bloqueado, validación de procedencia e integración del clasificador. | Consulta real entrega todas las rondas, incluidas vacías ambiguas y firmas parciales Liga/Copa; sólo excluye Copa reconocida. Normalización PDO, validación de manifests/observaciones/revisiones, cohorte/identidad/digest y bloqueo de discordancias. Adopción no equivale a historia original; respeta E1/E2/E4, sin modificar preview. |
-| B2.c5 | Esquema de persistencia oficial v2, payload canónico de fuente y evidencia relacional de participantes. | Formato y decisiones de producto relevantes aprobados antes de persistir; migración propia, tablas vacías y DDL revisado, sin backfill v1. Payload único canónico/vectores/digest y participantes relacionales; usar filas/snapshots existentes según contrato. No oficializa operacionalmente. |
+| B2.c5 | Esquema de persistencia oficial v2, payload canónico de fuente y evidencia relacional de participantes. | Formato y decisiones de producto relevantes aprobados antes de persistir; migración propia, tablas vacías y DDL revisado, sin backfill v1. Payload único canónico/vectores/digest y participantes relacionales; usar filas/snapshots existentes según contrato. Integrar oficial v2 en la protección histórica de borrado existente, con pruebas directas/ancestrales. No oficializa operacionalmente. |
 | B2.c6 | Reconstrucción histórica, integridad del agregado y verificación de compatibilidad. | Reconstrucción/verificación sin fuentes vivas; P completo, filas exactamente E y snapshots de todos los genuinos, incluidos retirados; cancelaciones sin snapshots artificiales; igualdad digest raíz/fuente/proyecciones; rechazo de agregados parciales y mutaciones tras reapertura. Vector v1 byte por byte y cobertura readiness→fuente pendiente L-1 antes de B3. |
 | B3 | Oficialización operacional de Liga compatible con retiradas. | Integración independiente officialize/reopen/nueva versión, guards y gates de producto; lecturas v1/v2, carreras, rollback completo y fatal externo 1213/1205; despliegue mixto/freeze verificados antes de levantar B2.a. |
 | B4 | Política de Copa. | Decisiones y pruebas propias, sin reinterpretar cup-source-v1 desde c1. |
@@ -4379,4 +4383,84 @@ se comprueba con `--no-index --check` contra `/dev/null`. Sin suites ni DDL.
 
 Estos criterios no son resultados de pruebas de c1. B4 conserva pruebas de
 Copa y G0.4 la aceptación administrativa/pública y del procedimiento de adopción
-si se aprueba. No se declaran cerrados LOW de B2.b ni decisiones E1–E6.
+si se aprueba. No se declaran cerrados LOW de B2.b ni decisiones E1–E5;
+E6 sí está aprobada, sin implementación ni autorización de c2.
+
+## E6 — Expectativas de borrado aprobadas, implementación pendiente
+
+ADR-063 registra la aprobación delegada por el usuario sobre `develop @ a2af5d9`.
+Sustituye sólo la consecuencia de borrado de ADR-062; las evidencias de pruebas
+anteriores describen el código anterior, no cumplimiento de E6. Este cambio es
+sólo documental: no se modifican tests, código, migraciones ni bases de datos.
+
+**Expectativas existentes a revisar en el bloque de implementación autorizado:**
+
+| Prueba actual | Expectativa futura |
+| --- | --- |
+| `CategoryEntryWithdrawalPersistenceTest::test_category_deletion_keeps_its_cascading_policy_for_withdrawal_evidence` | Cambiar éxito/borrado por rechazo controlado y conservación íntegra de categoría, retirada, evidencia, partidos y media. Extender a campeonato/temporada y Blade/API. No cambiar ahora el test para fingir protección implementada. |
+| `AdminCategoryTest::test_admin_can_delete_an_empty_category`, `AdminChampionshipTest::test_admin_can_delete_an_empty_championship`, `AdminSeasonTest::test_active_admin_can_delete_an_existing_season` | Mantener éxito para estructura vacía y ampliar con sólo genesis y descendientes vacíos. |
+| `AdminCompetitionApiTest` | Ampliar regresión DELETE de categoría/campeonato/temporada: permisos, éxito para vacíos y rechazo `409` atómico por cada motivo E6, sin bajas parciales ni limpieza de media. |
+| `OfficialResultMutationGuardTest` y `CategoryOfficialResultPersistenceTest` | Mantener rechazo directo/ancestral por oficiales y `reopened`, con precheck y defensa FK; no alterar fuentes/digests v1. |
+| `CompetitionImageTest::test_delete_cleans_managed_images_including_deleted_descendants` y `test_official_result_blocks_deletion_without_cleaning_any_images` | Mantener limpieza sólo tras borrado permitido; añadir todo motivo E6 y probar cero limpieza/baja parcial ante rechazo ancestral. |
+| `GenerateLeagueScheduleServiceTest` | Mantener regeneración legítima y rollback de lote; procedencia anterior inmutable, secuencias nuevas y protección de revisiones conforme a E3 cuando se apruebe. |
+| `GenerateCupServiceTest` y `CompetitionWithdrawalWritersTest` | Rechazar la operación que borre/reemplace partidos con revisiones append-only, incluso `scheduled`. No bloquear fixtures ajenos; mantener finales que retienen semifinales, sustitución sin historia y bloqueo por retirada vigente. Esta preservación deriva de E6, sin aprobar E3 ni decidir elegibilidad de retirados, seeding o B4. |
+| `CompetitiveParticipantDeletionTest`, persistencia y concurrencia de retirada | Mantener guards existentes de participantes/actores, incluidos retirados sin partidos. Probar las nuevas referencias sin perder autoría ni imponer retención innecesaria de cuentas. |
+
+**Matriz integrada obligatoria**, en c2b/c3/c5 según sus tablas/writers y con
+autorización propia, antes de declarar E6 implementada:
+
+- Antes de implementar guards, cerrar en diseño la clasificación exacta de
+  entradas aprobadas/inscripciones sin calendario, fixtures legacy sólo
+  programados sin manifests y catálogo de evidencia protegida. Derivar de ese
+  cierre los casos positivos/negativos, sin equiparar inscripción con historia
+  jugada ni ausencia de manifest con ausencia de historia; genesis sola sigue
+  siendo eliminable. Este criterio no decide ahora los casos pendientes M-1.
+- Categoría vacía con/sin genesis: borrado permitido directo y ancestral.
+- Manifest generado/adoptado sin partidos jugados: borrado prohibido; varias
+  generaciones conservadas sin reescribir manifests ni reutilizar IDs.
+- Legacy sin genesis/manifest: validado, reporte relevante, reprogramación,
+  autoría, retirada con/sin partidos, estado/registro discordantes y oficial
+  vigente/reabierto protegen. Ausencia de procedencia no habilita borrado.
+- Revisión sin manifest y validado → programado sin reportes: la historia
+  persiste; volver a programado no habilita borrado. Corrección auditada y
+  rechazo de regeneración se validan según sus decisiones propias, sin aprobar E3.
+- Campeonato/temporada con categoría protegida y hermanas eliminables: rechazo
+  completo en Blade/API, `409`/flash y cero cambios en filas, digests y media.
+- Referencias cruzadas y cascadas por rondas, entradas, equipos/jugadores y
+  retiradas: rechazar incoherencias sin locks inversos ni eliminación colateral.
+- Copa: rechazar la operación si borraría/reemplazaría un partido con revisiones
+  append-only, incluso si hoy está programado. No bloquear operaciones sólo
+  sobre fixtures ajenos; crear finales conserva las semifinales existentes,
+  también revisadas. Probar este rechazo por E6 sin esperar ni aprobar E3,
+  ni decidir elegibilidad de retirados, seeding o B4. No cambiar `cup-source-v1`.
+- Carreras de borrado frente a generación, retirada, revisión y oficialización:
+  lecturas actuales bajo mutex, orden de ancestros/categorías y rollback completo;
+  incluir snapshot externo antiguo y fallos FK, sin limpieza anticipada.
+- Atribución histórica conservada tras el ciclo permitido del actor, sin
+  inventar autoría ni modificar por este registro guards/FK existentes.
+
+**Aceptación exacta de B2.c2:** los doce criterios del
+[contrato dedicado](36-league-provenance-and-official-evidence.md#b2c2--aceptación-de-migraciones-futuras-aún-no-autorizadas)
+son obligatorios. C2 prueba el esquema real de tres tablas y sus constraints con
+fixtures sintéticos en MariaDB 11.4 aislada, además de las rutas reales con
+tablas nuevas vacías. No activa writers ni incluye revisiones/oficial v2/guards;
+la matriz integrada anterior no se declara cubierta por esas pruebas de esquema.
+El plan debe asignar implementación de guards legacy/revisiones a c2b (núcleo
+legacy sin dependencia de E3), extensión de protección/concurrencia de
+manifests/observaciones a c3 e integración de evidencia oficial v2 a c5.
+Las FK finales se cierran tras la verificación, no por este registro normativo.
+
+**Gate de despliegue:** la aprobación de ADR-063 y el código desplegado están
+separados por una brecha de implementación. C2 no la cierra creando tablas
+vacías. No declarar un despliegue de producción conforme con E6 hasta que
+esté implementada y verificada toda la protección requerida por la evidencia
+que efectivamente escribe, incluidos todos los puntos operacionales Blade/API
+y rechazo atómico de ancestros. C2b verifica núcleo legacy/revisiones, c3
+protección de procedencia operacional y c5 integración oficial v2 antes de
+activar sus respectivos writers. No se renumeran c1–c6 ni se autoriza desplegar.
+
+**B2.c2 NO AUTORIZADO.** Siguiente actividad: revisión independiente del DDL
+propuesto y del plan de implementación/validación/recuperación, sin ejecución.
+E1–E5 siguen pendientes; purga excepcional y anulación administrativa no autorizadas.
+La verificación de este registro se limita a consistencia documental, enlaces,
+UTF-8/LF, alcance sólo Markdown y `git diff --check`; no acredita PASS funcional.
