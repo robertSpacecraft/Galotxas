@@ -4332,3 +4332,51 @@ Pint dirigido, sintaxis PHP de los nueve archivos del bloque y
 `git diff --check`: PASS. Sin cambios de esquema, loader, writers, oficialización,
 Copa ni frontend/knowledge. Los cinco LOW conservados y dependencias de B2.c
 quedan explícitos en `01-domain.md`; no se dan por resueltos por estos tests.
+
+## G0.3-B2.c1 — Consistencia documental y aceptación futura
+
+Contrato:
+[36-league-provenance-and-official-evidence.md](36-league-provenance-and-official-evidence.md),
+referenciado desde dominio, arquitectura, decisiones, roadmap, índice y estado
+actual. B2.c1 sólo documenta la dirección propuesta; E1–E6 siguen pendientes
+de aprobación explícita y **B2.c2 no está autorizado**.
+
+La validación de c1 se limita a enlaces locales y referencias cruzadas,
+distinción entre invariantes/esquema propuesto/aprobaciones pendientes,
+coherencia de E1–E6 y fronteras c2/c2b/c3–c6/B3/B4/G0.4, UTF-8/LF y
+`git diff --check`. También se contrasta que los cambios sean sólo Markdown
+y que el fixture v1 y la implementación permanezcan intactos. No se ejecutan
+suites, Docker, migraciones ni checks de frontend/Knowledge; no se atribuye
+PASS funcional a tablas, servicios o evidencia que aún no existen.
+
+Resultado documental de c1: **PASS local; pendiente de cierre independiente
+tras incorporar la revisión final**. Ocho archivos Markdown en UTF-8/LF,
+17 enlaces locales añadidos resueltos, referencias desde los siete documentos
+existentes; E1–E5 conservan numeración/significado y E6 se añade como pendiente
+y requisito previo de c2. El diff documental acumulado se revisa completo,
+incluido el documento nuevo sin seguimiento. El índice mantiene su alcance,
+sin limpieza adicional. Las reglas aceptadas de ADR-062 no cambian; c1 queda
+identificado como anexo arquitectónico no normativo.
+Fixture v1 idéntico al baseline `a931e08`, SHA-256
+`b2fccae208d9aa669410e226c56b12f92efd6a4edf5f1f6116cc8f690075d452`.
+`git diff --check` sin incidencias; el documento nuevo sin seguimiento también
+se comprueba con `--no-index --check` contra `/dev/null`. Sin suites ni DDL.
+
+**Secuencia y matriz de aceptación reservadas a implementaciones futuras:**
+
+| Bloque | Alcance | Evidencia que deberá aportar, tras autorización propia |
+| --- | --- | --- |
+| B2.c1 | Arquitectura y contrato de producto. | Sólo verificación documental local, sin atribuir cierre independiente. E1–E6 pendientes; no DDL final aprobado. |
+| B2.c2 | Esquema de persistencia de procedencia. | Sólo las tres tablas de procedencia vacías, sin revisiones ni evidencia oficial v2; E6 aprobada antes de autorizar el bloque. DDL real MariaDB 11.4 y comparación SHOW CREATE TABLE con definiciones aprobadas; efectos de tablas nuevas vacías sobre rutas reales de borrado; evaluación/ensayo de metadata locks al crear FK; constraints/índices/JSON y rechazos SQL; preservación de datos/digests; colisiones, cada fallo DDL, marcador único, recuperación parcial y down no destructivo. Sin despliegue ni writers antes de aprobaciones. |
+| B2.c2b | Persistencia append-only de revisiones de resultado, writer y protección de regeneración. | Persistencia propia, según E3/E6 aprobadas; writer real validado → programado sin reportes conserva antes/después, correcciones sucesivas y rollback atómico; regeneración revisa todas las categorías y no elimina historia; guards y auditoría de todos los writers. Ausencia de revisiones legacy no prueba que nunca existieron. |
+| B2.c3 | Writers de procedencia: genesis de categoría, generación de calendario, observaciones de retirada y preview de retirada v3. | Inventario de todas las altas operacionales; categoría/genesis en la misma transacción, rollback y retry atómicos; frontera legacy con origen explícito, sin genesis retroactiva ni falsa continuidad de binarios mixtos. Secuencia/run por campeonato y rollback de lote. Observación/retirada/revisiones atómicas y causalidad de ambas retiradas. Snapshot de retirada con columnas explícitas, v3 con procedencia/generación/digest, confirmación exacta del estado bloqueado, invalidación de preview obsoleta, evidencia previa y retries v2/v3 exactos sin reinterpretar confirmed_digest ni duplicar hechos. Depende de c2b. |
+| B2.c4 | Loader de snapshot bloqueado, validación de procedencia e integración del clasificador. | Consulta real entrega todas las rondas, incluidas vacías ambiguas y firmas parciales Liga/Copa; sólo excluye Copa reconocida. Normalización PDO, validación de manifests/observaciones/revisiones, cohorte/identidad/digest y bloqueo de discordancias. Adopción no equivale a historia original; respeta E1/E2/E4, sin modificar preview. |
+| B2.c5 | Esquema de persistencia oficial v2, payload canónico de fuente y evidencia relacional de participantes. | Formato y decisiones de producto relevantes aprobados antes de persistir; migración propia, tablas vacías y DDL revisado, sin backfill v1. Payload único canónico/vectores/digest y participantes relacionales; usar filas/snapshots existentes según contrato. No oficializa operacionalmente. |
+| B2.c6 | Reconstrucción histórica, integridad del agregado y verificación de compatibilidad. | Reconstrucción/verificación sin fuentes vivas; P completo, filas exactamente E y snapshots de todos los genuinos, incluidos retirados; cancelaciones sin snapshots artificiales; igualdad digest raíz/fuente/proyecciones; rechazo de agregados parciales y mutaciones tras reapertura. Vector v1 byte por byte y cobertura readiness→fuente pendiente L-1 antes de B3. |
+| B3 | Oficialización operacional de Liga compatible con retiradas. | Integración independiente officialize/reopen/nueva versión, guards y gates de producto; lecturas v1/v2, carreras, rollback completo y fatal externo 1213/1205; despliegue mixto/freeze verificados antes de levantar B2.a. |
+| B4 | Política de Copa. | Decisiones y pruebas propias, sin reinterpretar cup-source-v1 desde c1. |
+| G0.4 | Activación administrativa de retirada y adopción legacy auditada. | Aceptación administrativa/pública, resolución auditada de solicitudes/reportes y procedimiento de adopción sólo tras aprobación aplicable; no inventar evidencia histórica. |
+
+Estos criterios no son resultados de pruebas de c1. B4 conserva pruebas de
+Copa y G0.4 la aceptación administrativa/pública y del procedimiento de adopción
+si se aprueba. No se declaran cerrados LOW de B2.b ni decisiones E1–E6.

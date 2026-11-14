@@ -3077,3 +3077,50 @@ Consecuencias:
   `CREATE TABLE`; la limpieza sólo elimina tablas con el marcador exacto de esa
   ejecución. Una interrupción del proceso o un fallo de limpieza requiere la
   recuperación manual autorizada descrita en `01-domain.md` (G0.2a).
+
+### Anexo arquitectónico NO NORMATIVO a ADR-062 — G0.3-B2.c1
+
+Fecha: 2026-11-13; correcciones de auditoría: 2026-11-14. C1 está verificado
+localmente y pendiente de cierre independiente tras incorporar la revisión
+final. Este anexo describe una propuesta futura; **no modifica la decisión
+aceptada de ADR-062**, sus reglas deportivas ni sus cascadas de borrado.
+No aprueba DDL final ni presenta E1–E6 como decisiones aceptadas.
+
+Contrato dedicado:
+[36-league-provenance-and-official-evidence.md](36-league-provenance-and-official-evidence.md).
+Propone genesis de categoría, manifests append-only con secuencia y run común
+por campeonato, observaciones separadas de retirada y revisiones inmutables de
+resultado. Separa generación instrumentada de adopción legacy auditada: ésta
+certifica el estado observado, sin recuperar el calendario original perdido.
+Genesis es frontera de aplicación, no prueba criptográfica frente a SQL directo
+o writers sin instrumentar.
+
+La dirección oficial v2 usa un payload canónico por versión, participantes
+relacionales, filas existentes sólo para elegibles y snapshots existentes para
+todos los resultados genuinos validados. Cancelaciones sin scores inventados;
+v1 intacta byte por byte, sin backfill ni reinterpretación oficial histórica.
+El contrato distingue integridad SQL/aplicación, migración MariaDB 11.4
+forward-only, recuperación DDL parcial, locks y riesgos de versiones mixtas.
+
+**E1–E6 pendientes de aprobación explícita:** E1 oficialización de calendarios
+legacy adoptados (procedimiento G0.4 aprobado); E2 retiradas previas sin
+procedencia fiable (recomendación fail-closed); E3 regeneración tras revisiones
+(prohibir por defecto preservando correcciones); E4 altas posteriores al
+calendario (mantener inscripción y bloquear elegibles ajenos a cohorte);
+E5 identidad histórica de retirados (mínima y con reglas vigentes de
+anonimización, sin posiciones inventadas); E6 borrado de categorías/campeonatos/
+temporadas con manifests o revisiones (preservar borrado sin historia y proteger
+historia deportiva efectiva). Son recomendaciones, no reglas aprobadas.
+E6 debe aprobarse antes de autorizar c2 y de elegir acciones FK; contrastar
+sus efectos sobre las rutas reales de borrado, incluida categoría vacía.
+
+B2.c2 **no está autorizado**. Secuencia reservada: c1 arquitectura/contrato →
+c2 esquema de procedencia → c2b persistencia append-only de revisiones, writer
+y protección de regeneración → c3 writers de genesis/generación/observaciones
+y preview v3 → c4 loader bloqueado/validación de procedencia/clasificador →
+c5 esquema oficial v2/payload canónico/participantes → c6 reconstrucción
+histórica/integridad/compatibilidad → B3 oficialización operacional de Liga →
+B4 política de Copa → G0.4 activación administrativa y adopción legacy auditada.
+Las tablas oficiales v2 pertenecen a c5, tras aprobar formato y decisiones
+relevantes; c2 sólo crea infraestructura de procedencia. Sólo documentación
+en c1, sin activación ni retirada del guard B2.a.

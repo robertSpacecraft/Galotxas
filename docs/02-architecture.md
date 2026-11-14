@@ -1231,6 +1231,14 @@ Después de modificar un lock son obligatorias una nueva auditoría, la validaci
 
 # Relación con el resto de la documentación
 
+La dirección futura de procedencia de Liga y evidencia oficial v2 se recoge en
+[36-league-provenance-and-official-evidence.md](36-league-provenance-and-official-evidence.md)
+(G0.3-B2.c1, verificado localmente, pendiente de cierre independiente final).
+Distingue invariantes vigentes, estructuras propuestas y E1–E6 pendientes;
+c2 reserva sólo procedencia, c2b revisiones y c5 evidencia oficial v2. E6 es
+previa a autorizar c2 y elegir acciones FK de borrado. C1 no aprueba DDL final,
+no autoriza B2.c2 ni cambia la arquitectura ejecutable.
+
 - `00-glossary.md`
 - `01-domain.md`
 - `03-api-contract.md`

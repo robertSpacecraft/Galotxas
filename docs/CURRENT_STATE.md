@@ -209,6 +209,21 @@ B3 conserva activación y validación independiente. Contrato y límites:
 `01-domain.md`, «Clasificador interno de Liga (G0.3-B2.b)»; evidencia focal:
 `05-testing.md`, G0.3-B2.b. No es un checkpoint de traspaso commiteado.
 
+**G0.3-B2.c1 — Arquitectura y contrato de producto: VERIFICADO LOCALMENTE;
+pendiente de cierre independiente tras incorporar la revisión final, sin
+implementación ni despliegue.** Contrato propuesto y límites:
+[36-league-provenance-and-official-evidence.md](36-league-provenance-and-official-evidence.md).
+E1–E6 requieren aprobación explícita; E6 es previa a autorizar c2 y elegir
+acciones FK de borrado. **B2.c2 no está autorizado** y c1 no aprueba DDL final.
+Secuencia: c1 contrato → c2 esquema sólo de procedencia → c2b persistencia de
+revisiones/writer/protección de regeneración → c3 genesis/generación/
+observaciones/preview v3 → c4 loader bloqueado/validación/clasificador →
+c5 esquema oficial v2/payload/participantes → c6 reconstrucción/integridad/
+compatibilidad → B3 oficialización operacional de Liga → B4 política de Copa →
+G0.4 activación administrativa y adopción auditada. Se preservan v1 y B2.a.
+Validación local de c1: sólo consistencia documental, enlaces y
+`git diff --check`; no acredita código, MariaDB ni funcionalidad v2.
+
 | Bloque | Estado |
 | --- | --- |
 | P1.D.1A — fundación de lectura | completado |

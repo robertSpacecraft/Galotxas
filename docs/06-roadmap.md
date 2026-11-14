@@ -874,6 +874,39 @@ G4 no añade restricciones de esquema ni cambios en modelos, writer, API o
 frontend; la tolerancia legacy sigue presente en código. Evidencia de G3,
 pruebas locales y ejecuciones de G4 en ambos entornos: `05-testing.md`.
 
+#### G0.3-B2.c — Dirección de procedencia y evidencia, sin autorización de implementación
+
+B2.c1 está verificado localmente, pendiente de cierre independiente tras
+incorporar la revisión final. Contrato propuesto:
+[36-league-provenance-and-official-evidence.md](36-league-provenance-and-official-evidence.md):
+genesis, manifests, observaciones de retirada, revisiones append-only y fuente
+oficial v2 con participantes relacionales. Preserva v1 byte por byte y separa
+adopción legacy del calendario original no demostrado. E1–E6 permanecen
+pendientes de aprobación explícita de producto; **B2.c2 no está autorizado**.
+
+Secuencia única de implementación, sin autorización implícita:
+
+| Bloque | Alcance |
+| --- | --- |
+| B2.c1 | Arquitectura y contrato de producto. |
+| B2.c2 | Esquema de persistencia de procedencia; sólo infraestructura de procedencia, vacía. |
+| B2.c2b | Persistencia append-only de revisiones de resultado, writer y protección de regeneración. |
+| B2.c3 | Writers de procedencia: genesis de categoría, generación de calendario, observaciones de retirada y preview de retirada v3. |
+| B2.c4 | Loader de snapshot bloqueado, validación de procedencia e integración del clasificador. |
+| B2.c5 | Esquema de persistencia oficial v2, payload canónico de fuente y evidencia relacional de participantes. |
+| B2.c6 | Reconstrucción histórica, integridad del agregado y verificación de compatibilidad. |
+| B3 | Oficialización operacional de Liga compatible con retiradas. |
+| B4 | Política de Copa. |
+| G0.4 | Activación administrativa de retirada y adopción legacy auditada. |
+
+E6 es requisito previo para autorizar c2; acciones FK de borrado por decidir y
+verificar en las rutas reales, sin cambiar ADR-062. C2 no contiene revisiones
+ni tablas oficiales v2. C5 requiere formato/decisiones relevantes aprobados
+antes de su persistencia. C1 no aprueba DDL final. B3 mantiene validación
+independiente antes de revisar el guard B2.a; B5 conserva el cierre integrado.
+C1 no activa retiradas ni reordena 5.7-G/G5.
+Validación documental y criterios futuros: `05-testing.md`, G0.3-B2.c1.
+
 #### 5.7-F — Contrato implementado y cierre productivo
 
 Los commits funcionales son F1 `ace03f4`, F2 `343ee8f`, F3 `0d4e367`,

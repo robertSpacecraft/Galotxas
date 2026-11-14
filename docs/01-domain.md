@@ -589,7 +589,9 @@ competitivo sin reparar datos. B1 no cambia la readiness. G0.3-B2.a bloquea
 después cualquier retirada en la fuente v1, como se detalla a continuación.
 **G0.3-B2.b** distingue internamente calendario observado, elegibles,
 resultados genuinos, cancelaciones acreditadas e inconsistencias, sin fuente
-oficial v2. B2.c/B3 conservan persistencia y activación pendientes.
+oficial v2. B2.c1 documenta su arquitectura propuesta en
+[36-league-provenance-and-official-evidence.md](36-league-provenance-and-official-evidence.md);
+B2.c/B3 conservan implementación y activación pendientes.
 B1 no cambia snapshots oficiales, esquema ni generación o
 elegibilidad de Copa; el bloqueo de generación con retiradas de G0.2c continúa.
 No activa ningún flujo de retirada ni define resultados por incomparecencia.
@@ -668,12 +670,39 @@ serialización v1 se conservan íntegros; un vector fijo de dobles en
 `tests/Fixtures/official-results/league-source-v1.json` congela sus bytes y
 SHA-256 sin depender de IDs autogenerados.
 
-**Decisiones B2.c pendientes, sin esquema v2 aprobado por B2.a/B2.b:**
+**Dirección B2.c documentada; implementación y aprobaciones pendientes:**
+
+[G0.3-B2.c1](36-league-provenance-and-official-evidence.md) separa genesis,
+manifests append-only, observaciones de retirada y revisiones de resultado;
+propone una fuente canónica inmutable por versión y participantes relacionales.
+En la propuesta v2, las filas oficiales existentes representarán elegibles y
+los snapshots conservarán todos los resultados genuinos, incluidos los
+excluidos de standings. Una adopción legacy sólo acredita estado observado,
+no necesariamente el calendario histórico original. E1–E6 quedan pendientes
+de aprobación explícita de producto.
+No hay código, migración ni autorización para iniciar B2.c2. B2.c2b conserva la
+protección necesaria frente a regeneración después de revisiones de resultado.
+
+C1 está verificado localmente, pendiente de cierre independiente final. La
+secuencia reserva c2 a esquema sólo de procedencia, previa aprobación E6;
+c2b a persistencia de revisiones append-only, writer y protección de regeneración;
+c3 a writers de genesis atómica con alta de categoría, generación, observaciones
+de retirada y preview/confirmación v3; c4 a snapshot bloqueado, validación de
+procedencia e integración del clasificador; c5 a persistencia oficial v2,
+payload canónico y participantes, tras aprobar formato y decisiones relevantes;
+c6 a reconstrucción histórica, integridad y compatibilidad. B3 conserva
+oficialización operacional de Liga, B4 política de Copa y G0.4 activación
+administrativa y adopción auditada. No hay DDL final aprobado en c1; E6 debe
+resolver borrados de categorías/ancestros antes de fijar acciones FK nuevas,
+sin alterar las cascadas vigentes de ADR-062.
+
+Permanecen pendientes de implementación y validación:
 
 - Representación y discriminación persistida de la fuente v2, manteniendo la
   lectura y verificación de todas las fuentes v1 históricas.
-- Representación separada del calendario/participantes originales y de los
-  elegibles, con su relación con las filas oficiales del ranking.
+- Representación separada de la cohorte acreditada y los elegibles, con su
+  relación con las filas oficiales; distinguir generación instrumentada de
+  estado legacy adoptado, sin afirmar un original histórico no demostrado.
 - Evidencia oficial de retiradas, resultados genuinos conservados y
   cancelaciones/anulaciones acreditadas; referencias tipadas, minimización y
   conservación de sus valores previos.
@@ -862,14 +891,17 @@ puede ser estructuralmente completo y seguir sin procedencia demostrada. Ni
 fechas, ausencia de cruces ni digest de preview resuelven esa limitación. No se
 inventa ni persiste una acreditación administrativa.
 
-**B2.c pendiente:** aprobar representación v2 y compatibilidad v1, procedencia
-original demostrable (incluido el caso sin fixtures), evidencia oficial mínima,
-relación S/E/filas de ranking, cobertura del loader bloqueado y alcance de su
-digest. No hay columna de número de fixtures, migración ni atestación nueva.
+**B2.c pendiente de implementación:** el contrato documental
+[B2.c1](36-league-provenance-and-official-evidence.md) define la propuesta v2,
+compatibilidad v1 byte por byte, tipos de procedencia y límites de adopción,
+relación S/A/E/P, evidencia oficial, loader bloqueado y responsabilidades de
+integridad. No acredita retrospectivamente el calendario original ni autoriza
+B2.c2. E1–E6 siguen pendientes de aprobación explícita. No hay columna de número
+de fixtures, migración ni atestación ejecutable nueva.
 B3 debe validar independientemente el contrato persistido antes de retirar el
 guard B2.a; G0.4 conserva la resolución administrativa auditada.
 
-**Criterio de aceptación obligatorio del loader B2.c:** bajo el lock de
+**Criterio de aceptación obligatorio del loader B2.c4:** bajo el lock de
 categoría y mediante lecturas actuales, debe entregar toda la metadata de
 rondas, incluidas vacías. Una regresión de integración debe añadir una ronda
 ambigua a una Liga completa y comprobar que su ID llega al snapshot y produce
@@ -883,7 +915,8 @@ clasificación. La validez de la estructura nunca acredita procedencia.
 
 - Cronología causal de cancelaciones cuando ambos lados se retiraron: B2.b
   verifica pertenencia y evidencia única, sin probar orden temporal ni reasignar
-  la causa. B2.c debe decidir qué evidencia cronológica puede acreditar.
+  la causa. B2.c1 delimita la futura observación serializada vinculada al manifest;
+  no acredita cronología legacy perdida ni modifica esa limitación de B2.b.
 - Tolerancia de autoría legacy: un resultado deportivo válido puede conservar
   actores nulos. Exigir autoría completa o verificar actores históricos requiere
   una decisión explícita de compatibilidad; no se endurece aquí.

@@ -65,6 +65,7 @@ La documentación se organiza para separar claramente:
 28. [Preparación operativa de Escuela](26-school-operational-readiness.md)
 29. [Preparación productiva y runbook de despliegue](27-production-readiness-and-deployment-runbook.md)
 30. [Consumo responsive de imágenes P1.C](30-responsive-image-consumption.md)
+31. [Procedencia de Liga y evidencia oficial v2 — propuesta G0.3-B2.c](36-league-provenance-and-official-evidence.md)
 
 El contrato de navegación inventaría el router y los enlaces actuales y conserva
 el histórico de la arquitectura pública desde Fase 3. El contrato de Fase 7B
