@@ -3140,9 +3140,18 @@ en c1, sin activación ni retirada del guard B2.a.
 
 # ADR-063 — E6: conservación de procedencia e historia frente a borrados
 
-Estado: Aceptada — **E6 APPROVED**; implementación pendiente, **B2.c2 NO AUTORIZADO**.
+Estado: Aceptada — **E6 APPROVED**; conformidad operacional pendiente. B2.c2
+autorizado sólo para implementación local y E2E aislado; ejecución remota
+bloqueada hasta procedimiento revisado y específicamente autorizado.
 
 Fecha: 2026-11-14
+
+**Actualización posterior B2.c2 (2026-11-14):** el usuario autorizó por separado
+la implementación local del esquema vacío sobre `3a36693`. C1 ya estaba revisado
+y commiteado en `a2af5d9`. La implementación y su evidencia están en documento 36
+y `05-testing.md`; no acreditan conformidad operacional E6 ni autorizan remotos
+o fases posteriores. Los estados de autorización del texto de aprobación que
+sigue describen aquel momento histórico. E1–E5 y P1/P2 continúan pendientes.
 
 Autoridad: aprobación de producto expresamente delegada por el usuario para
 registrar la alternativa B sobre el baseline `develop @ a2af5d9`.

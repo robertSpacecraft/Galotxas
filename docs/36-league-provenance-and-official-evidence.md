@@ -2,28 +2,256 @@
 
 ## Estado, autoridad y alcance
 
-**B2.c1: arquitectura y contrato de producto, verificados localmente; pendiente
-de cierre independiente tras incorporar la revisión final.** Base inspeccionada:
-`develop @ a931e08`. Recoge la dirección arquitectónica solicitada; las tablas
-y servicios siguientes son **propuestos, no implementados**. No autoriza
-B2.c2, migraciones, despliegues ni activación de retiradas. **E6 APPROVED** por
-ADR-063 el 2026-11-14; su implementación sigue pendiente. **E1–E5 permanecen
-pendientes** de aprobación explícita de producto. Aprobar E6 no cierra c1 ni
-aprueba DDL final. Baseline del registro de E6: `develop @ a2af5d9`.
+**B2.c1 revisado independientemente y commiteado en `a2af5d9`. B2.c2
+implementado y verificado localmente sobre `develop @ 3a36693`; pendiente
+de revisión independiente de la implementación.** La autorización expresa del usuario se limita al esquema de tres
+tablas vacías, seguridad de migración, harness, pruebas MariaDB 11.4 aisladas
+y documentación. No autoriza despliegues, writers ni fases posteriores.
+**E6 APPROVED** por ADR-063; crear el esquema vacío no acredita cumplimiento
+operacional E6. **E1–E5 y P1/P2 permanecen pendientes.** El DDL revisado de c2
+es el indicado en el apartado siguiente; las propuestas de c1 para c2b/c3–c6
+siguen sin implementar.
 
 Fuentes: [decisiones](07-decisions.md), ADR-063 (E6, supersesión limitada de
 la consecuencia de borrado de ADR-062), ADR-062 (resto de retirada), ADR-041
 (migraciones), ADR-048/049/050 (agregado oficial, mutex y v1) y ADR-057
 (identidad competitiva); [dominio](01-domain.md) y [pruebas](05-testing.md).
-La revisión coordinada no requiere cambios en `backend/`, `frontend/` ni
-`knowledge/`: c1 no cambia dominio ejecutable, API, presentación ni contenido
-canónico del deporte. La evidencia interna no crea una sección pública o CMS.
+La revisión de c1 no requirió cambios en `backend/`, `frontend/` ni
+`knowledge/`. C2 sólo añade persistencia vacía y seguridad de migración en
+backend; API, presentación y conocimiento canónico del deporte se preservan. La evidencia interna no crea una sección pública o CMS.
 
 Inspección de implementación: [generación](../backend/app/Services/GenerateLeagueScheduleService.php),
 [resultados](../backend/app/Services/MatchResultService.php),
 [digest v1](../backend/app/Services/OfficialResultSourceDigestService.php),
 [persistencia oficial](../backend/database/migrations/2026_09_03_000000_create_category_official_results_tables.php)
 y [persistencia de retirada](../backend/database/migrations/2026_11_08_000000_create_category_entry_withdrawals_tables.php).
+
+## Implementación local B2.c2 — fuente revisada y seguridad de ejecución
+
+El paquete externo recibido se leyó completo y se verificó antes de codificar:
+
+| Artefacto | SHA-256 de los bytes originales |
+| --- | --- |
+| Diseño técnico revisado Codex, baseline `3a36693` | `c6b948c90fddd3152e3114ec05d29ee16d0375bd67ff6a0c8e6015bbe8013a84` |
+| Auditoría independiente final Claude | `dc417136eaa98c4c5b8c2e37368a2fec6842ef5fdf0bf675fe433d8fe0a3bc63` |
+| Handoff de implementación | `a72753117ad8c4024f5424d2780b3fbd40af25bed644e7144b7564d396f2fc63` |
+
+El dictamen recibido fue **GO WITH CONDITIONS para implementación local**;
+no era aceptación SQL ni autorización remota. Se incorporan N-1 (sin replay),
+N-2/N-3 (journal configurable y durable), N-4 (observabilidad remota sólo
+como requisito documental) y el harness histórico. La autorización expresa
+posterior del usuario prevalece sobre las prohibiciones de inicio históricas
+que describían c1 y la aprobación de ADR-063.
+
+### DDL ejecutable y representación efectiva
+
+La migración
+[`2026_11_14_000000_create_league_provenance_tables.php`](../backend/database/migrations/2026_11_14_000000_create_league_provenance_tables.php)
+ejecuta exactamente los tres CREATE del diseño revisado, en este orden:
+
+| Tabla y DDL literal | Claves y protección principales |
+| --- | --- |
+| [league_category_geneses](../backend/database/schema/league-provenance/league_category_geneses.sql) | Una genesis por categoría; clave candidata `(id, category_id, genesis_digest)`; FK de categoría `CASCADE`, por lo que genesis sola permite borrado. |
+| [league_generation_manifests](../backend/database/schema/league-provenance/league_generation_manifests.sql) | Unicidad categoría/secuencia y categoría/run; FK triple a genesis y autorreferencia por categoría/secuencia/digest anterior; predecesor inmediato obligatorio desde secuencia 2. Categoría y genesis `RESTRICT`. |
+| [category_entry_withdrawal_observations](../backend/database/schema/league-provenance/category_entry_withdrawal_observations.sql) | Una observación por retirada; FK triple a genesis y a manifest con digest, FK restrictiva a retirada y categoría; nulos explícitos según contexto/origen. |
+
+Todas las FK nuevas usan `ON UPDATE RESTRICT`. No hay ALTER histórico,
+backfill ni tablas de c2b/c5. Los tres CREATE incluyen todos sus índices,
+constraints y un mismo comentario `galotxas:g03-b2c2:<token aleatorio 128 bits>`.
+Los SHA-256 de los tres SQL literales están fijados en el ejecutor y se
+comprueban antes del DDL. Sólo se sustituye el token ilustrativo del comentario.
+
+Los archivos contiguos `*.effective.sql` conservan el SHOW CREATE TABLE de
+MariaDB 11.4.10 revisado contra el candidato. La verificación compara el texto
+efectivo completo, normalizando sólo el token, el contador AUTO_INCREMENT de
+tabla y el terminador. Se verifican por separado las acciones y el orden de
+columnas FK en `information_schema`: MariaDB omite `RESTRICT` por defecto,
+expresa `BINARY` como cast binario y elimina declaraciones redundantes de
+collation heredada, sin cambiar semántica. Una representación distinta falla
+cerrado; no se regenera ni se acepta automáticamente el archivo esperado.
+
+Actores: exclusivamente `user` con ID histórico/nombre por valor o `system`
+con clave identificable minúscula, con CHECK bidireccional y sin FK nueva a
+usuarios. Discriminantes y hashes usan comparación binaria; payload LONGTEXT
+`utf8mb4_bin` con JSON_VALID; timestamps UTC DATETIME(6), sin defaults ni
+updated_at. SQL exige versiones de confirmación positivas, no una allowlist
+operacional: c3/c4 deben rechazar versiones desconocidas y comprobar
+compatibilidad frontera/contexto, categoría de retirada, payload y digests.
+
+### Sesión PDO, preflight y compensación
+
+[`LeagueProvenanceMigration`](../backend/app/Support/Migrations/LeagueProvenanceMigration.php)
+resuelve una sesión física dedicada y desprende el PDO del Connection Laravel,
+incluida su referencia circular a la gramática. Todas las consultas y DDL de
+esa ejecución usan directamente ese mismo PDO con excepciones; nunca pasan
+por `Connection::run`, `statement`, reconexión ni retry de Laravel.
+
+El ejecutor sólo está habilitado en `local`, `testing` y E2E verificado.
+Antes de conectar valida una allowlist de host/puerto/base/usuario MariaDB sin
+prefijos, URL, socket ni topologías alternativas; después contrasta la base y
+usuario autenticado de la sesión. E2E admite exclusivamente `db:3306`, base y
+usuario `galotxas_e2e`, dentro del Compose aislado cuya guarda exige datos de
+MariaDB en tmpfs sin volúmenes persistentes. No basta cambiar APP_ENV.
+Las conexiones locales de desarrollo y la preparación del directorio obligatorio
+para `composer setup`/`artisan migrate` están en
+[backend/README.md](../backend/README.md#preparación-local-del-journal-de-migración-b2c2).
+Rechaza `--pretend` y
+transacción envolvente antes de obtener el PDO. Comprueba MariaDB 11.4,
+InnoDB, PK unsigned de los padres, migración previa, SQL estricto, FK y CHECK
+activos, nombres de tablas/vistas ausentes y constraints sin colisiones.
+Usa GET_LOCK por schema para excluir otros ejecutores cooperantes de c2.
+Aplica y verifica `SESSION lock_wait_timeout=5` antes de inspeccionar metadata
+y antes de cada CREATE; no cambia defaults globales. La sesión se cierra al
+salir. El mutex no acredita exclusión de clientes SQL no cooperantes.
+
+Sólo los rechazos explícitos de servidor clasificados como resultado conocido
+permiten compensación de los CREATE confirmados. Un fallo de transporte,
+cancelación o resultado no reconocido detiene toda operación SQL, conserva el
+journal y exige inspección/recuperación explícita; no se intenta averiguar el
+resultado usando una reconexión. La compensación exige esquema conocido,
+marcador exacto, tabla vacía y ausencia de consumidores ajenos, en orden
+observaciones → manifests → genesis. LOCK TABLES WRITE cierra la carrera
+entre comprobar vacío y DROP; nunca se desactivan FK ni se borran filas.
+Cualquier duda o fallo de cleanup/journal detiene la compensación. `down()`
+siempre rechaza rollback; no existe API de adopción ni recuperación automática.
+
+### Bloqueo remoto vigente
+
+**B2.c2 no puede ejecutarse actualmente en Railway staging ni producción.**
+Un `php artisan migrate --force` normal se detiene al llegar a esta migración;
+las migraciones pendientes posteriores también quedan bloqueadas. Hace falta
+un procedimiento remoto independientemente revisado y específicamente
+autorizado antes de cambiar esa situación. No hay bypass automático, fallback
+remoto ni permiso derivado de la aprobación de implementación local/E2E.
+
+La restricción está impuesta por código, incluso con journal configurado y
+credenciales aparentemente válidas. Se prueba el corte del Laravel Migrator
+con etiquetas staging/production sobre la única conexión PHPUnit desechable,
+sin conectar a esos entornos, y se verifica que una migración posterior de
+prueba no se ejecuta. El arranque sigue sin migraciones automáticas. La lectura
+`migrate:status` no ejecuta el DDL y no levanta este bloqueo.
+
+### Alcance exacto de las seis inyecciones de conexión
+
+| Rama, repetida para cada CREATE | Lo que realmente se ejecuta | Garantía y límite |
+| --- | --- | --- |
+| KILL antes de CREATE | Se mata la conexión antes de invocar PDO::exec(CREATE); falla el intento de envío. | Un intento del runner, sin replay; preservación del journal y barrera para reintentar. No es un CREATE interrumpido mientras corre. |
+| KILL después de CREATE reconocido | PDO::exec(CREATE) devuelve éxito; se mata la conexión y falla SELECT 1 antes de que el wrapper de inyección retorne al runner. | Simula una salida incierta en la frontera del wrapper, conserva la tabla y no compensa. El ACK de CREATE sí fue recibido: no reproduce pérdida real del ACK en red. |
+
+Los seis casos invocan `runner->up()` directamente, no al Migrator Laravel.
+El spy del reconnector de la conexión Laravel por defecto no recibe llamadas;
+la prevención estructural se apoya además en que el ejecutor sólo usa PDO y no
+entra en Connection::run/statement, que es donde Laravel podría reemitir SQL.
+No se afirma cobertura de pérdida real del ACK ni KILL durante un CREATE en
+curso. El comportamiento conservador de resultado incierto sí se ejercita
+mediante la excepción inyectada en el wrapper.
+
+El Migrator se prueba aparte: éxito real en bootstrap PHPUnit/E2E y registro
+único; rechazo de entornos remotos con posteriores pendientes sin ejecutar.
+La interrupción tras CREATE 3 usa un proceso hijo y llamada directa al runner,
+con la fila migrations ausente: tampoco es un crash dentro del Migrator.
+
+### Identidad final y compatibilidad de patch MariaDB
+
+Se mantiene `mariadb:11.4` en los dos Compose de pruebas; no se fija ni cambia
+la política de imagen. El patch exacto de esta verificación se registra con los
+resultados en `05-testing.md`. Los tres CREATE y los tres `*.effective.sql`
+tienen SHA-256 fijados en el ejecutor y registrados en el journal. Antes de DDL
+se comprueban los seis artefactos; los tests y bootstrap E2E verifican esos
+mismos bytes. La evidencia anterior a esta remediación no acredita la aceptación
+de los archivos finales: se repiten foco, normal/inverso, suite backend y E2E.
+
+La comparación íntegra de SHOW CREATE TABLE conserva su normalización limitada
+anterior. Si un patch cambia su representación, falla cerrado con tabla,
+versión MariaDB, hash del archivo esperado y hashes de esquema esperado/real;
+no se regenera ni se flexibiliza la expectativa. Hay pruebas de diagnóstico con
+una versión/representación simulada; eso no acredita compatibilidad con un
+patch distinto del realmente ejecutado.
+
+### Journal y recuperación manual
+
+[`ExecutionJournal`](../backend/app/Support/Migrations/ExecutionJournal.php)
+usa un archivo exclusivo `<token>.jsonl`, modo 0600, append-only, con
+comprobación de escritura completa, fflush y fsync por evento; también sincroniza
+la entrada del directorio al preparar. La configuración
+`LEAGUE_PROVENANCE_MIGRATION_JOURNAL_DIRECTORY` es obligatoria: directorio
+absoluto, existente, legible y escribible sobre almacenamiento local persistente
+bajo control del operador. No hay fallback al filesystem del contenedor.
+
+Cada registro identifica migración, token, entorno/schema, versión/conexión
+MariaDB, baseline aprobado, SHA del diseño/DDL/esquema efectivo/migración/ejecutor, timeout,
+secuencia, UTC y estado. `prepared` debe quedar sincronizado antes del primer
+CREATE; si falla, cero CREATE. El token y la ruta se reportan antes del DDL.
+Estados: intención/confirmación de CREATE, schema verificado pendiente del
+registro Laravel, fallo conocido o resultado incierto, intención de lock/DROP,
+confirmación de DROP, compensación completa y recuperación requerida.
+Un journal truncado, ilegible o no terminal bloquea otro intento para ese
+entorno/schema, incluso si todavía no hay tablas visibles. No se borra ni
+resuelve automáticamente el journal anterior.
+
+`schema_verified_awaiting_laravel_record` acredita esquema y vacío, **no** que
+Laravel haya registrado ya su migración: `Migrator::log()` ocurre después de
+retornar `up()`. Una interrupción en esa frontera conserva las tres tablas y
+el journal; otro `up()` rechaza los nombres existentes. Antes de la recuperación
+manual se inspeccionan journal, esquema, comentarios, filas, dependencias y
+`migrations`. Sólo con autorización específica se elige A (registrar una vez
+la migración ya verificada) o B (retirar objetos propios vacíos y repetir con
+token nuevo). No se implementa un comando de recuperación. Un journal no
+terminal se conserva en un archivo de retención fuera del directorio activo
+sólo tras documentar la inspección y resolución humana autorizada; no se edita
+para inventar éxito ni se elimina para eludir la barrera.
+
+Retención operacional: conservar íntegros todos los intentos junto con la
+evidencia de autorización, inspección, recuperación y batch mientras sea
+necesario reconstruir esta intervención; no hay purga automática. Antes de una
+operación remota futura deben fijarse responsable, ubicación y retención de
+archivo según ADR-041. Un filesystem efímero Railway no es válido: requeriría
+volumen persistente o evidencia exportada y conservada fuera del contenedor.
+No se ha implementado ni ejecutado ese procedimiento remoto.
+
+Las pruebas usan directorios temporales por proceso y por escenario, creados
+por `tests/bootstrap.php` y eliminados como fixtures, sin reutilizar el journal
+local. E2E usa su propio directorio tmpfs configurado en Docker, con la misma
+vida que el stack de datos efímeros; su bootstrap contrasta el journal, los seis
+hashes SQL y el registro real del Migrator antes del seeder y Playwright. Es
+una excepción de aislamiento de tests, no almacenamiento operacional.
+El harness histórico desmonta las tres dependencias vacías por separado de sus
+dos tablas originales, las restaura con ambos `up()`, valida esquema/vacío e
+invalida `static::$allTables`. Si falla restaurar, lanza error con el estado
+original y de restauración e invalida `RefreshDatabaseState::$migrated`; nunca
+deja marcado como utilizable un worker con esquema incompleto.
+
+### Metadata locks y límites operacionales
+
+Los ensayos locales usan conexiones independientes e instrumentación
+METADATA_LOCK_INFO instalada sólo en el servidor desechable de pruebas.
+En 11.4.10 los CREATE ensayados fueron compatibles con los locks observados
+MDL_SHARED_READ, MDL_SHARED_WRITE y MDL_SHARED_NO_READ_WRITE de ambos padres.
+No se observó una espera MDL sobre esos padres; no se extrapola a otro servidor
+o a toda carga concurrente. FLUSH TABLES WITH READ LOCK provocó una espera
+`Waiting for backup lock` de CREATE y error 1205 alrededor de cinco segundos,
+sin tabla parcial ni replay; lecturas posteriores del padre fueron compatibles.
+Se liberó el bloqueo de prueba antes de compensar las tablas anteriores.
+
+El timeout limita esperas, no una duración universal del DDL. Supervisión
+externa de 30 segundos, freeze/drain, transacciones largas, backup, migrador
+único y observación completa siguen siendo requisitos documentales de una
+futura operación remota. N-4: si METADATA_LOCK_INFO no está disponible, el plan
+remoto debe aprobar una alternativa con INNODB_TRX/PROCESSLIST y freeze
+verificado; si no ofrece visibilidad suficiente se rechaza la operación. No se
+implementa ese runbook en c2. Se retiró el PROCESSLIST local cuyo resultado
+no se evaluaba: ejecutar esa consulta no acreditaba observabilidad ni drenaje.
+Las pruebas de locks siguen consultando PROCESSLIST con comprobaciones reales.
+También se retiró el flock por archivo aleatorio: el handle es privado de un
+solo writer, fopen x+b ya garantiza creación exclusiva y GET_LOCK serializa
+ejecutores por schema. Se conservan escritura completa, fflush, fsync de cada
+evento/directorio y todas las barreras ante incertidumbre.
+
+Resultados reproducibles: [05-testing.md](05-testing.md#g03-b2c2--implementación-local-del-esquema-de-procedencia).
+E6 operacional, guards 409/flash, protección legacy, writers, revisiones y
+oficial v2 siguen reservados a sus bloques posteriores. SQL 1451 en fixtures
+pobladas es defensa FK, no un HTTP 409 controlado; las tablas nuevas vacías
+conservan los flujos administrativos ejecutables del baseline.
 
 ## Invariantes establecidos y realidad del código
 
@@ -69,7 +297,7 @@ sólo esa decisión sustituye la consecuencia conflictiva de borrado de ADR-062.
 | E3 — Regeneración después de revisiones de resultado | Si puede regenerarse un campeonato cuando algún partido afectado tiene historia de revisiones, incluso un validado devuelto a programado. | Prohibir regeneración por defecto, conservando las correcciones administrativas auditadas. | Aprobación de producto y protección B2.c2b antes de aceptar como seguro el writer instrumentado. Corregir no permite borrar. |
 | E4 — Altas después de generar el calendario | Si se permiten nuevas entradas aprobadas después de generar. | Mantener por ahora el comportamiento de inscripción; bloquear oficialización si un elegible falta en la cohorte acreditada. | Aprobación de producto; c1 no cierra inscripciones ni modifica sus writers. |
 | E5 — Identidad histórica de retirados | Cómo representar a los retirados en evidencia oficial y presentación pública. | Preservar identidad histórica mínima y reglas existentes de anonimización, sin inventar posiciones clasificatorias. | Aprobación de producto; B3/G0.4 delimitan consumo oficial y presentación. Sin acción nueva de anonimización. |
-| E6 — Borrado de categorías, campeonatos y temporadas con manifests o revisiones de resultado | Alternativa B aprobada: genesis aislada no protege; procedencia registrada e historia deportiva sí. | Categoría vacía, incluso con sólo genesis, eliminable; cualquier manifest generado/adoptado o historia real, también legacy, bloquea el borrado ordinario directo y ancestral. | **APPROVED — ADR-063**. Implementación pendiente; FK finales sujetas a revisión y verificación MariaDB 11.4. **B2.c2 NO AUTORIZADO**. |
+| E6 — Borrado de categorías, campeonatos y temporadas con manifests o revisiones de resultado | Alternativa B aprobada: genesis aislada no protege; procedencia registrada e historia deportiva sí. | Categoría vacía, incluso con sólo genesis, eliminable; cualquier manifest generado/adoptado o historia real, también legacy, bloquea el borrado ordinario directo y ancestral. | **APPROVED — ADR-063**. C2 implementa sólo el esquema local; guards y conformidad operacional pendientes. DDL y evidencia: apartado de implementación c2. |
 
 Hasta resolver cada gate no hay fallback permisivo. Guardar evidencia no la
 convierte en admisible para oficializar. C1 no aprobó E1–E6; la aprobación
@@ -182,9 +410,9 @@ cerrarse. Un ALTER de tablas históricas requeriría justificación/revisión pr
 la aprobación de E6 no lo autoriza. Purgas auditadas excepcionales y anulación
 administrativa quedan fuera de alcance y **NO AUTORIZADAS**.
 
-**Siguiente actividad:** revisión independiente del DDL propuesto y del plan de
-implementación, validación y recuperación; ninguna ejecución. **B2.c2 NO
-AUTORIZADO**. Los criterios siguientes no activan writers ni adelantan c2b/c5.
+**Autorización posterior:** B2.c2 se ha autorizado expresamente sólo para
+implementación local aislada. Los criterios siguientes se aplican a ese bloque;
+no activan writers ni adelantan c2b/c5 ni despliegues.
 
 ## Genesis, generaciones y límites de procedencia
 
@@ -381,6 +609,10 @@ IDs positivos; secuencias `UNSIGNED` con
 con comparación binaria. Observaciones con timestamps UTC explícitos, sin
 reinterpretar `scheduled_date` civil Europe/Madrid.
 
+La tabla conceptual siguiente conserva el mapa de c1. Para las tres tablas
+c2 prevalecen el DDL literal y su representación efectiva enlazados en el
+apartado de implementación; las tablas c2b/c5 siguen propuestas.
+
 | Bloque | Tabla nueva propuesta | Columnas/claves mínimas | Restricciones propuestas; acciones de borrado por verificar conforme a E6 aprobada |
 | --- | --- | --- | --- |
 | B2.c2 | `league_category_geneses` | `id`, `category_id`, `boundary_kind`, `recorded_at`, `writer_version`, actor conocido opcional, `genesis_payload`, `genesis_digest`. | `UNIQUE(category_id)`; relación FK a categoría; sólo las dos fronteras declaradas. Sin `updated_at` mutable. |
@@ -574,16 +806,13 @@ después `empty_instrumented` como reparación: su continuidad no está acredita
 y sólo cabe la frontera legacy declarada. El gate de cobertura precede al alta
 instrumentada; coexistir versiones no permite afirmar una continuidad falsa.
 
-## B2.c2 — aceptación de migraciones futuras, aún no autorizadas
+## B2.c2 — aceptación de la implementación local
 
-**E6 APPROVED; B2.c2 NO AUTORIZADO.** Antes de autorizar c2 siguen pendientes
-el cierre independiente de c1 tras la revisión final, la revisión independiente
-del DDL propuesto y del plan de implementación/validación/recuperación, y la
-autorización específica del usuario para implementar el bloque. Las definiciones
-FK sólo se cierran tras verificación real en MariaDB 11.4 dentro de un bloque
-autorizado; ni c1 ni E6 aprueban SQL final. La siguiente actividad es revisión,
-sin ejecución. Los criterios siguientes son aceptación futura, no una migración
-a ejecutar ahora ni permiso de despliegue.
+**Criterios aplicados en la implementación local autorizada de B2.c2.** El
+cierre independiente de c1 y la autorización local ya están acreditados.
+La revisión independiente del diseño revisado dio GO WITH CONDITIONS; la
+aceptación SQL requiere la matriz MariaDB 11.4 de este bloque. Estos criterios
+no autorizan ninguna ejecución remota ni una fase posterior.
 
 1. Limitar c2 a `league_category_geneses`, `league_generation_manifests` y
    `category_entry_withdrawal_observations`. **Sin tabla de revisiones (c2b) ni
@@ -666,9 +895,9 @@ a ejecutar ahora ni permiso de despliegue.
     que no cambie un bloque expresamente autorizado; `NULL` por sí solo no es
     evidencia de un actor conocido. Cerrar representación y acciones tras ensayo.
 
-Son criterios de revisión de B2.c2, **no autorización para iniciarlo**. Su
-validación futura requerirá Docker/MariaDB. c1 sólo ejecuta consistencia
-documental y `git diff --check`.
+Son criterios de aceptación de B2.c2 local, con Docker/MariaDB aislados.
+La evidencia de c1 siguió siendo documental; la ejecución de c2 tiene
+autorización propia y resultados separados en `05-testing.md`.
 
 ## Fronteras de implementación y exclusiones
 
@@ -676,8 +905,8 @@ Esta descomposición delimita bloques futuros; ninguno se inicia por cerrar c1.
 
 | Bloque | Alcance reservado y dependencia | No concede |
 | --- | --- | --- |
-| B2.c1 | Arquitectura y contrato de producto. Verificación local; pendiente de cierre independiente final. E6 aprobada posteriormente por ADR-063. | Código, migraciones, aprobación E1–E5 ni autorización c2. |
-| B2.c2 | Esquema de persistencia de procedencia. Sólo las tres tablas vacías; E6 APPROVED, pendientes revisión independiente DDL/plan, verificación MariaDB 11.4 y autorización propia. | Persistencia de revisiones u oficial v2, guards de aplicación, writers, adopción o backfill. |
+| B2.c1 | Arquitectura y contrato de producto. Revisado independientemente y commiteado en `a2af5d9`. E6 aprobada posteriormente por ADR-063. | Código, migraciones, aprobación E1–E5 ni autorización c2. |
+| B2.c2 | Esquema de persistencia de procedencia. Tres tablas vacías implementadas localmente bajo autorización propia; aceptación SQL y pruebas en `05-testing.md`. E6 APPROVED, sin conformidad operacional. | Persistencia de revisiones u oficial v2, guards de aplicación, writers, adopción o backfill. |
 | B2.c2b | Persistencia append-only de revisiones, writer, protección de regeneración e implementación de guards administrativos E6 para historia legacy y revisiones. Depende de c2 y E6; el núcleo legacy no depende de aprobar E3. Cerrar diseño M-1 y auditar writers/borrados antes de c3; política amplia de regeneración sujeta a E3 pendiente. | Impedir correcciones auditadas, destruir historia, reconstruir revisiones perdidas ni aprobar E3 implícitamente. |
 | B2.c3 | Writers de procedencia: genesis de categoría, generación, observaciones y preview v3; extender protección E6 y pruebas de concurrencia para manifests/observaciones operacionales. Depende de c2/c2b, inventario/cobertura de writers; genesis atómica con alta. | Procedencia retroactiva, adopción operacional ni activación administrativa de retirada. |
 | B2.c4 | Loader de snapshot bloqueado, validación de procedencia e integración del clasificador. Depende de c3; verifica todas las rondas, manifests, observaciones y revisiones, respetando E1/E2/E4. | Hacer consultar DB a B2.b puro, cambiar preview, omitir bloqueos o certificar historia legacy original. |

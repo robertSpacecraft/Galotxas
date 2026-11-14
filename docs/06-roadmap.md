@@ -874,16 +874,16 @@ G4 no añade restricciones de esquema ni cambios en modelos, writer, API o
 frontend; la tolerancia legacy sigue presente en código. Evidencia de G3,
 pruebas locales y ejecuciones de G4 en ambos entornos: `05-testing.md`.
 
-#### G0.3-B2.c — Dirección de procedencia y evidencia, sin autorización de implementación
+#### G0.3-B2.c — Procedencia y evidencia: esquema local c2
 
-B2.c1 está verificado localmente, pendiente de cierre independiente tras
-incorporar la revisión final. Contrato propuesto:
+B2.c1 fue revisado independientemente y commiteado en `a2af5d9`. Contrato:
 [36-league-provenance-and-official-evidence.md](36-league-provenance-and-official-evidence.md):
 genesis, manifests, observaciones de retirada, revisiones append-only y fuente
 oficial v2 con participantes relacionales. Preserva v1 byte por byte y separa
 adopción legacy del calendario original no demostrado. **E6 APPROVED** por
 ADR-063 el 2026-11-14, pendiente de implementación. E1–E5 permanecen pendientes
-de aprobación explícita de producto; **B2.c2 NO AUTORIZADO**.
+de aprobación explícita de producto, al igual que P1/P2. **B2.c2 autorizado e
+implementado sólo localmente**, sin writers ni despliegues; evidencia en documento 36.
 
 Secuencia única de implementación, sin autorización implícita:
 
@@ -918,11 +918,11 @@ Hay una brecha temporal con el código desplegado: producción no será descrita
 como conforme con E6 hasta implementar y verificar la protección exigida por
 toda evidencia que realmente se escriba. La aprobación documental no la cierra.
 
-**Siguiente actividad: revisión independiente del DDL propuesto y del plan de
-implementación, validación y recuperación; sin ejecución.** Acciones FK por
-revisar y verificar en MariaDB 11.4 y rutas reales antes de cerrar definiciones.
-Siguen pendientes cierre independiente de c1 y autorización específica de c2;
-aprobar E6 no los satisface. C2 no contiene guards, revisiones ni tablas
+**B2.c2 local:** DDL revisado, ejecución PDO sin replay, journal configurable,
+harness histórico y matriz MariaDB 11.4; verificación en `05-testing.md`.
+El cierre de c1 y la autorización local de c2 están acreditados. La aceptación
+independiente de esta implementación y cualquier fase posterior conservan sus
+gates. C2 no contiene guards, revisiones ni tablas
 oficiales v2. C5 requiere formato/decisiones relevantes aprobados
 antes de su persistencia. C1/E6 no aprueban DDL final. B3 mantiene validación
 independiente antes de revisar el guard B2.a; B5 conserva el cierre integrado.

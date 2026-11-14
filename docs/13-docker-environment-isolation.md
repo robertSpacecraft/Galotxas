@@ -60,7 +60,12 @@ Compose antepone el proyecto al nombre físico. Ningún test referencia `galotxa
 
 ## 8. Volúmenes
 
-Sólo desarrollo declara un volumen Docker persistente, `galotxas_db_data`. Tests backend y E2E montan `/var/lib/mysql` mediante `tmpfs` y no declaran volúmenes nombrados.
+Sólo desarrollo declara un volumen Docker persistente de base de datos,
+`galotxas_db_data`. Tests backend y E2E montan `/var/lib/mysql` mediante tmpfs
+y no admiten volúmenes de DB persistentes. E2E sí dispone del volumen propio
+`e2e-media` para fixtures multimedia, retirado por su cleanup; no almacena
+MariaDB ni sirve como journal de migración. El journal E2E usa su tmpfs
+independiente en app.
 
 La guarda rechaza tanto el nombre lógico de desarrollo como el nombre físico histórico `docker_galotxas_db_data`. La limpieza de pruebas puede solicitar `--volumes`, pero en esos proyectos no existe un volumen de base persistente que compartir.
 
@@ -73,6 +78,26 @@ Las bases son distintas:
 - E2E: `galotxas_e2e`.
 
 La configuración PHPUnit fuerza MariaDB, el host `test-db` y `galotxas_testing`. El E2E exige simultáneamente `APP_ENV=e2e` y `galotxas_e2e`; `E2ESmokeSeeder` conserva además su propia defensa. Ninguna de estas comprobaciones sustituye el aislamiento del proyecto Compose.
+
+B2.c2 comprueba además driver, host, puerto, base y usuario de la conexión,
+rechaza URL/socket y topologías alternativas, y contrasta la base/usuario
+autenticado de su PDO dedicado. En E2E el único destino admitido es
+`db:3306`, base y usuario `galotxas_e2e`; no se permite reutilizar la base
+persistente de desarrollo cambiando sólo APP_ENV. La guarda exige
+`/var/lib/mysql` en tmpfs **del servicio de base**, sin volúmenes persistentes:
+un tmpfs del journal de app no sirve como prueba del almacenamiento de MariaDB.
+Antes de levantar o migrar también comprueba host/puerto/usuario, y E2E exige
+DB_URL y DB_SOCKET explícitamente vacíos para impedir redirecciones desde .env.
+
+El journal E2E vive en `/var/lib/galotxas-migration-journal`, tmpfs de app
+configurado explícitamente y separado de los journals de PHPUnit/desarrollo.
+Después de `migrate --force`, una comprobación de bootstrap verifica que el
+Migrator registró c2 una vez, que existen las tres tablas vacías con su esquema
+esperado y que el journal y los seis hashes SQL corresponden al artefacto
+final. Sus bytes y el patch MariaDB se imprimen antes de seed/Playwright.
+La caducidad del journal con este stack sólo es admisible por tratarse de
+fixtures sintéticos desechables. La configuración local persistente para
+`composer setup` y `artisan migrate` está en `backend/README.md`.
 
 ## 10. Comandos permitidos
 

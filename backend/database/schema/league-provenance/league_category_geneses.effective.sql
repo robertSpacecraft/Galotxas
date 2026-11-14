@@ -1,0 +1,23 @@
+CREATE TABLE `league_category_geneses` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `category_id` bigint(20) unsigned NOT NULL,
+  `boundary_kind` varchar(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `boundary_origin` varchar(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `recorded_at` datetime(6) NOT NULL,
+  `writer_version` varchar(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `actor_kind` varchar(8) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `actor_source_user_id` bigint(20) unsigned DEFAULT NULL,
+  `actor_name_snapshot` varchar(255) DEFAULT NULL,
+  `actor_system_key` varchar(128) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `genesis_payload` longtext NOT NULL,
+  `genesis_digest` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_lcg_category` (`category_id`),
+  UNIQUE KEY `uq_lcg_identity_digest` (`id`,`category_id`,`genesis_digest`),
+  CONSTRAINT `fk_lcg_category` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `ck_lcg_boundary` CHECK (`boundary_kind` = 'empty_instrumented' and `boundary_origin` = 'category_creation' or `boundary_kind` = 'legacy_boundary' and `boundary_origin` = 'legacy_observation'),
+  CONSTRAINT `ck_lcg_writer` CHECK (`writer_version` regexp '[^[:space:]]'),
+  CONSTRAINT `ck_lcg_actor` CHECK (`actor_kind` = 'user' and `actor_source_user_id` is not null and `actor_source_user_id` > 0 and `actor_name_snapshot` is not null and `actor_name_snapshot` regexp '[^[:space:]]' and `actor_system_key` is null or `actor_kind` = 'system' and `actor_source_user_id` is null and `actor_name_snapshot` is null and `actor_system_key` is not null and cast(`actor_system_key` as char charset binary) regexp '^[a-z0-9][a-z0-9._:/-]{0,127}$'),
+  CONSTRAINT `ck_lcg_payload` CHECK (json_valid(`genesis_payload`)),
+  CONSTRAINT `ck_lcg_digest` CHECK (char_length(`genesis_digest`) = 64 and cast(`genesis_digest` as char charset binary) regexp '^[0-9a-f]{64}$')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin ROW_FORMAT=DYNAMIC COMMENT='galotxas:g03-b2c2:00000000000000000000000000000000';

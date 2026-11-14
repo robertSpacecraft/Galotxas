@@ -681,12 +681,14 @@ excluidos de standings. Una adopción legacy sólo acredita estado observado,
 no necesariamente el calendario histórico original. **E6 APPROVED** por ADR-063
 (2026-11-14), pendiente de implementación; E1–E5 siguen pendientes de aprobación
 explícita de producto.
-No hay código, migración ni autorización para iniciar B2.c2. B2.c2b conserva la
-protección necesaria frente a regeneración después de revisiones de resultado.
+B2.c2 incorpora localmente las tres tablas vacías de procedencia, sin writers,
+bajo autorización expresa; DDL, journal y pruebas en el documento 36.
+B2.c2b conserva la protección necesaria frente a regeneración después de
+revisiones de resultado.
 
-C1 está verificado localmente, pendiente de cierre independiente final. La
-secuencia reserva c2 a esquema sólo de procedencia, con E6 aprobada pero sin
-autorización de implementación y con DDL/plan pendientes de revisión independiente;
+C1 fue revisado independientemente y commiteado en `a2af5d9`. La
+secuencia limita c2 al esquema local de procedencia autorizado y verificado
+en MariaDB 11.4, sin conformidad operacional E6;
 c2b a persistencia de revisiones append-only, writer y protección de regeneración;
 c3 a writers de genesis atómica con alta de categoría, generación, observaciones
 de retirada y preview/confirmación v3; c4 a snapshot bloqueado, validación de
@@ -694,9 +696,9 @@ procedencia e integración del clasificador; c5 a persistencia oficial v2,
 payload canónico y participantes, tras aprobar formato y decisiones relevantes;
 c6 a reconstrucción histórica, integridad y compatibilidad. B3 conserva
 oficialización operacional de Liga, B4 política de Copa y G0.4 activación
-administrativa y adopción auditada. No hay DDL final aprobado: las acciones FK
-se cierran tras verificación MariaDB 11.4. ADR-063 sustituye sólo la consecuencia
-de borrado de ADR-062; el código conserva todavía las cascadas anteriores.
+administrativa y adopción auditada. Las FK de c2 se contrastan con el DDL
+revisado en MariaDB 11.4; las fases posteriores conservan su revisión propia.
+ADR-063 sustituye sólo la consecuencia de borrado de ADR-062; el código conserva todavía las cascadas anteriores.
 C2b implementará los guards administrativos E6 de historia legacy y revisiones
 antes de c3; el núcleo legacy no depende de aprobar E3. C3 extenderá protección
 y concurrencia para manifests/observaciones operacionales y c5 integrará oficial v2
@@ -897,13 +899,14 @@ puede ser estructuralmente completo y seguir sin procedencia demostrada. Ni
 fechas, ausencia de cruces ni digest de preview resuelven esa limitación. No se
 inventa ni persiste una acreditación administrativa.
 
-**B2.c pendiente de implementación:** el contrato documental
+**B2.c pendiente en sus fases posteriores al esquema local c2:** el contrato documental
 [B2.c1](36-league-provenance-and-official-evidence.md) define la propuesta v2,
 compatibilidad v1 byte por byte, tipos de procedencia y límites de adopción,
 relación S/A/E/P, evidencia oficial, loader bloqueado y responsabilidades de
 integridad. No acredita retrospectivamente el calendario original ni autoriza
-B2.c2. E1–E5 siguen pendientes; E6 está aprobada por ADR-063, sin implementar.
-No hay columna de número de fixtures, migración ni atestación ejecutable nueva.
+ninguna fase posterior a B2.c2 local. E1–E5 y P1/P2 siguen pendientes; E6
+está aprobada por ADR-063, sin implementación operacional completa. C2 crea
+sólo tres tablas vacías: no hay atestación ni procedencia retroactiva nueva.
 B3 debe validar independientemente el contrato persistido antes de retirar el
 guard B2.a; G0.4 conserva la resolución administrativa auditada.
 
@@ -1210,21 +1213,20 @@ por borrado de sus padres ni por otra ruta de cascada; genesis sola no debe
 impedir un borrado permitido. Se conserva `RESTRICT` del agregado oficial y
 su historial reabierto. Una FK no impide borrar directamente evidencia hija ni
 prueba semántica dentro del JSON. Los guards siguen siendo necesarios para
-historia legacy y rechazos comprensibles. DDL y acciones FK definitivas quedan
-pendientes de revisión independiente y verificación MariaDB 11.4; no se autoriza
-ALTER de tablas existentes por esta aprobación.
+historia legacy y rechazos comprensibles. El DDL revisado de c2 se implementa
+y verifica localmente en MariaDB 11.4, sin ALTER histórico. Las FK de las fases
+posteriores conservan sus propias revisiones y autorizaciones.
 
-**No implementado:** este bloque sólo registra producto. E1–E5 pendientes;
-**B2.c2 NO AUTORIZADO**. Siguiente actividad: revisión independiente del DDL
-propuesto y del plan de implementación/validación/recuperación, sin ejecución.
-C2 sólo reserva tres tablas de procedencia vacías, sin guards ni writers;
+**E6 operacional no implementada:** c2 sólo añade localmente tres tablas
+vacías bajo autorización propia; implementación y evidencia en el documento 36.
+E1–E5 y P1/P2 siguen pendientes, sin guards ni writers nuevos;
 c2b implementa revisiones y guards básicos, c3 protección de sus writers y c5
 integración oficial v2, todos con autorización propia. Existe una brecha entre
 la aprobación de ADR-063 y su implementación en código desplegado. Ningún
 despliegue productivo es conforme con E6 hasta implementar y verificar toda
 la protección necesaria para la evidencia que efectivamente escribe, en todos
 los puntos de borrado operacional, incluidos Blade/API de categoría/ancestros.
-Aceptación: [contrato de procedencia](36-league-provenance-and-official-evidence.md#b2c2--aceptación-de-migraciones-futuras-aún-no-autorizadas)
+Aceptación: [contrato de procedencia](36-league-provenance-and-official-evidence.md#b2c2--aceptación-de-la-implementación-local)
 y [expectativas de pruebas E6](05-testing.md#e6--expectativas-de-borrado-aprobadas-implementación-pendiente).
 
 ## Retirada competitiva de participantes: persistencia (G0.2a)

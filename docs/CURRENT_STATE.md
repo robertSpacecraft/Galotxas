@@ -209,17 +209,32 @@ B3 conserva activación y validación independiente. Contrato y límites:
 `01-domain.md`, «Clasificador interno de Liga (G0.3-B2.b)»; evidencia focal:
 `05-testing.md`, G0.3-B2.b. No es un checkpoint de traspaso commiteado.
 
-**G0.3-B2.c1 — Arquitectura y contrato de producto: VERIFICADO LOCALMENTE;
-pendiente de cierre independiente tras incorporar la revisión final, sin
-implementación ni despliegue.** Contrato propuesto y límites:
+**G0.3-B2.c1 — Arquitectura y contrato de producto: REVISADO
+INDEPENDIENTEMENTE Y COMMITEADO en `a2af5d9`, sin implementación ni
+despliegue.** Contrato propuesto y límites:
 [36-league-provenance-and-official-evidence.md](36-league-provenance-and-official-evidence.md).
 **E6 APPROVED** (ADR-063, 2026-11-14), pendiente de implementación; E1–E5 siguen
 pendientes. Sustituye sólo la consecuencia de borrado de ADR-062: genesis sola
 eliminable; manifest o historia real, también legacy, protegen categoría y
-ancestros. El código conserva todavía la conducta anterior. **B2.c2 NO
-AUTORIZADO**; siguiente actividad: revisión independiente del DDL propuesto y
-plan de implementación/validación/recuperación, sin ejecución. FK definitivas
-sólo tras verificación MariaDB 11.4; c1/E6 no aprueban DDL final. Contrato y
+ancestros. Los guards operacionales conservan todavía la conducta anterior.
+**B2.c2 IMPLEMENTADO Y VERIFICADO LOCALMENTE**, bajo autorización exclusiva
+para implementación local y pruebas MariaDB 11.4 aisladas (PHPUnit/E2E)
+sobre `develop @ 3a36693`; sin despliegues ni fases posteriores. El paquete
+de traspaso revisado se recibió y verificó por SHA-256.
+La implementación usa los tres CREATE literales, sesión PDO sin replay, journal
+JSONL configurable con fsync y barrera ante ejecuciones sin resolver, y harness
+histórico restaurable. La remediación de auditoría añade E2E aislado,
+configuración local documentada, hashes de los seis SQL fijados y diagnóstico
+de divergencia SHOW CREATE TABLE por patch. Remediación H-1/M-1–M-4 verificada:
+foco normal/inverso 309 / 1.541, backend 3.118 / 26.554 y E2E 33, PASS;
+MariaDB 11.4.10 y seis hashes finales en `05-testing.md`. La evidencia renovada
+sustituye la anterior. Pendiente de aceptación independiente de la remediación; sin checkpoint commiteado.
+Identidades, DDL, recuperación
+y límites en el documento 36. **B2.c2 no puede ejecutarse en Railway staging
+ni producción: un migrate --force normal se detiene aquí y bloquea también
+las migraciones pendientes posteriores**, hasta disponer de un procedimiento
+remoto independientemente revisado y específicamente autorizado. Sin bypass
+automático ni fallback remoto; la aprobación local no autoriza remotos. Contrato y
 aceptación: documento 36 y `05-testing.md`, E6. Sin purgas ni anulación autorizadas.
 C2 sólo esquema vacío; c2b implementa guards E6 de historia legacy/revisiones,
 independientes de E3 para el núcleo legacy; c3 amplía protección/concurrencia de

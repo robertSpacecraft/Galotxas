@@ -9,15 +9,19 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Tests\Concerns\ManagesLeagueProvenanceSchema;
 use Tests\TestCase;
+use Throwable;
 
 class CategoryEntryWithdrawalMigrationTest extends TestCase
 {
     use DatabaseTruncation;
+    use ManagesLeagueProvenanceSchema;
 
     private const MIGRATION = '2026_11_08_000000_create_category_entry_withdrawals_tables.php';
 
@@ -38,9 +42,20 @@ class CategoryEntryWithdrawalMigrationTest extends TestCase
                     ->where('status', CategoryEntryService::WITHDRAWN)
                     ->update(['status' => CategoryEntryService::APPROVED]);
                 $this->migration()->up();
+                $this->restoreProvenanceSchema();
             }
 
+            static::$allTables = [];
             $this->truncateTablesForAllConnections();
+        } catch (Throwable $restoration) {
+            // A later test must rebuild rather than reuse a partial schema.
+            RefreshDatabaseState::$migrated = false;
+            static::$allTables = [];
+            throw new RuntimeException(
+                'Worker con schema incompleto; restauración fallida. Estado original: '
+                .$this->status()->message().'; restauración: '.$restoration->getMessage(),
+                previous: $restoration,
+            );
         } finally {
             parent::tearDown();
         }
@@ -347,6 +362,7 @@ class CategoryEntryWithdrawalMigrationTest extends TestCase
     private function dropTables(): void
     {
         $this->restoreSchema = true;
+        $this->suspendProvenanceSchema();
         foreach (self::TABLES as $table) {
             Schema::dropIfExists($table);
         }

@@ -84,6 +84,51 @@ expect_fail \
   "E2E rejects a non-E2E application environment" \
   "${GUARD}" validate-config e2e galotxas-e2e "${TEMP_DIR}/development-environment.yml"
 
+sed 's/DB_HOST: db/DB_HOST: unapproved.invalid/' \
+  "${TEMP_DIR}/e2e.yml" > "${TEMP_DIR}/remote-host.yml"
+expect_fail \
+  "E2E rejects a remote host before migrations begin" \
+  "${GUARD}" validate-config e2e galotxas-e2e "${TEMP_DIR}/remote-host.yml"
+
+sed 's/DB_USERNAME: galotxas_e2e/DB_USERNAME: root/' \
+  "${TEMP_DIR}/e2e.yml" > "${TEMP_DIR}/unsafe-user.yml"
+expect_fail \
+  "E2E rejects a non-isolated database user" \
+  "${GUARD}" validate-config e2e galotxas-e2e "${TEMP_DIR}/unsafe-user.yml"
+
+awk '$1 == "DB_URL:" { print "      DB_URL: mariadb://unapproved.invalid/galotxas_e2e"; next } { print }' \
+  "${TEMP_DIR}/e2e.yml" > "${TEMP_DIR}/unsafe-url.yml"
+expect_fail \
+  "E2E rejects a URL override before migrations begin" \
+  "${GUARD}" validate-config e2e galotxas-e2e "${TEMP_DIR}/unsafe-url.yml"
+
+awk '$1 == "DB_SOCKET:" { print "      DB_SOCKET: /run/mysqld/mysqld.sock"; next } { print }' \
+  "${TEMP_DIR}/e2e.yml" > "${TEMP_DIR}/unsafe-socket.yml"
+expect_fail \
+  "E2E rejects a socket override before migrations begin" \
+  "${GUARD}" validate-config e2e galotxas-e2e "${TEMP_DIR}/unsafe-socket.yml"
+
+sed 's@- /var/lib/mysql@- /var/lib/not-mysql@' \
+  "${TEMP_DIR}/e2e.yml" > "${TEMP_DIR}/wrong-db-tmpfs.yml"
+expect_fail \
+  "an app journal tmpfs does not replace the database tmpfs" \
+  "${GUARD}" validate-config e2e galotxas-e2e "${TEMP_DIR}/wrong-db-tmpfs.yml"
+
+awk '
+  /^  db:/ { in_db = 1 }
+  in_db && /^  [[:alnum:]_-]+:/ && $1 != "db:" { in_db = 0 }
+  in_db && /^    tmpfs:/ {
+    print "    volumes:"
+    print "      - type: volume"
+    print "        source: unsafe_e2e_database"
+    print "        target: /var/lib/mysql"
+  }
+  { print }
+' "${TEMP_DIR}/e2e.yml" > "${TEMP_DIR}/persistent-e2e-database.yml"
+expect_fail \
+  "E2E rejects an arbitrary persistent database volume even with a journal tmpfs" \
+  "${GUARD}" validate-config e2e galotxas-e2e "${TEMP_DIR}/persistent-e2e-database.yml"
+
 cp "${TEMP_DIR}/e2e.yml" "${TEMP_DIR}/fixed-development-container.yml"
 printf '\ncontainer_name: galotxas_app\n' >> "${TEMP_DIR}/fixed-development-container.yml"
 expect_fail \

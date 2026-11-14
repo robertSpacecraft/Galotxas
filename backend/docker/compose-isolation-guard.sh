@@ -36,12 +36,18 @@ configure_expectations() {
       EXPECTED_COMPOSE_FILE="${SCRIPT_DIR}/docker-compose.test.yml"
       EXPECTED_APP_ENV="testing"
       EXPECTED_DATABASE="galotxas_testing"
+      EXPECTED_DATABASE_SERVICE="test-db"
+      EXPECTED_DATABASE_HOST="test-db"
+      EXPECTED_DATABASE_USER="galotxas_test"
       ;;
     e2e)
       EXPECTED_PROJECT="galotxas-e2e"
       EXPECTED_COMPOSE_FILE="${SCRIPT_DIR}/docker-compose.e2e.yml"
       EXPECTED_APP_ENV="e2e"
       EXPECTED_DATABASE="galotxas_e2e"
+      EXPECTED_DATABASE_SERVICE="db"
+      EXPECTED_DATABASE_HOST="db"
+      EXPECTED_DATABASE_USER="galotxas_e2e"
       ;;
     *)
       fail "unknown environment '${mode}'."
@@ -101,6 +107,20 @@ validate_resolved_config() {
     || fail "DB_DATABASE is not '${EXPECTED_DATABASE}'."
   config_has_environment_value "${config_file}" "MARIADB_DATABASE" "${EXPECTED_DATABASE}" \
     || fail "MARIADB_DATABASE is not '${EXPECTED_DATABASE}'."
+  config_has_environment_value "${config_file}" "DB_HOST" "${EXPECTED_DATABASE_HOST}" \
+    || fail "DB_HOST is not the isolated database service."
+  config_has_environment_value "${config_file}" "DB_PORT" "3306" \
+    || fail "DB_PORT is not the isolated database port."
+  config_has_environment_value "${config_file}" "DB_USERNAME" "${EXPECTED_DATABASE_USER}" \
+    || fail "DB_USERNAME is not the isolated database user."
+  config_has_environment_value "${config_file}" "MARIADB_USER" "${EXPECTED_DATABASE_USER}" \
+    || fail "MARIADB_USER is not the isolated database user."
+  if [[ "${mode}" == "e2e" ]]; then
+    config_has_environment_value "${config_file}" "DB_URL" "" \
+      || fail "E2E must explicitly clear DB_URL before any migration."
+    config_has_environment_value "${config_file}" "DB_SOCKET" "" \
+      || fail "E2E must explicitly clear DB_SOCKET before any migration."
+  fi
 
   if grep -Eq '(^|[^[:alnum:]_-])(docker_)?galotxas_db_data([^[:alnum:]_-]|$)' "${config_file}"; then
     fail "resolved configuration references the development database volume."
@@ -118,8 +138,19 @@ validate_resolved_config() {
     fail "resolved configuration references the development network."
   fi
 
-  grep -Eq '^[[:space:]]*tmpfs:' "${config_file}" \
-    || fail "the isolated database must use tmpfs."
+  # A tmpfs on app (for example the E2E journal) says nothing about the
+  # database. Require /var/lib/mysql on the database service itself, with no
+  # bind/named-volume override of its data directory.
+  awk -v service="${EXPECTED_DATABASE_SERVICE}" '
+    /^  [[:alnum:]_-]+:/ { in_database = ($1 == service ":"); in_tmpfs = 0 }
+    in_database && /^    [[:alnum:]_-]+:/ {
+      in_tmpfs = ($1 == "tmpfs:")
+      if ($1 == "volumes:") unsafe_volume = 1
+    }
+    in_database && in_tmpfs && $1 == "-" && $2 ~ /^\/var\/lib\/mysql(:|$)/ { mysql_tmpfs = 1 }
+    END { exit(mysql_tmpfs && !unsafe_volume ? 0 : 1) }
+  ' "${config_file}" \
+    || fail "the isolated database service must use /var/lib/mysql tmpfs without persistent volumes."
 }
 
 assert_owned_resource_names() {

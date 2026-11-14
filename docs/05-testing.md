@@ -4335,6 +4335,11 @@ quedan explícitos en `01-domain.md`; no se dan por resueltos por estos tests.
 
 ## G0.3-B2.c1 — Consistencia documental y aceptación futura
 
+**Registro histórico de c1/E6.** C1 fue revisado independientemente y
+commiteado en `a2af5d9`. La autorización e implementación local posteriores
+de c2 tienen su evidencia separada al final de este documento; los estados de
+autorización que siguen describen el momento de aquella aprobación documental.
+
 Contrato:
 [36-league-provenance-and-official-evidence.md](36-league-provenance-and-official-evidence.md),
 referenciado desde dominio, arquitectura, decisiones, roadmap, índice y estado
@@ -4440,7 +4445,7 @@ autorización propia, antes de declarar E6 implementada:
   inventar autoría ni modificar por este registro guards/FK existentes.
 
 **Aceptación exacta de B2.c2:** los doce criterios del
-[contrato dedicado](36-league-provenance-and-official-evidence.md#b2c2--aceptación-de-migraciones-futuras-aún-no-autorizadas)
+[contrato dedicado](36-league-provenance-and-official-evidence.md#b2c2--aceptación-de-la-implementación-local)
 son obligatorios. C2 prueba el esquema real de tres tablas y sus constraints con
 fixtures sintéticos en MariaDB 11.4 aislada, además de las rutas reales con
 tablas nuevas vacías. No activa writers ni incluye revisiones/oficial v2/guards;
@@ -4464,3 +4469,313 @@ propuesto y del plan de implementación/validación/recuperación, sin ejecució
 E1–E5 siguen pendientes; purga excepcional y anulación administrativa no autorizadas.
 La verificación de este registro se limita a consistencia documental, enlaces,
 UTF-8/LF, alcance sólo Markdown y `git diff --check`; no acredita PASS funcional.
+
+
+## G0.3-B2.c2 — Implementación local del esquema de procedencia
+
+Baseline `develop @ 3a3669381f17f6d270736b5c3b07800a1592cf1f`. Autorización
+expresa limitada a local y MariaDB 11.4 aislada, sin operaciones Git de escritura,
+Railway, staging, producción ni despliegues. C1 estaba revisado y commiteado en
+`a2af5d9`; no se reabre su cierre. Diseño, auditoría y handoff leídos completos,
+con hashes originales verificados y registrados en
+[documento 36](36-league-provenance-and-official-evidence.md#implementación-local-b2c2--fuente-revisada-y-seguridad-de-ejecución).
+El GO WITH CONDITIONS de diseño no se confunde con aceptación SQL. La
+verificación anterior a la auditoría de implementación queda como histórica:
+**no acredita los bytes finales**. La evidencia renovada, vinculada a los seis
+hashes finales, está en el apartado de remediación al final de este documento.
+
+La única migración nueva crea, vacías y sin ALTER posterior, genesis, manifests
+y observaciones, con los tres CREATE literales revisados. No cambia tablas ni
+migraciones históricas, servicios deportivos, contratos API, código de producto
+frontend o knowledge. La remediación adapta sólo el harness E2E del frontend.
+Los fixtures poblados pertenecen exclusivamente a las pruebas; no hay writers,
+loaders, revisiones, fuente v2, backfill ni adopción operacional.
+
+| Verificación | Evidencia y resultado |
+| --- | --- |
+| Baseline focal previo | 254 tests / 2.003 aserciones / 8,18 s, PASS. Migraciones/persistencia, digests v1, administración, imágenes y guards oficiales. |
+| Baseline backend completo | 2.897 tests / 25.447 aserciones / 209,09 s, PASS. |
+| Histórico previo a remediación: foco de c2 e histórico | 281 tests / 1.460 aserciones / 24,79 s, PASS. |
+| Histórico previo a remediación: backend completo con c2 | 3.090 tests / 26.473 aserciones / 228,44 s, PASS. |
+| Histórico previo a remediación: foco en orden inverso | 281 tests / 1.460 aserciones / 25,34 s, PASS. |
+| Lint, formato y consistencia | PASS: PHP lint en 14 archivos, Pint, 28 archivos UTF-8/LF/sin espacios finales, 38 enlaces locales añadidos/modificados, migración registrada una vez, migrate:status y git diff --check (incluidos archivos nuevos). |
+
+Comandos reproducibles desde la raíz:
+
+```bash
+bash backend/scripts/run-tests.sh --filter='(LeagueProvenance(Migration|Persistence)|CategoryEntryWithdrawalMigration|CategoryEntryWithdrawalPersistence|CategoryOfficialResultMigration|CategoryOfficialResultPersistence)Test'
+bash backend/scripts/run-tests.sh
+bash backend/scripts/run-tests.sh --filter='(LeagueProvenance(Migration|Persistence)|CategoryEntryWithdrawalMigration|CategoryEntryWithdrawalPersistence|CategoryOfficialResultMigration|CategoryOfficialResultPersistence)Test' --order-by=reverse
+```
+
+Logs locales de verificación: `/tmp/galotxas-b2c2-focused-pass.log`,
+`/tmp/galotxas-b2c2-full.log` y `/tmp/galotxas-b2c2-reverse.log`. El runner
+verifica aislamiento, usa `mariadb:11.4` con datos en tmpfs y elimina sólo el
+stack de pruebas al terminar. Servidor observado: **11.4.10-MariaDB-ubu2404**;
+no se ejecutaron pruebas ni RefreshDatabase contra bases persistentes.
+
+### Matriz SQL y de fallos ejecutada
+
+- SHOW CREATE TABLE completo de las tres tablas, comparado con `*.effective.sql`
+  revisados; columnas/nulos/collations/engine/row format, índices, ocho FK y
+  acciones UPDATE/DELETE. FK autorreferente y claves triples de genesis,
+  predecesor y manifest observado, con orden exacto de columnas. Los rechazos
+  reales de FK en línea después de preflight no dejan una tabla parcial en
+  ninguno de los tres CREATE. DROP de manifest autorreferente vacío funciona
+  con FK activas durante compensación.
+- CHECK y semántica NULL: actores user/system (incluidas mezclas, unknown,
+  mayúsculas y nulos inválidos), frontera/origen, writer no vacío, hashes
+  minúsculos, JSON válido, UUIDv4, secuencia y predecesor contiguos, unicidad de
+  run por categoría y de retirada observada, contextos con ambas referencias
+  manifestadas o ambas nulas, origen y versión positiva/nula. Payload Unicode,
+  escapes y más de 100 KB conservan bytes/digest y microsegundos.
+- Genesis sola permite DELETE directo y ancestral. Manifest generado/adoptado
+  y observaciones con/sin manifest rechazan DELETE SQL, de modelo y masivo en
+  categoría/campeonato/temporada. Las pruebas comparan todas las filas antes y
+  después del error 1451: se conservan hermanas, equipos, inscripciones y
+  solicitudes, incluidas ramas SET NULL. Retirada, entrada, jugador/usuario y
+  equipo observados encuentran la barrera FK; genesis y manifest referenciados
+  no pueden eliminarse ni cambiar su digest consumido.
+- Límites históricos expresamente probados: partido, ronda, lado o ganador
+  previo pueden destruir evidencia hija sin borrar retirada/observación; IDs
+  por valor del manifest no retienen fixtures reemplazables. La cola sin
+  consumidores y observación hija no reciben append-only universal por FK.
+  Membresía de dobles y autoría viva siguen necesitando guards existentes y
+  futuros. No se cambia el test histórico que espera cascada de retirada sin
+  observación al borrar categoría: c2 no implementa E6 legacy.
+- Autoría histórica nueva conservada por valor tras eliminar cuenta; no se
+  añaden FK a usuarios. Oficiales vigentes y reabiertos, snapshots y actores
+  históricos conservan sus constraints y regresión anteriores.
+- Seis llamadas directas a runner->up(), tres con KILL antes de enviar CREATE
+  y tres con KILL **después de que PDO::exec(CREATE) haya retornado éxito**:
+  en estas últimas falla SELECT 1 dentro del wrapper de inyección antes de
+  retornar al runner. No hay replay, se conserva outcome_unknown y los objetos
+  creados, sin DROP; se bloquea otro intento aun sin tablas visibles. La
+  incertidumbre se inyecta en la frontera del wrapper: **no hay pérdida real
+  del ACK ni fallo durante un CREATE en curso**, y estos seis casos no pasan
+  por Laravel Migrator. La descripción anterior que afirmaba pérdida de ACK
+  era imprecisa y queda corregida. El Migrator se ejercita por separado en
+  bootstrap normal y en rechazo remoto, sin atribuirle estos seis fallos.
+- Fallo antes/después de cada CREATE (seis fronteras), colisión de tabla/vista
+  y carrera posterior al preflight; nunca se adopta o elimina la tabla ajena.
+  Marcador ajeno, tabla poblada, consumidor inesperado y fallo de DROP detienen
+  cleanup y exigen recuperación. El lock WRITE de compensación bloquea una
+  inserción entre comprobar vacío y DROP; no se desactivan FK.
+- Fallo de ruta y de escritura/fsync del token prepared: cero CREATE. Fallo de
+  journal tras CREATE: conservar tabla e intención durable, sin compensación.
+  Journal parcial y no terminal bloquea reintentos. Sesiones sin integridad o
+  SQL estricto y migrador cooperante simultáneo se rechazan antes del DDL.
+- Proceso hijo interrumpido realmente después de CREATE 3 y antes del registro
+  Laravel, con la fila de migración ausente en el fixture: siguiente up()
+  rechaza adoptar. Se ensayan A (log explícito mediante repositorio Laravel)
+  y B (retirar sólo objetos propios verificados y nuevo token) como
+  intervenciones sintéticas manuales distintas, sin exponer API operacional.
+  down() y --pretend se rechazan sin modificar datos; migrate:status funciona.
+- Preflight y sesión PDO fijan y verifican lock_wait_timeout=5, también partiendo
+  de un valor heredado de 600. Sobre ambos padres se observaron locks
+  MDL_SHARED_READ, MDL_SHARED_WRITE y MDL_SHARED_NO_READ_WRITE compatibles con
+  los CREATE ensayados. Un bloqueo global deliberadamente incompatible produjo
+  Waiting for backup lock y SQL 1205 a aproximadamente 5,00–5,02 s, sin replay ni
+  tabla parcial; lectores posteriores del padre siguieron siendo compatibles.
+  Se liberó el lock antes de compensar. METADATA_LOCK_INFO se instaló sólo en
+  la instancia desechable, sin nuevos privilegios ni cambios remotos.
+
+### Harness histórico, v1 y límites conservados
+
+`CategoryEntryWithdrawalMigrationTest` conserva sus dos TABLES históricas,
+providers, expectativas y todas las inyecciones originales. Antes de retirarlas
+suspende las tres dependencias c2 vacías en orden inverso, con comprobación del
+esquema y conexión aislada. Restaura retirada y después c2 mediante sus up(),
+valida tres tablas vacías y la FK entrante, limpia la caché del trait y trunca
+fixtures. Un fallo de restauración lanza error y marca necesario reconstruir
+el schema antes de reutilizar el worker. No se edita la migración histórica.
+
+La prueba de preservación prepara una Liga v1 real, oficializa, reabre y crea
+segunda versión antes de ejecutar c2: compara **todas las filas**, incluidas
+fuentes/digests, filas oficiales y snapshots, y SHOW CREATE TABLE de todas las
+tablas históricas antes/después. El registro migrations sólo lo añade Laravel
+en ejecución normal. Fixture v1 y servicios de digest/generación/borrado
+protegido permanecen idénticos al baseline; SHA-256 del fixture:
+`b2fccae208d9aa669410e226c56b12f92efd6a4edf5f1f6116cc8f690075d452`.
+La suite completa incluye regresión administrativa Blade/API, borrados de
+contenedores/imágenes, competiciones, Copa, retiradas y oficialización v1.
+
+**Alcance de aceptación:** sólo implementación local c2. No acredita guards E6
+operacionales ni protección universal de historia legacy. Un error SQL 1451 es
+una barrera FK; no es el rechazo HTTP 409/flash que pertenece a c2b/c3/c5.
+El último estado normal del journal es schema_verified_awaiting_laravel_record,
+sin atribuirle un log Laravel todavía no ejecutado. La recuperación humana y
+la conservación fuera de un filesystem efímero siguen siendo necesarias ante
+incertidumbre; los journals temporales de tests son fixtures eliminables.
+
+E1–E5 y P1/P2 siguen pendientes; E6 está aprobada por ADR-063. Observabilidad,
+backup, freeze/drain, supervisión externa y retención remotas siguen siendo
+requisitos documentales sin procedimiento remoto ejecutable. No se inicia c2b
+ni se activa retirada, adopción, loaders, writers o fuente oficial v2. Frontend
+y knowledge revisados por impacto: ningún contrato ni contenido cambia.
+
+### Archivos del bloque B2.c2
+
+Creados (19):
+
+- [backend/app/Support/Migrations/ExecutionJournal.php](../backend/app/Support/Migrations/ExecutionJournal.php)
+- [backend/app/Support/Migrations/ExecutionJournalException.php](../backend/app/Support/Migrations/ExecutionJournalException.php)
+- [backend/app/Support/Migrations/LeagueProvenanceMigration.php](../backend/app/Support/Migrations/LeagueProvenanceMigration.php)
+- [backend/config/league_provenance_migration.php](../backend/config/league_provenance_migration.php)
+- [backend/database/migrations/2026_11_14_000000_create_league_provenance_tables.php](../backend/database/migrations/2026_11_14_000000_create_league_provenance_tables.php)
+- [backend/database/schema/league-provenance/category_entry_withdrawal_observations.effective.sql](../backend/database/schema/league-provenance/category_entry_withdrawal_observations.effective.sql)
+- [backend/database/schema/league-provenance/category_entry_withdrawal_observations.sql](../backend/database/schema/league-provenance/category_entry_withdrawal_observations.sql)
+- [backend/database/schema/league-provenance/league_category_geneses.effective.sql](../backend/database/schema/league-provenance/league_category_geneses.effective.sql)
+- [backend/database/schema/league-provenance/league_category_geneses.sql](../backend/database/schema/league-provenance/league_category_geneses.sql)
+- [backend/database/schema/league-provenance/league_generation_manifests.effective.sql](../backend/database/schema/league-provenance/league_generation_manifests.effective.sql)
+- [backend/database/schema/league-provenance/league_generation_manifests.sql](../backend/database/schema/league-provenance/league_generation_manifests.sql)
+- [backend/tests/Concerns/CreatesLeagueProvenanceFixtures.php](../backend/tests/Concerns/CreatesLeagueProvenanceFixtures.php)
+- [backend/tests/Concerns/ManagesLeagueProvenanceSchema.php](../backend/tests/Concerns/ManagesLeagueProvenanceSchema.php)
+- [backend/tests/Feature/LeagueProvenanceMigrationTest.php](../backend/tests/Feature/LeagueProvenanceMigrationTest.php)
+- [backend/tests/Feature/LeagueProvenancePersistenceTest.php](../backend/tests/Feature/LeagueProvenancePersistenceTest.php)
+- [backend/tests/Support/LeagueProvenanceFaultRunner.php](../backend/tests/Support/LeagueProvenanceFaultRunner.php)
+- [backend/tests/Support/LeagueProvenanceInterruptionWorker.php](../backend/tests/Support/LeagueProvenanceInterruptionWorker.php)
+- [backend/tests/Support/LeagueProvenanceMetadataWorker.php](../backend/tests/Support/LeagueProvenanceMetadataWorker.php)
+- [backend/tests/bootstrap.php](../backend/tests/bootstrap.php)
+
+Modificados (9):
+
+- [backend/phpunit.xml](../backend/phpunit.xml)
+- [backend/tests/Feature/CategoryEntryWithdrawalMigrationTest.php](../backend/tests/Feature/CategoryEntryWithdrawalMigrationTest.php)
+- [docs/01-domain.md](../docs/01-domain.md)
+- [docs/02-architecture.md](../docs/02-architecture.md)
+- [docs/05-testing.md](../docs/05-testing.md)
+- [docs/06-roadmap.md](../docs/06-roadmap.md)
+- [docs/07-decisions.md](../docs/07-decisions.md)
+- [docs/36-league-provenance-and-official-evidence.md](../docs/36-league-provenance-and-official-evidence.md)
+- [docs/CURRENT_STATE.md](../docs/CURRENT_STATE.md)
+
+
+## G0.3-B2.c2 — Remediación de auditoría H-1 / M-1–M-4
+
+Autorización del usuario limitada al bloque local existente sobre `develop @
+3a36693`, sin escrituras Git, remotos, snapshots persistentes ni fases
+posteriores. Esta evidencia sustituye la aceptación anterior para los archivos
+finales. No se modifica ningún CREATE ni su representación efectiva en esta
+remediación; se recalculan y fijan sus seis hashes y se repiten las pruebas.
+
+### Identidad exacta de los SQL finales
+
+Directorio: `backend/database/schema/league-provenance/`.
+
+| Archivo | SHA-256 |
+| --- | --- |
+| league_category_geneses.sql | `cd3c8de4bf3a922d19f9e65c78ba9d455dcb1bb621e6966348ea53f0d50fd68a` |
+| league_category_geneses.effective.sql | `6d243c16905a79b5ee8ad9f32c40eebe592561ffdcaa281006e72e7782db38c1` |
+| league_generation_manifests.sql | `f7ea570504726050a08ea314825b6e6f0a3de836351969692856646c0efb2714` |
+| league_generation_manifests.effective.sql | `ee516d4089ab2d77b255d3785de23a99f34c72f30ad5f98f9c6ae058efb689d3` |
+| category_entry_withdrawal_observations.sql | `ab14df5b745f2640a041139dd6764030186789986a555b427a2a2e966052e1ea` |
+| category_entry_withdrawal_observations.effective.sql | `db4965cfe696d79466b6eed00fa91de156c8024c2c5928423455f0be322b9210` |
+
+Los seis valores se comprueban antes de CREATE y se registran en prepared.
+Se capturó `/tmp/galotxas-b2c2-remediation/final-sql.sha256` antes de las nuevas
+pruebas y se contrasta al terminar. El bootstrap E2E imprime los mismos seis
+hashes leídos durante su ejecución y verifica el journal, esquema y fila del
+Migrator. Se conserva `mariadb:11.4`; patch real de PHPUnit y E2E:
+**11.4.10-MariaDB-ubu2404**. Las pruebas de divergencia de representación con
+11.4.99 son simuladas, no verificaciones de ese patch. Se mantiene la comparación
+estricta anterior y el diagnóstico incluye versión y hashes esperado/observado.
+
+### Compatibilidad y seguridad
+
+- H-1: E2E sólo admite driver MariaDB, host db, puerto 3306, base/usuario
+  galotxas_e2e, sin prefijo, URL, socket ni topologías alternativas; el PDO debe
+  corresponder realmente a la base/usuario esperados. Las conexiones locales
+  se limitan al Compose conocido o loopback:3307. PHPUnit usa test-db y sus
+  propias credenciales/base. Casos positivos y rechazos de entornos desconocidos,
+  remotos, base persistente de desarrollo y overrides se prueban sin abrir
+  conexiones externas.
+- El journal E2E se configura explícitamente en tmpfs de app. La guarda Docker
+  exige por separado /var/lib/mysql tmpfs en el servicio de MariaDB, sin volumen
+  persistente; no acepta el tmpfs de app como evidencia de aislamiento de DB.
+  backend/.env.example y backend/README.md documentan la creación del directorio
+  persistente local para composer setup y artisan migrate, sin fallback ni
+  creación automática. Esos workflows sobre la base persistente de desarrollo
+  se documentan; no se ejecutan en esta remediación.
+- M-2: c2 y las migraciones posteriores están bloqueadas en Railway
+  staging/producción, incluso con migrate --force. Se requiere procedimiento
+  remoto independientemente revisado y específicamente autorizado; sin bypass,
+  fallback ni autorización derivada de local. Dos tests del Migrator con etiquetas
+  remotas sobre la única DB PHPUnit comprueban rechazo, cero tablas/journal y
+  que una migración posterior sintética no se ejecuta. No son conexiones remotas.
+- M-4: los seis tests conservan KILL real pero sólo antes del envío o después
+  de CREATE reconocido y antes del retorno del wrapper al runner. Ninguno mata
+  un CREATE en curso ni pierde realmente su ACK. El camino incierto es una
+  inyección del wrapper; el spy del reconnector de la conexión Laravel por
+  defecto no se invoca. La exclusión estructural de replay proviene del PDO
+  directo, fuera de Connection::run/statement. Éxito del Migrator y registro
+  normal se verifican aparte en bootstrap; los seis fallos llaman al runner
+  directamente. Tampoco se atribuye al Migrator el crash de su proceso hijo.
+- Mantenimiento: se retiran PROCESSLIST sin consumo del resultado y flock por
+  archivo aleatorio exclusivo de un writer. Se conservan GET_LOCK por schema,
+  fopen x+b exclusivo, permisos 0600, comprobación de escritura, fflush, fsync,
+  barrera de journal, sesión PDO sin retry y recuperación conservadora. Las
+  consultas PROCESSLIST de los ensayos MDL permanecen porque sí evalúan locks.
+
+### Resultados renovados
+
+| Verificación sobre los hashes finales | Resultado |
+| --- | --- |
+| Guardas Compose | 17 checks PASS: incluye rechazo de host/usuario/URL/socket antes de cualquier migración, tmpfs sólo en app y volumen persistente arbitrario de DB. |
+| Foco de migración/persistencia e histórico en orden normal, incluida conexión | 309 tests / 1.541 aserciones / 25,35 s, PASS. |
+| Mismo foco en orden inverso | 309 tests / 1.541 aserciones / 23,71 s, PASS. |
+| Suite backend completa | 3.118 tests / 26.554 aserciones / 250,26 s, PASS con todas las guardas finales. |
+| Bootstrap E2E con migrate --force real | PASS: migración registrada exactamente una vez, tres tablas vacías, SHOW CREATE TABLE exacto y journal con los seis hashes finales. |
+| Playwright Chromium: mvp-smoke, auth-session, cup, dashboard-navigation | 33 passed / 1,5 min con todas las guardas finales; sin retries. |
+| Lint, formato, consistencia y diff | PASS: PHP lint (16 archivos), Pint, ESLint del smoke, bash -n de guardas/runner, migrate:status/registro único, enlaces locales, UTF-8/LF y git diff --check (también archivos nuevos). |
+
+El primer intento Playwright pasó el bootstrap y 15 escenarios, falló en un
+selector antiguo del registro que exigía asterisco en Nivel de juego y dejó
+17 sin ejecutar por la suite serial. El contrato y los tests actuales de Register
+ya declaran el nivel opcional. Se actualiza sólo ese selector al spinbutton
+con su nombre real, sin cambio de producto, se reinicia el stack y se ejecutan
+los 33 escenarios completos con éxito. No se omite ningún caso para conseguir
+el PASS.
+
+Comandos ejecutados desde la raíz:
+
+```bash
+bash backend/docker/test-compose-isolation-guard.sh
+bash backend/scripts/run-tests.sh --filter='(LeagueProvenance|CategoryEntryWithdrawalMigration|CategoryEntryWithdrawalPersistence|CategoryOfficialResultMigration|CategoryOfficialResultPersistence)'
+bash backend/scripts/run-tests.sh
+bash backend/scripts/run-tests.sh --filter='(LeagueProvenance|CategoryEntryWithdrawalMigration|CategoryEntryWithdrawalPersistence|CategoryOfficialResultMigration|CategoryOfficialResultPersistence)' --order-by=reverse
+bash frontend/scripts/run-e2e.sh mvp-smoke.spec.js auth-session.spec.js cup.spec.js dashboard-navigation.spec.js
+```
+
+Logs y manifiesto de verificación en `/tmp/galotxas-b2c2-remediation/`:
+`targeted.log`, `full.log`, `reverse.log`, `e2e.log` (fallo inicial),
+`e2e-final.log`, `full-final.log`, `e2e-verified.log`, `isolation-final.log`
+y `final-sql.sha256`. Los directorios de journal
+son fixtures separados de cada proceso/stack; el journal persistente local
+no se usa en estas pruebas. Datos/SQL sólo se ejecutan en las bases desechables
+MariaDB de tests/E2E. No se accede a Railway, staging, producción ni snapshots.
+
+El PASS local no elimina el bloqueo remoto ni acredita conformidad operacional
+E6. E1–E5 y P1/P2 siguen pendientes; no hay writers, guards de c2b, loaders,
+adopción, activación de retirada ni fuente oficial v2 nuevos.
+
+### Archivos de la remediación
+
+- [backend/.env.example](../backend/.env.example)
+- [backend/README.md](../backend/README.md)
+- [backend/app/Support/Migrations/LeagueProvenanceMigration.php](../backend/app/Support/Migrations/LeagueProvenanceMigration.php)
+- [backend/app/Support/Migrations/ExecutionJournal.php](../backend/app/Support/Migrations/ExecutionJournal.php)
+- [backend/docker/docker-compose.e2e.yml](../backend/docker/docker-compose.e2e.yml)
+- [backend/docker/compose-isolation-guard.sh](../backend/docker/compose-isolation-guard.sh)
+- [backend/docker/test-compose-isolation-guard.sh](../backend/docker/test-compose-isolation-guard.sh)
+- [backend/tests/Feature/LeagueProvenanceMigrationTest.php](../backend/tests/Feature/LeagueProvenanceMigrationTest.php)
+- [backend/tests/Feature/LeagueProvenancePersistenceTest.php](../backend/tests/Feature/LeagueProvenancePersistenceTest.php)
+- [backend/tests/Unit/LeagueProvenanceConnectionGateTest.php](../backend/tests/Unit/LeagueProvenanceConnectionGateTest.php)
+- [backend/tests/Support/VerifyLeagueProvenanceE2EBootstrap.php](../backend/tests/Support/VerifyLeagueProvenanceE2EBootstrap.php)
+- [frontend/scripts/run-e2e.sh](../frontend/scripts/run-e2e.sh)
+- [frontend/e2e/mvp-smoke.spec.js](../frontend/e2e/mvp-smoke.spec.js)
+- [docs/05-testing.md](../docs/05-testing.md)
+- [docs/07-decisions.md](../docs/07-decisions.md)
+- [docs/13-docker-environment-isolation.md](../docs/13-docker-environment-isolation.md)
+- [docs/36-league-provenance-and-official-evidence.md](../docs/36-league-provenance-and-official-evidence.md)
+- [docs/CURRENT_STATE.md](../docs/CURRENT_STATE.md)

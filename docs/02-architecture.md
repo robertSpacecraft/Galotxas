@@ -1233,7 +1233,7 @@ Después de modificar un lock son obligatorias una nueva auditoría, la validaci
 
 La dirección futura de procedencia de Liga y evidencia oficial v2 se recoge en
 [36-league-provenance-and-official-evidence.md](36-league-provenance-and-official-evidence.md)
-(G0.3-B2.c1, verificado localmente, pendiente de cierre independiente final).
+(G0.3-B2.c1, revisado independientemente y commiteado en `a2af5d9`).
 Distingue invariantes vigentes, estructuras propuestas y E1–E5 pendientes.
 **E6 APPROVED** por ADR-063 (2026-11-14) sustituye sólo la consecuencia de
 ADR-062 que permite perder evidencia de retirada al borrar categoría/ancestros;
@@ -1263,9 +1263,10 @@ Se preserva genesis aislada eliminable. No declarar producción conforme con E6
 hasta implementar y verificar la protección de toda evidencia realmente escrita
 y todos los puntos de borrado; la aprobación documental no cierra la brecha
 temporal con el código desplegado. Se mantiene la numeración c1–c6.
-No hay acciones FK definitivas antes de revisión y verificación MariaDB 11.4.
-**B2.c2 NO AUTORIZADO**: el siguiente paso es revisión independiente del DDL
-propuesto y del plan de implementación/validación/recuperación, sin ejecución.
+B2.c2 implementa bajo autorización propia sólo tres tablas vacías con el DDL
+revisado y pruebas MariaDB 11.4 locales: sesión PDO sin replay, journal durable
+configurable y recuperación forward-only. Detalle y evidencia en el documento 36.
+Las fases posteriores y cualquier despliegue conservan su autorización propia.
 C1 y la aprobación de E6 no autorizan código, migraciones, despliegues, purgas
 excepcionales ni anulación administrativa, ni aprueban E1–E5 o política de Copa.
 
