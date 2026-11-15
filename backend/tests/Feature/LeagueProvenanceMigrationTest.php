@@ -20,6 +20,7 @@ use Symfony\Component\Process\Process;
 use Tests\Concerns\CreatesLeagueProvenanceFixtures;
 use Tests\Concerns\CreatesOfficialLeagueFixture;
 use Tests\Concerns\ManagesLeagueProvenanceSchema;
+use Tests\Concerns\ManagesResultRevisionSchema;
 use Tests\Support\LeagueProvenanceFaultRunner;
 use Tests\TestCase;
 use Throwable;
@@ -30,6 +31,7 @@ class LeagueProvenanceMigrationTest extends TestCase
     use CreatesOfficialLeagueFixture;
     use DatabaseTruncation;
     use ManagesLeagueProvenanceSchema;
+    use ManagesResultRevisionSchema;
 
     private bool $schemaDirty = false;
 
@@ -55,6 +57,7 @@ class LeagueProvenanceMigrationTest extends TestCase
             config(['league_provenance_migration.journal_directory' => $this->originalJournalDirectory]);
             if ($this->schemaDirty) {
                 $this->assertIsolatedProvenanceDatabase();
+                $this->suspendResultRevisionSchema();
                 // Explicit fixture disposal, including deliberate foreign,
                 // populated or corrupted schemas. Not migration compensation.
                 Schema::dropIfExists('b2c2_external_consumer');
@@ -66,6 +69,7 @@ class LeagueProvenanceMigrationTest extends TestCase
             }
             DB::table('migrations')->where('migration', LeagueProvenanceMigration::MIGRATION)->delete();
             DB::table('migrations')->insert($this->originalMigrationRow);
+            $this->restoreResultRevisionSchema();
             static::$allTables = [];
             $this->truncateTablesForAllConnections();
         } catch (Throwable $restoration) {
@@ -797,6 +801,7 @@ class LeagueProvenanceMigrationTest extends TestCase
     private function removeSchema(): void
     {
         $this->schemaDirty = true;
+        $this->suspendResultRevisionSchema();
         $this->suspendProvenanceSchema();
     }
 

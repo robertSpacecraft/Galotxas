@@ -205,3 +205,19 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 ## License
 
 The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+
+## Persistencia CREATE-only de revisiones — B2.c2b etapa 1
+
+La migración posterior a c2 requiere además
+`RESULT_REVISION_MIGRATION_JOURNAL_DIRECTORY`: directorio absoluto existente y
+durable, independiente del journal c2, sin fallback ni creación automática.
+El ejemplo `.env.example` sólo declara una ruta; no autoriza migrar desarrollo
+persistente. En esta etapa las ejecuciones verificadas se limitan a MariaDB
+11.4 desechable mediante el runner oficial de pruebas. PHPUnit crea su propio
+directorio y E2E declara un tmpfs separado.
+
+El ejecutor es forward-only y no compensa mediante DROP: ante cualquier fallo
+tras CREATE conserva esquema/journal y exige recuperación manual autorizada.
+No reintentar ni adoptar tablas existentes. Railway sigue bloqueado tanto por
+c2 como por el gate propio c2b. No se activa ningún writer ni guard E6.
+Contrato y recuperación: [documento 37](../docs/37-result-revision-persistence.md).

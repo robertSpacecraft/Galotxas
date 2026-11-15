@@ -4779,3 +4779,223 @@ adopción, activación de retirada ni fuente oficial v2 nuevos.
 - [docs/13-docker-environment-isolation.md](../docs/13-docker-environment-isolation.md)
 - [docs/36-league-provenance-and-official-evidence.md](../docs/36-league-provenance-and-official-evidence.md)
 - [docs/CURRENT_STATE.md](../docs/CURRENT_STATE.md)
+
+
+## G0.3-B2.c2b — Etapa 1 CREATE-only de revisiones de resultado
+
+Autorización exclusiva de implementación de esta etapa sobre `develop @ d62626d`.
+Contrato, recuperación y límites: [documento 37](37-result-revision-persistence.md).
+No hay writer operacional, modelo, backfill, guard E6 ni política P1/P2 activados.
+No se modifica c2 ni sus artefactos protegidos.
+
+Entorno real: runner `backend/scripts/run-tests.sh`, proyecto `galotxas-test`,
+base `galotxas_testing` en `test-db`, `/var/lib/mysql` tmpfs y sin mounts
+persistentes; comprobación de Docker inspect: `{"/var/lib/mysql":""}` y mounts
+vacíos. Único servidor SQL utilizado: **11.4.10-MariaDB-ubu2404**. No se ejecutó
+migración sobre desarrollo persistente, Railway, snapshots ni otros destinos.
+
+### Artefactos finales y aceptación SQL
+
+| Archivo | SHA-256 |
+| --- | --- |
+| `result-revisions/game_match_result_revisions.sql` | `b04827db884619602e1b8b8872c91317af36572f62af06d7c173d3e8ee4624a2` |
+| `result-revisions/game_match_result_revisions.effective.sql` | `8a479328068426b2e9fb371f57cd4a67e5c4043d196da2a5e0d826a2d1938e0d` |
+| `league-provenance/league_category_geneses.sql` — intacto | `cd3c8de4bf3a922d19f9e65c78ba9d455dcb1bb621e6966348ea53f0d50fd68a` |
+| `league-provenance/league_category_geneses.effective.sql` — intacto | `6d243c16905a79b5ee8ad9f32c40eebe592561ffdcaa281006e72e7782db38c1` |
+| `league-provenance/league_generation_manifests.sql` — intacto | `f7ea570504726050a08ea314825b6e6f0a3de836351969692856646c0efb2714` |
+| `league-provenance/league_generation_manifests.effective.sql` — intacto | `ee516d4089ab2d77b255d3785de23a99f34c72f30ad5f98f9c6ae058efb689d3` |
+| `league-provenance/category_entry_withdrawal_observations.sql` — intacto | `ab14df5b745f2640a041139dd6764030186789986a555b427a2a2e966052e1ea` |
+| `league-provenance/category_entry_withdrawal_observations.effective.sql` — intacto | `db4965cfe696d79466b6eed00fa91de156c8024c2c5928423455f0be322b9210` |
+
+CREATE real y SHOW CREATE íntegro en PASS: 26 columnas, 9 índices incluyendo
+PRIMARY, 6 FK DELETE/UPDATE RESTRICT y 13 CHECK. MariaDB omite RESTRICT por
+defecto, hereda utf8mb4_bin y representa BINARY mediante cast, sin alterar la
+semántica. Se comprueban acciones FK por information_schema además del texto.
+El ejecutor verifica la clave UNIQUE histórica de game_match_id y la clave
+triple del manifest sin alterar ninguno de sus padres.
+
+Cobertura SQL: todas las clases de evento permitidas, discriminantes inválidos,
+NULL y NOT NULL, secuencia inicial/sucesiva, predecesor inmediato/digest/categoría,
+unicidad, UUID/hash inválidos, JSON inválido, contexto parcial, actor y motivo,
+UTC con microsegundos y bytes UTF-8; FK categoría/partido/manifest/retirada y
+causa del mismo partido. Cascadas bloqueadas desde partido, ronda, entradas,
+jugador, usuario, equipo y categoría/campeonato/temporada; también la ruta
+alternativa por previous_winner_entry_id hacia evidencia causal. Genesis sola
+sigue permitiendo borrar categoría. Se prueba expresamente que SQL no garantiza
+coherencia retirada/categoría/participante, hash correcto, esquema JSON deportivo
+ni inmutabilidad universal de la hija.
+
+### Comandos y resultados
+
+```bash
+bash backend/scripts/run-tests.sh --filter='GameMatchResultRevision|LeagueProvenance|CategoryEntryWithdrawalMigrationTest'
+bash backend/scripts/run-tests.sh --order-by=reverse --filter='GameMatchResultRevision|LeagueProvenance|CategoryEntryWithdrawalMigrationTest'
+bash backend/scripts/run-tests.sh
+```
+
+| Ejecución | Resultado |
+| --- | --- |
+| Foco final normal, artefactos finales | PASS: 364 tests / 1.709 aserciones / 28,81 s |
+| Foco final inverso, artefactos finales | PASS: 364 tests / 1.709 aserciones / 29,64 s |
+| Suite backend completa, artefactos finales | PASS: 3.245 tests / 27.034 aserciones / 233,03 s |
+
+El primer foco combinado tuvo dos fallos en expectativas nuevas del test de
+sesión: FK/CHECK desactivados se rechazan en verifySession antes del preflight
+esperado. Se corrigieron únicamente las expectativas; ambos focos finales
+renuevan esa evidencia en PASS. No queda aprobado ignorar fallos de seguridad. `php -l` de los 13 PHP afectados y `git diff --check`: PASS. Pint en modo comprobación sobre los 13 PHP afectados: PASS. Guardas Compose test/E2E: PASS (sólo configuración). Comparación byte a byte contra d62626d de los seis SQL y otros cinco artefactos c2 protegidos: PASS. El cleanup final retiró los recursos de galotxas-test; los tres contenedores de desarrollo permanecieron activos e intactos.
+
+### Seguridad de migración y harness
+
+- Journal preparado/intención durable antes de un único CREATE; sesión física
+  distinta de Laravel, timeout 5 comprobado y sin cambio de timeout de la conexión
+  normal. Gate por destino/entorno y verificación del usuario/base reales.
+- Pérdida real de conexión mediante KILL antes de CREATE y tras CREATE reconocido:
+  un intento, cero reconnector Laravel, journal incierto, sin DROP/replay.
+- Fallos inyectados de prepared, create_intent, create_confirmed y cierre del
+  journal; directorio ausente; colisión de tabla ajena poblada y FK tardía real;
+  población después de CREATE. Nunca adoptar ni eliminar evidencia o tabla ajena.
+- Interrupción real de proceso antes de retornar al Migrator conserva tabla y
+  ausencia de registro. Up posterior rechaza adopción; Migrator exitoso se prueba
+  por separado y registra una vez. Down/pretend/ambient rechazan sin mutar.
+- Etiquetas staging/production se prueban sobre la única conexión PHPUnit
+  desechable; rechazo antes de conectar PDO DDL, cero CREATE/journal y posterior
+  migración de prueba sin ejecutar. No son conexiones a entornos remotos.
+- Harnesses históricos de c2 y retirada pasan en ambos órdenes. El helper propio
+  c2b rechaza revisión poblada y restaura después de padres y registro c2. Las
+  fixtures deliberadamente dañadas se eliminan sólo en teardown aislado explícito,
+  nunca por el ejecutor ni como procedimiento operacional.
+
+Límites de la verificación inicial: KILL después de ACK no reproduce pérdida
+del ACK real en red; no se interrumpe CREATE en curso ni se acredita fallo físico
+de fsync/disco. En esa primera verificación E2E sólo se comprobó como configuración;
+el bootstrap real posterior se acredita en la remediación siguiente. No se ejecuta
+Playwright ni se acredita una matriz nueva completa de MDL c2b o compatibilidad
+con otro patch MariaDB. No hay recuperación operacional, cambios de servicio o
+despliegue remoto. La auditoría independiente posterior no encontró BLOCKER/HIGH;
+su condición obligatoria era el bootstrap E2E real, satisfecho a continuación.
+
+### Remediación final de auditoría: bootstrap E2E real — PASS
+
+Ejecutado el **2026-11-15**, sobre `develop @ d62626d`, conservando los 23
+archivos de etapa 1 sin cambios de implementación. Se utiliza el Compose E2E
+existente, sólo servicios `db` y `app`, con migración Laravel real desde una base
+vacía. No se ejecutan seeders, servicio web ni Playwright. No hubo defecto
+funcional que corregir ni motivo para repetir la suite backend completa.
+
+#### Aislamiento comprobado antes de migrar
+
+- Guarda existente `compose-isolation-guard.sh verify e2e`: PASS. No había
+  contenedores, redes ni volúmenes del proyecto `galotxas-e2e` antes del arranque.
+- Configuración resuelta y runtime: `APP_ENV=e2e`, driver `mariadb`,
+  `db:3306/galotxas_e2e`, usuario `galotxas_e2e`, URL/socket vacíos. Ambos
+  ejecutores aceptan exclusivamente esa conexión E2E antes de abrir PDO.
+- El DNS `db` coincide con la IP inspeccionada del nuevo contenedor desechable;
+  SQL confirma `DATABASE()=galotxas_e2e`, `CURRENT_USER()=galotxas_e2e@%` y
+  **`VERSION()=11.4.10-MariaDB-ubu2404`**. Antes de migrar hay cero tablas.
+- MariaDB: `HostConfig.Tmpfs={"/var/lib/mysql":""}`, `Mounts=[]`; `/proc/mounts`
+  confirma `/var/lib/mysql tmpfs`. No se reutiliza almacenamiento ni snapshots.
+- Journals independientes en tmpfs, verificados también en `/proc/mounts`,
+  directorios inicialmente vacíos y escribibles:
+  `/var/lib/galotxas-migration-journal` y
+  `/var/lib/galotxas-result-revision-journal`, uid/gid 1000 y modo 0700.
+- Ambos contenedores pertenecen únicamente a `galotxas-e2e_e2e`. No se conecta
+  a desarrollo persistente, Railway, staging o producción. Los IDs, tiempos de
+  arranque y estado de los tres contenedores de desarrollo son idénticos antes
+  y después; sólo se inspecciona su metadata Docker.
+
+#### Comandos ejecutados y evidencia
+
+Desde la raíz, la secuencia completa queda en
+`/tmp/galotxas-c2b-e2e-audit/bootstrap.sh`; se ejecutó con:
+
+```bash
+bash /tmp/galotxas-c2b-e2e-audit/bootstrap.sh > /tmp/galotxas-c2b-e2e-audit/bootstrap.log 2>&1
+```
+
+Comandos principales del script, incluidos los verificadores temporales de
+sólo lectura y el teardown obligatorio mediante trap:
+
+```bash
+bash backend/docker/compose-isolation-guard.sh verify e2e galotxas-e2e backend/docker/docker-compose.e2e.yml
+COMPOSE=(docker compose --project-name galotxas-e2e --file backend/docker/docker-compose.e2e.yml)
+AUDIT=/tmp/galotxas-c2b-e2e-audit
+"${COMPOSE[@]}" config --format json > "$AUDIT/compose-config.json"
+"${COMPOSE[@]}" up --detach --build --wait db app
+app_id=$("${COMPOSE[@]}" ps --quiet app)
+db_id=$("${COMPOSE[@]}" ps --quiet db)
+docker inspect "$app_id" "$db_id" > "$AUDIT/runtime-inspect.json"
+"${COMPOSE[@]}" exec --no-TTY db sh -c 'awk '\''$2=="/var/lib/mysql" {print "DATABASE MOUNT",$2,$3; found=($3=="tmpfs")} END {exit !found}'\'' /proc/mounts'
+db_ip=$(docker inspect "$db_id" --format '{{(index .NetworkSettings.Networks "galotxas-e2e_e2e").IPAddress}}')
+"${COMPOSE[@]}" exec --no-TTY -e "C2B_EXPECTED_DATABASE_IP=$db_ip" app php < "$AUDIT/preflight.php"
+"${COMPOSE[@]}" exec --no-TTY app php artisan migrate --force
+"${COMPOSE[@]}" exec --no-TTY app php tests/Support/VerifyLeagueProvenanceE2EBootstrap.php
+"${COMPOSE[@]}" exec --no-TTY app php < "$AUDIT/verify.php"
+docker cp "$app_id:/tmp/c2b-e2e-show-create.sql" "$AUDIT/show-create.sql"
+docker exec -i "$app_id" php < "$AUDIT/export-journals.php" > "$AUDIT/journal-export.json"
+bash backend/docker/safe-compose-down.sh e2e galotxas-e2e backend/docker/docker-compose.e2e.yml
+```
+
+`preflight.php` valida entorno, allowlists, identidad SQL, DNS, mounts y base
+vacía antes del Migrator. `verify.php` invoca el verificador efectivo del ejecutor
+c2b y contrasta además SHOW CREATE completo, comentario/token, secuencia y
+metadata de journal, permisos, cero filas, registros Laravel y los seis hashes
+protegidos de c2. Son verificadores efímeros de esta revisión, no nueva
+infraestructura del repositorio. El exportador lee los journals desde el
+contenedor aún activo y conserva sus bytes antes de retirar los tmpfs.
+
+#### Resultados observados
+
+| Comprobación real | Resultado |
+| --- | --- |
+| Migrator Laravel, incluyendo B2.c2 y B2.c2b | PASS; ambas migraciones `DONE`, salida global 0. |
+| `game_match_result_revisions` | Existe, **0 filas**. |
+| SHOW CREATE TABLE completo | Coincidencia exacta con el SQL efectivo; sólo se normaliza el token del comentario. Incluye columnas, índices, collations, FK y CHECK. |
+| DDL c2b SHA-256 | `b04827db884619602e1b8b8872c91317af36572f62af06d7c173d3e8ee4624a2` |
+| SQL efectivo c2b SHA-256 | `8a479328068426b2e9fb371f57cd4a67e5c4043d196da2a5e0d826a2d1938e0d` |
+| Comentario de tabla = marcador del journal | `galotxas:g03-b2c2b:fde44157432f9ce4cbe3afcecc312065`, PASS. |
+| Journal c2b | `fde44157432f9ce4cbe3afcecc312065.jsonl`, modo 0600; secuencias 1, 2, 3, 4. |
+| Estados durables c2b, en orden | `prepared` → `create_intent` → `create_confirmed` → `schema_verified_awaiting_laravel_record`. |
+| Metadata de los cuatro eventos | Mismo token, destino E2E, versión, baseline, hashes DDL/efectivo/migración/ejecutor y `lock_wait_timeout=5`, PASS. |
+| Registro Laravel c2b | Exactamente **1**, migración `2026_11_15_000000_create_game_match_result_revisions_table`, batch 1. |
+| Verificador E2E existente de B2.c2 | `B2.c2 E2E bootstrap PASS`: 3 tablas vacías, 1 registro Laravel y los 6 hashes originales intactos. |
+| Journal c2 | `6be2a2c3af98fc11f23da96a7c864030.jsonl`, 8 eventos, final `schema_verified_awaiting_laravel_record`. |
+| Teardown seguro | Salida 0; ningún contenedor, red o volumen del proyecto E2E permanece. Desarrollo intacto. |
+
+Extracto de salida final:
+
+```text
+DATABASE MOUNT /var/lib/mysql tmpfs
+B2.c2 E2E bootstrap PASS
+B2.c2b E2E bootstrap PASS
+E2E BOOTSTRAP VERIFICATION PASS; no seed, web or Playwright executed
+JOURNAL ARCHIVE PASS c2 6be2a2c3af98fc11f23da96a7c864030.jsonl events=8 sha256=f80fc6e52549d60613d8377c08ab2768e4decc5765a0c65ab1ece7e3b70dc286
+JOURNAL ARCHIVE PASS c2b fde44157432f9ce4cbe3afcecc312065.jsonl events=4 sha256=dab242ccf6e7e9b6aaa9606738356bc190c7c545b8c940dd245b730e72041645
+E2E CLEANUP status=0; disposable containers/network/volumes absent; development IDs/start times unchanged
+```
+
+Evidencia temporal en `/tmp/galotxas-c2b-e2e-audit/`: `bootstrap.log` contiene
+comandos expandidos y salidas completas; `show-create.sql`, `compose-config.json`,
+`runtime-inspect.json`, `development-before.txt`, `development-after.txt`,
+`journal-export.json`, `c2-journal/` y `c2b-journal/` conservan los resultados.
+Estos archivos son efímeros; este apartado conserva la evidencia canónica.
+
+El primer bootstrap también pasó y se retiró correctamente; su exportación
+con `docker cp` de directorios tmpfs quedó vacía. Se repitió desde
+cero con exportación desde PHP antes del teardown, obteniendo los journals
+íntegros anteriores. `bootstrap-first.log` conserva ese primer intento. No hubo
+fallo de migración, cambio de código ni relajación de verificaciones.
+
+Los seis hashes c2 de la tabla anterior se verificaron otra vez contra los
+archivos y el baseline `d62626d`, sin diferencias. La revisión final sólo cambia
+`05-testing.md`, `37-result-revision-persistence.md`, `CURRENT_STATE.md` y
+`docs/README.md`: evidencia E2E, gate MDL remoto obligatorio, estado junto a los
+hitos c2 y enlace al documento 37. El inventario pasa de 23 a 24 archivos.
+Se comprueban enlaces, UTF-8/LF, espacios finales, inventario y
+`git diff --check`. No se repite backend/Pint por cambios exclusivamente
+documentales; siguen vigentes los resultados previos de etapa 1.
+
+**GO para commit de etapa 1 por el usuario.** La condición obligatoria de la
+auditoría queda satisfecha. No se activa comportamiento operacional, Stage 2,
+P1/P2 ni migración remota. La matriz MDL c2b sobre padres sigue siendo un gate
+obligatorio para cualquier futuro procedimiento remoto, como exige el documento
+37; no es una verificación ejecutada en esta remediación.

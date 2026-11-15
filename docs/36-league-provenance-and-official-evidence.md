@@ -26,6 +26,16 @@ Inspección de implementación: [generación](../backend/app/Services/GenerateLe
 [persistencia oficial](../backend/database/migrations/2026_09_03_000000_create_category_official_results_tables.php)
 y [persistencia de retirada](../backend/database/migrations/2026_11_08_000000_create_category_entry_withdrawals_tables.php).
 
+## B2.c2b — etapa 1 CREATE-only, autorización independiente
+
+El usuario autorizó exclusivamente una tabla vacía de revisiones, ejecutor y
+journal propios, seguridad local/aislada, pruebas y adaptaciones del harness.
+Contrato de implementación y límites: [documento 37](37-result-revision-persistence.md).
+El SQL exacto de esta etapa está allí enlazado; las estructuras conceptuales de
+c1 siguientes no sustituyen ese candidato corregido. No se modifica c2 ni se
+activan writers, E6, P1/P2, tokens, backfill o recuperación. Resultados reales:
+`05-testing.md`, apartado B2.c2b etapa 1. La frontera remota permanece bloqueada.
+
 ## Implementación local B2.c2 — fuente revisada y seguridad de ejecución
 
 El paquete externo recibido se leyó completo y se verificó antes de codificar:

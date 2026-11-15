@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Concerns\ManagesLeagueProvenanceSchema;
+use Tests\Concerns\ManagesResultRevisionSchema;
 use Tests\TestCase;
 use Throwable;
 
@@ -22,6 +23,7 @@ class CategoryEntryWithdrawalMigrationTest extends TestCase
 {
     use DatabaseTruncation;
     use ManagesLeagueProvenanceSchema;
+    use ManagesResultRevisionSchema;
 
     private const MIGRATION = '2026_11_08_000000_create_category_entry_withdrawals_tables.php';
 
@@ -43,6 +45,7 @@ class CategoryEntryWithdrawalMigrationTest extends TestCase
                     ->update(['status' => CategoryEntryService::APPROVED]);
                 $this->migration()->up();
                 $this->restoreProvenanceSchema();
+                $this->restoreResultRevisionSchema();
             }
 
             static::$allTables = [];
@@ -362,6 +365,7 @@ class CategoryEntryWithdrawalMigrationTest extends TestCase
     private function dropTables(): void
     {
         $this->restoreSchema = true;
+        $this->suspendResultRevisionSchema();
         $this->suspendProvenanceSchema();
         foreach (self::TABLES as $table) {
             Schema::dropIfExists($table);

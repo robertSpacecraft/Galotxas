@@ -228,7 +228,8 @@ configuración local documentada, hashes de los seis SQL fijados y diagnóstico
 de divergencia SHOW CREATE TABLE por patch. Remediación H-1/M-1–M-4 verificada:
 foco normal/inverso 309 / 1.541, backend 3.118 / 26.554 y E2E 33, PASS;
 MariaDB 11.4.10 y seis hashes finales en `05-testing.md`. La evidencia renovada
-sustituye la anterior. Pendiente de aceptación independiente de la remediación; sin checkpoint commiteado.
+sustituye la anterior. B2.c2 quedó cerrado y commiteado en `d62626d`;
+no está desplegado en remotos.
 Identidades, DDL, recuperación
 y límites en el documento 36. **B2.c2 no puede ejecutarse en Railway staging
 ni producción: un migrate --force normal se detiene aquí y bloquea también
@@ -242,6 +243,16 @@ manifests/observaciones y c5 integra oficial v2. Cerrar clasificación M-1 en
 diseño antes de implementar guards. Existe brecha con el código desplegado:
 no declarar producción conforme con E6 hasta verificar toda protección requerida
 por la evidencia realmente escrita y todos los puntos de borrado operacional.
+
+**G0.3-B2.c2b — etapa 1 CREATE-only: IMPLEMENTADA, AUDITADA Y VERIFICADA
+LOCALMENTE; pendiente de commit por el usuario.** La auditoría independiente
+no encontró BLOCKER/HIGH; su condición obligatoria de bootstrap E2E real quedó
+satisfecha con PASS. Sólo tabla vacía, ejecutor/journal y harness; sin writers,
+guards E6, tokens, P1/P2 o backfill activados. C2 permanece intacto en `d62626d`
+y Railway bloqueado. Contrato: [documento 37](37-result-revision-persistence.md).
+Evidencia y hashes: `05-testing.md`, c2b etapa 1 y remediación E2E. No se autoriza
+avanzar a las etapas siguientes ni se afirma que c2b esté commiteado.
+
 Secuencia: c1 contrato → c2 esquema sólo de procedencia → c2b persistencia de
 revisiones/writer/protección de regeneración → c3 genesis/generación/
 observaciones/preview v3 → c4 loader bloqueado/validación/clasificador →
