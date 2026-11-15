@@ -4,6 +4,7 @@ use App\Exceptions\CategoryEntryIntegrityException;
 use App\Exceptions\CompetitiveHistoryDeletionBlockedException;
 use App\Exceptions\OfficialResultHistoryDeletionBlockedException;
 use App\Exceptions\OfficialResultMutationBlockedException;
+use App\Exceptions\ResultRevisionIntegrityException;
 use App\Http\Controllers\LivenessController;
 use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Middleware\RejectLegacyBearer;
@@ -34,6 +35,7 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware) use ($trustedProxies): void {
+        $middleware->trimStrings(except: ['write_precondition']);
         $middleware->redirectGuestsTo(fn () => route('admin.login'));
         $middleware->append(AddSecurityHeaders::class);
         $middleware->api(prepend: [SpaSessionMode::class]);
@@ -51,6 +53,16 @@ return Application::configure(basePath: dirname(__DIR__))
         }
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->render(function (ResultRevisionIntegrityException $exception, Request $request) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $exception->getMessage(), 'data' => null], 409);
+            }
+            if ($request->isMethod('GET') || $request->isMethod('HEAD')) {
+                return response()->view('admin.errors.result-revision-integrity', ['message' => $exception->getMessage()], 409);
+            }
+
+            return back()->with('error', $exception->getMessage());
+        });
         $exceptions->render(function (
             OfficialResultMutationBlockedException|OfficialResultHistoryDeletionBlockedException|CompetitiveHistoryDeletionBlockedException $exception,
             Request $request

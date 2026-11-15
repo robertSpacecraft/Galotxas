@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\CategoryAgeGroup;
 use App\Enums\CategoryGender;
 use App\Enums\CategoryStatus;
+use App\Http\Controllers\Concerns\HandlesScheduleMutationErrors;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreCategoryRequest;
 use App\Http\Requests\Admin\UpdateCategoryRequest;
@@ -16,12 +17,16 @@ use App\Models\Venue;
 use App\Services\Admin\CategoryOfficialResultsPresentationService;
 use App\Services\CategoryMutationService;
 use App\Services\GenerateCupService;
+use App\Services\MatchWritePrecondition;
 use App\Services\OfficialResultProtectedDeletionService;
 use App\Services\Ranking\BuildCategoryRankingService;
+use Illuminate\Database\Eloquent\Collection;
 use Throwable;
 
 class CategoryController extends Controller
 {
+    use HandlesScheduleMutationErrors;
+
     public function index(Championship $championship)
     {
         $championship->loadMissing('season');
@@ -76,6 +81,16 @@ class CategoryController extends Controller
             'rounds.matches.awayEntry.team.players.user',
             'rounds.matches.venue',
         ]);
+
+        $forms = app(MatchWritePrecondition::class)->forms(
+            $category->rounds->flatMap(fn ($round) => $round->matches->modelKeys()),
+            ['homeEntry.player.user', 'homeEntry.team.players.user', 'awayEntry.player.user', 'awayEntry.team.players.user', 'venue'],
+        );
+        foreach ($category->rounds as $round) {
+            $round->setRelation('matches', new Collection(
+                $round->matches->map(fn ($match) => $forms->get($match->id)?->match)->filter()->all(),
+            ));
+        }
 
         $registrations = $category->registrations;
 
@@ -198,7 +213,7 @@ class CategoryController extends Controller
 
             return back()->with('success', 'Semifinales de copa generadas correctamente.');
         } catch (Throwable $e) {
-            return back()->with('error', $e->getMessage());
+            return $this->scheduleMutationError($e);
         }
     }
 
@@ -209,7 +224,7 @@ class CategoryController extends Controller
 
             return back()->with('success', 'Copa eliminada correctamente.');
         } catch (Throwable $e) {
-            return back()->with('error', $e->getMessage());
+            return $this->scheduleMutationError($e);
         }
     }
 
@@ -220,7 +235,7 @@ class CategoryController extends Controller
 
             return back()->with('success', 'Final y 3º/4º generados correctamente.');
         } catch (Throwable $e) {
-            return back()->with('error', $e->getMessage());
+            return $this->scheduleMutationError($e);
         }
     }
 }

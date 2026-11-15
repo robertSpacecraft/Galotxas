@@ -15,18 +15,21 @@ use App\Services\MatchResultReportService;
 use App\Services\MatchResultService;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesWithdrawalWriterFixtures;
+use Tests\Support\AdministrativeMatchPrecondition;
 use Tests\Support\CompetitionWriterActions;
 use Tests\TestCase;
 
 class CompetitionWithdrawalWritersTest extends TestCase
 {
+    use CleansTruncatedDatabase;
     use CreatesWithdrawalWriterFixtures;
-    use RefreshDatabase;
+    use DatabaseTruncation;
 
     #[DataProvider('protectedWriters')]
     public function test_all_match_writers_preserve_withdrawal_and_historical_evidence(string $type, string $operation, string $history): void
@@ -71,7 +74,7 @@ class CompetitionWithdrawalWritersTest extends TestCase
         $f = $this->writerFixture();
         $f['match']->update(['status' => 'cancelled']);
         app(MatchResultService::class)->updateFromAdmin($f['match'], $f['category']->id,
-            Carbon::parse('2027-07-02 17:00:00'), $f['venue']->id, 'scheduled', null, null, $f['admin']);
+            Carbon::parse('2027-07-02 17:00:00'), $f['venue']->id, 'scheduled', null, null, $f['admin'], writePrecondition: AdministrativeMatchPrecondition::for($f['match']));
         $this->assertSame('scheduled', $f['match']->fresh()->status->value);
     }
 
@@ -91,7 +94,7 @@ class CompetitionWithdrawalWritersTest extends TestCase
             }
         }
         $this->rejectWithdrawal(fn () => app(MatchResultService::class)->updateFromAdmin($f['match'], $f['category']->id,
-            Carbon::parse('2027-07-02 17:00:00'), $f['venue']->id, 'scheduled', null, null, $f['admin']));
+            Carbon::parse('2027-07-02 17:00:00'), $f['venue']->id, 'scheduled', null, null, $f['admin'], writePrecondition: AdministrativeMatchPrecondition::for($f['match'])));
         $this->assertSame($before, $this->writerSnapshot());
     }
 
@@ -111,11 +114,12 @@ class CompetitionWithdrawalWritersTest extends TestCase
     public function test_evidence_protects_a_match_even_if_live_participants_and_status_are_inconsistent(): void
     {
         $f = $this->writerFixture();
+        $token = AdministrativeMatchPrecondition::for($f['match']);
         $this->withdraw($this->withdrawalPayload($f));
         // Deliberately simulate corrupt live state: evidence alone must still protect it.
         $f['match']->update(['status' => 'scheduled', 'home_entry_id' => $f['entries'][2]->id, 'away_entry_id' => $f['entries'][3]->id]);
         $before = $this->writerSnapshot();
-        $this->rejectWithdrawal(fn () => CompetitionWriterActions::run($this->writerPayload($f, 'admin')));
+        $this->rejectWithdrawal(fn () => CompetitionWriterActions::run([...$this->writerPayload($f, 'admin'), 'write_precondition' => $token]));
         $this->rejectWithdrawal(fn () => app(GenerateLeagueScheduleService::class)->generate($f['category']->championship));
         $this->assertSame($before, $this->writerSnapshot());
         $f['match']->round->update(['type' => 'cup', 'phase' => 'cup', 'stage' => 'semifinal']);

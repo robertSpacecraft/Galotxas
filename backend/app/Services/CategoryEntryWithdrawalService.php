@@ -14,6 +14,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Internal only: no operational caller until G0.2c, G0.3 and G0.4 are complete.
@@ -32,6 +33,8 @@ class CategoryEntryWithdrawalService
     public function __construct(
         private readonly CategoryEntryService $entries,
         private readonly OfficialResultMutationGuard $guard,
+        private readonly GameMatchResultRevisionWriter $revisions,
+        private readonly MatchParticipantTransaction $transaction,
     ) {}
 
     /**
@@ -88,7 +91,7 @@ class CategoryEntryWithdrawalService
         $confirmedNotPlayedIds = $this->ids($confirmedNotPlayedIds);
         $legacyAnnulledIds = $this->ids($legacyAnnulledIds);
 
-        return DB::transaction(function () use ($categoryId, $entryId, $actor, $reason, $expectedDigest, $confirmedNotPlayedIds, $affectedPlayerId, $legacyAnnulledIds, $attestPastOrUndatedNotPlayed): CategoryEntryWithdrawal {
+        return $this->transaction->run(function () use ($categoryId, $entryId, $actor, $reason, $expectedDigest, $confirmedNotPlayedIds, $affectedPlayerId, $legacyAnnulledIds, $attestPastOrUndatedNotPlayed): CategoryEntryWithdrawal {
             $category = new Category;
             $category->id = $categoryId;
             $this->entries->lockForParticipantMutation($category);
@@ -122,6 +125,19 @@ class CategoryEntryWithdrawalService
                 });
                 $this->assertSpecialAttestation($requiresSpecialVerification, $attestPastOrUndatedNotPlayed);
 
+                $instrumented = DB::table('game_match_result_revisions')->whereIn('game_match_id', $evidence->pluck('game_match_id'))
+                    ->orderBy('game_match_id')->orderBy('revision_sequence')->lockForUpdate()->get();
+                // Old withdrawals remain old; never fabricate their revisions.
+                // Once instrumented evidence exists, every causal match must agree.
+                if ($instrumented->isNotEmpty()) {
+                    foreach ($evidence->sortBy('game_match_id') as $row) {
+                        $match = GameMatch::query()->whereKey($row['game_match_id'])->lockForUpdate()->firstOrFail();
+                        $head = $this->revisions->head($match, $this->revisions->state($match));
+                        $this->require($head !== null && $head['cause_withdrawal_id'] === (int) $existing['id']
+                            && $head['event_kind'] === 'withdrawal_'.$row['action'], 'La evidencia de revisión de la retirada es incoherente.');
+                    }
+                }
+
                 return CategoryEntryWithdrawal::query()->lockForUpdate()->findOrFail($existing['id']);
             }
 
@@ -132,6 +148,13 @@ class CategoryEntryWithdrawalService
             $this->require(array_column($preview['proposed_not_played'], 'id') === $confirmedNotPlayedIds, 'La confirmación no coincide con el conjunto completo propuesto.');
             $this->assertSpecialAttestation($preview['requires_special_verification'], $attestPastOrUndatedNotPlayed);
 
+            $proposals = collect(array_merge($preview['proposed_not_played'], $preview['proposed_legacy_annulled']))->sortBy('id');
+            $beforeStates = [];
+            foreach ($proposals as $proposal) {
+                $currentMatch = GameMatch::query()->whereKey($proposal['id'])->lockForUpdate()->firstOrFail();
+                $beforeStates[$proposal['id']] = $this->revisions->before($currentMatch);
+            }
+            $operationId = (string) Str::uuid();
             $withdrawal = CategoryEntryWithdrawal::query()->create([
                 'category_entry_id' => $entryId,
                 'actor_user_id' => $actor->id,
@@ -140,7 +163,7 @@ class CategoryEntryWithdrawalService
                 'confirmed_digest' => $expectedDigest,
                 'withdrawn_at' => $decisionTime,
             ]);
-            foreach (array_merge($preview['proposed_not_played'], $preview['proposed_legacy_annulled']) as $proposal) {
+            foreach ($proposals as $proposal) {
                 $match = collect($state['matches'])->firstWhere('id', $proposal['id']);
                 $evidence = [
                     'withdrawal_id' => $withdrawal->id,
@@ -152,9 +175,12 @@ class CategoryEntryWithdrawalService
                     $evidence['previous_'.$field] = $match[$field];
                 }
                 CategoryEntryWithdrawalMatch::query()->create($evidence);
-                GameMatch::query()->lockForUpdate()->findOrFail($match['id'])->update(array_merge(
+                $changedMatch = GameMatch::query()->lockForUpdate()->findOrFail($match['id']);
+                $changedMatch->update(array_merge(
                     ['status' => 'cancelled'], array_fill_keys(self::RESULT_FIELDS, null),
                 ));
+                $this->revisions->append($changedMatch, $beforeStates[$match['id']], 'withdrawal_'.$proposal['action'], $actor,
+                    ['withdrawal_id' => (int) $withdrawal->id], $operationId);
             }
             CategoryEntry::query()->lockForUpdate()->findOrFail($entryId)->update(['status' => CategoryEntryService::WITHDRAWN]);
 

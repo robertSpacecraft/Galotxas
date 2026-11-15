@@ -1,4 +1,27 @@
-# Persistencia de revisiones de resultado — G0.3-B2.c2b, etapa 1
+# Persistencia de revisiones de resultado — G0.3-B2.c2b
+
+## Etapa 2 — autorización y dependencia documental
+
+El 2026-11-15 el usuario autoriza la implementación local y las pruebas aisladas
+de writers transaccionales y precondiciones administrativas desde
+`develop @ 25eaa15`. D1 y D2 quedan expresamente aprobadas en
+[decisiones](07-decisions.md#g03-b2c2b--d1d2-precondición-administrativa-y-autoría-en-calendario).
+La autorización no incluye guards de borrado de contenedores E6, P1/P2, c3,
+preview v3, operaciones Git de escritura ni acciones remotas.
+
+El usuario aportó posteriormente el paquete completo de diseño, auditoría
+diferencial, adenda final y autorización. Los cinco Markdown superan la
+verificación SHA-256. La adenda prevalece: raíz exclusiva RC para edición con
+ocupación, sin nuevos locks shared de campeonato y predicados excluyentes.
+La implementación local y sus límites se documentan en
+[38-result-revision-writers.md](38-result-revision-writers.md); la auditoría
+independiente de implementación sigue pendiente. No se afirma que la adenda
+haya recibido una segunda auditoría independiente de diseño.
+
+Los apartados siguientes documentan exclusivamente la etapa 1; sus resultados
+no acreditan cobertura operacional de etapa 2. La obligatoriedad de tokens y
+la preservación de autoría que entonces estaban pendientes se aprueban ahora
+como D1/D2 y se implementan en la etapa 2 local descrita en el documento 38.
 
 ## Autoridad y frontera
 

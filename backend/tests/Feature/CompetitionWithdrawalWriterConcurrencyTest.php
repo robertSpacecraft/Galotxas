@@ -73,8 +73,16 @@ class CompetitionWithdrawalWriterConcurrencyTest extends TestCase
             CompetitionWriterActions::run($this->writerPayload($f, 'request'));
         }
         $withdrawal = $this->withdrawalPayload($f);
-        DB::beginTransaction();
+        if ($operation !== 'admin') {
+            DB::beginTransaction();
+        }
         CompetitionWriterActions::run($this->writerPayload($f, $operation));
+        if ($operation === 'admin') {
+            // The service now owns its root. Hold the category after its commit
+            // while the withdrawal revalidates the original, obsolete preview.
+            DB::beginTransaction();
+            DB::table('categories')->where('id', $f['category']->id)->lockForUpdate()->first();
+        }
         $before = $this->writerSnapshot();
         $outcome = $this->race('CategoryEntryWithdrawalRaceWorker.php', $withdrawal, 'ambient');
         $this->assertSame('exception', $outcome['status']);
@@ -169,7 +177,7 @@ class CompetitionWithdrawalWriterConcurrencyTest extends TestCase
 
     public static function rollbackWriters(): array
     {
-        return [['admin'], ['report'], ['request']];
+        return [['report'], ['request']];
     }
 
     public function test_rollback_of_withdrawal_allows_waiting_report_and_removes_all_evidence(): void
@@ -235,8 +243,8 @@ class CompetitionWithdrawalWriterConcurrencyTest extends TestCase
         // Keep the withdrawal actor distinct: RESTRICT on that actor must not
         // accidentally mask the live result's SET NULL vulnerability.
         $f['admin'] = User::factory()->admin()->create(['active' => true]);
-        DB::beginTransaction();
         CompetitionWriterActions::run($writer);
+        DB::beginTransaction();
         $this->withdraw($this->withdrawalPayload($f));
         $before = $this->writerSnapshot();
         $outcome = $this->race('CompetitionWithdrawalWriterRaceWorker.php', [

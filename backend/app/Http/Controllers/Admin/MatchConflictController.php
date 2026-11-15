@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\GameMatchStatus;
+use App\Exceptions\StaleMatchWritePreconditionException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ResolveMatchConflictRequest;
 use App\Models\GameMatch;
 use App\Services\MatchResultService;
+use App\Services\MatchWritePrecondition;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use InvalidArgumentException;
@@ -43,7 +45,8 @@ class MatchConflictController extends Controller
     {
         abort_unless($gameMatch->status === GameMatchStatus::UNDER_REVIEW, 404);
 
-        $gameMatch->load(self::RELATIONS);
+        $gameMatch = app(MatchWritePrecondition::class)->form($gameMatch->id, self::RELATIONS)->match;
+        abort_unless($gameMatch->status === GameMatchStatus::UNDER_REVIEW, 404);
         $targetScore = $matchResultService->getTargetScore($gameMatch);
 
         return view('admin.match-conflicts.show', compact('gameMatch', 'targetScore'));
@@ -61,8 +64,11 @@ class MatchConflictController extends Controller
                 $gameMatch,
                 (int) $validated['home_score'],
                 (int) $validated['away_score'],
-                $request->user()
+                $request->user(),
+                $validated['write_precondition'],
             );
+        } catch (StaleMatchWritePreconditionException $exception) {
+            return back()->with('error', $exception->getMessage());
         } catch (InvalidArgumentException $exception) {
             if ($gameMatch->fresh()->status !== GameMatchStatus::UNDER_REVIEW) {
                 return redirect()

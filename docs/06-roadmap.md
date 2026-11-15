@@ -885,6 +885,17 @@ ADR-063 el 2026-11-14, pendiente de implementación. E1–E5 permanecen pendient
 de aprobación explícita de producto, al igual que P1/P2. **B2.c2 autorizado e
 implementado sólo localmente**, sin writers ni despliegues; evidencia en documento 36.
 
+**C2b Stage 2, alcance local vigente y remediación de auditoría:** writers
+transaccionales y D1/D2 están implementados localmente. La remediación corrige
+presentación de errores, exposición de SQL, memoria del runner y respuestas GET
+ante cadenas dañadas. **Los nuevos guards E6 de borrado/regeneración siguen
+PENDING y fuera de Stage 2**, por decisión expresa del usuario: por ahora la FK
+protege un partido revisado devuelto a scheduled y el controlador devuelve un
+fallo técnico genérico con rollback íntegro. El rechazo preventivo de dominio
+E6 se reserva a una etapa futura autorizada, sin P1/P2 ni c3 implícitos.
+Contrato, impacto interino y evidencia: `38-result-revision-writers.md` y
+`05-testing.md`. Esta entrega no cierra la conformidad operacional E6.
+
 Secuencia única de implementación, sin autorización implícita:
 
 | Bloque | Alcance |

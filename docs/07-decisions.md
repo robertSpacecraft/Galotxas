@@ -3259,3 +3259,38 @@ Contrato y aceptación detallados:
 [dominio](01-domain.md#borrado-de-categoría-y-ancestros--e6-aprobada-pendiente-de-implementar),
 [arquitectura de procedencia](36-league-provenance-and-official-evidence.md#e6-approved--contrato-normativo-de-borrado),
 [pruebas](05-testing.md#e6--expectativas-de-borrado-aprobadas-implementación-pendiente).
+
+## G0.3-B2.c2b — D1/D2: precondición administrativa y autoría en calendario
+
+Estado: **APPROVED**, por instrucción expresa del usuario el 2026-11-15.
+Esta aprobación no acredita implementación ni verificación de la etapa 2.
+
+**D1 — `write_precondition` administrativa obligatoria.** La edición
+administrativa de partidos, la validación de resultados y la resolución de
+conflictos requieren una precondición versionada generada en servidor. Los
+valores mostrados y el token deben proceder de una misma instantánea coherente
+de sólo lectura. La mutación compara el token con el estado actual bajo locks.
+La precondición incorpora estado deportivo, reportes, cabeza de revisiones,
+calendario, solicitudes de reprogramación y evidencia de retirada. Se utilizará
+el formato aprobado `gmrs1`; React sólo transporta el token, nunca lo calcula.
+Ausencia o formato incorrecto producen un error de validación controlado 422;
+un token válido pero obsoleto produce HTTP 409 o redirección Blade con flash de
+error. Deben actualizarse conjuntamente formularios Blade, API administrativa
+y consumidores React. Los reportes legítimos concurrentes de participantes no
+requieren esta precondición. No se añade una columna genérica de versión del
+partido.
+
+**D2 — Preservación de autoría en edición pura de calendario.** Si la operación
+administrativa sólo cambia fecha programada o sede/pista, conserva
+`submitted_by` y `validated_by` y no genera revisión de resultado deportivo.
+La validación explícita, la corrección y los cambios de atribución son
+operaciones distintas y se registran cuando modifican realmente el estado
+relevante. Una edición pura de calendario no se convierte implícitamente en una
+validación ni reasigna el resultado al administrador que cambia la fecha.
+
+Autorización de implementación: exclusivamente etapa 2 en desarrollo local y
+pruebas aisladas, desde `develop @ 25eaa15`, sin operaciones Git de escritura,
+despliegues ni migraciones remotas. Los guards de borrado de contenedores E6 y
+P1/P2 permanecen **PENDING**; c3, preview v3 y E1–E5 quedan fuera de esta
+autorización. Se conservan el digest histórico de retirada v2, la fuente
+oficial `league-source-v1` y las reglas deportivas y de ranking vigentes.

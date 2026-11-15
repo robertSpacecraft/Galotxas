@@ -6,7 +6,6 @@ use App\Enums\GameMatchStatus;
 use App\Models\GameMatch;
 use App\Models\User;
 use Carbon\CarbonInterface;
-use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 class MatchResultService
@@ -16,6 +15,9 @@ class MatchResultService
     public function __construct(
         private readonly CompetitionWithdrawalGuard $mutationGuard,
         private readonly VenueOccupancyService $occupancy,
+        private readonly GameMatchResultRevisionWriter $revisions,
+        private readonly MatchParticipantTransaction $transaction,
+        private readonly MatchWritePrecondition $preconditions,
         ?MatchScoreRulesService $scoreRules = null,
     ) {
         $this->scoreRules = $scoreRules ?? new MatchScoreRulesService;
@@ -63,10 +65,13 @@ class MatchResultService
         GameMatch $match,
         int $homeScore,
         int $awayScore,
-        User $admin
+        User $admin,
+        ?string $writePrecondition = null,
     ): GameMatch {
-        return DB::transaction(function () use ($match, $homeScore, $awayScore, $admin): GameMatch {
+        return $this->transaction->run(function () use ($match, $homeScore, $awayScore, $admin, $writePrecondition): GameMatch {
             $lockedMatch = $this->mutationGuard->lockAndGuardMatch($match);
+            $before = $this->revisions->before($lockedMatch);
+            $this->preconditions->assertCurrent($lockedMatch, $writePrecondition);
 
             if ($lockedMatch->status !== GameMatchStatus::UNDER_REVIEW) {
                 throw new InvalidArgumentException(
@@ -93,7 +98,9 @@ class MatchResultService
                 'validated_by' => $admin->id,
             ]);
 
-            return $lockedMatch->refresh();
+            $this->revisions->append($lockedMatch, $before, 'conflict_resolved', $admin);
+
+            return $lockedMatch;
         });
     }
 
@@ -106,8 +113,9 @@ class MatchResultService
         ?int $homeScore,
         ?int $awayScore,
         User $admin,
+        ?string $writePrecondition = null,
     ): GameMatch {
-        return DB::transaction(function () use (
+        return $this->transaction->run(function () use (
             $match,
             $expectedCategoryId,
             $scheduledAt,
@@ -116,11 +124,20 @@ class MatchResultService
             $homeScore,
             $awayScore,
             $admin,
+            $writePrecondition,
         ): GameMatch {
             $lockedMatch = $this->mutationGuard->lockAndGuardMatch($match);
 
             if ((int) $lockedMatch->round->category_id !== $expectedCategoryId) {
                 throw new InvalidArgumentException('El partido no pertenece a la categoría indicada.');
+            }
+
+            $before = $this->revisions->before($lockedMatch);
+            $this->preconditions->assertCurrent($lockedMatch, $writePrecondition);
+            $calendarBefore = ['scheduled_date' => $lockedMatch->getRawOriginal('scheduled_date'), 'venue_id' => $lockedMatch->venue_id];
+            if (! in_array($status, ['scheduled', 'submitted', 'validated', 'under_review', 'postponed', 'cancelled'], true)
+                || (! in_array($status, ['submitted', 'validated'], true) && ($homeScore !== null || $awayScore !== null))) {
+                throw new InvalidArgumentException('El estado deportivo solicitado no es válido.');
             }
 
             if (in_array($status, [
@@ -173,18 +190,42 @@ class MatchResultService
                 ];
             }
 
+            // D2: identical requested sporting values mean a calendar edit.
+            if ($before['status'] === $status && $before['home_score'] === $homeScore && $before['away_score'] === $awayScore) {
+                $updateData['submitted_by'] = $before['submitted_by'];
+                $updateData['validated_by'] = $before['validated_by'];
+                $updateData['winner_entry_id'] = $before['winner_entry_id'];
+            }
+
+            $expectedWinner = $status === 'validated'
+                ? $this->resolveWinnerEntryId($lockedMatch, $homeScore, $awayScore)
+                : null;
+            if ($updateData['winner_entry_id'] !== $expectedWinner) {
+                throw new InvalidArgumentException('El ganador no es coherente con el estado deportivo solicitado.');
+            }
+
             $this->occupancy->withConflictTranslation(
                 fn (): bool => $lockedMatch->update($updateData)
             );
 
-            return $lockedMatch->refresh();
-        });
+            $event = $this->revisions->classify($before, $this->revisions->state($lockedMatch));
+            if ($event !== null) {
+                $this->revisions->append($lockedMatch, $before, $event, $admin, [
+                    'calendar_before' => $calendarBefore,
+                    'calendar_after' => ['scheduled_date' => $lockedMatch->getRawOriginal('scheduled_date'), 'venue_id' => $lockedMatch->venue_id],
+                ]);
+            }
+
+            return $lockedMatch;
+        }, exclusiveRoot: true);
     }
 
-    public function validateExistingResult(GameMatch $match, User $admin): GameMatch
+    public function validateExistingResult(GameMatch $match, User $admin, ?string $writePrecondition = null): GameMatch
     {
-        return DB::transaction(function () use ($match, $admin): GameMatch {
+        return $this->transaction->run(function () use ($match, $admin, $writePrecondition): GameMatch {
             $lockedMatch = $this->mutationGuard->lockAndGuardMatch($match);
+            $before = $this->revisions->before($lockedMatch);
+            $this->preconditions->assertCurrent($lockedMatch, $writePrecondition);
 
             if ($lockedMatch->home_score === null || $lockedMatch->away_score === null) {
                 throw new InvalidArgumentException('No se puede validar un partido sin tanteo oficial.');
@@ -207,7 +248,12 @@ class MatchResultService
                 'validated_by' => $admin->id,
             ]);
 
-            return $lockedMatch->refresh();
+            $event = $this->revisions->classify($before, $this->revisions->state($lockedMatch));
+            if ($event !== null) {
+                $this->revisions->append($lockedMatch, $before, $event, $admin);
+            }
+
+            return $lockedMatch;
         });
     }
 }

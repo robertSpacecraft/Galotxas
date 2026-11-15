@@ -215,6 +215,17 @@ Todas las rutas `/api/v1/admin/*` exigen `auth:sanctum` (sesión SPA en el uso n
 | `GET` | `/admin/championships/{championship}/registration-requests` | colección `ChampionshipRegistrationRequestResource` |
 | `PATCH` | `/admin/championships/{championship}/registration-requests/{registrationRequest}/status` | `ChampionshipRegistrationRequestResource` |
 
+**G0.3-B2.c2b etapa 2, implementación local:** los GET administrativos de
+partidos anteriores incluyen `match.write_precondition` (o `write_precondition`
+en cada elemento de la colección), derivado en servidor del mismo snapshot
+coherente que los datos del formulario. Edición Blade, validación administrativa
+y resolución de conflicto exigen ese campo `gmrs1.<64 hex minúsculos>`.
+Ausente/malformado: 422 de validación; obsoleto: 409 con `message` y `data:null`,
+o redirect Blade con flash `error`. Una cadena incoherente también produce
+409 de integridad, que requiere revisión técnica. No se aplica a reportes de
+participantes ni se calcula en React. Detalles, D1/D2, semántica y límites:
+[documento 38](38-result-revision-writers.md).
+
 Los seis endpoints de colección y los nueve de recurso de estos tres CRUD son rutas planas con route model binding por identificador; no existen variantes anidadas Season → Championship o Championship → Category. Las relaciones mínimas incluidas en los Resources son informativas y no cambian esa resolución. Un modelo inexistente responde `404`; una validación fallida responde `422` con el formato de errores de Laravel.
 
 Las respuestas correctas de listado, detalle, creación y actualización usan el envelope `{ "message": ..., "data": ... }`. El borrado conserva el contrato vacío `204`. Los listados se ordenan por identificador y no aplican `effectivelyPublic()`: un administrador activo puede consultar y editar entidades privadas.

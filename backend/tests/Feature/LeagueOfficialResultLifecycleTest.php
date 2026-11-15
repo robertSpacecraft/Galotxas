@@ -19,15 +19,18 @@ use App\Services\MatchResultService;
 use App\Services\OfficializeLeagueResultService;
 use App\Services\ReopenLeagueResultService;
 use Carbon\CarbonImmutable;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\Event;
+use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesOfficialLeagueFixture;
+use Tests\Support\AdministrativeMatchPrecondition;
 use Tests\TestCase;
 
 class LeagueOfficialResultLifecycleTest extends TestCase
 {
+    use CleansTruncatedDatabase;
     use CreatesOfficialLeagueFixture;
-    use RefreshDatabase;
+    use DatabaseTruncation;
 
     protected function tearDown(): void
     {
@@ -401,7 +404,6 @@ class LeagueOfficialResultLifecycleTest extends TestCase
             'validated',
             10,
             8,
-            $actor,
-        );
+            $actor, writePrecondition: AdministrativeMatchPrecondition::for($match));
     }
 }

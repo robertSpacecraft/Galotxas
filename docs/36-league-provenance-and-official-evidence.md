@@ -36,6 +36,17 @@ c1 siguientes no sustituyen ese candidato corregido. No se modifica c2 ni se
 activan writers, E6, P1/P2, tokens, backfill o recuperación. Resultados reales:
 `05-testing.md`, apartado B2.c2b etapa 1. La frontera remota permanece bloqueada.
 
+## B2.c2b — etapa 2 local de writers y precondiciones
+
+**Actualización de alcance c2b etapa 2:** el usuario autoriza por separado
+writers transaccionales y precondiciones administrativas obligatorias (D1),
+con preservación de autoría en calendario puro (D2). La adenda final del diseño
+prevalece: raíz exclusiva RC para `updateFromAdmin`, sin nuevos shared locks
+de campeonato. Implementación local y límites:
+[documento 38](38-result-revision-writers.md). No se activan guards de borrado
+E6, P1/P2, c3 ni operaciones remotas. Los apartados históricos de c1/c2 y
+etapa 1 no sustituyen esta autorización ni acreditan sus pruebas operacionales.
+
 ## Implementación local B2.c2 — fuente revisada y seguridad de ejecución
 
 El paquete externo recibido se leyó completo y se verificó antes de codificar:

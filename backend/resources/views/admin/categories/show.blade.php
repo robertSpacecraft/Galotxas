@@ -454,6 +454,7 @@
                                         @endphp
 
                                         <form id="{{ $formId }}" method="POST" action="{{ route('admin.categories.matches.update', [$category, $match]) }}">
+                                            <input type="hidden" name="write_precondition" value="{{ $match->write_precondition }}">
                                             @csrf
                                             @method('PATCH')
                                         </form>
@@ -619,6 +620,7 @@
                                         @endphp
 
                                         <form id="{{ $formId }}" method="POST" action="{{ route('admin.categories.matches.update', [$category, $match]) }}">
+                                            <input type="hidden" name="write_precondition" value="{{ $match->write_precondition }}">
                                             @csrf
                                             @method('PATCH')
                                         </form>

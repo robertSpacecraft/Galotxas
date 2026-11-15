@@ -19,14 +19,16 @@ class MatchResultReportService
         protected MatchResultService $matchResultService,
         private readonly CompetitionWithdrawalGuard $mutationGuard,
         private readonly MatchParticipantTransaction $transaction,
+        private readonly GameMatchResultRevisionWriter $revisions,
     ) {}
 
     public function submitReport(
         GameMatch $match,
         User $user,
-        int $homeScore,
-        int $awayScore,
-        ?string $comment = null
+        ?int $homeScore,
+        ?int $awayScore,
+        ?string $comment = null,
+        bool $confirmOpposite = false,
     ): MatchResultReport {
         $player = $user->player;
 
@@ -34,21 +36,19 @@ class MatchResultReportService
             throw new InvalidArgumentException('El usuario autenticado no tiene un perfil de jugador asociado.');
         }
 
-        return $this->transaction->run(function () use ($match, $user, $player, $homeScore, $awayScore, $comment) {
+        return $this->transaction->run(function () use ($match, $user, $player, $homeScore, $awayScore, $comment, $confirmOpposite) {
             $lockedMatch = $this->mutationGuard->lockAndGuardMatch($match);
-
-            $this->matchResultService->validateScores(
-                $lockedMatch,
-                $homeScore,
-                $awayScore,
-                GameMatchStatus::SUBMITTED->value
-            );
+            $before = $this->revisions->before($lockedMatch);
 
             $lockedMatch->load([
-                'homeEntry.player',
-                'homeEntry.team.players',
-                'awayEntry.player',
-                'awayEntry.team.players',
+                'homeEntry' => fn ($query) => $query->lockForUpdate(),
+                'homeEntry.player' => fn ($query) => $query->lockForUpdate(),
+                'homeEntry.team' => fn ($query) => $query->lockForUpdate(),
+                'homeEntry.team.players' => fn ($query) => $query->lockForUpdate(),
+                'awayEntry' => fn ($query) => $query->lockForUpdate(),
+                'awayEntry.player' => fn ($query) => $query->lockForUpdate(),
+                'awayEntry.team' => fn ($query) => $query->lockForUpdate(),
+                'awayEntry.team.players' => fn ($query) => $query->lockForUpdate(),
             ]);
 
             $this->assertMatchAllowsReports($lockedMatch);
@@ -78,6 +78,15 @@ class MatchResultReportService
 
                 throw new InvalidArgumentException('Tu lado ya ha enviado un reporte para este partido.');
             }
+
+            if ($confirmOpposite) {
+                if ($oppositeReport === null) {
+                    throw new InvalidArgumentException('Todavía no existe un reporte rival para confirmar.');
+                }
+                $homeScore = $oppositeReport->home_score;
+                $awayScore = $oppositeReport->away_score;
+            }
+            $this->matchResultService->validateScores($lockedMatch, $homeScore, $awayScore, GameMatchStatus::SUBMITTED->value);
 
             try {
                 /** @var MatchResultReport $report */
@@ -115,7 +124,7 @@ class MatchResultReportService
                     'winner_entry_id' => null,
                 ]);
 
-                return $report->fresh(['user', 'player']);
+                return $this->finish($lockedMatch, $before, 'report_submitted', $user, $report);
             }
 
             if ($report->hasSameScoresAs($oppositeReport)) {
@@ -140,7 +149,7 @@ class MatchResultReportService
                     'validated_by' => $user->id,
                 ]);
 
-                return $report->fresh(['user', 'player']);
+                return $this->finish($lockedMatch, $before, 'reports_agreed', $user, $report);
             }
 
             $report->update([
@@ -160,8 +169,15 @@ class MatchResultReportService
                 'validated_by' => null,
             ]);
 
-            return $report->fresh(['user', 'player']);
+            return $this->finish($lockedMatch, $before, 'reports_disagreed', $user, $report);
         });
+    }
+
+    private function finish(GameMatch $match, array $before, string $event, User $user, MatchResultReport $report): MatchResultReport
+    {
+        $this->revisions->append($match, $before, $event, $user, ['report_id' => (int) $report->id]);
+
+        return $report->load(['user', 'player']);
     }
 
     protected function assertMatchAllowsReports(GameMatch $match): void

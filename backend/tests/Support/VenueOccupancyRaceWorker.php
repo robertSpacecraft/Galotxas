@@ -16,6 +16,7 @@ use App\Services\VenueOccupancyService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\AdministrativeMatchPrecondition;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 
@@ -71,8 +72,7 @@ try {
                         $payload['status'],
                         null,
                         null,
-                        User::query()->findOrFail((int) $payload['admin_id']),
-                    );
+                        User::query()->findOrFail((int) $payload['admin_id']), writePrecondition: AdministrativeMatchPrecondition::for($match));
 
                     return ['status' => 'ok', 'match_id' => $updated->id];
                 })(),
@@ -154,7 +154,19 @@ try {
         }
     };
 
-    if ($action === 'delete_venue') {
+    if ($action === 'admin_update') {
+        $held = false;
+        DB::listen(function ($event) use (&$held, $signal, $wait, $holdAfterAction): void {
+            if (! $held && str_starts_with($event->sql, 'update `game_matches`')) {
+                $held = true;
+                $signal('acted');
+                if ($holdAfterAction === '1') {
+                    $wait('release');
+                }
+            }
+        });
+        $runAction();
+    } elseif ($action === 'delete_venue') {
         $runAction();
     } else {
         if (in_array($action, ['generate_league', 'generate_cup', 'generate_cup_finals'], true)) {

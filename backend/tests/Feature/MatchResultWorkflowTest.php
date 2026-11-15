@@ -6,9 +6,11 @@ use App\Models\GameMatch;
 use App\Models\MatchResultReport;
 use App\Models\User;
 use App\Services\CompetitionWithdrawalGuard;
+use App\Services\GameMatchResultRevisionWriter;
 use App\Services\MatchParticipantTransaction;
 use App\Services\MatchResultReportService;
 use App\Services\MatchResultService;
+use App\Services\MatchWritePrecondition;
 use App\Services\VenueOccupancyService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use RuntimeException;
@@ -334,7 +336,7 @@ class MatchResultWorkflowTest extends TestCase
         [$match, $homePlayer, $awayPlayer] = $this->createSinglesResultMatch();
         app(MatchResultReportService::class)->submitReport($match, $homePlayer->user, 10, 7);
 
-        $failingResultService = new class(app(CompetitionWithdrawalGuard::class), app(VenueOccupancyService::class)) extends MatchResultService
+        $failingResultService = new class(app(CompetitionWithdrawalGuard::class), app(VenueOccupancyService::class), app(GameMatchResultRevisionWriter::class), app(MatchParticipantTransaction::class), app(MatchWritePrecondition::class)) extends MatchResultService
         {
             public function resolveWinnerEntryId(GameMatch $match, int $homeScore, int $awayScore): int
             {
@@ -345,6 +347,7 @@ class MatchResultWorkflowTest extends TestCase
             $failingResultService,
             app(CompetitionWithdrawalGuard::class),
             app(MatchParticipantTransaction::class),
+            app(GameMatchResultRevisionWriter::class),
         );
 
         try {

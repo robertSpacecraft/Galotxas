@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\ScheduleGenerationException;
 use App\Exceptions\VenueOccupancyConflictException;
 use App\Models\Category;
 use App\Models\CategoryEntry;
@@ -178,7 +179,7 @@ class VenueOccupancyConcurrencyTest extends TestCase
         );
         $this->assertSame('ok', $winner['status']);
         $this->assertSame('exception', $loser['status']);
-        $this->assertSame(\RuntimeException::class, $loser['class']);
+        $this->assertSame(ScheduleGenerationException::class, $loser['class']);
         $this->assertSame(0, $second->rounds()->count());
         $this->assertSame(45, GameMatch::query()->count());
     }
@@ -401,7 +402,7 @@ class VenueOccupancyConcurrencyTest extends TestCase
         );
         $this->assertSame('ok', $winner['status'], json_encode($winner));
         $this->assertSame('exception', $loser['status']);
-        $this->assertSame(\RuntimeException::class, $loser['class']);
+        $this->assertSame(ScheduleGenerationException::class, $loser['class']);
         $this->assertStringContainsString('No hay pistas permitidas libres para Final', $loser['message']);
         $this->assertSame(1, GameMatch::where('venue_id', $required->id)->where('scheduled_date', '2026-09-11 20:00:00')->count());
         $this->assertSame(3, $first->rounds()->count());

@@ -9,7 +9,6 @@ use App\Models\Round;
 use App\Models\User;
 use App\Models\Venue;
 use App\Services\MatchParticipantTransaction;
-use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
@@ -527,20 +526,29 @@ class MatchParticipantConcurrencyTest extends TestCase
             'home_entry_id' => $b['entries'][0]->id, 'away_entry_id' => $b['entries'][1]->id,
             'scheduled_date' => null, 'venue_id' => null, 'status' => 'scheduled',
         ]);
-        $sets = [];
-        DB::listen(function (QueryExecuted $query) use (&$sets): void {
-            if (str_starts_with($query->sql, 'SET TRANSACTION')) {
-                $sets[] = $query->sql;
+        $config = config('database.connections.mariadb');
+        $recordingPdo = new class("mysql:host={$config['host']};dbname={$config['database']}", $config['username'], $config['password']) extends \PDO
+        {
+            public array $sets = [];
+
+            public function exec(string $statement): int|false
+            {
+                if (str_starts_with($statement, 'SET TRANSACTION')) {
+                    $this->sets[] = $statement;
+                }
+
+                return parent::exec($statement);
             }
-        });
+        };
+        DB::connection()->setPdo($recordingPdo);
         $default = DB::selectOne('SELECT @@SESSION.tx_isolation AS value')->value;
         CompetitionWriterActions::run($this->writerPayload($a, 'report'));
-        $this->assertSame(['SET TRANSACTION ISOLATION LEVEL READ COMMITTED'], $sets);
+        $this->assertSame(['SET TRANSACTION ISOLATION LEVEL READ COMMITTED'], $recordingPdo->sets);
         $this->assertSame($default, DB::selectOne('SELECT @@SESSION.tx_isolation AS value')->value);
-        $sets = [];
+        $recordingPdo->sets = [];
         DB::beginTransaction();
         CompetitionWriterActions::run($this->writerPayload($b, 'report'));
-        $this->assertSame([], $sets);
+        $this->assertSame([], $recordingPdo->sets);
         $this->assertSame(1, DB::transactionLevel());
         DB::rollBack();
         $this->assertDatabaseMissing('match_result_reports', ['game_match_id' => $b['match']->id]);

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\GameMatchStatus;
 use App\Enums\OfficialResultMutationImpact;
+use App\Exceptions\ScheduleGenerationException;
 use App\Models\Category;
 use App\Models\CategoryOfficialResult;
 use App\Models\Championship;
@@ -13,7 +14,6 @@ use App\Services\Ranking\BuildCategoryRankingService;
 use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
 
 class GenerateCupService
 {
@@ -37,7 +37,7 @@ class GenerateCupService
             $ranking = $this->rankingService->build($category);
 
             if ($ranking->count() < 4) {
-                throw new RuntimeException('No hay suficientes participantes para generar la copa. Se necesitan al menos 4.');
+                throw new ScheduleGenerationException('No hay suficientes participantes para generar la copa. Se necesitan al menos 4.');
             }
 
             $top4 = $ranking->take(4)->values();
@@ -100,7 +100,7 @@ class GenerateCupService
                 ->first();
 
             if (! $semiRound) {
-                throw new RuntimeException('No existen semifinales.');
+                throw new ScheduleGenerationException('No existen semifinales.');
             }
 
             $matches = $structure['matches']
@@ -109,7 +109,7 @@ class GenerateCupService
                 ->values();
 
             if ($matches->count() !== 2) {
-                throw new RuntimeException('Las semifinales no están correctamente definidas.');
+                throw new ScheduleGenerationException('Las semifinales no están correctamente definidas.');
             }
 
             $validated = $matches->filter(function ($match) {
@@ -119,7 +119,7 @@ class GenerateCupService
             });
 
             if ($validated->count() !== 2) {
-                throw new RuntimeException('Las semifinales deben estar validadas antes de generar la final.');
+                throw new ScheduleGenerationException('Las semifinales deben estar validadas antes de generar la final.');
             }
 
             $winners = [];
@@ -127,7 +127,7 @@ class GenerateCupService
 
             foreach ($validated as $match) {
                 if ($match->home_score === $match->away_score) {
-                    throw new RuntimeException('Las semifinales no pueden terminar en empate.');
+                    throw new ScheduleGenerationException('Las semifinales no pueden terminar en empate.');
                 }
 
                 if ($match->home_score > $match->away_score) {
@@ -154,7 +154,7 @@ class GenerateCupService
             $venues = $this->occupancy->lockAllVenues();
             $courts = $this->schedule->finalCourts($category, $championship->type);
             if (count($courts) === 1 && $venues->where('court_number', $courts[0])->isEmpty()) {
-                throw new RuntimeException("Falta la pista {$courts[0]} obligatoria para la Final. Configura su número de pista.");
+                throw new ScheduleGenerationException("Falta la pista {$courts[0]} obligatoria para la Final. Configura su número de pista.");
             }
             // Replacement is transactional: old fixtures do not block their own
             // allocation, and any failure restores both old rounds and matches.
@@ -215,7 +215,7 @@ class GenerateCupService
                 $locked = $this->mutationGuard->lockAndGuard($category, OfficialResultMutationImpact::CUP_DECISIVE)->category;
                 if (CategoryOfficialResult::query()->where('category_id', $locked->id)->cup()
                     ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) {
-                    throw new RuntimeException('No se puede regenerar o eliminar la Copa: existe historial de resultados oficiales de Copa.');
+                    throw new ScheduleGenerationException('No se puede regenerar o eliminar la Copa: existe historial de resultados oficiales de Copa.');
                 }
                 $structure = $this->locks->lockRoundsAndMatches([$locked->id]);
                 $mutation($locked, $championship, $structure);
@@ -231,13 +231,13 @@ class GenerateCupService
             if ($match->status !== GameMatchStatus::SCHEDULED
                 || $match->home_score !== null || $match->away_score !== null
                 || $match->winner_entry_id !== null || $match->submitted_by !== null || $match->validated_by !== null) {
-                throw new RuntimeException('No se puede reemplazar o eliminar la Copa: hay resultados o cambios de estado con historia que debe conservarse.');
+                throw new ScheduleGenerationException('No se puede reemplazar o eliminar la Copa: hay resultados o cambios de estado con historia que debe conservarse.');
             }
         }
         foreach (['match_result_reports', 'match_reschedule_requests'] as $table) {
             if (DB::table($table)->whereIn('game_match_id', $matches->modelKeys())
                 ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) {
-                throw new RuntimeException('No se puede reemplazar o eliminar la Copa: hay informes de resultado o solicitudes de reprogramación.');
+                throw new ScheduleGenerationException('No se puede reemplazar o eliminar la Copa: hay informes de resultado o solicitudes de reprogramación.');
             }
         }
     }
@@ -246,7 +246,7 @@ class GenerateCupService
     {
         $slots = array_slice($this->occupancy->availableSlots($candidates), 0, $required);
         if (count($slots) < $required) {
-            throw new RuntimeException("No hay pistas permitidas libres para {$stage} en el viernes reservado de Copa. Revisa la ocupación y los números de pista.");
+            throw new ScheduleGenerationException("No hay pistas permitidas libres para {$stage} en el viernes reservado de Copa. Revisa la ocupación y los números de pista.");
         }
         foreach ($slots as $slot) {
             $this->timePolicy->assertCanonicalStart($slot['scheduled_at']);

@@ -3,12 +3,15 @@
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Enums\GameMatchStatus;
+use App\Exceptions\ResultRevisionIntegrityException;
+use App\Exceptions\StaleMatchWritePreconditionException;
 use App\Http\Controllers\Concerns\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\MatchResource;
 use App\Http\Resources\MatchResultReportResource;
 use App\Models\GameMatch;
 use App\Services\MatchResultService;
+use App\Services\MatchWritePrecondition;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
@@ -17,48 +20,28 @@ class MatchController extends Controller
 {
     use ApiResponse;
 
-    public function underReview(): JsonResponse
-    {
-        $matches = GameMatch::query()
-            ->where('status', GameMatchStatus::UNDER_REVIEW->value)
-            ->with([
-                'homeEntry.player',
-                'homeEntry.team.players',
-                'awayEntry.player',
-                'awayEntry.team.players',
-                'winnerEntry.player',
-                'winnerEntry.team.players',
-                'venue',
-                'round.category.championship.season',
-                'resultReports.user',
-                'resultReports.player',
-                'submittedBy',
-                'validatedBy',
-            ])
-            ->orderByDesc('scheduled_date')
-            ->get();
+    private const RELATIONS = [
+        'homeEntry.player.user', 'homeEntry.team.players.user',
+        'awayEntry.player.user', 'awayEntry.team.players.user',
+        'winnerEntry.player.user', 'winnerEntry.team.players.user', 'venue',
+        'round.category.championship.season', 'resultReports.user', 'resultReports.player',
+        'submittedBy', 'validatedBy',
+    ];
 
-        return $this->successResponse(
-            MatchResource::collection($matches)
-        );
+    public function underReview(MatchWritePrecondition $preconditions): JsonResponse
+    {
+        $ids = GameMatch::query()->where('status', GameMatchStatus::UNDER_REVIEW->value)
+            ->orderByDesc('scheduled_date')->pluck('id');
+        $forms = $preconditions->forms($ids, self::RELATIONS);
+        $matches = $ids->map(fn ($id) => $forms->get($id)?->match)->filter()
+            ->filter(fn ($match) => $match->status === GameMatchStatus::UNDER_REVIEW)->values();
+
+        return $this->successResponse(MatchResource::collection($matches));
     }
 
-    public function showConflict(GameMatch $gameMatch): JsonResponse
+    public function showConflict(GameMatch $gameMatch, MatchWritePrecondition $preconditions): JsonResponse
     {
-        $gameMatch->load([
-            'homeEntry.player',
-            'homeEntry.team.players',
-            'awayEntry.player',
-            'awayEntry.team.players',
-            'winnerEntry.player',
-            'winnerEntry.team.players',
-            'venue',
-            'round.category.championship.season',
-            'resultReports.user',
-            'resultReports.player',
-            'submittedBy',
-            'validatedBy',
-        ]);
+        $gameMatch = $preconditions->form($gameMatch->id, self::RELATIONS)->match;
 
         return $this->successResponse([
             'match' => new MatchResource($gameMatch),
@@ -73,6 +56,7 @@ class MatchController extends Controller
         MatchResultService $matchResultService
     ): JsonResponse {
         $validated = $request->validate([
+            'write_precondition' => MatchWritePrecondition::RULES,
             'home_score' => ['required', 'integer', 'min:0'],
             'away_score' => ['required', 'integer', 'min:0'],
         ]);
@@ -82,26 +66,14 @@ class MatchController extends Controller
                 $gameMatch,
                 $validated['home_score'],
                 $validated['away_score'],
-                $request->user()
+                $request->user(),
+                $validated['write_precondition'],
             );
         } catch (InvalidArgumentException $exception) {
-            return $this->errorResponse($exception->getMessage());
+            return $this->errorResponse($exception->getMessage(), status: $exception instanceof StaleMatchWritePreconditionException || $exception instanceof ResultRevisionIntegrityException ? 409 : 422);
         }
 
-        $gameMatch->load([
-            'homeEntry.player',
-            'homeEntry.team.players',
-            'awayEntry.player',
-            'awayEntry.team.players',
-            'winnerEntry.player',
-            'winnerEntry.team.players',
-            'venue',
-            'round.category.championship.season',
-            'resultReports.user',
-            'resultReports.player',
-            'submittedBy',
-            'validatedBy',
-        ]);
+        $gameMatch = app(MatchWritePrecondition::class)->form($gameMatch->id, self::RELATIONS)->match;
 
         return $this->successResponse(
             [
@@ -117,29 +89,19 @@ class MatchController extends Controller
         GameMatch $gameMatch,
         MatchResultService $matchResultService
     ): JsonResponse {
+        $validated = $request->validate(['write_precondition' => MatchWritePrecondition::RULES]);
+
         try {
             $gameMatch = $matchResultService->validateExistingResult(
                 $gameMatch,
-                $request->user()
+                $request->user(),
+                $validated['write_precondition'],
             );
         } catch (InvalidArgumentException $exception) {
-            return $this->errorResponse($exception->getMessage());
+            return $this->errorResponse($exception->getMessage(), status: $exception instanceof StaleMatchWritePreconditionException || $exception instanceof ResultRevisionIntegrityException ? 409 : 422);
         }
 
-        $gameMatch->load([
-            'homeEntry.player',
-            'homeEntry.team.players',
-            'awayEntry.player',
-            'awayEntry.team.players',
-            'winnerEntry.player',
-            'winnerEntry.team.players',
-            'venue',
-            'round.category.championship.season',
-            'resultReports.user',
-            'resultReports.player',
-            'submittedBy',
-            'validatedBy',
-        ]);
+        $gameMatch = app(MatchWritePrecondition::class)->form($gameMatch->id, self::RELATIONS)->match;
 
         return $this->successResponse(
             [

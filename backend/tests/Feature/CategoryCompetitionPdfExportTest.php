@@ -17,13 +17,15 @@ use App\Models\Venue;
 use App\Services\CompetitionExport\BuildCategoryCompetitionExportDocumentService;
 use App\Services\CompetitionExport\RenderCategoryCompetitionPdfService;
 use Carbon\CarbonImmutable;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\File;
+use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\TestCase;
 
 class CategoryCompetitionPdfExportTest extends TestCase
 {
-    use RefreshDatabase;
+    use CleansTruncatedDatabase;
+    use DatabaseTruncation;
 
     protected function setUp(): void
     {

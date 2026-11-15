@@ -42,7 +42,10 @@ export const useConflicts = () => {
     try {
       setActionLoading(true);
       setError(null);
-      await api.post(`/admin/matches/${matchId}/resolve-conflict`, params);
+      await api.post(`/admin/matches/${matchId}/resolve-conflict`, {
+        ...params,
+        write_precondition: selectedConflictData?.details?.match?.write_precondition,
+      });
       // Clear selection and refresh list after resolution
       setSelectedConflictData(null);
       await fetchConflicts();

@@ -30,14 +30,17 @@ use App\Services\OfficialResultMutationGuard;
 use App\Services\OfficialResultProtectedDeletionService;
 use Carbon\Carbon;
 use Illuminate\Database\Events\QueryExecuted;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\CleansTruncatedDatabase;
+use Tests\Support\AdministrativeMatchPrecondition;
 use Tests\TestCase;
 
 class OfficialResultMutationGuardTest extends TestCase
 {
-    use RefreshDatabase;
+    use CleansTruncatedDatabase;
+    use DatabaseTruncation;
 
     public function test_common_lock_is_transactional_and_orders_league_before_cup_deterministically(): void
     {
@@ -190,8 +193,7 @@ class OfficialResultMutationGuardTest extends TestCase
                 'scheduled',
                 null,
                 null,
-                User::factory()->admin()->create(),
-            );
+                User::factory()->admin()->create(), writePrecondition: AdministrativeMatchPrecondition::for($match));
         } finally {
             $this->assertEquals($originalDate, $match->fresh()->scheduled_date);
         }
@@ -218,8 +220,7 @@ class OfficialResultMutationGuardTest extends TestCase
             'scheduled',
             null,
             null,
-            User::factory()->admin()->create(),
-        );
+            User::factory()->admin()->create(), writePrecondition: AdministrativeMatchPrecondition::for($match));
 
         $this->assertSame('2026-10-10 18:00:00', $match->fresh()->scheduled_date->format('Y-m-d H:i:s'));
     }
@@ -239,8 +240,7 @@ class OfficialResultMutationGuardTest extends TestCase
             'scheduled',
             null,
             null,
-            User::factory()->admin()->create(),
-        );
+            User::factory()->admin()->create(), writePrecondition: AdministrativeMatchPrecondition::for($match));
     }
 
     public function test_blade_match_writer_shows_domain_message_and_does_not_mutate(): void
@@ -252,6 +252,7 @@ class OfficialResultMutationGuardTest extends TestCase
 
         $this->actingAs($admin)
             ->patch(route('admin.categories.matches.update', [$category, $match]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'scheduled_date' => '2026-10-11',
                 'scheduled_time' => '19:00',
                 'venue_id' => $venue->id,
@@ -277,7 +278,7 @@ class OfficialResultMutationGuardTest extends TestCase
         $admin = User::factory()->admin()->create();
 
         $this->actingAs($admin)
-            ->postJson("/api/v1/admin/matches/{$match->id}/validate-result")
+            ->postJson("/api/v1/admin/matches/{$match->id}/validate-result", ['write_precondition' => AdministrativeMatchPrecondition::for($match)])
             ->assertConflict()
             ->assertExactJson([
                 'message' => OfficialResultMutationBlockedException::MESSAGE,

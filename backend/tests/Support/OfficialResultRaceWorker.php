@@ -14,6 +14,7 @@ use App\Services\ReopenLeagueResultService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\AdministrativeMatchPrecondition;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 
@@ -60,7 +61,7 @@ $outcome = null;
 try {
     $signal('started');
 
-    DB::transaction(function () use (
+    $runAction = function () use (
         $action,
         $categoryId,
         $matchId,
@@ -72,12 +73,12 @@ try {
         &$outcome,
     ): void {
         $signal('before_lock');
-        app(OfficialResultLockService::class)
-            ->lockCategoryAndCurrentOfficialResults((int) $categoryId);
-        $signal('locked');
-
-        if ($waitBeforeAction === '1') {
-            $wait('proceed');
+        if (! in_array($action, ['writer', 'cup_writer', 'seed_writer'], true)) {
+            app(OfficialResultLockService::class)->lockCategoryAndCurrentOfficialResults((int) $categoryId);
+            $signal('locked');
+            if ($waitBeforeAction === '1') {
+                $wait('proceed');
+            }
         }
 
         try {
@@ -102,8 +103,7 @@ try {
                         GameMatchStatus::VALIDATED->value,
                         10,
                         8,
-                        $actor,
-                    );
+                        $actor, writePrecondition: AdministrativeMatchPrecondition::for($match));
                 })(),
                 'seed_writer' => (function () use ($matchId, $categoryId, $actor) {
                     $match = GameMatch::query()->findOrFail((int) $matchId);
@@ -117,8 +117,7 @@ try {
                         GameMatchStatus::VALIDATED->value,
                         $homeWon ? 8 : 10,
                         $homeWon ? 10 : 8,
-                        $actor,
-                    );
+                        $actor, writePrecondition: AdministrativeMatchPrecondition::for($match));
                 })(),
                 default => throw new InvalidArgumentException("Acción de carrera desconocida: {$action}"),
             };
@@ -143,7 +142,30 @@ try {
         if ($holdAfterAction === '1') {
             $wait('release');
         }
-    });
+    };
+    if (in_array($action, ['writer', 'cup_writer', 'seed_writer'], true)) {
+        $locked = false;
+        $acted = false;
+        DB::listen(function ($event) use (&$locked, &$acted, $signal, $wait, $waitBeforeAction, $holdAfterAction): void {
+            if (! $locked && str_contains($event->sql, 'from `categories`') && str_contains($event->sql, 'for update')) {
+                $locked = true;
+                $signal('locked');
+                if ($waitBeforeAction === '1') {
+                    $wait('proceed');
+                }
+            }
+            if (! $acted && str_starts_with($event->sql, 'insert into `game_match_result_revisions`')) {
+                $acted = true;
+                $signal('acted');
+                if ($holdAfterAction === '1') {
+                    $wait('release');
+                }
+            }
+        });
+        $runAction();
+    } else {
+        DB::transaction($runAction);
+    }
 } catch (Throwable $exception) {
     $outcome = [
         'status' => 'harness_error',

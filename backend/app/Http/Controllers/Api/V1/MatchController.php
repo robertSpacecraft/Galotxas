@@ -289,64 +289,14 @@ class MatchController extends Controller
     ): JsonResponse {
         $validated = $request->validated();
 
-        $gameMatch->load([
-            'homeEntry.player.user',
-            'homeEntry.team.players.user',
-            'awayEntry.player.user',
-            'awayEntry.team.players.user',
-            'resultReports.user',
-            'resultReports.player.user',
-        ]);
-
-        $user = $request->user();
-        $player = $user?->player;
-
-        if (! $player) {
-            return $this->errorResponse('El usuario autenticado no tiene un perfil de jugador asociado.');
-        }
-
-        $userSide = $this->resolvePlayerSide($gameMatch, $player);
-
-        if ($userSide === null) {
-            return $this->errorResponse('El jugador no participa en este partido.');
-        }
-
-        $myReport = $gameMatch->resultReports
-            ->first(fn ($report) => $report->side === $userSide
-                && (int) $report->player_id === (int) $player->id
-            );
-
-        if ($myReport !== null) {
-            return $this->errorResponse('Ya has enviado un reporte para este partido.');
-        }
-
-        $sameSideReportByTeammate = $gameMatch->resultReports
-            ->first(fn ($report) => $report->side === $userSide
-                && (int) $report->player_id !== (int) $player->id
-            );
-
-        if ($sameSideReportByTeammate !== null) {
-            return $this->errorResponse('Tu lado ya ha enviado un reporte para este partido.');
-        }
-
-        $oppositeSide = $userSide === MatchResultReportSide::HOME
-            ? MatchResultReportSide::AWAY
-            : MatchResultReportSide::HOME;
-
-        $oppositeReport = $gameMatch->resultReports
-            ->first(fn ($report) => $report->side === $oppositeSide);
-
-        if ($oppositeReport === null) {
-            return $this->errorResponse('Todavía no existe un reporte rival para confirmar.');
-        }
-
         try {
             $report = $matchResultReportService->submitReport(
                 $gameMatch,
-                $user,
-                (int) $oppositeReport->home_score,
-                (int) $oppositeReport->away_score,
-                $validated['comment'] ?? null
+                $request->user(),
+                null,
+                null,
+                $validated['comment'] ?? null,
+                confirmOpposite: true,
             );
         } catch (InvalidArgumentException $exception) {
             return $this->errorResponse($exception->getMessage());

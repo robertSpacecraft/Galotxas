@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\ChampionshipRegistrationStatus;
 use App\Enums\ChampionshipStatus;
 use App\Enums\ChampionshipType;
+use App\Http\Controllers\Concerns\HandlesScheduleMutationErrors;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreChampionshipRequest;
 use App\Http\Requests\Admin\UpdateChampionshipRequest;
@@ -15,13 +16,11 @@ use App\Services\ChampionshipMutationService;
 use App\Services\GenerateLeagueScheduleService;
 use App\Services\OfficialResultProtectedDeletionService;
 use App\Services\Ranking\BuildChampionshipRankingService;
-use DomainException;
-use Illuminate\Database\QueryException;
-use InvalidArgumentException;
-use RuntimeException;
 
 class ChampionshipController extends Controller
 {
+    use HandlesScheduleMutationErrors;
+
     public function index()
     {
         $championships = Championship::with('season')
@@ -87,12 +86,8 @@ class ChampionshipController extends Controller
     {
         try {
             $service->generate($championship);
-        } catch (QueryException $exception) {
-            report($exception);
-
-            return back()->with('error', 'No se pudo guardar el calendario completo. Reintenta la operación; si persiste, revisa la integridad de los datos.');
-        } catch (DomainException|InvalidArgumentException|RuntimeException $exception) {
-            return back()->with('error', $exception->getMessage());
+        } catch (\Throwable $exception) {
+            return $this->scheduleMutationError($exception);
         }
 
         return back()->with('success', 'Calendario de liga del campeonato generado correctamente.');

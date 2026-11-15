@@ -1452,6 +1452,17 @@ UPDATE`, también en reintentos; eso no elimina el límite de la modalidad.
 
 ### Protección de writers tras la retirada (G0.2c)
 
+**Ampliación local G0.3-B2.c2b etapa 2:** los writers de resultados, reportes y
+retirada añaden revisión atómica y los consumidores administrativos exigen D1;
+D2 preserva autoría en calendario puro. `updateFromAdmin` exige raíz RC propia.
+El wrapper compartido comprueba continuidad del PDO tras BEGIN, superando para
+sus llamadores la limitación de reconnect histórica descrita más abajo. Otros
+errores SQL anidados invalidan ahora la unidad externa y los fallos de conexión
+conservan su incertidumbre; no se presentan como conflicto deportivo. No cambia
+el contrato de los otros writers que conservan wrappers propios. Contrato
+vigente, cobertura, límites y pruebas: [documento 38](38-result-revision-writers.md).
+La retirada continúa sin llamador operacional y no se activan E6/P1/P2 ni c3.
+
 Implementada localmente, pendiente de revisión independiente. La retirada sigue
 sin ruta, API, comando, job ni llamador operacional. No hay migraciones nuevas
 ni cambios de lectores, rankings o presentación.

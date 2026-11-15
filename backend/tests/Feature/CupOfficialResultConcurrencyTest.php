@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
 use Tests\Concerns\CreatesOfficialCupFixture;
+use Tests\Support\AdministrativeMatchPrecondition;
 use Tests\TestCase;
 
 class CupOfficialResultConcurrencyTest extends TestCase
@@ -174,8 +175,7 @@ class CupOfficialResultConcurrencyTest extends TestCase
         $this->expectException(OfficialResultMutationBlockedException::class);
         app(MatchResultService::class)->validateExistingResult(
             $fixture['matches']->first(),
-            $actor,
-        );
+            $actor, writePrecondition: AdministrativeMatchPrecondition::for($fixture['matches']->first()));
     }
 
     public function test_participants_remain_blocked_by_league_after_reopening_cup(): void

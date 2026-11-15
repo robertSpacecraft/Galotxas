@@ -9,16 +9,19 @@ use App\Models\User;
 use App\Services\MatchResultService;
 use App\Services\Ranking\BuildCategoryRankingService;
 use Illuminate\Database\Events\QueryExecuted;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
+use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesMatchResultWorkflow;
+use Tests\Support\AdministrativeMatchPrecondition;
 use Tests\TestCase;
 
 class AdminMatchConflictResolutionTest extends TestCase
 {
+    use CleansTruncatedDatabase;
     use CreatesMatchResultWorkflow;
-    use RefreshDatabase;
+    use DatabaseTruncation;
 
     public function test_admin_resolves_conflict_preserves_reports_and_updates_ranking(): void
     {
@@ -42,6 +45,7 @@ class AdminMatchConflictResolutionTest extends TestCase
         $admin = User::factory()->admin()->create();
         $response = $this->actingAs($admin)
             ->postJson("/api/v1/admin/matches/{$match->id}/resolve-conflict", [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'home_score' => 10,
                 'away_score' => 7,
             ]);
@@ -95,6 +99,7 @@ class AdminMatchConflictResolutionTest extends TestCase
 
         $this->actingAs($user)
             ->postJson("/api/v1/admin/matches/{$match->id}/resolve-conflict", [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'home_score' => 10,
                 'away_score' => 7,
             ])
@@ -194,6 +199,7 @@ class AdminMatchConflictResolutionTest extends TestCase
             ->assertForbidden();
         $this->actingAs($normalUser)
             ->post(route('admin.match-conflicts.resolve', $match), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'home_score' => 10,
                 'away_score' => 7,
             ])
@@ -219,6 +225,7 @@ class AdminMatchConflictResolutionTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.match-conflicts.resolve', $match), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'home_score' => 10,
                 'away_score' => 8,
             ])
@@ -267,6 +274,7 @@ class AdminMatchConflictResolutionTest extends TestCase
         $this->actingAs($admin)
             ->from(route('admin.match-conflicts.show', $match))
             ->post(route('admin.match-conflicts.resolve', $match), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'home_score' => -1,
                 'away_score' => 7,
             ])
@@ -276,6 +284,7 @@ class AdminMatchConflictResolutionTest extends TestCase
         $this->actingAs($admin)
             ->from(route('admin.match-conflicts.show', $match))
             ->post(route('admin.match-conflicts.resolve', $match), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'home_score' => 9,
                 'away_score' => 7,
             ])
@@ -285,6 +294,7 @@ class AdminMatchConflictResolutionTest extends TestCase
         $this->actingAs($admin)
             ->from(route('admin.match-conflicts.show', $match))
             ->post(route('admin.match-conflicts.resolve', $match), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'home_score' => 10,
                 'away_score' => 10,
             ])
@@ -310,6 +320,7 @@ class AdminMatchConflictResolutionTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.match-conflicts.resolve', $scheduledMatch), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($scheduledMatch),
                 'home_score' => 10,
                 'away_score' => 7,
             ])
@@ -318,6 +329,7 @@ class AdminMatchConflictResolutionTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.match-conflicts.resolve', $conflictMatch), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($conflictMatch),
                 'home_score' => 10,
                 'away_score' => 8,
             ])
@@ -325,6 +337,7 @@ class AdminMatchConflictResolutionTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.match-conflicts.resolve', $conflictMatch), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($conflictMatch),
                 'home_score' => 7,
                 'away_score' => 10,
             ])
@@ -362,7 +375,7 @@ class AdminMatchConflictResolutionTest extends TestCase
         });
 
         try {
-            app(MatchResultService::class)->resolveConflict($match, 10, 8, $admin);
+            app(MatchResultService::class)->resolveConflict($match, 10, 8, $admin, writePrecondition: AdministrativeMatchPrecondition::for($match));
             $this->fail('La resolución debía fallar después de actualizar el partido.');
         } catch (RuntimeException $exception) {
             $this->assertSame('Fallo de persistencia simulado.', $exception->getMessage());
@@ -402,6 +415,7 @@ class AdminMatchConflictResolutionTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.match-conflicts.resolve', $match), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'home_score' => 12,
                 'away_score' => 9,
             ])

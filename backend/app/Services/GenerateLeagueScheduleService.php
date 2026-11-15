@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\OfficialResultMutationImpact;
+use App\Exceptions\ScheduleGenerationException;
 use App\Models\Category;
 use App\Models\CategoryOfficialResult;
 use App\Models\Championship;
@@ -11,7 +12,6 @@ use App\Models\Round;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
 
 class GenerateLeagueScheduleService
 {
@@ -40,13 +40,13 @@ class GenerateLeagueScheduleService
                 ->where('championship_id', $championship->id)
                 ->orderBy('id')->lockForUpdate()->get();
             if ($categories->isEmpty()) {
-                throw new RuntimeException('El campeonato no tiene categorías para generar la liga.');
+                throw new ScheduleGenerationException('El campeonato no tiene categorías para generar la liga.');
             }
             $ids = $categories->modelKeys();
             $this->mutationGuard->lockAndGuardCategories($ids, OfficialResultMutationImpact::LEAGUE_STRUCTURE);
             if (CategoryOfficialResult::query()->whereIn('category_id', $ids)
                 ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) {
-                throw new RuntimeException('No se puede regenerar la liga: existe historial de resultados oficiales.');
+                throw new ScheduleGenerationException('No se puede regenerar la liga: existe historial de resultados oficiales.');
             }
             $structure = $this->locks->lockRoundsAndMatches($ids);
             $participants = $this->locks->lockEntriesAndTeams($ids);
@@ -59,10 +59,10 @@ class GenerateLeagueScheduleService
                     ->where('status', 'approved')->sortBy('id')->values();
                 $this->withdrawals->assertEntriesWritable($entries->modelKeys());
                 if ($entries->count() < 2 || $entries->count() > 10) {
-                    throw new RuntimeException("La categoría {$category->id} debe tener entre 2 y 10 participantes aprobados para generar la liga.");
+                    throw new ScheduleGenerationException("La categoría {$category->id} debe tener entre 2 y 10 participantes aprobados para generar la liga.");
                 }
                 if ($category->age_group === null) {
-                    throw new RuntimeException("Clasifica el grupo de edad de la categoría {$category->id} antes de generar la liga.");
+                    throw new ScheduleGenerationException("Clasifica el grupo de edad de la categoría {$category->id} antes de generar la liga.");
                 }
                 $rounds[$category->id] = $this->buildRoundRobinPairings($entries);
                 $maxRounds = max($maxRounds, count($rounds[$category->id]));
@@ -77,7 +77,7 @@ class GenerateLeagueScheduleService
             foreach ($categories as $category) {
                 $normal = $this->courts->normalCourts($category, $championship->type);
                 if ($this->courts->isFirstMale($category) && $venues->whereIn('court_number', $normal)->isEmpty()) {
-                    throw new RuntimeException("Faltan pistas requeridas para la categoría {$category->id}: ".implode(', ', $normal).'. Configura sus números de pista.');
+                    throw new ScheduleGenerationException("Faltan pistas requeridas para la categoría {$category->id}: ".implode(', ', $normal).'. Configura sus números de pista.');
                 }
             }
 
@@ -98,8 +98,8 @@ class GenerateLeagueScheduleService
                 $slots = $this->occupancy->availableSlots($this->buildWeekendSlots($weekends[$week], $venues));
                 try {
                     $plan[$week] = $this->allocator->allocate($matches, $slots, $championship->type);
-                } catch (RuntimeException $exception) {
-                    throw new RuntimeException('Jornada '.($week + 1).': '.$exception->getMessage(), previous: $exception);
+                } catch (ScheduleGenerationException $exception) {
+                    throw new ScheduleGenerationException('Jornada '.($week + 1).': '.$exception->getMessage(), previous: $exception);
                 }
             }
 
@@ -137,20 +137,20 @@ class GenerateLeagueScheduleService
         if ($structure['rounds']->contains(fn ($round) => $round->type !== 'league'
             || ! in_array($round->phase, [null, 'league'], true)
             || ! in_array($round->stage, [null, 'matchday'], true))) {
-            throw new RuntimeException('No se puede regenerar la liga: existe Copa u otra estructura dependiente. Revisa el campeonato.');
+            throw new ScheduleGenerationException('No se puede regenerar la liga: existe Copa u otra estructura dependiente. Revisa el campeonato.');
         }
         foreach ($structure['matches'] as $match) {
             if ($match->status->value !== 'scheduled'
                 || $match->home_score !== null || $match->away_score !== null
                 || $match->winner_entry_id !== null || $match->submitted_by !== null || $match->validated_by !== null) {
-                throw new RuntimeException('No se puede regenerar la liga: hay resultados o cambios de estado con historia que debe conservarse.');
+                throw new ScheduleGenerationException('No se puede regenerar la liga: hay resultados o cambios de estado con historia que debe conservarse.');
             }
         }
         $matchIds = $structure['matches']->modelKeys();
         foreach (['match_result_reports', 'match_reschedule_requests'] as $table) {
             if (DB::table($table)->whereIn('game_match_id', $matchIds)
                 ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) {
-                throw new RuntimeException('No se puede regenerar la liga: hay informes de resultado o solicitudes de reprogramación.');
+                throw new ScheduleGenerationException('No se puede regenerar la liga: hay informes de resultado o solicitudes de reprogramación.');
             }
         }
     }

@@ -12,16 +12,18 @@ use App\Services\EvaluateLeagueOfficializationReadinessService;
 use App\Services\OfficializeLeagueResultService;
 use App\Services\OfficialResultSourceDigestService;
 use App\Services\ReopenLeagueResultService;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesOfficialLeagueFixture;
 use Tests\TestCase;
 
 class LeagueOfficializationWithdrawalTest extends TestCase
 {
+    use CleansTruncatedDatabase;
     use CreatesOfficialLeagueFixture;
-    use RefreshDatabase;
+    use DatabaseTruncation;
 
     #[DataProvider('withdrawalStates')]
     public function test_readiness_and_direct_officialization_reject_withdrawals_without_changing_evidence(string $type, string $state): void

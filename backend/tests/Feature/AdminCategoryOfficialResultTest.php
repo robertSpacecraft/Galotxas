@@ -14,15 +14,17 @@ use App\Services\ProfileDeclarationService;
 use App\Services\ReopenCupResultService;
 use App\Services\ReopenLeagueResultService;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesOfficialCupFixture;
 use Tests\TestCase;
 
 class AdminCategoryOfficialResultTest extends TestCase
 {
+    use CleansTruncatedDatabase;
     use CreatesOfficialCupFixture;
-    use RefreshDatabase;
+    use DatabaseTruncation;
 
     protected function setUp(): void
     {

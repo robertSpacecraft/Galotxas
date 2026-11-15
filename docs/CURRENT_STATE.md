@@ -244,14 +244,32 @@ diseño antes de implementar guards. Existe brecha con el código desplegado:
 no declarar producción conforme con E6 hasta verificar toda protección requerida
 por la evidencia realmente escrita y todos los puntos de borrado operacional.
 
-**G0.3-B2.c2b — etapa 1 CREATE-only: IMPLEMENTADA, AUDITADA Y VERIFICADA
-LOCALMENTE; pendiente de commit por el usuario.** La auditoría independiente
-no encontró BLOCKER/HIGH; su condición obligatoria de bootstrap E2E real quedó
-satisfecha con PASS. Sólo tabla vacía, ejecutor/journal y harness; sin writers,
-guards E6, tokens, P1/P2 o backfill activados. C2 permanece intacto en `d62626d`
-y Railway bloqueado. Contrato: [documento 37](37-result-revision-persistence.md).
-Evidencia y hashes: `05-testing.md`, c2b etapa 1 y remediación E2E. No se autoriza
-avanzar a las etapas siguientes ni se afirma que c2b esté commiteado.
+**G0.3-B2.c2b — etapa 1 CREATE-only: IMPLEMENTADA, AUDITADA Y COMMITEADA
+EN `25eaa15`.** La condición de bootstrap E2E real está satisfecha con PASS.
+Sólo tabla vacía, ejecutor/journal y harness en ese commit. Contrato:
+[documento 37](37-result-revision-persistence.md); evidencia en `05-testing.md`.
+C2 y los artefactos protegidos de etapa 1 permanecen intactos.
+
+**G0.3-B2.c2b — etapa 2: IMPLEMENTADA Y VERIFICADA LOCALMENTE**, desde
+`develop @ 25eaa15`, con D1/D2 APPROVED. Auditoría independiente recibida:
+GO WITH CONDITIONS, sin BLOCKER/HIGH; **M-1–M-5 confirmados RESOLVED** por
+auditoría diferencial. N-1 restaura mensajes accionables de calendario mediante
+excepciones de dominio tipadas; los fallos técnicos siguen siendo genéricos.
+El runner oficial plano, sin bootstrap diagnóstico, conserva **256 MB** y pasa
+**3.399 tests / 27.832 aserciones, exit 0**. Evidencia e intermitencia observada
+de una prueba de concurrencia (no se afirma corregida):
+`05-testing.md`. Frontend focal previo: 3 tests, ESLint y build PASS.
+Contrato, inventario y límite interino: [documento 38](38-result-revision-writers.md).
+GET/HEAD con cadena dañada devuelve 409 sin redirect/token. Regeneración o
+borrado de un partido revisado puede alcanzar la FK y recibe un error técnico
+genérico con rollback; el preflight y rechazo de dominio E6 se difieren a su
+etapa autorizada. E6 de contenedores, P1/P2 y c3 siguen PENDING.
+L-1: borrar contenedores con partidos revisados puede responder 500 por FK;
+la activación futura debe verificar APP_DEBUG=false. L-2: errores inesperados de
+Liga se reportan y no exponen mensajes arbitrarios. N-1 RESOLVED localmente;
+GO WITH CONDITIONS para commit por el seguimiento de aquella intermitencia,
+pendiente de revisión final del usuario. El cambio sigue sin preparar ni
+commit por el usuario. No es un checkpoint de traspaso ni autoriza remotos.
 
 Secuencia: c1 contrato → c2 esquema sólo de procedencia → c2b persistencia de
 revisiones/writer/protección de regeneración → c3 genesis/generación/

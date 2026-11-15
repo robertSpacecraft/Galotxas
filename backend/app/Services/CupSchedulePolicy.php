@@ -5,17 +5,17 @@ namespace App\Services;
 use App\Enums\CategoryAgeGroup;
 use App\Enums\CategoryGender;
 use App\Enums\ChampionshipType;
+use App\Exceptions\ScheduleGenerationException;
 use App\Models\Category;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
-use RuntimeException;
 
 class CupSchedulePolicy
 {
     public function finalHour(Category $category): int
     {
         if ($category->age_group === null) {
-            throw new RuntimeException("Clasifica el grupo de edad de la categoría {$category->id} antes de generar la Copa.");
+            throw new ScheduleGenerationException("Clasifica el grupo de edad de la categoría {$category->id} antes de generar la Copa.");
         }
 
         if ($category->age_group === CategoryAgeGroup::YOUTH) {
@@ -26,7 +26,7 @@ class CupSchedulePolicy
             CategoryGender::MIXED => 18,
             CategoryGender::FEMALE => 19,
             CategoryGender::MALE => 20,
-            default => throw new RuntimeException('Define el género de la categoría antes de generar la Copa.'),
+            default => throw new ScheduleGenerationException('Define el género de la categoría antes de generar la Copa.'),
         };
     }
 

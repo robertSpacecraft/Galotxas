@@ -9,7 +9,7 @@ use InvalidArgumentException;
 use PDOException;
 use Throwable;
 
-/** Transaction boundary shared by participant reports and rescheduling. */
+/** Transaction boundary for match results, reports, withdrawal and rescheduling. */
 class MatchParticipantTransaction
 {
     public const CONFLICT_MESSAGE = 'Se ha producido un conflicto de concurrencia. Inténtalo de nuevo.';
@@ -22,19 +22,32 @@ class MatchParticipantTransaction
      *
      * @throws MatchParticipantTransactionInvalidatedException Abort the entire ambient operation; never continue writing.
      */
-    public function run(Closure $write): mixed
+    public function run(Closure $write, bool $exclusiveRoot = false): mixed
     {
         $connection = DB::connection();
         $ambient = $connection->transactionLevel() > 0;
+        if ($exclusiveRoot && $ambient) {
+            throw new InvalidArgumentException('La edición administrativa requiere una transacción raíz propia.');
+        }
+        $pdo = $connection->getPdo();
+        if ($pdo->inTransaction() !== $ambient) {
+            throw new InvalidArgumentException('El contexto transaccional no es compatible.');
+        }
 
         // One transaction only; never change the session default or the isolation
         // of a caller-owned transaction. Keep all current/locking reads in either case.
         if (! $ambient) {
-            $connection->statement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+            $pdo->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         }
 
         try {
-            return $connection->transaction($write);
+            return $connection->transaction(function () use ($connection, $pdo, $write) {
+                if ($connection->getPdo() !== $pdo || ! $pdo->inTransaction()) {
+                    throw new \RuntimeException('La conexión física cambió al iniciar la transacción; operación abortada.');
+                }
+
+                return $write();
+            });
         } catch (Throwable $exception) {
             // Laravel wraps nested concurrency failures in DeadlockException.
             // Match the original MariaDB codes, not arbitrary database errors.
@@ -52,6 +65,22 @@ class MatchParticipantTransaction
                     }
 
                     throw new InvalidArgumentException(self::CONFLICT_MESSAGE, previous: $exception);
+                }
+            }
+
+            // A nested SQL/connection failure invalidates the whole caller unit,
+            // never just a journal savepoint. Do not label uncertain commits as
+            // confirmed rollbacks or concurrency conflicts.
+            if ($ambient) {
+                for ($cause = $exception; $cause !== null; $cause = $cause->getPrevious()) {
+                    if ($cause instanceof PDOException) {
+                        try {
+                            $connection->rollBack(0);
+                        } catch (Throwable) {
+                            // Preserve the original failure, including uncertainty.
+                        }
+                        throw new MatchParticipantTransactionInvalidatedException($exception, concurrency: false);
+                    }
                 }
             }
 

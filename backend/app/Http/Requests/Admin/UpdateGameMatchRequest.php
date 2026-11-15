@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Services\MatchWritePrecondition;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -19,6 +20,7 @@ class UpdateGameMatchRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'write_precondition' => MatchWritePrecondition::RULES,
             'scheduled_date' => [
                 'required',
                 'date_format:Y-m-d',

@@ -15,14 +15,17 @@ use App\Services\ChampionshipCalendarWindow;
 use App\Services\GenerateCupService;
 use App\Services\Ranking\BuildCategoryRankingService;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Tests\Concerns\CleansTruncatedDatabase;
+use Tests\Support\AdministrativeMatchPrecondition;
 use Tests\TestCase;
 
 class GenerateCupServiceTest extends TestCase
 {
-    use RefreshDatabase;
+    use CleansTruncatedDatabase;
+    use DatabaseTruncation;
 
     public function test_cup_with_validated_semifinals_generates_finals_when_status_is_cast_to_enum(): void
     {
@@ -277,6 +280,7 @@ class GenerateCupServiceTest extends TestCase
 
         $this->actingAs($admin)
             ->patch(route('admin.categories.matches.update', [$category, $final]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($final),
                 'scheduled_date' => '2026-09-20',
                 'scheduled_time' => '19:00',
                 'venue_id' => $venue->id,
@@ -317,6 +321,7 @@ class GenerateCupServiceTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create())
             ->patch(route('admin.categories.matches.update', [$category, $final]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($final),
                 'scheduled_date' => '2026-09-20',
                 'scheduled_time' => '19:00',
                 'venue_id' => $venue->id,

@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use App\Enums\ChampionshipType;
-use RuntimeException;
+use App\Exceptions\ScheduleGenerationException;
 use SplQueue;
 
 class LeagueWeekendAllocator
@@ -23,7 +23,7 @@ class LeagueWeekendAllocator
         $n = count($matches);
         $s = count($slots);
         if ($n > $s) {
-            throw new RuntimeException('No hay suficientes huecos libres para programar todas las categorías.');
+            throw new ScheduleGenerationException('No hay suficientes huecos libres para programar todas las categorías.');
         }
         $source = $n + $s;
         $sink = $source + 1;
@@ -79,7 +79,7 @@ class LeagueWeekendAllocator
                 }
             }
             if ($previous[$sink] === null) {
-                throw new RuntimeException('No existe una asignación completa con las pistas libres y las restricciones de las categorías. Revisa la ocupación y la configuración de pistas.');
+                throw new ScheduleGenerationException('No existe una asignación completa con las pistas libres y las restricciones de las categorías. Revisa la ocupación y la configuración de pistas.');
             }
             for ($node = $sink; $node !== $source;) {
                 $edgeId = $previous[$node];

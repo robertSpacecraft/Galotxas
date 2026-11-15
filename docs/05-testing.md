@@ -4999,3 +4999,374 @@ auditoría queda satisfecha. No se activa comportamiento operacional, Stage 2,
 P1/P2 ni migración remota. La matriz MDL c2b sobre padres sigue siendo un gate
 obligatorio para cualquier futuro procedimiento remoto, como exige el documento
 37; no es una verificación ejecutada en esta remediación.
+
+
+## G0.3-B2.c2b — Etapa 2: writers y precondiciones administrativas
+
+Autorización exclusiva para implementación local y MariaDB 11.4 aislada desde
+`develop @ 25eaa15`. Los tres documentos D1/D2 anteriores se conservan y
+actualizan. Fuentes y SHA-256, contratos, cobertura y límites:
+[38-result-revision-writers.md](38-result-revision-writers.md).
+La auditoría diferencial del diseño previo no se presenta como auditoría de la
+adenda final ni de esta implementación.
+
+### Entorno y resultados
+
+Runner oficial `bash backend/scripts/run-tests.sh`, proyecto `galotxas-test`,
+MariaDB **11.4.10-MariaDB-ubu2404**, base `galotxas_testing` en `test-db`, tmpfs
+`/var/lib/mysql` conforme al Compose protegido por las guardas del repositorio.
+No se ha migrado ni modificado ninguna base persistente ni entorno remoto.
+Las tablas de Stage 1 se crean sólo mediante su harness existente en la base
+sintética desechable; no se recrean sus artefactos de implementación.
+
+| Verificación | Resultado |
+| --- | --- |
+| SHA-256 de los cinco Markdown recibidos | PASS, todos OK. |
+| Fase A, writer/canonicalización/clasificación inicial | 47 tests / 54 aserciones, PASS. |
+| Foco de integración/concurrencia previo al cierre | 55 tests / 281 aserciones, PASS. |
+| KILL CONNECTION real raíz/ambient, vectores/predicados y dos casos históricos de migración | 50 tests / 91 aserciones, PASS. |
+| Primera suite completa con 512 MB | 3.369 tests / 27.414 aserciones, 253,68 s, exit 0. |
+| Suite completa sobre el estado final | **3.373 tests / 27.442 aserciones, 255,70 s, exit 0; PASS.** |
+| Frontend, hook useConflicts con Node 22.23.0 | 1 archivo / 2 tests, PASS. |
+| ESLint de los dos archivos frontend afectados | PASS. |
+| Build frontend, incluidos checks legal y SEO | PASS. |
+| Pint acotado y php -l | 53 archivos PHP, PASS. |
+| git diff --check, UTF-8/LF y ausencia de espacios finales nuevos | PASS; 65 archivos del cambio revisados. |
+
+Comandos reproducibles:
+
+```bash
+bash backend/scripts/run-tests.sh -d memory_limit=512M
+# Desde frontend, con Node 22:
+npm run test:run -- src/hooks/useConflicts.test.jsx
+npm exec -- eslint src/hooks/useConflicts.js src/hooks/useConflicts.test.jsx
+npm run build
+```
+
+**Limitación del runner completo:** dos intentos con el límite predeterminado
+256 MB agotaron memoria en `Intervention/Image/Drivers/Gd/Cloner.php`, después
+crecieron los diagnósticos del proceso fallido. No constituyen suites completas
+PASS. Se amplió a 512 MB exclusivamente mediante `-d` en el proceso de pruebas;
+no se cambió php.ini, Docker, configuración de producción ni código de imágenes.
+Ese presupuesto de 512 MB fue la condición inicial. La remediación M-3
+posterior, documentada abajo, investiga y sustituye esa condición con limpieza
+de memoria entre casos y conserva el límite oficial de 256 MB.
+
+### Cobertura y rollback
+
+- Predicados administrativos excluyentes: creación, corrección, validación,
+  reset con eliminación efectiva, estado, atribución y no-op. Null y cero se
+  distinguen; vacíos submitted/under_review y cambios combinados cubiertos.
+- D2 conserva actores al cambiar calendario y no añade revisión. La validación
+  explícita ya validada modifica atribución cuando procede, no duplica validación.
+- D1: tokens ausentes/malformados 422, obsoletos 409/flash, dos administradores
+  con la misma precondición y ABA deportivo mediante cabeza distinta.
+- Reportes: primer reporte, coincidencia y discrepancia, confirmación rival
+  leída dentro del servicio y dos lados concurrentes sin token administrativo.
+- Retirada: cancelación y anulación legacy, resultados genuinos conservados,
+  cancelaciones anteriores, retry exacto, retry histórico sin revisiones y
+  rechazo de instrumentación parcial o corrupta sin duplicación/reparación.
+- Cadenas: versiones, forma canónica, digest, predecesor inmediato, categoría,
+  entradas y correspondencia con el estado vivo. Manifest de categoría sin
+  pertenencia acreditada de fixture permanece legacy_unproven.
+- Fallo después de cada escritura: administración 2 fronteras; primer reporte
+  3; acuerdo 5; discrepancia 5; retirada de un partido 5; retirada de dos
+  partidos 8. Se comparan filas de partido, reportes, retirada/evidencia,
+  entrada y revisiones con su snapshot previo. No hay jobs post-commit.
+- Errores SQL sintéticos 1213/1205 emitidos por SIGNAL en el INSERT de revisión:
+  no ejecutan por sí mismos un deadlock real de InnoDB. Raíz sin
+  cambios y fatal externo con rollback también del trabajo previo del llamador.
+  La suite existente conserva los ensayos de deadlock y timeout reales.
+- KILL CONNECTION real justo antes de insertar la revisión, tras escrituras
+  deportivas intermedias: raíz y ambient. Un observador independiente acredita
+  rollback de partido/reportes/journal y del marcador externo; no hay replay.
+- Sustitución de PDO en BEGIN: rechazo antes de mutar. Error inyectado tras
+  commit real: la excepción se propaga y las filas confirmadas permanecen una
+  sola vez. No se simula una pérdida real del ACK en red ni se afirma rollback
+  para ese caso incierto.
+
+### Concurrencia y compatibilidad
+
+C26 usa procesos y conexiones independientes, barreras con publicación atómica,
+connection IDs y `INNODB_LOCK_WAITS`/`INNODB_TRX`, sin inferir espera por sleep o
+PROCESSLIST. Doce variantes cubren acuerdos/discrepancias y propuestas/
+confirmaciones de reprogramación; tokens viejos/nuevos, raíz RC y RR externa
+donde está soportada. Se comparan filas, eventos y cadena sin discontinuidad
+falsa. El polling deja renovar la caché de information_schema; el avance exige
+una fila real de espera.
+
+También se prueban dos administradores concurrentes con un token, reportes
+opuestos simultáneos, GET RR coherente mientras confirma un reporte sin lock X
+del lector, y una ocupación solapada de otra categoría confirmada después del
+lookup inicial. Las carreras de modalidad preservan singles frente al intento
+de cambiar a doubles mientras reportes/retirada trabajan bajo el mutex de
+categoría, sin shared locks de campeonato nuevos.
+
+Los tests que requieren éxito de updateFromAdmin o formularios raíz se adaptan
+a DatabaseTruncation. La limpieza posterior impide contaminar las clases que
+conservan RefreshDatabase. Los workers administrativos usan las raíces reales
+y barreras de observación SQL, sin una transacción envolvente ni bypass de
+producción para testing. El caso anterior de rollback externo de edición
+administrativa se sustituye por rechazo de ambient y fault injection en raíz,
+porque ese contrato externo ya no está soportado.
+
+La suite completa incluye oficialización Liga/Copa, ranking, retirada v2,
+fuente v1, ocupación/reprogramaciones y los harnesses c2/c2b en el orden normal.
+No se alteran sus payloads, reglas ni migraciones. Las pruebas históricas de
+Stage 1 siguen verificando sus límites de SQL, cascadas y restauración.
+
+### Integridad y dictamen
+
+Se comparan contra `25eaa15` los SQL literales/efectivos, migraciones, ejecutores,
+journal genérico y configuración protegida, además de la fixture v1 y los
+servicios de rankings y snapshots/digests oficiales. Sin modificación de esos
+artefactos: **51 archivos comparados byte a byte con el baseline, ninguno cambiado**.
+La fixture league-source-v1 conserva SHA-256
+`b2fccae208d9aa669410e226c56b12f92efd6a4edf5f1f6116cc8f690075d452`.
+La función analyse/digest de retirada v2 también coincide descontando formato.
+El inventario inicial era de 65 archivos; tras M-1–M-5 abarcaba 78. La
+corrección final N-1 lo amplía a 81; el inventario vigente está en el documento 38.
+
+P1/P2 y E6 de contenedores siguen PENDING. No hay c3, preview v3, backfill,
+reconstrucción, purga, reparación automática ni autorización remota. La historia
+previa no observada no se inventa. Subsisten los límites de ABA puro de calendario,
+desaparición total del journal sin testigo, retención de IDs y SQL privilegiado
+explicados en el documento 38. Pendiente de auditoría independiente del cambio
+completo sin commit por el usuario.
+
+**Dictamen inicial previo a la remediación: GO WITH CONDITIONS para auditoría independiente de Stage 2.**
+La suite ampliada se verifica con 512 MB; el runner predeterminado de 256 MB
+no completó aquella regresión. El resultado vigente tras M-3 se registra abajo.
+No hay aceptación de implementación remota
+ni auditoría independiente de implementación realizada en este bloque.
+
+
+## G0.3-B2.c2b Stage 2 — Remediación focal de auditoría M-1 a M-5
+
+Auditoría de implementación comunicada por el usuario: GO WITH CONDITIONS,
+sin BLOCKER/HIGH; cinco MEDIUM previos al commit. M-1 a M-5 quedan **RESOLVED**
+en el alcance local autorizado. Contrato, límite interino E6 e inventarios:
+[documento 38](38-result-revision-writers.md#remediación-focal-de-auditoría-independiente--m-1-a-m-5).
+No se ha ejecutado ninguna operación Git de escritura, acceso a base persistente,
+Railway, migración remota ni despliegue.
+
+### Resultado final y logs brutos
+
+| Verificación | Resultado | Evidencia local completa |
+| --- | --- | --- |
+| Foco HTML/FK/writers/generación/ocupación | **160 passed / 933 aserciones, 18,65 s, exit 0** | `/tmp/galotxas-stage2-remediation-focused-final.log` y `.exit` |
+| Backend completo, MariaDB 11.4.10 desechable, límite oficial 256 MB | **3.386 passed / 27.677 aserciones, 273,27 s, exit 0** | `/tmp/galotxas-stage2-remediation-backend-final.log` y `.exit` |
+| React useConflicts | **1 archivo / 3 tests, PASS**, Node 22.23.0 | `/tmp/galotxas-stage2-remediation-frontend.log` |
+| ESLint de hook y tests | PASS, exit 0 | `/tmp/galotxas-stage2-remediation-eslint.log` |
+| Build de producción frontend, checks legal y SEO | PASS, exit 0 | `/tmp/galotxas-stage2-remediation-build.log` |
+| Pint --test / php -l, alcance Stage 2 completo | **62 archivos PHP / 65 archivos PHP y Blade, PASS** | `/tmp/galotxas-stage2-remediation-pint-check.log` y `/tmp/galotxas-stage2-remediation-lint.log` |
+| git diff --check / UTF-8 / LF | PASS al cierre | Inventario del documento 38 |
+| SQL/migraciones/ejecutores protegidos y oficiales/rankings | **51 archivos idénticos byte a byte a 25eaa15** | `/tmp/galotxas-stage2-remediation-integrity.json` |
+
+El log final conserva stdout/stderr completos y el resumen sin filtrado; el
+archivo `.exit` contiene el returncode bruto del runner. El stack test se retiró
+por su cleanup oficial. Todos los ensayos usaron las guardas y el tmpfs del
+Compose de tests, nunca el desarrollo persistente.
+
+Comandos del estado final:
+
+```bash
+# Runner oficial, sin -d memory_limit ni cambio de php.ini:
+bash backend/scripts/run-tests.sh --bootstrap tests/Support/MemoryProfileBootstrap.php
+# La instrumentación incluye el bootstrap original de tests y no fuerza GC.
+# La limpieza entre casos reside en Tests\TestCase, también sin instrumentación.
+bash backend/scripts/run-tests.sh
+# Desde frontend con Node 22:
+npm run test:run -- src/hooks/useConflicts.test.jsx
+npm exec -- eslint src/hooks/useConflicts.js src/hooks/useConflicts.test.jsx
+npm run build
+```
+
+El primer comando es el ejecutado para el resultado completo final y sus
+mediciones; el segundo es la entrada normal equivalente sin métricas adicionales.
+El runner y su configuración siguen en 256 MB. No se afirma haber medido RSS:
+los valores siguientes son heap PHP asignado mediante memory_get_peak_usage(true),
+tomando el máximo de todas las muestras, porque PHPUnit reinicia el pico por caso.
+
+### M-3 — Investigación de memoria y comparación controlada
+
+| Ensayo a 256 MB | Estado / salida bruta | Máximo PHP asignado observado |
+| --- | --- | --- |
+| Stage 1 @25eaa15, exportación temporal con el mismo vendor/composer.lock | **3.245 passed / 27.034 aserciones, 228,32 s, exit 0** | **266.219.520 bytes / 253,89 MiB** |
+| Stage 2 antes de la limpieza de memoria | OOM en Cloner.php, sin resumen completo, **exit 255** | **268.316.672 bytes / 255,89 MiB**; al abortar: 265.289.728 bytes asignados e intento adicional de 5.120.001 bytes |
+| Ensayo diagnóstico GC después de cada caso | Imágenes completadas, 3.377 passed / 2 aserciones de tipo fallidas, exit 1 | **264.122.368 bytes / 251,89 MiB** |
+| Remediación final: GC y caché del asignador tras teardown Laravel | **3.386 passed / 27.677 aserciones, exit 0** | **215.887.872 bytes / 205,89 MiB** |
+
+Stage 1 se exportó desde Git de sólo lectura a `/tmp`, sin cambiar la rama ni
+el árbol compartido. Se copiaron las dependencias ya instaladas y se comprobó
+igualdad de composer.lock. Se usó una clave pública sintética en .env.testing;
+no se copió configuración privada. Un primer control sin esa clave produjo
+MissingAppKeyException, exit 2, y se excluye de la comparación válida. Su log
+se conserva también. El control válido reproduce exactamente los 3.245 tests /
+27.034 aserciones del cierre Stage 1 ya documentado.
+
+La instrumentación de tests preparados/finalizados registra memoria usada,
+asignada, pico y gc_status. La rama diagnóstica de GC mostró hasta
+**20.661.984 bytes recuperados entre casos** en
+CategoryCompetitionPdfRendererTest::test_renderer_escalates_presets_and_still_returns_exactly_one_page.
+En el caso donde abortó Stage 2, el heap usado al comenzar era 189.272.536 bytes;
+en el control Stage 1 válido, 183.307.288; con GC diagnóstico, 184.826.184.
+El número de roots y la fase del GC automático también difieren entre suites.
+El buffer de imagen fue el punto de fallo, no una prueba de que las imágenes
+hubieran introducido la regresión.
+
+Se revisaron las retenciones: el writer no mantiene cachés estáticas ni arrays
+de cadenas entre operaciones; DTOs y snapshots son locales. DatabaseTruncation
+conserva metadatos tabulares por clase, no resultados deportivos. Los workers
+ya terminan procesos y eliminan sus barreras; sus tests se ejecutan después del
+punto original de OOM y no explican ese fallo. La ampliación de clases/casos y
+el uso de fixtures/teardown cambian el margen y el momento de GC. La retención
+cíclica recuperable y la caché del asignador son demostrables; no se atribuye
+sin heap dump una fuga permanente específica a un servicio.
+
+La corrección recoge ciclos y libera la caché del asignador en Tests\TestCase,
+**después** de parent::tearDown(), incluso si éste falla. No vacía caches
+semánticas de migraciones ni relaja escrituras, locks, snapshots o verificaciones
+de cadena. Mantiene el límite oficial de **256 MB** y deja unos **50,11 MiB de
+margen observado** en la suite final. No se modifica la configuración de
+producción ni se impone 512 MB como requisito del runner.
+
+Logs de la investigación:
+
+- `/tmp/galotxas-stage1-memory-control-keyed.log` y `.exit`: control válido Stage 1.
+- `/tmp/galotxas-stage1-memory-control.log` y `.exit`: control inicial inválido sin clave; excluido.
+- `/tmp/galotxas-stage2-remediation-memory-before.log` y `.exit`: OOM reproducido.
+- `/tmp/galotxas-stage2-remediation-memory-gc.log` y `.exit`: diagnóstico A/B; las dos aserciones esperaban RuntimeException exacta y se adaptaron a ScheduleGenerationException antes del foco y suite finales.
+- `/tmp/galotxas-stage2-remediation-memory-summary.json`: picos, resúmenes, SHA-256 y salidas brutas de los cuatro ensayos comparados.
+
+Los intentos focales anteriores se conservan en
+`/tmp/galotxas-stage2-remediation-focused.log` y `.exit`; sus tres fallos de
+harness (verbo HTTP DELETE e importación de clase) están corregidos en el foco
+final. No se presentan como resultados PASS.
+
+### M-1, M-2, M-4 y M-5 — Regresiones comprobadas
+
+- Flash de conflicto obsoleto visible en el GET posterior, con role=alert.
+  Token ausente/malformado: error write_precondition visible. Rechazos sin
+  cambios de partido/reportes/revisiones; API conserva 422/409.
+- Token extraído del HTML real, por action y asociación form=id, para Liga y
+  Copa; éxito autorizado y revisión correspondiente. El token de otro partido
+  se rechaza; calendario puro conserva autores y no crea revisión. Conflicto:
+  resolución con token real y rechazo de token viejo o ausente, sin sustitución
+  silenciosa del POST.
+- FK real fk_gmrr_match: Liga, regeneración de semifinales, finales y borrado
+  puro. Revisión conservada tras reset; la eliminación de una fixture anterior
+  no revisada también se revierte. Snapshot relacional íntegro e idéntico tras
+  el rechazo, transactionLevel=0, excepción reportada sólo en servidor y HTML
+  sin SQLSTATE, 1451, nombre de constraint ni stack trace.
+- Error 1451 ajeno, RuntimeException inesperada y SQL envuelto: mensaje técnico
+  genérico, sin atribución automática de una causa deportiva ni preflight E6.
+- GET/HEAD HTML con Referer autorreferente y cadena dañada: 409 sin Location ni
+  token. Detalle/colección API: 409 con data:null. Otra categoría sigue accesible;
+  no hay reparación ni ocultación parcial de la cadena dañada.
+- Tres tests React: token exacto, 409 sin reenvío automático y cambio de selección
+  usando el token del detalle actualmente mostrado.
+- Reporte duplicado del mismo lado: sin nueva revisión ni alteración de evidencia.
+  Retirada causal reasignada a otra retirada existente: rechazo de integridad,
+  sin modificación ni reparación de la evidencia alterada sintéticamente.
+
+SIGNAL con errno 1213/1205 es una **inyección SQL sintética**; no ejecuta por sí
+solo un deadlock InnoDB. Los ensayos de deadlock y lock timeout reales siguen
+siendo los de MatchParticipantConcurrencyTest y las suites de concurrencia
+existentes, que también pasan dentro de la regresión completa final.
+
+**Dictamen: GO para auditoría diferencial final y commit gestionado por el
+usuario tras su aceptación.** No implica autorización ni conformidad completa
+E6 para desplegar. El rechazo preventivo específico de borrado/regeneración
+sigue diferido expresamente: sólo FK y error técnico controlado en esta etapa;
+P1/P2 y c3 permanecen PENDING.
+
+
+## G0.3-B2.c2b Stage 2 — Corrección final N-1
+
+Claude confirma por auditoría diferencial M-1–M-5 RESOLVED, sin BLOCKER/HIGH.
+N-1 restaura las instrucciones esperadas de calendario mediante
+ScheduleGenerationException en las dos políticas y el asignador; el wrapper
+«Jornada N» captura sólo ese tipo. No se amplía el handler a RuntimeException
+arbitraria ni se cambia la unidad de rollback. Contrato e inventario:
+[documento 38](38-result-revision-writers.md#corrección-final-n-1--mensajes-de-calendario-y-frontera-técnica).
+
+### Ejecuciones y evidencia bruta
+
+| Verificación | Resultado | Registro íntegro |
+| --- | --- | --- |
+| Foco controladores/calendario/FK/HTML/writers/ocupación | **219 passed / 1.482 aserciones, 21,03 s, exit 0** | `/tmp/galotxas-stage2-n1-focused-final.log`, `.exit` y `.command.json` |
+| Backend completo, runner plano, 256 MB, MariaDB 11.4.10 desechable | **3.399 passed / 27.832 aserciones, 264,81 s, exit 0** | `/tmp/galotxas-stage2-n1-backend-plain-final.log`, `.exit`, `.command.txt` y `.command.json` |
+| Pint --test de todo el alcance PHP Stage 2 | **65 archivos, PASS** | `/tmp/galotxas-stage2-n1-pint.log` |
+| php -l, incluidos Blade modificados | **68 archivos, PASS** | `/tmp/galotxas-stage2-n1-php-lint.log` |
+| 51 artefactos protegidos contra hashes y git show 25eaa15 | **Idénticos byte a byte** | `/tmp/galotxas-stage2-n1-integrity.json` |
+
+El foco incluye 13 casos nuevos en ResultRevisionRegenerationFailureTest:
+siete rechazos de validación, cuatro errores del asignador (uno esperado y tres
+técnicos) y dos casos de autorización. Comprueba los flashes renderizados, no
+sólo el valor de sesión; snapshots sin escrituras parciales, sin nueva revisión,
+rollback de fixtures eliminadas antes del fallo y transactionLevel=0. La FK
+real de revisiones sigue rechazando regeneración/borrado y conserva la historia.
+La columna gender es NOT NULL: la falta de género se entrega a la política real
+en su frontera durante la petición HTTP; no se altera el esquema ni se inserta
+una fila inválida. Los demás casos usan filas persistidas reales.
+
+El primer foco se conserva en `/tmp/galotxas-stage2-n1-focused.log`, `.exit`
+y `.command.json`: 215 passed / 4 failed, exit 2. Fue un fallo de harness:
+se intentó un gender NULL incompatible con el esquema y se pasó un objeto a
+assertReported, que espera clase o closure. Ambos se corrigieron antes del foco
+final y de la suite completa; no se presenta ese ensayo como PASS.
+
+La ejecución completa final usa exactamente:
+
+```bash
+bash backend/scripts/run-tests.sh
+```
+
+No incluye --bootstrap diagnóstico ni -d memory_limit. El límite original de
+php.ini y el límite efectivo de un proceso PHP del contenedor de tests son
+**256M**. Se comprobó la versión **11.4.10-MariaDB-ubu2404** en el contenedor
+test-db desechable. Evidencia: `/tmp/galotxas-stage2-n1-environment.log`.
+Comando exacto, stdout/stderr completos y returncode bruto del runner:
+`/tmp/galotxas-stage2-n1-backend-plain.command.txt`, `.command.json`, `.log`
+y `.exit`. No se cambia el runner, bootstrap, configuración ni infraestructura.
+
+M-1–M-5 conservan su implementación; los tests HTML, cadenas, FK y memoria se
+incluyen en la regresión. Sin cambios frontend adicionales: la evidencia React,
+ESLint y build del cierre M-1–M-5 permanece vigente. No se repite como si fuera
+una nueva ejecución N-1.
+
+L-1 queda documentado: contenedores de partidos protegidos pueden responder
+500 por FK hasta los guards E6; la activación futura exige verificar
+APP_DEBUG=false. L-2: los errores técnicos de Liga se reportan en servidor y
+reciben un mensaje genérico. Ningún E6, P1/P2, c3, backfill, purga, migración
+remota o despliegue se implementa en esta corrección. Git sigue bajo control
+exclusivo del usuario.
+
+
+### Incidencia observada en el runner plano
+
+La primera ejecución completa sin bootstrap diagnóstico terminó con
+**1 failed / 3.398 passed / 27.825 aserciones, 265,24 s, exit 1**, sin OOM.
+CompetitionWithdrawalWriterConcurrencyTest::test_writer_first_invalidates_withdrawal_preview_using_real_services
+falló en la observación «No category-first wait observed», línea 280 de su
+helper race; el log no aporta salida del worker ni una causa SQL. No se afirma
+que sea un fallo deportivo ni se declara demostrada una causa de scheduling.
+El archivo de esta prueba no se modifica en N-1.
+
+Su repetición aislada pasó **37 tests / 241 aserciones, 7,62 s, exit 0**, sin
+cambios de código. Logs íntegros: `/tmp/galotxas-stage2-n1-withdrawal-concurrency.log`,
+`.exit` y `.command.json`. La ejecución inicial completa se conserva en
+`/tmp/galotxas-stage2-n1-backend-plain.log`, `.exit`, `.command.txt` y
+`.command.json`. Una segunda ejecución completa usa el mismo comando plano,
+con registros separados `/tmp/galotxas-stage2-n1-backend-plain-final.*`.
+La intermitencia de observación queda explícita para la revisión final; no se
+relaja ninguna aserción, se salta un caso ni se reintenta una escritura de dominio.
+
+La repetición completa final pasa **3.399 tests / 27.832 aserciones, 264,81 s,
+exit 0** con el runner plano y 256 MB. N-1 queda RESOLVED. No se afirma resuelta
+la intermitencia del observador: dictamen **GO WITH CONDITIONS para commit local
+de Stage 2**, manteniendo su seguimiento. El runner, php.ini, bootstrap original,
+phpunit.xml y Compose de tests también coinciden byte a byte con 25eaa15;
+evidencia: `/tmp/galotxas-stage2-n1-runner-integrity.json`. Registros y hashes
+del conjunto: `/tmp/galotxas-stage2-n1-verification.json`.
