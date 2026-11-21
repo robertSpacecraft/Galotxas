@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\CompetitionTransactionFailureException;
 use App\Models\Category;
 use App\Services\CompetitionHistory\CompetitionDestructionScope as Scope;
 use App\Services\CompetitionHistory\CompetitionDestructiveTransaction;
@@ -122,8 +123,9 @@ class CompetitiveHistoryEvaluationLifetimeTest extends TestCase
                 $this->reject(fn () => app(CompetitiveHistoryProtection::class)->evaluate($tx, $evidence, $scope));
             });
             $this->fail('The replaced transaction must also fail the final root assertion.');
-        } catch (LogicException $exception) {
-            $this->assertNotSame('', $exception->getMessage());
+        } catch (CompetitionTransactionFailureException $exception) {
+            // M-C1 rejects COMMIT itself before PDO or callback publication.
+            $this->assertSame('rolled_back', $exception->outcome);
         }
         $this->assertSame(0, DB::transactionLevel());
         $this->assertFalse(DB::connection()->getPdo()->inTransaction());

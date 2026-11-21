@@ -11,6 +11,14 @@ use function Illuminate\Support\enum_value;
 /** One physical connection, including models already hydrated with its name. */
 final class CompetitionDatabaseManager extends DatabaseManager
 {
+    private bool $retired = false;
+
+    public function retire(): void
+    {
+        $this->retired = true;
+        $this->connections = [];
+    }
+
     public function __construct(private readonly Connection $unit)
     {
         parent::__construct(app(), app('db.factory'));
@@ -20,6 +28,11 @@ final class CompetitionDatabaseManager extends DatabaseManager
 
     public function connection($name = null): Connection
     {
+        // Resolver-only services may survive the unit. Resolve through the current
+        // authoritative binding, including a later E6 unit, never through this lease.
+        if ($this->retired) {
+            return app('db')->connection($name);
+        }
         if ($name !== null && enum_value($name) !== $this->unit->getName()) {
             throw new LogicException('La unidad requiere una única conexión física.');
         }
@@ -29,7 +42,7 @@ final class CompetitionDatabaseManager extends DatabaseManager
 
     public function getDefaultConnection(): string
     {
-        return $this->unit->getName();
+        return $this->retired ? app('db')->getDefaultConnection() : $this->unit->getName();
     }
 
     public function setDefaultConnection($name): void

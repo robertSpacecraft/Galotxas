@@ -3,6 +3,7 @@
 namespace App\Services\CompetitionHistory;
 
 use Illuminate\Database\DatabaseTransactionsManager;
+use LogicException;
 use Throwable;
 
 /** Shared by the pinned connection and Laravel's db.transactions during this root only. */
@@ -10,8 +11,44 @@ final class CompetitionTransactionsManager extends DatabaseTransactionsManager
 {
     private bool $rootCommitAcknowledged = false;
 
+    private bool $retired = false;
+
+    public function retire(): void
+    {
+        $this->retired = true;
+    }
+
+    private function assertAvailable(): void
+    {
+        if ($this->retired) {
+            throw new LogicException('El gestor transaccional temporal ha caducado.');
+        }
+    }
+
+    public function begin($connection, $level)
+    {
+        $this->assertAvailable();
+
+        return parent::begin($connection, $level);
+    }
+
+    public function addCallback($callback)
+    {
+        $this->assertAvailable();
+
+        return parent::addCallback($callback);
+    }
+
+    public function addCallbackForRollback($callback)
+    {
+        $this->assertAvailable();
+
+        return parent::addCallbackForRollback($callback);
+    }
+
     public function commit($connection, $levelBeingCommitted, $newTransactionLevel)
     {
+        $this->assertAvailable();
         // Laravel calls this only AFTER PDO COMMIT returned successfully, and
         // BEFORE callbacks can open another transaction or change its counter.
         if ($levelBeingCommitted === 1 && $newTransactionLevel === 0) {
@@ -40,6 +77,7 @@ final class CompetitionTransactionsManager extends DatabaseTransactionsManager
 
     public function rollback($connection, $newTransactionLevel): void
     {
+        $this->assertAvailable();
         if ($newTransactionLevel !== 0) {
             parent::rollback($connection, $newTransactionLevel);
 

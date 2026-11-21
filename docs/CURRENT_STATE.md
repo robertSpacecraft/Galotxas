@@ -277,39 +277,55 @@ opción A APPROVED. Políticas finales DE-1, DR-1, DE-2, DM-2 y DM-3 PENDING;
 DM-2 sigue HARD PREREQUISITE antes de activar manifests c3. Autoridad, matrices
 y trazabilidad de auditoría: [documento 39](39-competitive-history-deletion-guards.md).
 
-**G0.3 E6-B — núcleo interno IMPLEMENTADO LOCALMENTE**, desde baseline limpio
-`develop @ 409eb22`. Auditoría diferencial final independiente completada:
-**M-1/M-2 RESOLVED**, sin nuevos BLOCKER/HIGH/MEDIUM ni más correcciones de código
-E6-B requeridas antes del commit. **Condiciones documentales cerradas; GO para
-commit gestionado por el usuario**, sin activar etapas posteriores.
-**Endurecimiento focal M-1/M-2 implementado localmente**: gestor afterCommit
-compartido con Laravel y evidencia evaluable sólo en su contexto/ámbito bloqueado
-vivo, con registro raíz Laravel y cierre antes de callbacks de finalización.
-Foco final: 233 tests / 2.547 aserciones; backend completo: 3.503 / 28.389,
-exit 0, runner plano 256 MB. Resultados y logs finales en `05-testing.md`, apartado «Endurecimiento M-1/M-2».
-L-1/L-4 corregidos documentalmente; L-2/L-3/L-5/L-6 conservan límites y gates
-expresos en doc39 §17. **N-L1/N-L2/N-L3 documentados en §17.4**: savepoints
-soportados, pero atomicidad ante deadlock anidado capturado/continuación aún no
-resuelta; lifecycle de servicios que retienen la Connection temporal pendiente;
-registros globales obsoletos pueden rechazar unidades futuras (disponibilidad
-fail-closed, sin recuperación automática). C1/C2 deben establecer y probar sus
-garantías antes de activarse; no se atribuyen a E6-B pruebas de DELETE integrado.
-Deuda de pruebas separada y seguimiento independiente en testing y doc39 §17.4:
-defecto de savepoint ya corregido, inestabilidad MDL de causa no probada y
-fixture preexistente updated_at. No se ha probado pérdida real de red en COMMIT.
-Primitiva raíz exclusiva RC sin reconexión/replay, lector actual con ámbito C/H/S,
-not-found tipado y evaluador ALLOW_CORE / DENY_PROTECTED / DEFER_PRODUCT.
-Extracción mínima compartida con MatchParticipantTransaction; consumidores,
-controllers y generadores no conectados. Detalle/locks/límites: doc39 §16;
-resultados y logs: `05-testing.md`, E6-B. No se afirma conformidad operacional E6.
-E6-C1/C2/D/E siguen **no implementados** y requieren autorización e integración futuras. C1 debe implementar
-y verificar A/T51 antes de activarse; **N-1 A aprobado, no activado**.
-DEFER_PRODUCT sigue interno y no conecta
-HTTP en B. No hay nuevos guards activos, contratos HTTP, migraciones, c3,
-backfill, reparación, purga ni cambios de ranking/deporte. Remotos siguen sin
-B2.c2/B2.c2b Stage 1: despliegue previo validado y autorizado antes de E6 remoto,
-sin bypass del gate; legacy postponed/cancelled mantiene relevante DE-1.
-El estado anterior de Stage 2 describe su cierre histórico, no el Git actual.
+**G0.3 E6-B — núcleo interno commiteado** en
+`85956a7d7e0d44ba5d57215fff3650aaf4e6100d`, hijo de E6-A `409eb22`.
+M-1/M-2 RESOLVED y auditoría diferencial final cerrada sin BLOCKER/HIGH/MEDIUM.
+La evidencia histórica E6-B y su deuda de pruebas se mantienen en doc39 §16/§17
+y `05-testing.md`; no equivalen a pruebas de DELETE integrado.
+
+**G0.3 E6-C1.0 — endurecimiento transaccional implementado localmente**,
+auditado GO WITH CONDITIONS; N-L1/N-L2 RESOLVED dentro de este alcance y N-L3
+fail-closed documentado. **Remediación focal M-C1 implementada localmente,
+pendiente de auditoría diferencial**; el bloque completo sigue sin commit sobre
+ese E6-B. COMMIT raíz y rollback que alcance 0 se rechazan antes de PDO y dejan
+la unidad invalidada, aunque se capture el error. Sólo el coordinador dispone
+de la capacidad privada de transición; savepoints válidos conservados.
+Sólo prerrequisitos: marca irreversible de fallo SQL en la unidad E6,
+savepoints válidos conservados, cero replay, conexiones temporales caducadas,
+resolvers retenidos que siguen el binding vigente y liberación selectiva de
+cachés Laravel que retenían esa Connection. Deadlocks anidados 1213 y timeouts
+1205 reales, errores capturados y uso posterior de servicios en el mismo
+proceso probados; estado PDO tras deadlock contrastado con el servidor.
+Revalidación de categoría de oficiales añadida; no cambia Stage 2.
+Aceptación anterior a M-C1: foco 250 / 2.830 y backend completo 3.520 / 28.672,
+exit 0, runner oficial plano 256 MB. Pint/lint/diff-check PASS; 51 protegidos y
+ADR-062/063 intactos frente a E6-B. GO WITH CONDITIONS para auditoría C1.0.
+Contrato, evidencia, inventario y límites: [doc39 §18](39-competitive-history-deletion-guards.md#18-e6-c10--endurecimiento-transaccional-previo-a-integración)
+y [testing C1.0](05-testing.md#g03-e6-c10--endurecimiento-previo-a-integración).
+M-C1 y LOW conservados: [doc39 §19](39-competitive-history-deletion-guards.md#19-remediación-focal-m-c1--finalización-de-la-raíz-reservada-al-coordinador).
+LC-2 conserva invalidación por SQL en createOrFirst/helpers; LC-3 limita la
+rama acreditada por el diagnóstico PDO; LC-4 (cleanup desde finally puede
+ocultar un outcome confirmado) sigue abierto, sin corregir ni probar.
+Aceptación M-C1: foco **290 / 3.464** y backend completo **3.541 / 29.191**,
+exit 0, runner plano 256 MB; Pint/lint/diff-check PASS y 51 protegidos intactos.
+**M-C1 RESOLVED localmente; GO WITH CONDITIONS para auditoría diferencial final
+y commit C1.0 por el usuario.** LC-4 sigue abierto; no es una garantía corregida.
+LC-5/LC-6 mantienen gates de integración/disponibilidad. N-L3 conserva el
+rechazo por registros globales obsoletos sin limpieza ajena: prerequisito
+operacional expreso para procesos de larga duración.
+Antes de C1.1: auditoría/autorización propia, lifecycle de proceso y de sesión,
+auditoría de referencias previas y wrappers/custom del caller real, driver
+mariadb, esquema/runtime y prerrequisitos remotos verificados donde corresponda.
+No se ha probado pérdida real de red durante COMMIT ni corutinas.
+
+**E6-C1 operacional y C2/D/E no implementados ni activos.** N-1 A aprobado,
+HTTP 409/Blade/T51 pendientes de integración. Evaluador conserva
+ALLOW_CORE / DENY_PROTECTED / DEFER_PRODUCT y su precedencia. P1/P2 APPROVED;
+DE-1/DR-1/DE-2/DM-2/DM-3 finales PENDING; DM-2 sigue hard prerequisite de c3.
+Sin cambio de controllers, generación, resultados, reportes, retirada, historia
+oficial, schema, frontend/knowledge ni remotos. B2.c2/B2.c2b Stage 1 mantienen
+su gate de despliegue previo específicamente autorizado antes de E6 remoto.
+Este bloque termina en C1.0; Git permanece bajo control del usuario.
 
 Secuencia: c1 contrato → c2 esquema sólo de procedencia → c2b persistencia de
 revisiones/writer/protección de regeneración → c3 genesis/generación/

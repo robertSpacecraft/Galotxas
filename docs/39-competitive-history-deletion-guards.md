@@ -1734,6 +1734,9 @@ para c3. No Git de escritura, despliegue ni operaciones remotas.
 
 ### 17.4 Cierre documental de la auditoría diferencial final E6-B
 
+Estado histórico del commit E6-B. El seguimiento posterior autorizado sólo de
+C1.0 se encuentra en §18; no activa C1/C2 ni reescribe esta auditoría.
+
 Según el dictamen final de Claude comunicado por el usuario: **GO WITH CONDITIONS;
 M-1 RESOLVED, M-2 RESOLVED; sin nuevos BLOCKER, HIGH ni MEDIUM**. No se requieren
 más correcciones de código E6-B antes del commit. Este cierre atiende únicamente
@@ -1782,3 +1785,335 @@ DE-1, DR-1, DE-2, DM-2 y DM-3 finales siguen **PENDING**. DM-2 continúa como
 protegidos se mantienen intactos. No hay cambios funcionales ni de schema,
 operaciones remotas o Git de escritura en este cierre documental; se conserva
 el gate remoto vigente.
+
+## 18. E6-C1.0 — Endurecimiento transaccional previo a integración
+
+**Implementación local C1.0 exclusivamente.** Auditoría independiente posterior
+comunicada por el usuario: GO WITH CONDITIONS, N-L1 RESOLVED, N-L2 RESOLVED
+en este alcance, N-L3 correctamente documentado, sin BLOCKER/HIGH y un único
+MEDIUM nuevo M-C1. Su remediación y seguimiento están en §19.
+Baseline real obtenido de Git: `develop @ 85956a7d7e0d44ba5d57215fff3650aaf4e6100d`
+(E6-B), índice y árbol completamente limpios. E6-A está commiteado en
+`409eb22f083a1e2142118d89e5e83943ccc6a78c`, ancestro inmediato. La autorización
+no incluye C1.1, controllers, operaciones destructivas reales ni remotos.
+**E6-C1 operacional y E6-C2 siguen sin implementar ni activar.**
+
+### 18.1 N-L1 — Fallo SQL irreversible para la unidad
+
+Inspección del framework instalado: Laravel **12.69.0**, `ManagesTransactions`,
+`Connection::run/handleQueryException` y `DatabaseTransactionsManager`.
+En transacción anidada, Laravel trata tanto 1213 como 1205 como concurrencia:
+decrementa el contador y lanza `DeadlockException`, sin ejecutar rollback al
+savepoint. Un error SQL ordinario que sale del callback intenta rollback al
+savepoint. Una excepción capturada dentro del callback no llega a ese manejo.
+Por tanto, capturar el error no demuestra que la raíz ni el trabajo parcial del
+hijo sigan siendo utilizables.
+
+La nueva `CompetitionConnection`, limitada a E6, conserva el primer fallo SQL
+(o fallo de BEGIN/savepoint/rollback durante el trabajo). Desde ese instante
+rechaza consultas, acceso normal a PDO, nuevos BEGIN y COMMIT, aun si el caller
+captura el error. La comprobación final del contexto también rechaza la unidad.
+No se limpia esa marca ni se reproduce el callback; `transaction(..., attempts)`
+se limita a un intento dentro de E6. El rollback de limpieza conserva acceso al
+PDO capturado y el error primario, incluso si Laravel falla después al deshacer
+un savepoint desaparecido. Stage 2 conserva su conexión y contratos existentes.
+
+Se preservan los savepoints válidos, el éxito anidado y el rollback confirmado
+al savepoint de una excepción de aplicación no SQL. No se afirma que toda
+excepción de aplicación invalide MariaDB. El contrato E6 es deliberadamente
+más restrictivo ante errores SQL: también aborta la raíz ante 1205 con
+`innodb_rollback_on_timeout=OFF` o un 1054 cuyo fallo de sentencia no destruye
+por sí mismo la transacción física. Así no se acepta silenciosamente trabajo
+parcial de un hijo al capturar una excepción.
+
+**Evidencia real nueva:** dos ciclos InnoDB con dos procesos y espera previa
+observada en `INNODB_LOCK_WAITS`. El otro proceso modifica 24 filas para que la
+raíz E6, más ligera, sea la víctima; ambos casos reciben 1213 real y el otro
+proceso confirma sus propios cambios. La captura ocurre dentro del callback
+(nivel Laravel 2, `QueryException`) o fuera del anidado (nivel 1,
+`DeadlockException`). En ambos casos la continuación DELETE de una fixture se
+rechaza **antes** de consultar el diagnóstico, el callback se ejecuta una vez,
+no se publica éxito y la compensación raíz se ejecuta una vez.
+
+Hallazgo medido en PHP/MariaDB del contenedor: después de 1213,
+`PDO::inTransaction()` todavía devuelve **true**, pero una consulta diagnóstica
+raw, sólo de lectura y exclusiva del test, observa `@@in_transaction=0` y
+actualiza el indicador PDO a false. No basta comprobar ese indicador para
+impedir un autocommit posterior. El latch del error actúa antes de esa lectura.
+El log conserva ambos valores, clase y nivel. No se usa este diagnóstico raw
+como mecanismo de recuperación ni se permite SQL raw por PDO en los callers.
+
+También se ejecutan 1205 real con fila bloqueada, 1054 real, captura dentro y
+fuera del anidado, y 1054 raíz capturado seguido de intento de DELETE. El estado
+persistido acredita rollback completo y supervivencia de las fixtures. El
+éxito normal anidado mantiene PDO y callbacks hasta el ACK raíz. No se añaden
+locks globales ni se alteran las reglas deportivas.
+La fábrica copia el estado protegido de la Connection stock, como hacía el
+clone E6-B, sobre el mismo PDO. Rechaza una subclase Connection personalizada
+para no descartar silenciosamente sus overrides; su admisión requeriría una
+revisión específica. Esta dependencia del framework también debe revisarse
+al actualizar Laravel.
+
+### 18.2 N-L2 — Servicios resueltos dentro de la unidad
+
+El manager temporal pasa al estado retirado después de restaurar los bindings.
+Un resolver retenido por `DatabasePresenceVerifier` o por los providers de
+failed jobs deriva las resoluciones futuras al binding `db` vigente, incluida
+otra unidad E6. No puede volver a resolver su conexión caducada. Durante la
+unidad permanece la prohibición de conexiones alternativas/reconexión.
+La Connection temporal se marca caducada y se desconecta en finally; una
+referencia directa retenida no se promociona a conexión normal.
+La caducidad también rechaza afterCommit/afterRollBack, aunque no ejecuten SQL.
+El manager transaccional temporal se retira y rechaza begin/commit/rollback y
+registro de callbacks: retenerlo no permite publicar inmediatamente un callback
+sobre un registro ya desprendido. Se prueban estas referencias tras los cuatro
+caminos de salida, además del rechazo de consultas.
+
+`QueueManager` conserva drivers y `DatabaseQueue` captura una Connection
+concreta. `CompetitionServiceReferences` elimina sólo los drivers database cuya
+conexión es **idéntica** a la de la unidad, y `queue.connection` sólo si contiene
+uno de ellos. Se mantienen el mismo manager, connectors, listeners y drivers
+ajenos. El siguiente acceso obtiene un driver sobre la conexión vigente.
+También se inspeccionaron `CacheManager/DatabaseStore` (conexiones de datos y
+locks) y `DatabaseBatchRepository`: se liberan sólo stores/repositorios que
+retienen esa misma conexión. No se vacía la caché de datos ni se descartan
+servicios indiscriminadamente. Los handles directos anteriores caducan; los
+callers deben resolver de nuevo esos drivers/repositorios tras el límite.
+
+Laravel no expone una API pública por driver en QueueManager ni un getter de
+instancias del contenedor: el helper lee esas cachés protegidas mediante
+closures ligadas a los objetos. Es una dependencia explícita de la versión
+instalada, cubierta por tests, que debe revisarse al actualizar Laravel.
+No se aplica un flush global ni se recrean QueueManager/validator.
+
+La infraestructura Event/Queue afterCommit resuelve `db.transactions` en cada
+uso, mediante closures del contenedor; no captura el manager temporal en el
+provider. El dispatcher Event ya existe durante el bootstrap normal; la prueba
+registra un listener cuyo primer manejo se difiere dentro de la unidad y lo
+reutiliza fuera. `ResponsiveMediaLifecycle` sólo retiene storage y detector de
+concurrencia; obtiene Connection/manager por invocación y no necesita purga.
+
+**Evidencia:** QueueManager y driver database, `queue.connection`, verificador,
+validator, failed-job provider, repositorio de batches y lifecycle media
+resueltos dentro; driver sync ajeno y store database creados dentro. Después,
+en el mismo proceso, se prueban enqueue real en `jobs`, validación exists,
+consulta de failed jobs/batches, lectura/escritura y lock de caché, mutación
+media, listener y una nueva unidad. Se comprueban commit, rollback, fallo de
+callback tras ACK y fallo de callback de rollback. Los managers/servicios que
+se conservan mantienen identidad; sólo se renuevan los handles afectados.
+El acceso mediante la antigua Connection/driver/store falla cerrado.
+
+**Frontera que sigue siendo gate C1.1:** no hay un rastreo universal del grafo
+PHP. `DatabaseSessionHandler` conserva Connection y estado de existencia de
+sesión; no se vacía ni recrea una sesión en uso. El adaptador HTTP debe demostrar
+que sesión/middleware están inicializados antes de entrar y se guardan después,
+sin resolver/usar un nuevo handler database dentro del callback. Los wrappers
+persistentes que capturen directamente un driver/store/repository (incluidas
+extensiones de terceros o un RateLimiter construido tardíamente sobre un store
+temporal) requieren revisión específica antes de admitirse. Este bloque no
+acredita su reutilización automática. No exportar handles temporales ni DTO como
+permiso posterior de borrado. El contenedor compartido entre corutinas sigue
+fuera del contrato; un proceso secuencial no equivale a probar ese runtime.
+
+### 18.3 N-L3 y LOW pendientes
+
+| Hallazgo | Resultado C1.0 / gate conservado |
+| --- | --- |
+| N-L3 | Se conserva el rechazo inicial por registros globales pending/committed del mismo nombre sin transacción PDO activa. Tests construyen ambos estados y verifican identidad/contenido de los registros y cero callbacks/mutaciones. E6 no limpia esos registros ni intenta recuperarlos. Es un prerequisito de disponibilidad: diagnosticar y retirar/reiniciar el proceso afectado fuera de la operación rechazada mediante el lifecycle operacional aprobado. No hay recuperación automática probada. |
+| L-2 | La primera causa SQL no se pierde aunque se capture; no permite continuar dentro de la Connection protegida. Un 1213 inyectado antes de BEGIN conserva `rollback_unconfirmed`: sólo se infiere rollback por 1213 si procede del fallo registrado durante la unidad protegida. El ACK booleano de PDO::rollBack también se respeta. Se conservan las etiquetas conservadoras antes de BEGIN y ante rollback no confirmado, así como `committed` tras ACK y `commit_uncertain` sin ACK. Antes de M-C1, el test interno de COMMIT/BEGIN manual sólo esperaba rechazo en el siguiente BEGIN y `rollback_unconfirmed`, aunque COMMIT ya podía ser durable. M-C1 (§19) rechaza COMMIT antes de PDO y comprueba rollback real; la prueba actual espera `rolled_back` únicamente tras el ACK de rollback del coordinador. Los callers deben propagar fallos fatales y no eludir la Connection mediante referencias/raw PDO prohibidos. |
+| L-3 | Se revalida `category_id` de los oficiales propios después del SELECT por PK FOR UPDATE, como en los otros conjuntos del lector. Si sale del ámbito bloqueado, falla con `CompetitionScopeIntegrityException`. Test con reparent real por SQL en un interleaving inyectado entre enumeración y lectura bloqueada: rechazo y rollback del cambio. No demuestra una carrera de un nuevo writer operacional ni autoriza reparentar oficiales. |
+| L-5 | El gate `driver=mariadb` permanece. Test local rechaza el driver mysql configurado contra el mismo servidor. Configuración real, FK/CHECK activos y despliegue previo autorizado de B2.c2/B2.c2b siguen siendo gates remotos sin verificar aquí. |
+| L-6 | Conexiones/managers/builders capturados antes de run no se reescriben de forma universal. Auditar el grafo concreto de cada caller; resolver facade/Eloquent por nombre dentro de la unidad y conservar evaluación/mutación en el mismo callback. No introducir clientes PDO externos, DDL ni límites manuales. Los servicios resueltos antes de entrar también requieren ese examen; la prueba N-L2 no acredita automáticamente todas sus variantes previas. |
+
+### 18.4 Verificación, alcance e integración pendiente
+
+Evidencia y comandos íntegros en [testing](05-testing.md#g03-e6-c10--endurecimiento-previo-a-integración).
+Foco final sellado: **250 tests / 2.830 aserciones, 46,79 s, exit 0**, MariaDB
+11.4.10 desechable. Incluye E6-B, nuevas suites C1.0, Stage 2, lifecycle media y
+harness de procedencia. Incluye el sello de callbacks caducados y el rechazo conservador antes de BEGIN.
+Suite backend oficial final: **3.520 / 28.672, 287,08 s, exit 0**, runner plano
+original a **256 MB**, sin bootstrap diagnóstico. Pint, lint de 12 PHP y
+`git diff --check`: PASS. **51/51 protegidos**, ADR-062/063 (doc07 completo),
+los seis archivos del runner/configuración y ocho de Stage 2/media comparados
+byte a byte: intactos respecto de `85956a7`. Inventario exacto y hashes se conservan en
+`/tmp/galotxas-e6-c10-verification.json`.
+
+Los SIGNAL 1213/1205, pérdida de ACK y reparent por hook siguen identificados
+como inyecciones; los nuevos deadlocks y timeouts anidados son fallos InnoDB
+reales. KILL CONNECTION real sigue cubierto por la regresión existente. No se
+ha probado pérdida real de red durante COMMIT ni un runtime remoto/concurrente
+por corutinas. No se atribuyen a estas pruebas operaciones DELETE integradas,
+CASCADES/SET NULL de controllers ni compatibilidad completa de writers cruzados
+con una operación destructiva que todavía no existe.
+
+**Antes de C1.1:** auditoría independiente C1.0 y autorización propia; examen de
+referencias/lifecycle del caller real (incluida la sesión); mantener la unidad
+raíz propia, identidad PDO/Connection y evaluación/mutación indivisibles;
+implementar y verificar N-1 A, HTTP 409 y feedback Blade/T51 al integrar;
+verificar precedencia oficial/retirada, locks y rollback ante los interleavings
+concretos de D01–D06. Los prerequisitos de proceso y de despliegue/esquema siguen
+abiertos donde requieren evidencia runtime. C2 mantiene sus gates específicos
+de generadores y C20/C21/C22 no se dan por satisfechos.
+
+ALLOW_CORE / DENY_PROTECTED / DEFER_PRODUCT y su precedencia permanecen iguales.
+P1/P2 y N-1 A APPROVED, sin activación; políticas finales DE-1/DR-1/DE-2/DM-2/DM-3
+PENDING, DM-2 hard prerequisite de c3. Sin cambios de controllers, generación,
+resultados, reportes, retirada, historia oficial, schema, backfill, archivo o
+purga. Frontend y knowledge no requieren cambios: no cambian API, presentación
+ni conocimiento deportivo/editorial. Git y remotos permanecen bajo control del
+usuario. Este bloque termina en C1.0.
+
+Inventario C1.0 anterior a M-C1 (**15 archivos**, 7 de aplicación, 5 de pruebas, 3 docs); §19 añade una suite y mantiene el resto del alcance:
+
+- [CompetitionConnection.php](../backend/app/Services/CompetitionHistory/CompetitionConnection.php) — nuevo.
+- [CompetitionDatabaseManager.php](../backend/app/Services/CompetitionHistory/CompetitionDatabaseManager.php).
+- [CompetitionDestructiveTransaction.php](../backend/app/Services/CompetitionHistory/CompetitionDestructiveTransaction.php).
+- [CompetitionServiceReferences.php](../backend/app/Services/CompetitionHistory/CompetitionServiceReferences.php) — nuevo.
+- [CompetitionTransactionContext.php](../backend/app/Services/CompetitionHistory/CompetitionTransactionContext.php).
+- [CompetitionTransactionsManager.php](../backend/app/Services/CompetitionHistory/CompetitionTransactionsManager.php).
+- [CompetitiveHistoryEvidenceReader.php](../backend/app/Services/CompetitionHistory/CompetitiveHistoryEvidenceReader.php).
+- [CompetitionIntegrationPrerequisitesTest.php](../backend/tests/Feature/CompetitionIntegrationPrerequisitesTest.php) — nuevo.
+- [CompetitionNestedTransactionTest.php](../backend/tests/Feature/CompetitionNestedTransactionTest.php) — nuevo.
+- [CompetitionServiceLifetimeTest.php](../backend/tests/Feature/CompetitionServiceLifetimeTest.php) — nuevo.
+- [CompetitiveHistoryEvaluationLifetimeTest.php](../backend/tests/Feature/CompetitiveHistoryEvaluationLifetimeTest.php).
+- [CompetitionNestedWorker.php](../backend/tests/Support/CompetitionNestedWorker.php) — nuevo.
+- [05-testing.md](05-testing.md).
+- [39-competitive-history-deletion-guards.md](39-competitive-history-deletion-guards.md).
+- [CURRENT_STATE.md](CURRENT_STATE.md).
+
+**Dictamen local: GO WITH CONDITIONS para auditoría independiente C1.0.**
+Las condiciones de §18.2/§18.3 son gates concretos para la futura integración
+y el runtime, sin presentarlos como pruebas ya realizadas. No es GO de
+activación C1.1/C1/C2, de conformidad operacional E6 ni de despliegue.
+
+## 19. Remediación focal M-C1 — Finalización de la raíz reservada al coordinador
+
+**Sólo M-C1 y documentación/pruebas relacionadas.** Baseline Git confirmado:
+`develop @ 85956a7d7e0d44ba5d57215fff3650aaf4e6100d`. Al iniciar, los 15 archivos
+C1.0 seguían sin commit y coincidían por SHA-256 con el manifiesto anterior a la
+auditoría; índice limpio y ningún cambio ajeno. No se exige ni se crea un commit
+intermedio para continuar este mismo bloque autorizado. Git sigue bajo control
+del usuario. No se integra C1.1, ningún endpoint de borrado ni generador.
+
+### 19.1 Mecanismo original y contrato corregido
+
+La versión auditada permitía `DB::commit()` con nivel Laravel 1 mientras
+`protecting=true`. El método heredado emitía TransactionCommitting, ejecutaba
+PDO COMMIT y publicaba los callbacks. La comprobación posterior del contexto
+llegaba tarde: no podía deshacer un commit durable, la media anterior podía
+haberse eliminado y el resultado podía acabar como `rollback_unconfirmed`.
+El `finishWork()` público sin autenticación también debía dejar de ser una vía
+para desactivar esa protección desde el callback.
+
+Se ha revisado `ManagesTransactions` de Laravel 12.69.0:
+
+- `commit()` en nivel 1 confirma PDO; por encima de 1 sólo reduce el nivel y actualiza registros/eventos Laravel. Esos commits de savepoint se conservan.
+- `rollBack()` sin destino calcula nivel actual menos uno; destino 0 finaliza la raíz, incluso solicitado desde un nivel anidado. Los destinos válidos mayores que cero son rollback a savepoint y siguen admitidos. Se respeta la semántica numérica de Laravel para `"0"` y false; los destinos fuera de rango conservan su no-op.
+- `transaction()` tiene un COMMIT inline propio y no llama a `commit()`. Si el callback consume manualmente su savepoint, ese COMMIT puede alcanzar la raíz. Antes de devolver el callback al trait, la conexión E6 verifica nivel inicial + 1 y estado válido. Un desequilibrio se invalida antes del COMMIT inline, sin reproducir trabajo.
+
+Durante la fase protegida, el intento de COMMIT en nivel 1 o de rollback válido
+que alcance 0 registra un fallo irreversible y lanza **antes** de PDO, cambios
+de contador/manager y callbacks de ese límite. Aunque el caller capture el
+error, no puede escribir, confirmar ni devolver éxito desde run(). No se
+publican callbacks afterCommit por ese intento. El coordinador conserva el PDO
+capturado y revierte el trabajo; `rolled_back` se informa sólo después de su
+ACK real (o de la evidencia de deadlock ya definida), no por el mero rechazo.
+Los límites de resultado incierto y ACK perdido siguen vigentes.
+
+Las transiciones `protect/finishWork` requieren ahora una capacidad opaca por
+identidad de objeto, creada localmente por el coordinador y almacenada privada
+y readonly en la Connection. No se entrega al contexto, callback ni contenedor;
+no hay flag/setter público que permita desactivar la fase. Una identidad falsa
+se rechaza e invalida la unidad. El coordinador cierra la evidencia y, con su
+capacidad, termina la fase tanto para el COMMIT final legítimo como para el
+rollback de limpieza. Se conservan las verificaciones de ownership del contexto,
+registro raíz Laravel, Connection/PDO/ID, RC y prohibición de reconexión.
+
+M-C1 no intenta interceptar PDO raw, SQL manual de control transaccional, DDL o
+conexiones/builders/managers capturados fuera de la unidad. Siguen prohibidos;
+los callers de C1.1 deben acreditar que no los usan. El acceso PHP a PDO no es
+una autorización para confirmar ni mutar directamente. Tampoco se presenta la
+capacidad como un sandbox contra reflexión/manipulación deliberada del runtime.
+
+### 19.2 Evidencia MariaDB y límites de esa evidencia
+
+La nueva `CompetitionRootBoundaryTest` usa transacciones MariaDB reales y una
+segunda conexión observadora en autocommit. Verifica que los cambios previos al
+intento no son visibles fuera, siguen presentes dentro de la transacción tras
+el rechazo y desaparecen después del rollback del coordinador. Comprueba nivel,
+PDO activo, cero eventos TransactionCommitting y cero callbacks de éxito antes
+del cierre; no considera la etiqueta `rolled_back` una prueba de persistencia.
+
+Cobertura de límites rechazados, tanto propagando como capturando el error:
+COMMIT raíz, rollback raíz implícito y explícito, rollback(0) desde savepoint,
+variantes `"0"`/false, promoción del COMMIT inline por consumo del savepoint y
+transición con identidad falsa. Tras capturarlo se intentan otra escritura y
+otro COMMIT; ambos fallan. El retorno normal del callback tampoco permite el
+COMMIT final. Se verifica una compensación raíz, registros vacíos y dos unidades
+válidas posteriores sobre el mismo PDO/proceso con persistencia observada.
+
+El caso válido mantiene el orden de callbacks de Laravel (hijo confirmado
+antes de raíz), el COMMIT final del coordinador, commits de savepoint tanto
+manuales como mediante transaction(), y rollback anidado implícito/expreso al
+nivel 1. Cuatro casos de media verifican bytes reales en Storage fake: no se
+elimina ningún objeto anterior al rechazar el límite, no se publica éxito y se
+elimina el set nuevo exactamente una vez al compensar; la referencia DB vuelve
+al set anterior. Storage fake no acredita un fallo ni una operación S3 real.
+
+Las nuevas pruebas M-C1 son llamadas reales a APIs sobre MariaDB, sin sustituir
+PDO ni simular COMMIT/ROLLBACK. Las inyecciones históricas de SIGNAL, pérdida de
+ACK y reparent por hook siguen identificadas como tales. No se añade evidencia
+de pérdida real de red en COMMIT ni de una operación destructiva integrada.
+Resultados, comandos, logs y exit exactos: [testing M-C1](05-testing.md#g03-e6-c10--remediación-focal-m-c1).
+
+### 19.3 LOW conservados y gates posteriores
+
+| Hallazgo | Estado preciso tras esta remediación |
+| --- | --- |
+| LC-2 — createOrFirst y APIs similares | El latch de cualquier fallo SQL sigue siendo deliberadamente fatal para toda la unidad E6, incluso una unique violation que createOrFirst/firstOrCreate pretenda capturar y resolver mediante otra lectura. Revertir el savepoint no limpia la marca. Auditar estos helpers en el caller; no capturar y continuar, no replay destructivo. No se amplía aquí el contrato para recuperar errores SQL esperados. Stage 2 fuera de E6 conserva su comportamiento. |
+| LC-3 — diagnóstico que cambia el indicador PDO | El SELECT raw de @@in_transaction del test de deadlock puede actualizar PDO::inTransaction de true a false y cambiar la rama que ejecuta el coordinador. El rechazo de continuación ocurre antes del diagnóstico, pero esa prueba con diagnóstico acredita el fallback 1213 después de la lectura; no acredita por sí sola la rama PDO::rollBack con el indicador aún obsoleto. M-C1 no corrige ni elimina esa limitación de cobertura. Las lecturas diagnósticas nuevas de M-C1 ocurren en una transacción sana que continúa físicamente activa tras un límite rechazado. |
+| LC-4 — excepción en cleanup de referencias desde finally | **ABIERTA / NO CORREGIDA.** Una excepción de CompetitionServiceReferences::release en finally puede enmascarar un resultado confirmado o su excepción tipada, incluso después de un COMMIT durable. La caducidad de la conexión continúa en su finally interno, pero eso no preserva el etiquetado del outcome. Los tests de callbacks fallidos no equivalen a una inyección de fallo de este cleanup y no lo acreditan resuelto. No inferir rollback ni autorizar retry a partir de una excepción genérica; requiere tratamiento específico posterior antes de depender de esa garantía. |
+| LC-5/LC-6 — integración y disponibilidad | Se mantienen los gates de referencias previas, sesión/middleware, wrappers/custom, versión Laravel y configuración/esquema runtime de §18.2/§18.3. No hay cobertura universal del grafo de servicios ni soporte acreditado de corutinas. N-L3 sigue siendo un prerequisito operacional expreso en procesos de larga duración: registros globales obsoletos del mismo nombre rechazan E6 aunque PDO no tenga transacción; diagnosticar y gestionar/reiniciar el proceso fuera de la operación rechazada. No limpiar automáticamente registros ajenos ni presentar el rechazo seguro como recuperación de disponibilidad. |
+
+N-L1 permanece RESOLVED y N-L2 RESOLVED dentro del alcance auditado C1.0;
+N-L3 conserva su disponibilidad fail-closed. Las restricciones raw/pre-capturadas
+y los LOW documentados no se declaran resueltos por describirlos. Antes de C1.1
+siguen siendo necesarias autorización, revisión del caller real, gates runtime,
+N-1 A/HTTP/Blade/T51 y pruebas de la operación destructiva concreta. La evaluación
+mantiene ALLOW_CORE / DENY_PROTECTED / DEFER_PRODUCT y su precedencia.
+
+Delta de esta remediación: dos PHP de aplicación (CompetitionConnection y
+CompetitionDestructiveTransaction), actualización del test de lifetime del
+contexto, nueva CompetitionRootBoundaryTest y estos tres documentos. Son siete
+archivos respecto del C1.0 auditado; inventario acumulado respecto de E6-B:
+16 archivos (9 modificados y 7 nuevos). No cambia la fuente de reglas deportivas,
+el contrato API ni contenido editorial: frontend y knowledge siguen intactos.
+
+### 19.4 Aceptación y dictamen local
+
+**M-C1 RESOLVED en implementación y pruebas locales**, pendiente de auditoría
+diferencial final. Foco ampliado C1.0/M-C1, media, Stage 2 y su concurrencia,
+harness protegido: **290 pruebas / 3.464 aserciones, 52,93 s, exit 0**.
+Suite backend completa: **3.541 / 29.191, 288,11 s, exit 0**, comando oficial
+plano `bash backend/scripts/run-tests.sh`, sin argumentos ni bootstrap
+diagnóstico, límite original **256 MB**, MariaDB **11.4.10** desechable.
+Pint `--test`, lint de los 13 PHP afectados y `git diff --check`: PASS.
+
+Comandos/salidas/exit íntegros: `/tmp/galotxas-e6-c10-mc1-focused.command`/`.log`/`.exit`
+y `/tmp/galotxas-e6-c10-mc1-full-256.command`/`.log`/`.exit`. El stack de pruebas
+se retiró al terminar. El manifiesto
+`/tmp/galotxas-e6-c10-mc1-verification.json` incluye hashes, delta exacto de siete
+archivos frente al C1.0 auditado e inventario acumulado de 16 frente al E6-B.
+Diff acotado: `/tmp/galotxas-e6-c10-mc1-remediation.diff`. **51/51 protegidos**,
+ADR-062/063 (doc07 completo), seis archivos de runner/configuración y ocho de
+Stage 2/media siguen idénticos byte a byte al baseline `85956a7`. Las demás
+fuentes C1.0 tampoco cambiaron respecto al snapshot previo a esta remediación.
+HEAD e índice permanecen intactos; no hubo escrituras Git ni cambios remotos.
+
+**GO WITH CONDITIONS para auditoría diferencial final y commit C1.0 gestionado
+por el usuario.** El cierre local M-C1 no cierra LC-2–LC-6 ni los gates C1.1.
+LC-4 permanece abierto, no corregido ni probado mediante inyección específica.
+N-L3 sigue siendo un prerequisito operacional de disponibilidad en procesos
+persistentes. No se conecta ningún borrado, generador o contrato HTTP/Blade,
+no se decide política pendiente ni se cambia schema/historia deportiva.
+Este pase termina en la remediación C1.0.

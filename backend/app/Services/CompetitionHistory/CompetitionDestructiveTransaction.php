@@ -44,10 +44,13 @@ final class CompetitionDestructiveTransaction
         // Scope both the facade/container and Eloquent's resolver. Hydrated
         // models retain the original connection name, so a default-only alias
         // would leave a reconnect/replay path through the old Connection.
-        $unit = clone $owner;
+        // Opaque identity retained only by the coordinator, never by the callback.
+        $lifecycleOwner = new \stdClass;
+        $unit = CompetitionConnection::from($owner, $lifecycleOwner);
         $manager = new CompetitionTransactionsManager;
         $originalDatabase = DB::getFacadeRoot();
         $originalResolver = Model::getConnectionResolver();
+        $database = new CompetitionDatabaseManager($unit);
         $context = null;
         $committing = false;
         try {
@@ -58,7 +61,6 @@ final class CompetitionDestructiveTransaction
             $unit->setReconnector(static function (): never {
                 throw new LogicException('No se permite reconectar una unidad de competición.');
             });
-            $database = new CompetitionDatabaseManager($unit);
             DB::swap($database);
             Model::setConnectionResolver($database);
             // Last pre-BEGIN callback: reject physical drift, then acknowledge
@@ -78,6 +80,7 @@ final class CompetitionDestructiveTransaction
             $unit->beginTransaction();
             ReadCommittedSession::assertPhysical($owner, $pdo);
             ReadCommittedSession::assertPhysical($unit, $pdo);
+            $unit->protect($lifecycleOwner);
             $context = new CompetitionTransactionContext($unit, $owner, $pdo, $id, $this);
             $this->activeContext = $context;
             $context->assertActive();
@@ -87,6 +90,7 @@ final class CompetitionDestructiveTransaction
             // open another transaction on this same PDO.
             $context->close();
             $this->activeContext = null;
+            $unit->finishWork($lifecycleOwner);
             $committing = true;
             $unit->commit();
 
@@ -94,8 +98,9 @@ final class CompetitionDestructiveTransaction
         } catch (Throwable $exception) {
             $context?->close();
             $this->activeContext = null;
+            $unit->finishWork($lifecycleOwner);
             $code = null;
-            for ($cause = $exception; $cause; $cause = $cause->getPrevious()) {
+            for ($cause = $unit->integrityFailure() ?? $exception; $cause; $cause = $cause->getPrevious()) {
                 if ($cause instanceof PDOException) {
                     $code = isset($cause->errorInfo[1]) ? (int) $cause->errorInfo[1] : null;
                     break;
@@ -108,9 +113,8 @@ final class CompetitionDestructiveTransaction
             try {
                 // Roll back the captured PDO even if a hook substituted a new one.
                 if ($pdo->inTransaction()) {
-                    $pdo->rollBack();
-                    $rolledBack = true;
-                } elseif ($code === 1213) {
+                    $rolledBack = $pdo->rollBack();
+                } elseif ($code === 1213 && $unit->integrityFailure() !== null) {
                     $rolledBack = true; // InnoDB victim; synthetic SIGNAL tests also exercise cleanup.
                 }
             } catch (Throwable) {
@@ -131,7 +135,7 @@ final class CompetitionDestructiveTransaction
             } else {
                 $manager->discard($unit->getName());
             }
-            if ($committing || ! $rolledBack || $code !== null) {
+            if ($committing || ! $rolledBack || $code !== null || $unit->integrityFailure() !== null) {
                 throw new CompetitionTransactionFailureException(
                     $commitAcknowledged ? 'committed' : ($committing && ! $rolledBack ? 'commit_uncertain' : ($rolledBack ? 'rolled_back' : 'rollback_unconfirmed')),
                     $code, $exception,
@@ -142,10 +146,16 @@ final class CompetitionDestructiveTransaction
             $context?->close();
             $this->activeContext = null;
             $manager->discard($unit->getName());
+            $manager->retire();
             app()->instance('db.transactions', $originalTransactions);
             Model::setConnectionResolver($originalResolver);
             DB::swap($originalDatabase);
-            $unit->disconnect();
+            $database->retire();
+            try {
+                CompetitionServiceReferences::release($unit);
+            } finally {
+                $unit->expire();
+            }
         }
     }
 }

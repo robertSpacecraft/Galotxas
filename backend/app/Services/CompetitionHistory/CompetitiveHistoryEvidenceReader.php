@@ -68,6 +68,9 @@ final class CompetitiveHistoryEvidenceReader
             ->orderBy('category_id')->orderByRaw("case status when 'official' then 0 else 1 end")
             ->orderByRaw("case competition_part when 'league' then 0 else 1 end")
             ->orderBy('id')->lockForUpdate()->get(self::COLUMNS['category_official_results']);
+        if ($officials->contains(fn ($row) => ! in_array((int) $row->category_id, $c, true))) {
+            throw new CompetitionScopeIntegrityException;
+        }
         $rounds = $this->rows($tx, 'rounds', 'category_id', $c, ['category_id', 'id']);
         $matches = $this->rows($tx, 'game_matches', 'round_id', $rounds->pluck('id')->all(), ['round_id', 'id']);
         $entries = $this->rows($tx, 'category_entries', 'category_id', $c, ['category_id', 'id']);

@@ -5699,3 +5699,148 @@ presenta el PASS final como demostración de la causa ambiental.
 **GO para commit E6-B del usuario**, con los gates posteriores expresos: E6-B
 local y auditado; E6-C1/C2/D/E no implementados, N-1 A aprobado sin activación,
 políticas finales DE-1/DR-1/DE-2/DM-2/DM-3 pendientes y DM-2 requisito duro de c3.
+
+## G0.3 E6-C1.0 — Endurecimiento previo a integración
+
+Baseline real limpio `develop @ 85956a7d7e0d44ba5d57215fff3650aaf4e6100d`,
+E6-B commiteado; E6-A en su padre `409eb22`. Alcance autorizado sólo C1.0.
+Contrato y gates: [doc39 §18](39-competitive-history-deletion-guards.md#18-e6-c10--endurecimiento-transaccional-previo-a-integración).
+E6-C1 operacional no está implementado ni activo; N-1/HTTP 409/Blade y T51
+permanecen para la integración autorizada posterior.
+
+La inspección usa Laravel 12.69.0 instalado, sin cambiar vendor ni configuración.
+Docker oficial con MariaDB **11.4.10**, tmpfs desechable, configuración original
+**256M**. No se usa bootstrap diagnóstico en aceptación.
+
+| Prueba | Propiedad / tipo de evidencia |
+| --- | --- |
+| CompetitionNestedTransactionTest | Savepoint normal, rollback al savepoint por excepción de aplicación, identidad PDO y callbacks tras ACK. Dos deadlocks InnoDB reales entre procesos, con víctima E6 forzada por menor peso, espera real observada y captura dentro/fuera del callback anidado. Sin retries aun solicitando varios intentos; DELETE posterior rechazado y ninguna mutación parcial de la víctima. |
+| La misma suite | 1205 real con bloqueo de fila, 1054 real, captura dentro/fuera del anidado y rollback completo. No confundir con SIGNAL. La prueba deadlock comprueba el rechazo de continuación antes de leer el diagnóstico raw. |
+| CompetitionServiceLifetimeTest | Primeras resoluciones dentro; posterior enqueue database, validator/exists, presence verifier, failed jobs, batch repository, caché de datos/locks, media y listener en el mismo proceso. Commit, rollback, callback tras ACK que falla y callback de rollback que falla. Conservación de managers y driver ajeno, renovación selectiva de handles temporales, rechazo de referencias caducadas (incluidos afterCommit/afterRollBack y manager transaccional) y resolver retenido que sigue otra unidad. |
+| La misma suite / N-L3 | Registros pending y staged/committed sin transacción física: E6 rechaza sin limpiar registros, consumir callbacks ni entrar al callback de trabajo. El cleanup de fixture pertenece exclusivamente al test. |
+| CompetitionIntegrationPrerequisitesTest | Error SQL raíz capturado: no se permite borrar ni confirmar. SIGNAL 1213 antes de BEGIN no se etiqueta como rollback confirmado. Driver mysql rechazado aunque apunte a MariaDB. Oficial que cambia categoría entre enumeración y lock: SQL real por hook controlado, rechazo de integridad y rollback. Ese hook no es una carrera de un writer operacional. |
+| Regresión E6-B / media / Stage 2 | RC real, ambiente rechazado, Connection/PDO/nombre/modelo, KILL CONNECTION sin reconexión/replay, ACK perdido inyectado, callbacks y compensación media, lease del evaluador, evidencia y concurrencia. ResultRevisionStage2Test y ResponsiveMediaTransactionTest se ejecutan íntegros sin modificar sus contratos. |
+
+**Observación física nueva:** tras el 1213 real, PDO informa todavía
+`inTransaction=true`; MariaDB devuelve `@@in_transaction=0`. El SELECT
+read-only raw del test actualiza después el estado PDO a false. El latch E6
+impide la continuación antes de esa lectura. Los logs incluyen clase de error,
+nivel Laravel 2/1 y ambas observaciones. No se permite raw PDO como vía de
+continuación del código operacional.
+
+**Límites:** permanecen sin prueba pérdida real de red durante COMMIT, runtime
+remoto, corutinas y operaciones destructivas integradas. SIGNAL, pérdida de ACK
+y reparent mediante hook son inyecciones identificadas; 1213/1205 anidados son
+reales. Sesión/middleware y wrappers persistentes/custom que capturen handles
+requieren examen específico del caller C1.1; no hay purga global ni recuperación
+automática de registros ajenos. Las etiquetas de outcome conservan sus límites
+conservadores de doc39 §18.3. No se atribuyen cascadas/SET NULL reales de
+controllers ni T51 a estas pruebas internas.
+
+Logs brutos y exit codes se conservan con prefijo `/tmp/galotxas-e6-c10-`:
+
+- `initial.log/.exit`: primer foco, **29 fallos / 3 PASS, exit 2**, error del nuevo helper: se intentó usar getInstances(), API inexistente del contenedor. Corregido mediante lectura acotada de las instancias ya existentes, sin resolver servicios nuevos al cerrar.
+- `focused-v1.log/.exit`: **7 fallos / 38 PASS, exit 2**. Expectativas iniciales del harness: PDO seguía informando transacción tras 1213; pushRaw no usa after_commit; el nuevo rechazo temprano del BEGIN tras COMMIT manual cambia la expectativa del test interno. Corregidas y registradas explícitamente, sin alterar artefactos protegidos.
+- `focused-v2.log/.exit`: **45 / 510, 5,40 s, exit 0**.
+- `focused-final.log/.exit`: **249 / 2.771, 48,74 s, exit 0**, antes de ampliar asserts de validator/failed jobs/batches/caché.
+- `focused-acceptance.log/.exit`: **249 / 2.799, 47,23 s, exit 0**, antes del cierre adicional de callbacks sobre referencias caducadas.
+- `focused-sealed.command/.log/.exit`: **250 / 2.830, 46,79 s, exit 0**, foco final ampliado sobre el sello de callbacks y error previo a BEGIN.
+- `full-256.command/.log/.exit`: **3.519 / 28.641, 285,84 s, exit 0**, suite oficial plana a 256 MB antes de ese sello. Se conserva y se repite sobre el código final; no se presenta como aceptación de código posterior.
+
+El inventario exacto, hashes SHA-256 de los 51 protegidos y configuración y la
+comparación byte a byte de ADR-062/063 contra el E6-B real están en
+`/tmp/galotxas-e6-c10-verification.json`, producido por
+`/tmp/galotxas-e6-c10-verify.py`. El runner y sus seis archivos de configuración
+permanecen idénticos al baseline; no se usa límite de 512 MB ni bootstrap
+alternativo. Ningún resultado autoriza remotos ni activa C1/C2.
+
+Pint `--test` sobre los 12 PHP afectados, `php -l` para cada uno y
+`git diff --check`: **PASS / exit 0**. Logs separados:
+`/tmp/galotxas-e6-c10-pint-check.log/.exit`,
+`/tmp/galotxas-e6-c10-php-lint.log/.exit` y
+`/tmp/galotxas-e6-c10-diff-check.log/.exit`.
+
+**Aceptación anterior a la remediación M-C1 sobre el código sellado:** `bash backend/scripts/run-tests.sh`
+plano, sin argumentos ni bootstrap diagnóstico: **3.520 tests / 28.672
+aserciones, 287,08 s, exit 0**, MariaDB 11.4.10 desechable, límite original
+256 MB. Incluye `ResultRevisionConcurrencyTest`, Stage 2 completo, guards
+oficiales, reportes, retirada, generación y borrados existentes. Log/comando/exit:
+`/tmp/galotxas-e6-c10-full-sealed-256.command`, `.log` y `.exit`.
+El runner retiró contenedor y red de prueba al terminar.
+
+Integridad final: **51/51 protegidos idénticos al E6-B real `85956a7`**, ADR-062/063
+(documento 07 completo), seis archivos runner/configuración y ocho archivos
+Stage 2/media contrastados byte a byte sin cambios. Inventario **15 archivos**
+(9 modificados y 6 nuevos), índice limpio y HEAD invariable. Manifiesto en
+`/tmp/galotxas-e6-c10-verification.json`; salida/exit de integridad en
+`/tmp/galotxas-e6-c10-integrity.log/.exit`. UTF-8/LF, enlaces nuevos y whitespace
+verificados. No se realizaron escrituras Git ni cambios remotos.
+
+**GO WITH CONDITIONS para auditoría independiente C1.0.** La implementación
+local y su evidencia están listas para revisión. Antes de C1.1 permanecen la
+autorización propia, auditoría del caller y referencias/sesión/wrappers reales,
+prerrequisitos de proceso ante registros obsoletos, configuración y esquema
+runtime/remoto cuando corresponda, N-1 A/HTTP/Blade/T51 y pruebas de la futura
+operación destructiva. E6-C1 operacional no está implementado ni activo.
+
+## G0.3 E6-C1.0 — Remediación focal M-C1
+
+Auditoría independiente comunicada por el usuario: GO WITH CONDITIONS, N-L1 y
+N-L2 RESOLVED en el alcance C1.0, N-L3 fail-closed correctamente documentado y
+único nuevo MEDIUM M-C1. Baseline Git invariable `develop @ 85956a7`; los 15
+archivos C1.0 sin commit coinciden al inicio con su manifiesto previo. Snapshot
+y hashes anteriores: `/tmp/galotxas-e6-c10-mc1-before.json` y directorio homónimo.
+Contrato corregido y LOW que siguen abiertos:
+[doc39 §19](39-competitive-history-deletion-guards.md#19-remediación-focal-m-c1--finalización-de-la-raíz-reservada-al-coordinador).
+
+CompetitionRootBoundaryTest acredita el bloqueo **previo a PDO** del COMMIT raíz
+y rollback que alcance nivel 0, incluidos destino implícito/0/"0"/false,
+invocación desde savepoint, consumo del savepoint que promovería el COMMIT
+inline de transaction(), y transición con identidad falsa. Cada intento se
+prueba propagando y capturando el rechazo. Una segunda conexión observa el
+estado confirmado antes/después; la lectura interna conserva el trabajo parcial
+hasta el rollback del coordinador. No se considera la etiqueta de resultado
+como prueba de rollback. Se comprueban cero callbacks de éxito, compensación
+una vez, rechazo de escritura/COMMIT posteriores y dos unidades válidas en el
+mismo proceso/PDO. El caso válido conserva commits/rollbacks de savepoint y el
+orden real de callbacks hijo→raíz. Cuatro casos prueban referencia DB y bytes
+completos de media anterior/nueva en Storage fake; no equivalen a un test S3.
+
+**MariaDB real:** 11.4.10-MariaDB-ubu2404, Docker oficial sobre tmpfs desechable.
+Primer foco: `bash backend/scripts/run-tests.sh --filter='CompetitionRootBoundaryTest|CompetitiveHistoryEvaluationLifetimeTest'`:
+**30 pruebas / 564 aserciones, 2,27 s, exit 0**. Comando/log/exit íntegros:
+`/tmp/galotxas-e6-c10-mc1-initial.command`, `.log`, `.exit`.
+No hay inyección de fallo PDO en los escenarios M-C1. Las inyecciones de SIGNAL,
+ACK perdido y reparent del foco histórico siguen diferenciadas de los fallos
+InnoDB reales. El diagnóstico de deadlock puede alterar el indicador PDO y la
+rama de limpieza observada (LC-3); no se atribuye cobertura adicional por ese
+SELECT. createOrFirst y helpers que capturan SQL siguen invalidando la raíz
+(LC-2). El posible enmascaramiento del outcome por cleanup desde finally sigue
+**sin corregir ni inyectar/probar** (LC-4). LC-5/LC-6 y N-L3 mantienen sus gates
+de integración y disponibilidad; no hay limpieza de registros ajenos.
+
+Aceptación M-C1 sobre código final, PHP y configuración originales:
+
+| Verificación | Resultado | Evidencia bruta bajo /tmp/galotxas-e6-c10-mc1- |
+| --- | --- | --- |
+| Foco C1.0/M-C1, media, Stage 2 y concurrencia, harness protegido | **290 pruebas / 3.464 aserciones, 52,93 s, exit 0** | focused.command, .log, .exit |
+| Suite oficial completa plana a 256 MB | **3.541 / 29.191, 288,11 s, exit 0** | full-256.command, .log, .exit |
+| Pint --test / lint de los 13 PHP / git diff --check | **PASS, exit 0** | pint-check, php-lint, diff-check: .log/.exit |
+| Integridad contra 85956a7 y delta contra C1.0 auditado | **51/51 protegidos intactos**, ADR-062/063 y configuración originales | verification.json, integrity.log/.exit, remediation.diff |
+
+Comando de suite completa exacto: `bash backend/scripts/run-tests.sh`, sin
+argumentos, bootstrap diagnóstico, override de memoria ni cambios del runner.
+MariaDB **11.4.10-MariaDB-ubu2404**, tmpfs desechable. Stage 2, sus pruebas de
+concurrencia y transacciones de media conservan código/contratos. Docker retiró
+contenedor/red al terminar. No hay una regresión corregida fuera de M-C1.
+Inventario acumulado: 16 archivos (9 modificados, 7 nuevos), índice limpio y
+HEAD invariable; la remediación sólo altera siete respecto al snapshot auditado.
+Script reproducible de integridad:
+`/tmp/galotxas-e6-c10-mc1-verify.py`. Mantiene byte a byte también los seis
+archivos de runner/configuración y ocho fuentes/tests Stage 2/media.
+
+**M-C1 RESOLVED localmente; GO WITH CONDITIONS para auditoría diferencial y
+commit C1.0 por el usuario.** LC-4 sigue abierto aunque la suite pase; LC-2,
+LC-3, LC-5/LC-6 y N-L3 conservan sus límites y gates en doc39 §19. No se da por
+probada una operación destructiva integrada, el runtime remoto o una pérdida
+real de red durante COMMIT. C1.1 y la activación C1/C2 permanecen pendientes.

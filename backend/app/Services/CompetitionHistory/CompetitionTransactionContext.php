@@ -47,6 +47,9 @@ final class CompetitionTransactionContext
             || ! $this->transactions->getPendingTransactions()->containsStrict($this->transaction)) {
             throw new LogicException('Se requiere la unidad raíz de competición activa.');
         }
+        if ($this->connection instanceof CompetitionConnection) {
+            $this->connection->assertUsable();
+        }
         ReadCommittedSession::assertPhysical($this->owner, $this->pdo);
         ReadCommittedSession::assertPhysical($this->connection, $this->pdo);
         if ((int) $this->pdo->query('SELECT CONNECTION_ID()')->fetchColumn() !== $this->connectionId) {
