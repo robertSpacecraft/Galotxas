@@ -943,10 +943,19 @@ destructivo aprobado expresamente, implementado y verificado bajo autorización
 propia. DM-2 final no está aprobado ni implementado; no se pospone su resolución
 para después de producir manifests operacionales. Las revisiones sólo de estado
 siguen protegidas; no se relajan FK ni append-only para satisfacer P2. E6-A es
-sólo documentación; E6-B/C1/C2/D/E requieren autorización de implementación futura.
+sólo documentación; E6-B recibió autorización separada para el núcleo interno
+de doc39 §16. C1/C2/D/E requieren autorización de implementación futura.
 Hay una brecha temporal con el código desplegado: producción no será descrita
 como conforme con E6 hasta implementar y verificar la protección exigida por
 toda evidencia que realmente se escriba. La aprobación documental no la cierra.
+
+**E6-B local, baseline `409eb22`:** núcleo compartido de transacción raíz RC,
+lector bloqueado y evaluador triestado implementados, sin conexión operacional.
+Verificación/auditoría de implementación en doc39 §16 y `05-testing.md`.
+No cambia borrados ni regeneración existentes. C1 integrará la opción A aprobada
+y T51 bajo autorización propia; C2 integrará preflight en generadores, D/E
+cerrarán concurrencia/regresión operacional. No se declaran implementados ni
+se activa E6, c3 o remotos por este núcleo.
 
 **B2.c2 local:** DDL revisado, ejecución PDO sin replay, journal configurable,
 harness histórico y matriz MariaDB 11.4; verificación en `05-testing.md`.

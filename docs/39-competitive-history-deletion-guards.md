@@ -4,9 +4,11 @@
 
 **PROPOSED / NOT IMPLEMENTED — E6-A, revisión 2026-11-21 del diseño de 2026-11-16.** Baseline inspeccionado:
 `develop @ 82aeac2a0233d1e07c90f2ef6c4fd4e5f6ef4be2`, árbol inicialmente limpio.
-Este documento no implementa PHP, rutas, tests, DDL, escrituras de base de datos
-ni cambios de ADR-063. Registra P1/P2 en documentación canónica sin cambiar sus
-protecciones. No acredita conformidad operacional E6 ni autoriza remotos.
+El bloque E6-A original no implementó PHP, rutas, tests, DDL ni escrituras
+de base de datos y no cambió ADR-063. Registra P1/P2 en documentación canónica sin cambiar sus
+protecciones. **Actualización E6-B:** núcleo interno local implementado, sin
+guards operacionales conectados; alcance y verificación en §16. No acredita
+conformidad operacional E6 ni autoriza remotos.
 
 Autoridad, en este orden: instrucciones del usuario para este bloque;
 [AGENTS.md](../AGENTS.md); ADR-062 y ADR-063 en
@@ -1081,14 +1083,14 @@ resultado. El gate global de activación de D01–D06 está en §12.2.
 
 ### 12.1 Etapas listas y etapas bloqueadas
 
-«Lista» significa lista **en diseño para validación/autorización futura**, no
-permiso de PHP en este turno. La auditoría considera aprobado el núcleo de
-producto; la autorización vigente del usuario es **sólo documental**.
+«Lista» describía disponibilidad en diseño de E6-A. La autorización posterior
+del usuario permite **E6-B exclusivamente**, implementado en §16; C1/C2/D/E
+conservan autorización y aceptación propias, sin activación por este núcleo.
 
 | Etapa | Estado de diseño / alcance listo | Límite o dependencia |
 | --- | --- | --- |
 | **E6-A — documentación** | Registro P1/P2, corrección H-1/H-2/H-3, alternativas pendientes y trazabilidad. | No cerrar DE-1/DR-1/DE-2/DM-2/DM-3 por recomendación de un auditor. Revisar este documento antes de E6-B. |
-| **E6-B — primitiva, lector y evaluador** | Independientemente implementable bajo autorización propia: garantía física reutilizada de MatchParticipantTransaction, raíz exclusiva RC, lector actual, errores internos tipados, recurso ausente y evaluación ALLOW_CORE / DENY_PROTECTED / DEFER_PRODUCT; sin DDL ni activación de endpoints. | No define ninguna respuesta operacional a DEFER_PRODUCT, provisional ni definitiva. El adaptador HTTP pertenece a E6-C1 y su gate N-1. No alterar digests; validar empíricamente §9 antes de afirmar garantías. |
+| **E6-B — primitiva, lector y evaluador** | **Núcleo implementado localmente (§16), sin integración operacional.** Alcance autorizado: garantía física reutilizada de MatchParticipantTransaction, raíz exclusiva RC, lector actual, errores internos tipados, recurso ausente y evaluación ALLOW_CORE / DENY_PROTECTED / DEFER_PRODUCT; sin DDL ni activación de endpoints. | No define ninguna respuesta operacional a DEFER_PRODUCT, provisional ni definitiva. El adaptador HTTP pertenece a E6-C1 y su gate N-1. No alterar digests; validar empíricamente §9 antes de afirmar garantías. |
 | **E6-C1 — D01–D06** | Diseño del núcleo P1/P2, protección cierta y **opción A APPROVED**: rechazo temporal de DEFER_PRODUCT por DE-1/DR-1/DE-2, separado de historia protegida permanente. | **Implementación y pruebas PENDING; ACTIVACIÓN BLOQUEADA hasta implementar y verificar el contrato aprobado**, §12.2/T51. No activar sólo los casos claros omitiendo la contención temporal ni conectar HTTP en E6-B. Autorización de implementación separada requerida; la aprobación de producto no la concede. |
 | **E6-C2 — D07–D10** | Preflight antes del primer DELETE por revisiones/historia cierta; FK final intacta; conservar criterios y mensajes del generador, ámbito Copa y finales retenidos. | No aprobar E3 ni alterar su política amplia de regeneración parcial. Los rechazos actuales de submitted/estados no scheduled no se relajan ni se presentan como nueva aprobación de sus ramas de contenedores. |
 | **E6-D — concurrencia/fallos** | Matriz C01–C23, workers raíz y compatibilidad de writers cruzados; adaptación de tests ambient sin bypass. | Ejecución futura sólo MariaDB 11.4 aislada. Resultado no demostrado por este diseño ni por SIGNAL. C08/C20/C21/C22 son condiciones de aceptación, no garantías ya acreditadas. |
@@ -1156,7 +1158,7 @@ en esta revisión. Rollout/activación requieren además cobertura de
 binarios/writers, APP_DEBUG=false y autorización expresa; ninguna parte de
 E6-A toca bases persistentes o infraestructura remota.
 
-## 13. Verificación documental, inventario y dictamen
+## 13. Verificación documental, inventario y dictamen — cierre E6-A histórico
 
 E6-A sigue **PROPOSED / NOT IMPLEMENTED**. Se ha leído íntegramente la auditoría
 original (237 líneas) y contrastado sus hallazgos con fuentes del baseline,
@@ -1252,3 +1254,531 @@ su anterior estado pendiente únicamente para la contención operacional tempora
 DM-2 y DM-3 finales siguen PENDING. **N-1 producto APPROVED (A), implementación
 y pruebas PENDING. GO documental E6-A; no GO de activación E6-C1** hasta
 implementar y verificar el contrato aprobado, ni de c3, remotos o etapas posteriores.
+
+## 16. E6-B — Núcleo interno implementado localmente
+
+Autorización expresa posterior: **E6-B exclusivamente**, desde árbol limpio
+`develop @ 409eb22f083a1e2142118d89e5e83943ccc6a78c`. Los cierres de §13/§15
+son evidencia histórica de E6-A documental. Este apartado registra el núcleo
+PHP y sus pruebas aisladas; **E6-C1/C2/D/E y la conformidad operacional E6 no
+están implementados**. No hay nuevo guard activo, endpoint, comando operacional,
+migración, writer c3 ni cambio de reglas deportivas. P1/P2 y N-1 A APPROVED;
+las políticas finales DE-1/DR-1/DE-2/DM-2/DM-3 siguen PENDING. DM-2 conserva
+su HARD PREREQUISITE antes de activar manifests c3; el gate remoto sigue intacto.
+
+### 16.1 Frontera reutilizable, sin integración operacional
+
+`CompetitionDestructiveTransaction::run` recibe un callback con
+`CompetitionTransactionContext`. Dentro de él se llama una sola vez a
+`CompetitiveHistoryEvidenceReader::read(context, scope)` y después al evaluador
+`CompetitiveHistoryProtection::evaluate(context, evidence, scope)`. El descriptor admite
+categoría, campeonato, temporada, Liga por campeonato, Copa por categoría y
+finales por categoría. No acepta ampliar el mutex mediante una segunda lectura
+de otro ámbito en la misma unidad. El contexto se invalida al salir y su
+identidad debe estar registrada en la raíz productora: ni construir uno en una
+transacción ambiental ni clonar uno válido permite eludir el contrato.
+
+La evaluación verifica contexto raíz activo, nivel uno, identidad física PDO/ID,
+identidad del registro raíz pendiente real de Laravel y su manager compartido,
+identidad exacta de la evidencia registrada por el lector y el mismo descriptor
+de ámbito. La raíz registra la evidencia sólo tras completar la lectura bloqueada;
+la entrada interna del lector rechaza llamadas que no provengan de esa lectura.
+No se publica evidencia cuando la lectura falla. Construir, clonar o deserializar
+un DTO no concede permiso; otra transacción, PDO o descriptor también se rechaza.
+El contexto se cierra al salir del callback de trabajo, **antes** de COMMIT o de
+intentar rollback, sin esperar a finally. Reabrir una transacción desde un callback
+de finalización no revive la evaluación anterior, ni aun sobre el mismo PDO.
+El registro raíz pendiente también detecta un commit/begin manual Laravel que
+conserve nivel/PDO/ID: no equivale a la misma transacción. Los límites manuales
+siguen prohibidos (no se promete detectar raw PDO manipulado al margen de Laravel).
+Volver a evaluar después del cierre falla incluso
+si se conserva el DTO. Los DTO de evidencia/evaluación son diagnósticos, no
+credenciales transferibles de borrado. **No autorizan un DELETE posterior**.
+C1/C2 deberán mantener evaluación y futura mutación en el mismo callback raíz,
+reusar los guards oficiales/de retirada con su precedencia y verificar todos
+los fallos del adaptador. ALLOW_CORE sólo expresa el permiso del componente E6;
+no sustituye autorización, reglas del generador ni requisitos del workflow.
+No se conecta todavía ningún consumidor a esta API interna.
+
+Se extraen únicamente captura/preparación de sesión y comprobación física a
+`ReadCommittedSession`, reutilizadas por `MatchParticipantTransaction` sin
+cambiar sus contratos root/ambient ni sus callers. No se refactorizan otros
+writers ni los servicios oficiales protegidos. La raíz E6 es exclusiva: rechaza
+transacción Laravel o PDO ambiental y niveles incompatibles **antes** de SET,
+locks o mutaciones; no revierte trabajo ajeno por ese rechazo.
+
+La unidad instala temporalmente `CompetitionDatabaseManager` en facade,
+contenedor y resolver Eloquent. El default **y el nombre original de conexión**
+resuelven al mismo objeto Connection clonado sobre el PDO capturado; no abre
+otro socket. Esto cubre modelos precargados e hidratados dentro de la unidad,
+que Eloquent asocia por nombre: un alias sólo del default dejaba una vía a la
+Connection original con nivel cero y replay. La regresión mata la conexión y
+usa un modelo precargado: no hay reconexión ni autocommit parcial.
+
+El manager rechaza otros nombres, build/connectUsing y reconnect; el Connection
+fijado tampoco reconecta. Se restauran exactamente manager, binding y resolver
+originales en finally, sin cambiar configuración ni dejar aliases/callbacks.
+La conexión fijada y el binding global `db.transactions` comparten temporalmente
+`CompetitionTransactionsManager`: DB::afterCommit, Queue con after_commit,
+listeners afterCommit y ResponsiveMediaLifecycle observan la misma unidad.
+Se rechaza estado global previo del mismo nombre de conexión; registros de
+otras conexiones se conservan intactos en el manager original y se restauran.
+El hook SET sólo se ejecuta para BEGIN raíz; **se admiten transacciones anidadas
+mediante savepoints dentro de la raíz E6-B**. Laravel los usa al componer
+Connection::transaction y ResponsiveMediaLifecycle con la transacción del
+caller; prohibirlos impediría esa compatibilidad. Los savepoints comprueban el
+PDO sin cambiar aislamiento ni abrir otra raíz. Esto no admite una transacción
+ambiental anterior a run(), commits manuales ni retries independientes.
+La seguridad ante deadlock anidado capturado y continuación no está resuelta:
+es gate obligatorio C1/C2, N-L1 de §17.4.
+
+Con ACK se publican callbacks una sola vez, con nivel cero y PDO fuera de
+transacción. Ante rollback confirmado se ejecutan compensaciones, nunca los
+callbacks de éxito. Se desprenden primero los registros de rollback y se
+intenta cada compensación una vez, aun si otra lanza excepción; no se repiten
+en finally. Ante COMMIT incierto o rollback no confirmado se descartan registros
+sin publicar éxito ni compensar una mutación posiblemente durable: se conservan
+media nueva y anterior para revisión manual. No hay retries ni commit propio
+adicional. El manager registra el ACK raíz al entrar en commit, que Laravel
+invoca tras el retorno exitoso de PDO y antes de callbacks. Ese registro no
+depende del contador posterior: un callback puede abrir otra transacción y
+fallar, pero la raíz original sigue committed; sus cambios parciales nuevos se
+revierten sin reclasificar como rollback el commit durable. Sus compensaciones
+pendientes se ejecutan una vez; las de la raíz confirmada ya fueron desprendidas
+por Laravel antes de los callbacks y no se ejecutan como rollback. La excepción de un
+callback tras ACK conserva outcome committed;
+se mantiene la semántica Laravel de propagación de errores en callbacks de
+éxito, sin garantizar que se ejecuten los posteriores al que falla.
+
+No se admiten builders o Connection capturados antes de entrar, conexiones físicas externas, DDL,
+cambios de conexión o límites transaccionales manuales dentro del callback.
+Los futuros adaptadores deben auditar esas condiciones; no hay segundo commit.
+La sustitución es acotada a la unidad en el proceso/request PHP: no se acredita
+soporte de requests por corutinas concurrentes sobre el mismo contenedor.
+Restaurar esos bindings tampoco invalida referencias retenidas por servicios
+resueltos por primera vez dentro de la unidad (N-L2), ni limpia registros
+transaccionales globales obsoletos ajenos (N-L3). Sus riesgos y gates se
+concretan en §17.4; se conserva la prohibición de reconectar.
+
+Un último hook previo a BEGIN comprueba identidad física y ejecuta/acuse
+`SET TRANSACTION ISOLATION LEVEL READ COMMITTED` sobre el PDO capturado, después
+de los hooks existentes. No cambia el default de aislamiento de sesión. El
+acuse de SET en ese PDO precede inmediatamente al BEGIN sin replay; el ID se
+comprueba al entrar, en las consultas del lector y antes de commit. Se exige
+MariaDB con FK/CHECK activos. `@@tx_isolation` **no** verifica el aislamiento
+de la siguiente transacción: se verificó RC con dos conexiones y dos lecturas
+consistentes que observan un commit intermedio; el default de sesión sigue RR.
+
+### 16.2 Contrato del lector y del evaluador
+
+El lector usa Query Builder sobre la conexión de la unidad, con columnas
+mínimas y sin relaciones Eloquent, payloads JSON históricos ni nombres de
+participantes. Valida tablas/columnas requeridas aun en ámbitos vacíos; una
+ausencia de esquema es fallo técnico, nunca ausencia de evidencia. Usa las FK
+y claves protegidas ya existentes, sin repararlas ni sustituir su DDL.
+
+Cobertura: señales deportivas vivas, incluidos cero/un solo score/ganador/actores;
+reportes; revisiones de cualquier evento, reset y sólo estado; oficiales vigentes
+e históricos y las tres proyecciones; entradas withdrawn, retiradas, causas y
+observaciones; manifests y genesis; requests validated/submitted; solicitudes
+de inscripción de campeonato y `payment_status` crudo, incluidos desconocidos;
+registros, equipos, miembros, rondas y fixtures preparatorios.
+
+La evidencia interna guarda IDs estructurales, C/H/S por entidad inspeccionada,
+conjuntos afectados y conteos por razón cerrada. No devuelve modelos, scores,
+usuarios, comentarios, motivos, nombres, payloads ni digests históricos. Los
+digests necesarios para bloquear claves FK compuestas no se copian al resultado.
+Los registros de inscripción de campeonato tienen categoría nula en su linaje:
+su padre es Championship, no su sugerencia nullable. SET NULL esperado de equipos
+y sugerencias se enumera aparte. En categoría raíz, Championship/Season son
+coordenadas actuales observadas, **no ancestros bloqueados**; no sirven para
+modificar ancestros ni prometen congelar una reasignación de temporada. Los
+ámbitos Championship/Season sí mantienen su prefijo bloqueado completo.
+
+La precedencia es **DENY_PROTECTED > DEFER_PRODUCT > ALLOW_CORE**. En un ancestro
+mixto se conservan ambos conjuntos de razones, sin permitir bajas parciales ni
+convertir una política pendiente en permiso. Integridad incoherente lanza
+`CompetitionScopeIntegrityException` y no constituye un cuarto resultado del
+evaluador. La ausencia del ID raíz solicitado lanza ModelNotFoundException del
+modelo/ID concreto; no se captura globalmente ItemNotFoundException ni se
+modifican renderers. Las excepciones técnicas conservan su causa interna.
+
+DE-1 sólo se añade al partido legacy sin evidencia protegida propia; un reporte,
+revisión, reprogramación validated o causa del mismo partido no se etiqueta
+además como caso legacy irresuelto. Una señal de otro partido sí conserva su
+razón pendiente en un ámbito mixto. No se infiere esa relación por categoría.
+
+Un manifest protege su contenedor aunque no haya fixtures. En reemplazo se
+conserva la procedencia y sólo se evalúan R/M afectados: una revisión retenida
+en semifinal no bloquea por sí misma reemplazar una final intacta. Contar manifests
+retenidos **no atribuye a ningún partido una generación** ni habilita un writer
+sin instrumentación; el workflow de §8/c3 permanece independiente y bloqueado
+por sus dependencias. No se canonicalizan ni reparan cadenas para detectar su
+presencia: incluso una revisión sintética/incoherente impide conceder permiso.
+
+DEFER_PRODUCT sigue interno. N-1 A no está conectado a HTTP/Blade: corresponde
+al futuro C1 implementar su rechazo temporal 409/feedback y T51, sin clasificar
+permanentemente DE-1/DR-1/DE-2 como historia protegida.
+
+### 16.3 Locks actuales, referencias externas y hallazgos empíricos
+
+Prefijos: Category X; Championship X → categorías ID ascendente; Season X →
+campeonatos ID ascendente → categorías globalmente por ID. Liga usa prefijo
+Championship; Copa/finales, hint actual → Championship X → Category X y
+revalidación. Se consultan oficiales y después rondas/partidos/entradas/equipos/
+miembros/evidencia propia. Dentro de cada consulta `FORCE INDEX(PRIMARY)` con
+`id IN (...)`, la adquisición sigue el recorrido del índice PRIMARY; no el
+ORDER BY del resultado. Por tanto no se garantiza adquisición de oficiales
+vigentes antes del histórico ni de Liga antes de Copa. Los ORDER BY expresan
+orden de resultados, no control de locks físicos. El mutex Category X acota
+la concurrencia de writers adheridos; no sustituye probar los interleavings.
+No hay locks shared de Championship ni nuevos locks globales, Player/User o Venue.
+
+Bajo los padres bloqueados se enumeran IDs con lectura RC actual; después se
+bloquean esas PK explícitas con PRIMARY, revalidando la pertenencia. Un WHERE
+por categoría con ORDER BY no basta: el optimizador puede elegir un escaneo y
+esperar por una fila ajena. Una prueba mantiene Entry externo X y demuestra
+rechazo de pertenencia sin esperar por él. Las comprobaciones externas leen
+actual en RC **sin** FOR UPDATE ni expansión tardía de categorías.
+
+También se observó que un X sólo sobre PRIMARY de genesis no bloqueaba una
+referencia por su UNIQUE compuesto. Se añaden búsquedas puntuales FOR UPDATE
+sobre las claves referenciadas de genesis, identidad/predecesor de manifest,
+predecesor de revisión y causa por partido. Se usan las tuplas completas, sin
+escanear un índice secundario por una columna no inicial. No se modifica ninguna
+clave ni constraint. El test de genesis fuerza manualmente su índice referenciado:
+demuestra la barrera InnoDB de esa clave, no ejercita referenceIndexes del lector.
+
+Las pruebas registran los dos CONNECTION_ID y requieren una fila real en
+INNODB_LOCK_WAITS, enlazada a INNODB_TRX de solicitante y bloqueador. La espera
+se sincroniza con señales de archivo atómicas y observación del motor; el
+intervalo de polling permite refrescar la caché I_S y no se usa como prueba de
+adquisición. Se guardan diagnósticos filtrados cuando falta la observación.
+
+Propiedad del motor demostrada en MariaDB 11.4 aislada, reteniendo padres X
+**manualmente en la mayoría de las pruebas**: se impide alta/referencia FK nueva de
+Category/Championship/Round/Match/lado/Report/Reschedule/Withdrawal/causa y
+procedencia/revisiones; INSERT reales de reportes, revisiones, rondas y retiradas.
+Esto no prueba que cada lock sea adquirido por el lector real. Con el **lector
+real** se ha demostrado UPDATE de pagos serializado por la request en ambos
+órdenes; un reporte confirmado mientras el evaluador espera Category se observa
+como protegido; desaparición
+de Category durante espera se normaliza a recurso ausente. Los workers y sus
+directorios temporales se retiran en tearDown; su archivo de soporte permanece
+como fixture de test, sin entrada operacional.
+
+Cobertura directa de las barreras (no sustituirla por una afirmación genérica):
+
+| Padre/clave retenida | Referencia rival observada en los tests nuevos |
+| --- | --- |
+| Season PRIMARY X | UPDATE championship.season_id. |
+| Championship PRIMARY X | UPDATE category.championship_id. |
+| Category PRIMARY X | UPDATE round.category_id, manifest/revision/observation.category_id; INSERT Round. |
+| Round PRIMARY X | UPDATE match.round_id. |
+| Match PRIMARY X | UPDATE report/reschedule/revision.game_match_id; INSERT Report/Revision. |
+| Entry PRIMARY X | UPDATE match.home_entry_id, withdrawal.category_entry_id; INSERT Withdrawal. |
+| Withdrawal PRIMARY X | UPDATE causal.withdrawal_id y observation.withdrawal_id. |
+| Genesis UNIQUE referenciada X | UPDATE manifest.genesis_id/category/digest; PRIMARY sola no bastó en el control observado. |
+| Request PRIMARY X | UPDATE payment_status, ambos órdenes frente al lector. |
+
+Separación de evidencia (L-4):
+
+| Nivel de acreditación | Alcance |
+| --- | --- |
+| MariaDB real, conexión/lector real | RC, rechazo ambient, pagos en ambos órdenes, reporte durante espera Category, categoría desaparecida y referencia externa rechazada sin esperar Entry ajeno. Deadlock/timeout/KILL reales en transacciones sintéticas; callbacks Laravel/media reales en §17. |
+| MariaDB real, padre bloqueado por el test | Barreras FK de la tabla anterior, salvo la request con lector real; UNIQUE genesis forzado manualmente. No acredita todas las consultas del lector. |
+| Estructura de código, sin interleaving directo demostrado | Cada referenceIndexes, deriva del hint Copa/finales y reasignación Season del lector. SET inmediatamente anterior a BEGIN está respaldado por el hook, no por trazado servidor de cada sentencia. Pérdida real de red durante COMMIT no probada: sólo ACK inyectado. |
+| Futuras C1/C2/D | DELETE/CASCADE/SET NULL reales, callbacks de borrado real, writers cruzados completos, ocupación y T51. No acreditados por evaluaciones sintéticas. |
+
+No se ensayó individualmente la espera sobre cada FK/índice de §9.7: altas de
+Entry/Team/member, away/winner/previous_winner, manifest como padre de revisión u
+observación, sucesores de manifest/revisión y causa por match tienen claves
+puntuales bloqueadas o padres/mutex comunes, pero sus interleavings específicos
+siguen **sin demostración directa nueva**. Los harness de esquema sí verifican
+sus constraints reales y la suite existente ejercita writers coherentes; eso
+no equivale a probar cada espera de E6. Antes de activar sus integraciones se
+completará la cobertura necesaria en D/c3, sin invocar este núcleo como prueba
+universal de esos casos.
+
+Esto **no acredita E6-D completo**: quedan carreras de DELETE/reemplazo real y
+sus locks implícitos CASCADE/SET NULL, duplicidad de borrados administradores,
+writers cruzados completos report/withdrawal frente a DELETE, ocupación de
+pistas, limpieza de media, y reasignación de temporada frente al borrado real.
+Las referencias oficiales por valor no tienen barrera FK frente a SQL privilegiado;
+se exige la adhesión de sus writers al mutex y a la pertenencia de fuentes.
+No se promete inmunidad universal a deadlocks, ni integridad frente a DDL/SQL
+privilegiado que quite restricciones o altere evidencia fuera del protocolo.
+
+### 16.4 Fallos, commit y fronteras pendientes
+
+Pruebas de fallo: excepción de operación, FK inesperada, SIGNAL 1213/1205,
+deadlock **InnoDB real** de dos workers/conexiones y timeout **real** contra X
+retenido. Se comprueba rollback de los cambios sintéticos anteriores, una única
+invocación y ausencia de reintentos. SIGNAL es inyección, no prueba de deadlock.
+KILL CONNECTION antes de BEGIN y durante la unidad no reconecta ni reejecuta.
+
+`CompetitionTransactionFailureException` conserva causa, errno cuando existe y
+outcome interno: `rolled_back`, `rollback_unconfirmed`, `commit_uncertain` o
+`committed` cuando Laravel ya recibió ACK y el fallo es posterior. No son
+respuestas HTTP. Una pérdida de ACK inyectada tras commit durable conserva
+`commit_uncertain`; no revierte ni reintenta una unidad posiblemente confirmada.
+El error de callback después de ACK se diferencia de rollback. Ninguna
+operación destructiva de media se ha conectado a esta raíz en E6-B. La
+compatibilidad con ResponsiveMediaLifecycle sí se ejercita mediante mutaciones
+sintéticas de perfil y Storage fake (§17), sin cambiar sus callers operacionales.
+
+C1/C2 requieren autorización e integración futuras, auditoría de conexiones y
+guards originales, tests de adaptadores y errores reales. C1 debe implementar A
+y T51 antes de activar borrados; C2 debe integrar preflight antes del primer
+DELETE sin cambiar reglas de los generadores ni decidir E3. D/E completarán
+concurrencia/regresión y auditoría operacional. Las políticas finales y DM-2/DM-3
+continúan pendientes. No hay despliegue, migración remota, c3, backfill, purga,
+archivo, reparación, cambios a v1/digest v2/revisiones ni ranking.
+
+### 16.5 Verificación e inventario E6-B
+
+Inventario acumulado tras endurecimiento: **24 archivos** (14 de aplicación,
+6 de pruebas y 4 Markdown).
+Sólo se modifica un PHP preexistente, MatchParticipantTransaction; los demás
+PHP son nuevos. No se modifican controllers, generadores, modelos ni artefactos
+protegidos.
+
+- [backend/app/Exceptions/CompetitionScopeIntegrityException.php](../backend/app/Exceptions/CompetitionScopeIntegrityException.php)
+- [backend/app/Exceptions/CompetitionTransactionFailureException.php](../backend/app/Exceptions/CompetitionTransactionFailureException.php)
+- [backend/app/Services/CompetitionHistory/CompetitionDatabaseManager.php](../backend/app/Services/CompetitionHistory/CompetitionDatabaseManager.php)
+- [backend/app/Services/CompetitionHistory/CompetitionDestructionScope.php](../backend/app/Services/CompetitionHistory/CompetitionDestructionScope.php)
+- [backend/app/Services/CompetitionHistory/CompetitionDestructiveTransaction.php](../backend/app/Services/CompetitionHistory/CompetitionDestructiveTransaction.php)
+- [backend/app/Services/CompetitionHistory/CompetitionTransactionContext.php](../backend/app/Services/CompetitionHistory/CompetitionTransactionContext.php)
+- [backend/app/Services/CompetitionHistory/CompetitiveHistoryEvaluation.php](../backend/app/Services/CompetitionHistory/CompetitiveHistoryEvaluation.php)
+- [backend/app/Services/CompetitionHistory/CompetitiveHistoryEvidence.php](../backend/app/Services/CompetitionHistory/CompetitiveHistoryEvidence.php)
+- [backend/app/Services/CompetitionHistory/CompetitiveHistoryEvidenceReader.php](../backend/app/Services/CompetitionHistory/CompetitiveHistoryEvidenceReader.php)
+- [backend/app/Services/CompetitionHistory/CompetitiveHistoryOutcome.php](../backend/app/Services/CompetitionHistory/CompetitiveHistoryOutcome.php)
+- [backend/app/Services/CompetitionHistory/CompetitiveHistoryProtection.php](../backend/app/Services/CompetitionHistory/CompetitiveHistoryProtection.php)
+- [backend/app/Services/MatchParticipantTransaction.php](../backend/app/Services/MatchParticipantTransaction.php)
+- [backend/app/Services/Transactions/ReadCommittedSession.php](../backend/app/Services/Transactions/ReadCommittedSession.php)
+- [backend/tests/Feature/CompetitionTransactionTest.php](../backend/tests/Feature/CompetitionTransactionTest.php)
+- [backend/tests/Feature/CompetitiveHistoryConcurrencyTest.php](../backend/tests/Feature/CompetitiveHistoryConcurrencyTest.php)
+- [backend/tests/Feature/CompetitiveHistoryEvidenceTest.php](../backend/tests/Feature/CompetitiveHistoryEvidenceTest.php)
+- [backend/tests/Support/CompetitionHistoryWorker.php](../backend/tests/Support/CompetitionHistoryWorker.php)
+- [backend/app/Services/CompetitionHistory/CompetitionTransactionsManager.php](../backend/app/Services/CompetitionHistory/CompetitionTransactionsManager.php)
+- [backend/tests/Feature/CompetitionAfterCommitTest.php](../backend/tests/Feature/CompetitionAfterCommitTest.php)
+- [backend/tests/Feature/CompetitiveHistoryEvaluationLifetimeTest.php](../backend/tests/Feature/CompetitiveHistoryEvaluationLifetimeTest.php)
+- [docs/05-testing.md](05-testing.md)
+- [docs/06-roadmap.md](06-roadmap.md)
+- [docs/39-competitive-history-deletion-guards.md](39-competitive-history-deletion-guards.md)
+- [docs/CURRENT_STATE.md](CURRENT_STATE.md)
+
+Evidencia histórica **anterior al endurecimiento M-1/M-2** (resultados actuales
+en §17): foco ampliado **208 tests / 1.358 aserciones, 38,88 s, exit 0**:
+cuatro suites E6-B, ResultRevisionStage2Test y LeagueProvenanceMigrationTest.
+Incluye la propiedad exclusiva del contexto, construcción/clonado rechazados
+y modelo precargado sin replay. Comando y salida íntegros:
+`/tmp/galotxas-e6-b-final-focused.command`,
+`/tmp/galotxas-e6-b-final-focused.log` y `.exit`.
+
+**Suite completa final: 3.491 tests / 28.187 aserciones, 272,01 s, exit 0**.
+Comando plano: `bash backend/scripts/run-tests.sh`, sin argumentos ni bootstrap
+diagnóstico, con el php.ini original de **256 MB**. Registros:
+`/tmp/galotxas-e6-b-final-full-256.command`,
+`/tmp/galotxas-e6-b-final-full-256.log`, `.exit` y `.timing`.
+MariaDB real: **11.4.10** sobre tmpfs aislado. El runner y los cinco archivos
+asociados de bootstrap/configuración/Compose coinciden con 409eb22.
+
+No se ocultan ejecuciones anteriores: dos suites intermedias pasaron
+3.487 / 28.165 y 3.488 / 28.173; logs `galotxas-e6-b-full-256.log` y
+`galotxas-e6-b-full-acceptance-256.log` en `/tmp`. Una tercera dio exit 1,
+2 fallos / 3.488 PASS, antes del sellado final del contexto:
+`/tmp/galotxas-e6-b-resolver-full-256.log`. Ambos fallos fueron del harness
+**sin modificar** LeagueProvenanceMigrationTest: preflight encontró el lock
+consultivo B2.c2 ocupado en el caso de recuperación manual y una medición MDL
+fue 14,33 s frente al umbral <8 s. No se ha establecido su causalidad ni se
+atribuyen automáticamente al baseline o a E6-B. El harness pasó después en el
+foco ampliado y la suite final; no se alteraron su código, umbrales, DDL ni
+ejecutor. Se conserva esta observación como condición de auditoría/seguimiento,
+separada de la intermitencia histórica del observador Stage 2.
+
+Pint `--test`, PHP syntax (18 archivos), enlaces locales nuevos, UTF-8/LF y
+`git diff --check`: **PASS**. Logs de calidad:
+`/tmp/galotxas-e6-b-pint-check.log` y `/tmp/galotxas-e6-b-php-lint.log`.
+Los **51 artefactos protegidos y ADR-062/063 permanecen idénticos a 409eb22**;
+no cambian fuente oficial v1, digest de retirada v2, digests de revisión,
+rankings ni reglas. Manifiesto de hashes/inventario/resultados:
+`/tmp/galotxas-e6-b-verification.json`. Los procesos y directorios de workers
+se limpian y el stack test se elimina al terminar el runner.
+
+**GO WITH CONDITIONS para auditoría independiente de implementación E6-B**:
+revisar/seguir las dos observaciones del harness conservadas, sin presentarlas
+como una reparación ya demostrada. Núcleo E6-B verificado localmente, sin
+operación Git de escritura ni activación. E6-C1/C2/D/E permanecen pendientes;
+E6 no se declara plenamente implementada. Producto N-1 A aprobado, integración
+HTTP/Blade y T51 pendientes de C1; finales DE-1/DR-1/DE-2/DM-2/DM-3 PENDING.
+
+## 17. Endurecimiento focal E6-B — auditoría de implementación
+
+Referencia íntegra: `galotxas_E6B_auditoria_independiente_implementacion_20261121.md`,
+SHA-256 `89bd1e21012e24d8219e9cd0ac11d37ff123cacf3572cc4ca8794381ad381931`.
+Autorización limitada a M-1/M-2 y correcciones documentales L-1/L-4. No se
+integran guards, controllers, generadores ni políticas pendientes. Los resultados
+anteriores de §16.5 se conservan como evidencia histórica, sin sustituir la
+verificación posterior de este endurecimiento.
+
+### 17.1 Correspondencia de hallazgos y contrato corregido
+
+| Hallazgo | Resolución o límite |
+| --- | --- |
+| **M-1 RESOLVED** | Gestor temporal compartido por Connection y `db.transactions`, restaurando el original y sus registros ajenos. Tests reales de Laravel DB::afterCommit, Queue sync con after_commit y listener ShouldHandleEventsAfterCommit, resueltos antes de entrar. Ninguno se ejecuta dentro de la unidad ni en rollback/COMMIT incierto. Commit confirmado: una llamada por callback con nivel cero y PDO sin transacción. Media usa su lifecycle real y storage fake: elimina antigua sólo tras ACK, compensa nueva una vez tras rollback y conserva ambas ante ACK incierto. Fallo tras registrar callbacks y observador de rollback que lanza excepción también cubiertos. Se registra ACK antes de callbacks: si uno abre otra transacción y falla, se revierten y compensan una vez sólo sus cambios nuevos y el resultado raíz sigue committed. No hay replay. |
+| **M-2 RESOLVED** | Evaluación sólo con contexto raíz vivo y evidencia exacta registrada tras lectura bloqueada del mismo ámbito. Rechazo después de commit/rollback, en otra unidad aun con el mismo PDO, otro PDO, DTO fabricado/clonado/deserializado y descriptor distinto. Cierre antes de commit/rollback y verificación del registro raíz pendiente impiden revivir la evidencia desde callbacks que abren otra transacción en el mismo PDO o reemplazando el registro Laravel. La entrada interna del lector no permite emitir evidencia desde fuera de su lectura registrada. Lectura fallida no habilita una evaluación ficticia. No hay token transferible ni helper de test privilegiado. |
+| **L-1 corregido documentalmente** | §16.3 distingue prefijos/mutex de recorrido PRIMARY físico. ORDER BY no controla adquisición FOR UPDATE con FORCE PRIMARY/IN; no se afirma orden físico oficial-vigente/histórico ni Liga/Copa. Las consultas de locks no se modifican en esta remediación. |
+| **L-2 documentado, sin ampliar código** | Antes de BEGIN puede aparecer rollback_unconfirmed aunque no se iniciara la unidad; un 1205 ya revertido por un futuro caller ambient también puede conservar etiqueta conservadora. C1/C2 deben propagar el fallo fatal, sin capturarlo y seguir escribiendo: el assert final no impide autocommit de un caller que ignore el error. No se afirma un rollback confirmado cuando no se conoce. |
+| **L-3 documentado, pendiente defensivo** | Los oficiales propios se bloquean por PK sin revalidar después category_id como hace rows(). Ningún writer vigente reparenta esos oficiales; una integración futura debe revisar esa premisa antes de permitir nuevos writers. No se cambia ese camino aquí. |
+| **L-4 corregido documentalmente** | §16.3 separa pruebas reales con lector, propiedades InnoDB con padre manual y garantías sólo estructurales. Faltan interleavings del lector para deriva de hint Copa/finales y reasignación de temporada; son gates antes de C1/C2. La pérdida de ACK es inyectada, no pérdida de red real durante COMMIT. |
+| **L-5 documentado, gate operativo** | Se exige driver Laravel mariadb; DB_CONNECTION=mysql falla cerrado aunque el servidor sea MariaDB. Verificar configuración real antes de activación remota, además de dependencias de esquema/gate remoto vigentes. No se inspeccionan remotos. |
+| **L-6 documentado, gate de integración** | Manager/Connection/Builder capturados antes de run() conservan la conexión/reconnector original. No están admitidos; auditar cada caller C1/C2. Resolver facade/Eloquent dentro de la unidad no reescribe referencias PHP ya capturadas. |
+| **NIT corregido** | Se elimina sólo la línea vacía duplicada del roadmap. |
+
+La precedencia permanece **DENY_PROTECTED > DEFER_PRODUCT > ALLOW_CORE**,
+con razones protegidas e irresueltas preservadas. El resultado es diagnóstico;
+no habilita borrado posterior a la transacción. El consumidor futuro debe evaluar
+y actuar dentro del mismo callback y antes de alterar su evidencia. DEFER_PRODUCT
+no produce HTTP ni aprobación en B; N-1 A sólo se implementará/probará en C1.
+
+### 17.2 Inventario de la remediación
+
+Respecto del árbol E6-B auditado (no del baseline Git):
+
+- Modificados: CompetitionDestructiveTransaction, CompetitionTransactionContext,
+  CompetitiveHistoryEvidenceReader y CompetitiveHistoryProtection en
+  `backend/app/Services/CompetitionHistory/`;
+  `backend/tests/Feature/CompetitiveHistoryEvidenceTest.php`,
+  `backend/tests/Support/CompetitionHistoryWorker.php`,
+  `docs/05-testing.md`, `docs/06-roadmap.md`, este documento y `docs/CURRENT_STATE.md`.
+- Nuevos: `backend/app/Services/CompetitionHistory/CompetitionTransactionsManager.php`,
+  `backend/tests/Feature/CompetitionAfterCommitTest.php` y
+  `backend/tests/Feature/CompetitiveHistoryEvaluationLifetimeTest.php`.
+- Retirado del árbol aún sin commit:
+  `backend/tests/Unit/CompetitionHistory/CompetitiveHistoryProtectionTest.php`.
+  Sus DTO fabricados ya no representan un contrato válido; las clasificaciones
+  y precedencia se prueban contra evidencia leída dentro de transacciones reales.
+
+Inventario acumulado frente a 409eb22: **24 archivos**, listado exacto en §16.5.
+MatchParticipantTransaction y ReadCommittedSession no cambian respecto de la
+implementación E6-B auditada; la extracción previa permanece. Sin cambios a
+controllers, generadores, schema, ADR-062/063, contratos históricos o ranking.
+
+### 17.3 Evidencia de ejecución y condiciones futuras
+
+Primer foco posterior a la corrección (anterior al sellado de contexto/ACK):
+**229 tests / 2.516 aserciones, 42,99 s, exit 0**,
+con E6-B, ResultRevisionStage2Test, ResponsiveMediaTransactionTest y
+LeagueProvenanceMigrationTest. Log, comando y exit íntegros:
+`/tmp/galotxas-e6-b-hardening-focused-2.log`, `.command` y `.exit`.
+Primera suite completa posterior: 1 fallo / 3.498 PASS / 28.349 aserciones,
+263,51 s, exit 1, sólo barrera MDL no alcanzada del harness sin modificar.
+Causa no determinada; log íntegro `galotxas-e6-b-hardening-full-256.log` en
+`/tmp`, junto a `.command`/`.exit`/`.timing`. Repetición completa y seguimiento
+en testing; no confundir este síntoma con los anteriores.
+Segunda candidata completa sin cambios: 1 fallo / 3.498 PASS / 28.356 aserciones,
+263,73 s, exit 1. Pasó el harness de procedencia; falló sólo la comparación de
+updated_at (12:34:09 → 12:34:10) del test de migración de imagen, que guarda
+atributos antes de un update posterior. No se modifica ese test fuera de alcance.
+Log `galotxas-e6-b-hardening-full-final-256.log` en `/tmp`, con comando/exit/timing;
+el nombre final no denota un resultado verde. Ver el último resultado en testing.
+Tercera candidata, aún anterior al sellado final de la vida del contexto:
+1 fallo / 3.498 PASS / 28.352 aserciones, 280,39 s, exit 1, sólo elapsed MDL
+14,6747 s frente a <8 s del mismo harness protegido. Log
+`galotxas-e6-b-hardening-full-acceptance-256.log` en `/tmp`, con comando/exit/timing.
+No se asume demostrada la causa de reloj propuesta en la auditoría. Estos tres
+resultados no son una validación completa verde y se conservan sin ocultarlos.
+La primera ejecución focal de desarrollo dio 5 fallos / 170 PASS / 1.621 aserciones,
+exit 2: el hook SET raíz se ejecutaba también antes del savepoint de media.
+Se corrigió sin bypass de tests; se conserva
+`/tmp/galotxas-e6-b-hardening-focused-1.log`, `.command` y `.exit`.
+
+Los tests de concurrencia conservan workers independientes y esperas observadas
+por CONNECTION_ID en INNODB_LOCK_WAITS, no elapsed/sleep como prueba. Las pruebas
+nuevas de callbacks usan clases Laravel reales, cola sync sin efectos externos,
+Storage fake y transacciones sintéticas. ACK perdido se simula con COMMIT durable
+en el hook committing seguido de excepción; no prueba pérdida de red real.
+Sellado de contexto: foco 232 / 2.537, 42,16 s, exit 0 y suite completa
+3.502 / 28.379, 263,35 s, exit 0 a 256 MB. Logs
+`galotxas-e6-b-hardening-sealed-focused` y `galotxas-e6-b-hardening-sealed-full-256`
+en `/tmp`, con `.command`/`.log`/`.exit` (y `.timing` de la suite). Esa ejecución
+acabó y el runner retiró su stack antes del intento de detener el contenedor;
+no fue abortada. Falta en esos resultados la aserción adicional del ACK cuando
+un callback abre otra transacción y falla. Evidencia final de ese código,
+calidad e integridad: registro posterior en
+[testing](05-testing.md#g03-e6-b--endurecimiento-m-1m-2).
+
+Foco del registro ACK, anterior a comprobar también la compensación del
+trabajo nuevo del callback: **233 / 2.546, 42,44 s, exit 0**, 256 MB;
+24 esperas verificadas. Evidencia `/tmp/galotxas-e6-b-hardening-ack-focused.command`,
+`.log` y `.exit`. La suite plana posterior y sus resultados íntegros constan en
+el apartado de testing enlazado, sin reutilizar el PASS del código anterior.
+
+Código final con compensación del trabajo nuevo del callback:
+**foco 233 / 2.547, 42,65 s, exit 0; backend 3.503 / 28.389, 266,26 s, exit 0**.
+Runner oficial plano **256 MB**, MariaDB **11.4.10**; 24 esperas E6 verificadas
+por IDs. Comando completo: `bash backend/scripts/run-tests.sh`. Logs finales
+`/tmp/galotxas-e6-b-hardening-verified-focused.command`/`.log`/`.exit` y
+`/tmp/galotxas-e6-b-hardening-verified-full-256.command`/`.log`/`.exit`/`.timing`.
+Calidad, integridad y hashes reproducibles:
+`/tmp/galotxas-e6-b-hardening-verification.json`, generado exclusivamente por
+`galotxas-e6-b-hardening-verify.py` en `/tmp`. Los 51 artefactos protegidos y
+ADR-062/063 siguen idénticos a 409eb22. Stack/worker temporal retirado.
+
+**GO WITH CONDITIONS para auditoría diferencial final E6-B**, condicionado a
+contrastar los resultados registrados y manteniendo los LOW/gates expresos.
+No GO de activación E6-C1/C2/D/E, ni conformidad E6 operacional. P1/P2 y N-1 A
+APPROVED; finales DE-1/DR-1/DE-2/DM-2/DM-3 PENDING. DM-2 conserva HARD PREREQUISITE
+para c3. No Git de escritura, despliegue ni operaciones remotas.
+
+### 17.4 Cierre documental de la auditoría diferencial final E6-B
+
+Según el dictamen final de Claude comunicado por el usuario: **GO WITH CONDITIONS;
+M-1 RESOLVED, M-2 RESOLVED; sin nuevos BLOCKER, HIGH ni MEDIUM**. No se requieren
+más correcciones de código E6-B antes del commit. Este cierre atiende únicamente
+las condiciones documentales; E6-B está **implementado localmente y auditado
+independientemente**, sin integración destructiva. Los resultados y logs de
+§17.3 se conservan; no se ejecutan ni modifican pruebas en este cierre.
+
+| Observación final | Contrato y riesgo restante | Gate obligatorio antes de activar C1/C2 |
+| --- | --- | --- |
+| **N-L1 — transacciones anidadas** | Los savepoints están soportados y son necesarios para componer Laravel y el lifecycle de media dentro de la raíz. No constituyen otra raíz ni autorizan replay. Un deadlock en una transacción anidada puede abortar la transacción física; si el caller captura la excepción y sigue ejecutando, la operación lógica exterior puede perder su atomicidad. Un assert al final no garantiza deshacer escrituras posteriores que ya hayan ocurrido fuera de la transacción esperada. **Este riesgo no está resuelto.** | Establecer y probar el comportamiento fail-closed del conjunto caller/servicios anidados: propagar el fallo que invalida la unidad e impedir continuar SQL destructivo, modificaciones parciales o success. Incluir deadlock anidado real y caminos donde la excepción se captura, además del caso propagado. Sin esa verificación no activar ninguna operación destructiva C1/C2. No se implementa aquí esa integración. |
+| **N-L2 — referencias creadas dentro de la unidad** | Servicios resueltos por primera vez dentro de la unidad pueden retener su Connection temporal: por ejemplo QueueManager a través de sus drivers y otros servicios Laravel conscientes de la conexión. Al cerrar se restaura el resolver, pero las referencias PHP ya guardadas no se reescriben. La Connection temporal se desconecta y su reconnector permanece prohibido; su reutilización puede fallar en un proceso PHP de larga duración. Es un riesgo distinto del L-6 sobre referencias capturadas antes de entrar. | Auditar resolución, cachés y reutilización de servicios, establecer un ciclo de vida seguro y probar varias unidades y trabajo posterior en el mismo proceso, incluyendo primera resolución dentro de la unidad. Los tests actuales de Queue sync/listener resueltos antes de entrar no acreditan este caso. No activar C1/C2 sin verificarlo; no habilitar reconexión como solución. |
+| **N-L3 — registros globales obsoletos** | Un fallo ajeno puede dejar registros pendientes/committed en el gestor global para el mismo nombre de conexión. Aunque no quede una transacción física activa, el rechazo inicial puede impedir unidades E6 posteriores en un proceso persistente. Es un riesgo de **disponibilidad fail-closed**, no permiso de borrado ni una clasificación de evidencia protegida. | Verificar en la integración la detección, diagnóstico y lifecycle del proceso ante ese estado, sin mutación ni success. No se implementa recuperación automática, limpieza silenciosa de registros ni bypass; cualquier recuperación operacional requiere diagnóstico y manejo explícito fuera de la operación rechazada. |
+
+N-L1/N-L2 son gates de implementación/pruebas de C1/C2, **no correcciones ya
+resueltas por este cierre documental**. N-L3 queda registrado como límite de
+disponibilidad con rechazo seguro y verificación de lifecycle pendiente. Se
+mantienen L-2 (etiquetas conservadoras y propagación de fallos fatales), L-3
+(premisa/revalidación de pertenencia de oficiales), L-5 (driver mariadb) y L-6
+(referencias anteriores a run()) como gates posteriores donde corresponda.
+L-4 conserva la cobertura pendiente del lector para hint Copa/finales y
+reasignación Season. Ninguno se elimina por cerrar M-1/M-2.
+
+**Alcance de la evidencia:** las pruebas MariaDB reales de §16.3/§17.3 demuestran
+los interleavings allí enumerados, incluyendo las propiedades FK con padre
+retenido manualmente donde se indica. SIGNAL 1213/1205 y ACK perdido son
+inyecciones controladas; **no se ha probado pérdida real de red durante COMMIT**.
+La inspección estática acredita estructura/orden del código, no todos sus
+interleavings. Las garantías de DELETE/reemplazo, CASCADE/SET NULL, writers
+cruzados, N-L1/N-L2 y T51 requieren la integración destructiva y sus pruebas
+futuras; no se atribuyen a los tests sintéticos actuales.
+
+**Deuda de pruebas, separada por causa y certeza:**
+
+| Categoría | Estado/evidencia conservada | Seguimiento recomendado, sin modificarlo aquí |
+| --- | --- | --- |
+| Defecto original de savepoints | Defecto de implementación identificado y **corregido**: el hook SET raíz se ejecutaba también antes del savepoint de media. Foco inicial con 5 fallos y posteriores PASS en §17.3. No atribuir ese defecto al entorno ni confundirlo con el riesgo anidado N-L1 pendiente. | Conservar la regresión existente de compatibilidad Laravel/media. C1/C2 deben añadir la cobertura de fallos anidados antes de activarse. |
+| Inestabilidad MDL/barrera | Fallos de ready/elapsed y observaciones de lock consultivo conservados en los logs. La explicación ambiental de reloj/temporización y liberación asíncrona es plausible, pero **no está experimentalmente demostrada**. Un PASS posterior no prueba la causa. | Usar tiempo monotónico (hrtime) para duración y deadlines de diagnóstico, comparándolo con reloj de pared; añadir diagnóstico del advisory lock y su propietario/CONNECTION_ID, estado de servidor y del worker, salida/exit y avance de barreras. Investigación independiente sin relajar umbrales ni alterar artefactos protegidos en este pase. |
+| Fixture timestamp-sensitive preexistente | CompetitionImageMigrationTest compara atributos guardados antes de un update posterior; updated_at puede cambiar de segundo. El diff observado 12:34:09 → 12:34:10 está preservado. Test y migración permanecen sin modificar. | Corregir la fixture en un bloque independiente: controlar explícitamente el tiempo o ajustar la expectativa de updated_at al update real, conservando la comprobación de integridad de la migración. |
+
+**Condiciones documentales cerradas; GO para el commit E6-B gestionado por el
+usuario.** No es autorización de activación ni de una etapa posterior:
+E6-C1/C2/D/E siguen **no implementados**. P1/P2 y N-1 opción A **APPROVED**, pero
+el rechazo temporal de N-1 A no está activado; C1 debe implementarlo y probar T51.
+DE-1, DR-1, DE-2, DM-2 y DM-3 finales siguen **PENDING**. DM-2 continúa como
+**HARD PREREQUISITE** antes de activar writers c3. ADR-062/063 y los 51 artefactos
+protegidos se mantienen intactos. No hay cambios funcionales ni de schema,
+operaciones remotas o Git de escritura en este cierre documental; se conserva
+el gate remoto vigente.

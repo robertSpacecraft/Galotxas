@@ -272,30 +272,44 @@ GO WITH CONDITIONS para commit por el seguimiento de aquella intermitencia,
 pendiente de revisión final del usuario. El cambio sigue sin preparar ni
 commit por el usuario. No es un checkpoint de traspaso ni autoriza remotos.
 
-**G0.3 E6-A — REVISIÓN DOCUMENTAL / PROPOSED / NOT IMPLEMENTED**, baseline
-`develop @ 82aeac2`. Auditoría independiente: GO WITH CONDITIONS para el núcleo
-P1/P2; auditoría focal confirma H-1–H-3/M-1–M-6 RESOLVED. Registro canónico
-P1/P2 APPROVED en `07-decisions.md`; propuesta corregida,
-trazabilidad H-1–H-3/M-1–M-6/L-1–L-5 y gates en
-[documento 39](39-competitive-history-deletion-guards.md).
-DM-2 es HARD PREREQUISITE antes de activar manifests c3, pero el lifecycle final
-sigue pendiente. Las políticas finales DE-1, DR-1 (submitted), DE-2 y DM-3
-permanecen pendientes. **E6-B es independientemente
-implementable** bajo autorización propia: evaluador interno triestado, sin
-definir respuesta operacional a DEFER_PRODUCT. **E6-A N-1: opción A APPROVED**
-por el usuario: rechazo temporal de DE-1/DR-1/DE-2 sin borrar ni modificar
-registros, HTTP 409 en JSON administrativo y error visible Blade, sin clasificación
-protegida permanente. **Implementación/pruebas PENDING; activación E6-C1 bloqueada
-hasta implementar y verificar ese contrato**, doc39 §12.2/T51. No se autoriza
-implementación ni despliegue por esta aprobación. DEFER_PRODUCT no es HTTP ni
-autorización de borrado. Remotos aún no
-tienen B2.c2 ni B2.c2b Stage 1: su despliegue previo validado y autorizado es
-prerrequisito remoto E6; el gate remoto sigue intacto. Puede existir legacy
-postponed/cancelled remoto, por lo que DE-1 es relevante antes de C1.
-Revisiones sólo de estado son historia inmutable protegida.
-No hay cambios de PHP, DDL, contratos deportivos,
-remotos ni autorización de implementación. El estado anterior de Stage 2
-describe su cierre histórico; no es el estado Git del bloque documental actual.
+**G0.3 E6-A — diseño y decisiones registrados en `409eb22`.** P1/P2 y N-1
+opción A APPROVED. Políticas finales DE-1, DR-1, DE-2, DM-2 y DM-3 PENDING;
+DM-2 sigue HARD PREREQUISITE antes de activar manifests c3. Autoridad, matrices
+y trazabilidad de auditoría: [documento 39](39-competitive-history-deletion-guards.md).
+
+**G0.3 E6-B — núcleo interno IMPLEMENTADO LOCALMENTE**, desde baseline limpio
+`develop @ 409eb22`. Auditoría diferencial final independiente completada:
+**M-1/M-2 RESOLVED**, sin nuevos BLOCKER/HIGH/MEDIUM ni más correcciones de código
+E6-B requeridas antes del commit. **Condiciones documentales cerradas; GO para
+commit gestionado por el usuario**, sin activar etapas posteriores.
+**Endurecimiento focal M-1/M-2 implementado localmente**: gestor afterCommit
+compartido con Laravel y evidencia evaluable sólo en su contexto/ámbito bloqueado
+vivo, con registro raíz Laravel y cierre antes de callbacks de finalización.
+Foco final: 233 tests / 2.547 aserciones; backend completo: 3.503 / 28.389,
+exit 0, runner plano 256 MB. Resultados y logs finales en `05-testing.md`, apartado «Endurecimiento M-1/M-2».
+L-1/L-4 corregidos documentalmente; L-2/L-3/L-5/L-6 conservan límites y gates
+expresos en doc39 §17. **N-L1/N-L2/N-L3 documentados en §17.4**: savepoints
+soportados, pero atomicidad ante deadlock anidado capturado/continuación aún no
+resuelta; lifecycle de servicios que retienen la Connection temporal pendiente;
+registros globales obsoletos pueden rechazar unidades futuras (disponibilidad
+fail-closed, sin recuperación automática). C1/C2 deben establecer y probar sus
+garantías antes de activarse; no se atribuyen a E6-B pruebas de DELETE integrado.
+Deuda de pruebas separada y seguimiento independiente en testing y doc39 §17.4:
+defecto de savepoint ya corregido, inestabilidad MDL de causa no probada y
+fixture preexistente updated_at. No se ha probado pérdida real de red en COMMIT.
+Primitiva raíz exclusiva RC sin reconexión/replay, lector actual con ámbito C/H/S,
+not-found tipado y evaluador ALLOW_CORE / DENY_PROTECTED / DEFER_PRODUCT.
+Extracción mínima compartida con MatchParticipantTransaction; consumidores,
+controllers y generadores no conectados. Detalle/locks/límites: doc39 §16;
+resultados y logs: `05-testing.md`, E6-B. No se afirma conformidad operacional E6.
+E6-C1/C2/D/E siguen **no implementados** y requieren autorización e integración futuras. C1 debe implementar
+y verificar A/T51 antes de activarse; **N-1 A aprobado, no activado**.
+DEFER_PRODUCT sigue interno y no conecta
+HTTP en B. No hay nuevos guards activos, contratos HTTP, migraciones, c3,
+backfill, reparación, purga ni cambios de ranking/deporte. Remotos siguen sin
+B2.c2/B2.c2b Stage 1: despliegue previo validado y autorizado antes de E6 remoto,
+sin bypass del gate; legacy postponed/cancelled mantiene relevante DE-1.
+El estado anterior de Stage 2 describe su cierre histórico, no el Git actual.
 
 Secuencia: c1 contrato → c2 esquema sólo de procedencia → c2b persistencia de
 revisiones/writer/protección de regeneración → c3 genesis/generación/

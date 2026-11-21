@@ -5396,3 +5396,306 @@ de Stage 2**, manteniendo su seguimiento. El runner, php.ini, bootstrap original
 phpunit.xml y Compose de tests también coinciden byte a byte con 25eaa15;
 evidencia: `/tmp/galotxas-stage2-n1-runner-integrity.json`. Registros y hashes
 del conjunto: `/tmp/galotxas-stage2-n1-verification.json`.
+
+## G0.3 E6-B — Núcleo transaccional y evaluación interna
+
+Implementación autorizada sólo de E6-B sobre árbol limpio `develop @ 409eb22`.
+No activa guards, controllers, Blade/API ni generadores. La matriz E6-A sigue
+siendo el plan de integración C1/C2/D/E: T51 HTTP/Blade no está implementado.
+Contrato y límites precisos: [documento 39 §16](39-competitive-history-deletion-guards.md#16-e6-b--núcleo-interno-implementado-localmente).
+
+Suites: `CompetitionTransactionTest`, `CompetitiveHistoryEvidenceTest`,
+`CompetitiveHistoryConcurrencyTest`, `CompetitionAfterCommitTest` y
+`CompetitiveHistoryEvaluationLifetimeTest` (DatabaseTruncation + limpieza
+explícita). El antiguo test unitario que fabricaba evidencia fue sustituido por
+pruebas de vida/contexto con lectura real: no hay helper que evite el contrato.
+El worker `tests/Support/CompetitionHistoryWorker.php` exige testing y destino
+`test-db/galotxas_testing`; corre en proceso/conexión independientes, sin una
+entrada operacional. Señales por rename y comprobación de INNODB_LOCK_WAITS
+filtrada por IDs de ambas conexiones; teardown detiene procesos pendientes y
+elimina sus directorios. El runner elimina MariaDB/tmpfs/red de pruebas.
+
+Cobertura: los tres resultados y precedencia protegida; P1/P2, genesis sola y
+manifest sin fixtures, score cero/parcial, reportes, reset/revisión de estado,
+oficiales y proyecciones por valor, retiradas reales/sintéticas, observaciones,
+rescheduling y pagos desconocidos crudos; pertenencias externas, ausencia del
+recurso solicitado, esquema requerido ausente y un único ámbito por raíz.
+No hay snapshots de nombres/actores/payloads en el resultado del lector.
+
+Pruebas físicas: RC real frente a commit intermedio en otra conexión, PDO/ID y
+nivel de facade/modelos compartidos, rechazo ambient sin tocar trabajo ajeno,
+restauración de manager/resolver/callbacks, FK padres (UPDATE e INSERT), pagos en ambos órdenes,
+reporte mientras espera Category y desaparición de raíz. Deadlock InnoDB y
+lock timeout reales revierten toda la unidad sin replay. SIGNAL 1213/1205 se
+identifica sólo como inyección; KILL CONNECTION y pérdida de ACK inyectada no
+se presentan como rollback confirmado. El fallo de callback tras ACK conserva
+el resultado `committed`. Se verifica también KILL con modelo precargado: el
+manager acotado resuelve default y nombre al mismo PDO/nivel, evitando replay
+por la Connection original. No se admiten otros nombres/build/reconnect dentro
+de la unidad; managers/resolvers originales se restauran sin aliases ni cambios
+de configuración.
+
+Investigación conservada: `@@tx_isolation` no refleja SET de siguiente
+transacción; PRIMARY de genesis por sí sola no bloqueó su FK compuesta y el
+lector bloquea además su clave referenciada; consultas de hijos ahora enumeran
+IDs y bloquean PK explícitas para evitar escaneos de categorías ajenas. Polling
+I_S a 25 ms produjo timeouts de observación; se permite refresco de caché con
+150 ms y sigue exigiéndose una espera del motor, sin aceptar elapsed time como
+barrera. No se afirma eliminada toda intermitencia del observador histórico de
+Stage 2 ni se alteran sus tests. Los fallos de observación incluyen diagnósticos.
+
+| Ejecución histórica anterior al endurecimiento M-1/M-2 | Tests / aserciones | Duración | Exit / memoria |
+| --- | --- | --- | --- |
+| Foco E6-B + Stage 2 + harness de procedencia | 208 / 1.358 | 38,88 s | 0 / 256 MB |
+| Backend completo, runner oficial plano | 3.491 / 28.187 | 272,01 s | 0 / 256 MB |
+
+Comandos/salidas crudos: `/tmp/galotxas-e6-b-final-focused.command` y `.log`/`.exit`;
+`/tmp/galotxas-e6-b-final-full-256.command` y `.log`/`.exit`/`.timing`.
+El comando completo es literalmente `bash backend/scripts/run-tests.sh`, sin
+flags ni bootstrap diagnóstico. MariaDB 11.4.10 desechable; runner, php.ini,
+Dockerfile, Compose, bootstrap y phpunit.xml sin cambios frente a 409eb22.
+Pint --test y php -l sobre 18 PHP, enlaces/UTF-8/LF/diff check PASS; 51 artefactos
+protegidos y ADR-062/063 idénticos. Inventario/hash/logs de calidad:
+`/tmp/galotxas-e6-b-verification.json`, `galotxas-e6-b-pint-check.log` y
+`galotxas-e6-b-php-lint.log` en `/tmp`.
+
+Observación no resuelta por atribución: la ejecución intermedia
+`/tmp/galotxas-e6-b-resolver-full-256.log` tuvo exit 1 (2 fallos / 3.488 PASS)
+en LeagueProvenanceMigrationTest sin modificar: lock consultivo ocupado antes
+del caso de recuperación manual y elapsed MDL 14,33 s excediendo <8 s. El foco
+ampliado y la suite final pasaron posteriormente. No se relajaron tests ni se
+modificaron artefactos protegidos; causa no establecida, no afirmar por ello
+regresión nueva ni defecto preexistente demostrado. Las otras dos ejecuciones
+completas intermedias PASS se conservan en `galotxas-e6-b-full-256.log` y
+`galotxas-e6-b-full-acceptance-256.log` en `/tmp`.
+
+**GO WITH CONDITIONS para auditoría E6-B**, manteniendo seguimiento de esas dos
+observaciones. Sin pruebas operacionales nuevas E6-C1/C2 ni endpoint protegido
+por integración. C1/C2/D/E requieren autorización futura; no hay c3, migración
+remota, cambio de Git ni activación.
+
+## G0.3 E6-B — Endurecimiento M-1/M-2
+
+Auditoría de implementación independiente de Claude de 2026-11-21, identificador
+y SHA-256 en doc39 §17. **M-1/M-2 corregidos en E6-B**, sin activar operaciones
+C1/C2. Primitiva/lector/evaluador permanecen internos; endpoints y generadores
+no se modifican. Inventario exacto acumulado y delta de remediación: doc39
+§16.5/§17.2. Son 24 archivos (20 PHP + 4 Markdown).
+
+Pruebas nuevas:
+
+- `CompetitionAfterCommitTest`: siete casos, usando cola Laravel sync con
+  after_commit y listener ShouldHandleEventsAfterCommit reales, ambos resueltos
+  antes de entrar en la unidad. DB::afterCommit/job/listener: cero llamadas
+  durante la transacción, una por callback después del ACK. Rollback, fallo
+  interno de media, fallo después de registrar callbacks y observador de
+  rollback que lanza excepción no publican efectos de éxito. El lifecycle real
+  de media, con storage fake, elimina la antigua sólo tras commit, compensa
+  la nueva una vez tras rollback y conserva ambas ante ACK incierto.
+  ACK se registra antes de callbacks. Un caso adicional abre otra transacción
+  desde afterCommit, modifica una fila y falla: rollback de ese trabajo parcial,
+  cambio raíz durable y outcome committed, sin repetir el callback. La
+  compensación del trabajo nuevo se ejecuta una vez; no se ejecutan las
+  compensaciones de la raíz confirmada. Un contador
+  Laravel alterado por el callback no oculta el ACK original.
+  El manager original, registros/callbacks ajenos y una transacción posterior
+  quedan intactos. La conexión fijada y el global usan el mismo manager temporal.
+- `CompetitiveHistoryEvaluationLifetimeTest`: nueve casos. Sólo evidencia
+  registrada por la lectura bloqueada en el contexto raíz activo; rechazo al
+  evaluar tras commit/rollback, desde otra unidad o PDO, con DTO fabricado,
+  clonado/deserializado, ámbito distinto o lectura interna no autorizada.
+  Lectura fallida no publica evidencia. El lease se cierra antes de commit/rollback,
+  no en el finally posterior a callbacks. Otros tres casos cubren callbacks de
+  commit/rollback que abren una transacción nueva en el mismo PDO y un commit/begin
+  manual Laravel dentro de una unidad de sólo lectura. Se verifica el registro
+  raíz pendiente real, además de nivel/PDO/ID. No se admite manipular raw PDO fuera
+  del contrato. El cierre libera referencias al manager/record. Sustituye al antiguo test unitario que
+  construía DTO sin locks; no existe bypass para tests.
+- `CompetitiveHistoryEvidenceTest` y el worker pasan contexto/evidencia/ámbito
+  al evaluador dentro de la unidad. Todas las clasificaciones P1/P2 y
+  DENY_PROTECTED > DEFER_PRODUCT > ALLOW_CORE conservan su cobertura real.
+  Un DTO devuelto sólo sirve para diagnóstico fuera de la unidad.
+
+La primera ejecución focal de desarrollo dio **5 fallos / 170 PASS / 1.621
+aserciones, exit 2**: el hook previo a BEGIN también se invocaba al abrir el
+savepoint del lifecycle de media. Se corrigió para preparar RC sólo en la raíz
+y comprobar PDO en savepoints, sin cambiar MatchParticipantTransaction ni
+ReadCommittedSession respecto del E6-B auditado. Evidencia conservada:
+`/tmp/galotxas-e6-b-hardening-focused-1.command`, `.log` y `.exit`.
+
+El foco corregido incluye las cinco suites E6-B, ResultRevisionStage2Test,
+ResponsiveMediaTransactionTest y LeagueProvenanceMigrationTest: **229 tests /
+2.516 aserciones, 42,99 s, exit 0**, a 256 MB. Comando/salida/exit íntegros:
+`/tmp/galotxas-e6-b-hardening-focused-2.command`, `.log` y `.exit`.
+
+**Precisión de concurrencia L-1/L-4:** el recorrido PRIMARY con FORCE INDEX e IN
+no está ordenado por ORDER BY de resultados. La mayoría de las barreras FK se
+prueban reteniendo el padre manualmente; la de genesis fuerza su UNIQUE desde
+el test. Con el lector real sí se prueban pagos en ambos órdenes, reporte
+confirmado durante espera Category, categoría desaparecida y referencia externa
+rechazada sin esperar Entry ajeno. No se acredita cada referenceIndexes por
+ese resultado. Deriva hint Copa/finales y reasignación Season del lector siguen
+como gates antes de C1/C2. Los tests de deadlock/1205/KILL reales y los workers
+independientes se conservan. Se exigen IDs/INNODB_LOCK_WAITS, sin usar sleeps
+como prueba de orden. ACK incierto está **inyectado** (COMMIT durable y excepción
+en committing), sin prueba de pérdida de red real durante COMMIT.
+
+**Análisis atribuido del harness histórico, sin alterar artefactos protegidos:**
+la auditoría §9 considera inferencias fuertes, no demostraciones experimentales,
+el salto del reloj de pared (microtime 14,33 s frente a 2,48 s monotónicos,
+1205 y avisos del sistema) y una carrera de liberación asíncrona del advisory
+lock al cerrar PDO tras un resultado incierto. E6 no usa ese lock consultivo.
+Los logs previos y sus fallos se conservan; no se presenta el PASS posterior
+como prueba suficiente de causalidad ni se modifica el harness. Diagnóstico
+hrtime/propietario del lock sugerido por el auditor queda fuera de este foco.
+
+L-2/L-3/L-5/L-6 permanecen documentados en doc39 §17: etiquetas conservadoras,
+propagación obligatoria de fallos fatales, premisa de oficiales no reparentados,
+driver mariadb y prohibición de referencias Connection/Builder previas a run().
+Integración destructiva, CASCADE/SET NULL, media de borrado real y T51 permanecen
+pendientes de C1/C2/D y autorización propia, sin políticas finales nuevas.
+
+Primera suite completa tras el endurecimiento, runner oficial plano **256 MB**:
+**1 fallo / 3.498 PASS / 28.349 aserciones, 263,51 s, exit 1**. Falló sólo
+LeagueProvenanceMigrationTest.php:545: «No se alcanzó la barrera MDL», sin stderr
+del worker. No es el mismo síntoma exacto que las observaciones anteriores;
+causalidad **no determinada**, sin atribuirlo automáticamente al reloj, al
+baseline o a E6-B. Se conserva toda la salida en
+`/tmp/galotxas-e6-b-hardening-full-256.command`, `.log`, `.exit` y `.timing`.
+Ningún test, timeout ni artefacto protegido se cambia para repetir la suite.
+
+Calidad posterior al endurecimiento: Pint --test y PHP lint **PASS sobre los
+20 PHP**; 22 enlaces locales nuevos, UTF-8/LF y git diff --check PASS. Comandos
+íntegros: `/tmp/galotxas-e6-b-hardening-quality.command`; salidas
+`galotxas-e6-b-hardening-pint-check.log` y `galotxas-e6-b-hardening-php-lint.log`
+en `/tmp`. Los 51 artefactos protegidos, ADR-062/063 y los seis archivos del
+runner/configuración siguen idénticos a 409eb22; límite oficial **256M**, sin
+bootstrap diagnóstico. No hay cambios en controllers, generadores, endpoints,
+fuente oficial v1, digest de retirada v2, revisiones, ranking ni reglas.
+
+Segunda suite plana sin cambios, a 256 MB: **1 fallo / 3.498 PASS / 28.356
+aserciones, 263,73 s, exit 1**. LeagueProvenanceMigrationTest pasó; falló
+CompetitionImageMigrationTest.php:49. El diff íntegro muestra únicamente
+`updated_at`: 12:34:09 frente a 12:34:10. Ese test guarda `$before`, hace luego
+`$season->update(...)` y exige de nuevo todos los atributos anteriores; presupone
+que ambas escrituras ocurren en el mismo segundo. No se ha modificado ese test
+ni su migración. Evidencia: `/tmp/galotxas-e6-b-hardening-full-final-256.command`,
+`.log`, `.exit` y `.timing`. El sufijo final identifica esta segunda candidata,
+no un PASS. No ocultar este resultado al auditar la última ejecución.
+
+Tercera candidata plana, anterior al último sellado de contexto: **1 fallo /
+3.498 PASS / 28.352 aserciones, 280,39 s, exit 1**. Sólo elapsed MDL 14,6747 s
+frente al umbral <8 s en LeagueProvenanceMigrationTest.php:614. Se conserva
+`/tmp/galotxas-e6-b-hardening-full-acceptance-256.command`, `.log`, `.exit` y
+`.timing`. No se cambia el test/worker/migración protegidos ni se asume demostrada
+la hipótesis de reloj del auditor. Todas las suites E6-B y Stage 2 pasaron en
+las tres candidatas. La última verificación debe cubrir también los tres casos
+nuevos del sellado de contexto, sin reutilizar estos resultados como prueba de
+código posterior.
+
+Verificación del sellado de contexto: **232 / 2.537, 42,16 s, exit 0** en el
+foco y **3.502 / 28.379, 263,35 s, exit 0** en suite plana a 256 MB. Logs
+`/tmp/galotxas-e6-b-hardening-sealed-focused.command`/`.log`/`.exit` y
+`/tmp/galotxas-e6-b-hardening-sealed-full-256.command`/`.log`/`.exit`/`.timing`.
+La suite acabó y se limpió sola antes del intento de detenerla: no quedó
+interrumpida. La verificación posterior debe incluir también el último ajuste
+ACK y su prueba de callback que abre otra transacción y falla.
+
+Foco del código final (registro del ACK anterior a callbacks incluido): **233
+tests / 2.546 aserciones, 42,44 s, exit 0**, 256 MB. Comando y log completos:
+`/tmp/galotxas-e6-b-hardening-ack-focused.command`, `.log` y `.exit`. Se conservan
+24 esperas E6 verificadas por conexión. El test adicional comprueba commit raíz
+durable, callback una vez y rollback sólo del trabajo nuevo del callback;
+ninguna evidencia antigua recupera autorización por reabrir la conexión.
+
+Registro ACK antes del último ajuste de compensación: suite completa **3.503 /
+28.388, 266,74 s, exit 0**, runner plano 256 MB. Evidencia
+`/tmp/galotxas-e6-b-hardening-ack-full-256.command`, `.log`, `.exit` y `.timing`.
+La comprobación adicional posterior exige compensar una vez también la
+transacción nueva del callback que falla, manteniendo committed para la raíz;
+los registros originales ya desprendidos no se compensan. Su foco/suite son
+los logs `galotxas-e6-b-hardening-verified-*`, no este resultado anterior.
+
+**Verificación del código final con compensaciones completas: PASS.**
+
+| Ejecución | Tests / aserciones | Duración PHPUnit | Exit | Límite oficial |
+| --- | --- | --- | --- | --- |
+| Foco E6-B + Stage 2 + media + harness | 233 / 2.547 | 42,65 s | 0 | 256 MB |
+| Backend completo, runner oficial plano | 3.503 / 28.389 | 266,26 s | 0 | 256 MB |
+
+Comandos/salidas/status exactos:
+`/tmp/galotxas-e6-b-hardening-verified-focused.command`, `.log`, `.exit` y
+`/tmp/galotxas-e6-b-hardening-verified-full-256.command`, `.log`, `.exit`, `.timing`.
+El comando completo es **bash backend/scripts/run-tests.sh**, sin argumentos,
+overrides de memoria ni bootstrap diagnóstico. El wrapper time sólo mide el
+runner Docker; su maximum_rss no es una medida de heap/peak PHP. MariaDB real
+**11.4.10**, tmpfs aislado. El foco y la suite completa registran 24 esperas E6
+verificadas por CONNECTION_ID. Workers y stack de test retirados al terminar.
+
+Pint --test / PHP lint (20 archivos), enlaces nuevos, UTF-8/LF y diff check se
+verifican en `/tmp/galotxas-e6-b-hardening-verify.py`. Salida reproducible con
+inventario exacto, delta de los 14 paths de remediación, hashes de fuentes y
+logs, los 51 artefactos protegidos y ADR-062/063, configuración original e
+historial completo de ejecuciones:
+`/tmp/galotxas-e6-b-hardening-verification.json`. Se genera íntegramente por el
+script, sin ampliaciones manuales posteriores. Inventario legible adicional:
+`/tmp/galotxas-e6-b-hardening-inventory.md` y doc39 §16.5/§17.2.
+
+**M-1/M-2 RESOLVED; GO WITH CONDITIONS para auditoría diferencial final E6-B.**
+Las condiciones son los LOW/gates de integración expresos y el seguimiento de
+los tres fallos intermedios sin ocultarlos, no una reparación demostrada del
+harness. No se activan C1/C2/D/E; sus tests de DELETE y T51 siguen pendientes.
+No hay cambio de endpoints/generadores, políticas finales, schema, artefactos
+protegidos, c3 ni operaciones Git de escritura/remotas.
+
+### Cierre documental de la auditoría diferencial E6-B
+
+Dictamen final comunicado por el usuario: **M-1/M-2 RESOLVED**, sin nuevos
+BLOCKER/HIGH/MEDIUM y sin más correcciones de código E6-B requeridas antes del
+commit. Las condiciones documentales quedan registradas en
+[doc39 §17.4](39-competitive-history-deletion-guards.md#174-cierre-documental-de-la-auditoría-diferencial-final-e6-b).
+Se conservan íntegros los resultados y logs anteriores. Este pase **no ejecuta
+pruebas ni modifica PHP, fixtures, harness, schema o configuración**; comprueba
+sólo documentación e integridad. El manifiesto de hardening anterior es una
+instantánea histórica: los tres Markdown actualizados en este cierre tienen
+hashes nuevos; los hashes de aplicación/pruebas permanecen iguales.
+
+Gates de prueba pendientes antes de activar C1/C2:
+
+- **N-L1:** los savepoints ya están soportados para compatibilidad Laravel/media.
+  Eso no demuestra atomicidad si un deadlock anidado se captura y el caller
+  continúa. Establecer y probar el fallo seguro, incluida ausencia de SQL
+  destructivo posterior y de success, antes de cualquier activación. **No está
+  resuelto** por el soporte de savepoints ni por el assert final de la raíz.
+- **N-L2:** probar servicios resueltos por primera vez dentro de la unidad
+  (QueueManager/drivers y otros consumidores de Connection), su caché y trabajo
+  posterior en procesos persistentes. Pueden retener la Connection temporal
+  desconectada; la reconexión sigue prohibida. C1/C2 deben establecer lifecycle
+  seguro y verificarlo. Las pruebas con servicios resueltos antes de entrar no
+  sustituyen esa cobertura.
+- **N-L3:** verificar el rechazo sin mutación si un fallo ajeno dejó registros
+  globales obsoletos para la conexión. Riesgo de disponibilidad fail-closed en
+  procesos largos, sin limpieza automática ni recuperación silenciosa.
+- Conservar L-2/L-3/L-5/L-6 y la cobertura pendiente L-4 según doc39 §17.
+  DELETE/reemplazo real, CASCADE/SET NULL, writers cruzados y T51 siguen
+  pendientes de la integración autorizada; no son garantías ya probadas.
+
+La evidencia sigue separada en MariaDB real, inyecciones controladas,
+propiedades respaldadas por estructura de código e integración destructiva
+pendiente. **No se ha ensayado pérdida real de red durante COMMIT**; se conservan
+las pruebas de KILL en las fases indicadas y la inyección de ACK perdido sin
+atribuirles esa garantía adicional.
+
+La deuda de pruebas también queda separada: (1) defecto original del hook de
+savepoint, identificado y corregido; (2) inestabilidad MDL/barrera con explicación
+ambiental plausible pero no probada experimentalmente; (3) fixture preexistente
+CompetitionImageMigrationTest sensible al cambio de segundo de updated_at.
+Seguimiento independiente: hrtime/tiempo monotónico y comparación con reloj de
+pared para diagnósticos MDL, más estado/propietario de advisory locks y estado,
+salidas y barreras de workers; corregir por separado la expectativa temporal de
+la fixture. No se modifica ninguno de esos tests/harness en este pase ni se
+presenta el PASS final como demostración de la causa ambiental.
+
+**GO para commit E6-B del usuario**, con los gates posteriores expresos: E6-B
+local y auditado; E6-C1/C2/D/E no implementados, N-1 A aprobado sin activación,
+políticas finales DE-1/DR-1/DE-2/DM-2/DM-3 pendientes y DM-2 requisito duro de c3.

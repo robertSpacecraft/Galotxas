@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\MatchParticipantTransactionInvalidatedException;
+use App\Services\Transactions\ReadCommittedSession;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -26,25 +27,14 @@ class MatchParticipantTransaction
     {
         $connection = DB::connection();
         $ambient = $connection->transactionLevel() > 0;
-        if ($exclusiveRoot && $ambient) {
-            throw new InvalidArgumentException('La edición administrativa requiere una transacción raíz propia.');
-        }
-        $pdo = $connection->getPdo();
-        if ($pdo->inTransaction() !== $ambient) {
-            throw new InvalidArgumentException('El contexto transaccional no es compatible.');
-        }
-
-        // One transaction only; never change the session default or the isolation
-        // of a caller-owned transaction. Keep all current/locking reads in either case.
-        if (! $ambient) {
-            $pdo->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
-        }
+        $pdo = ReadCommittedSession::prepare(
+            $connection, $exclusiveRoot,
+            'La edición administrativa requiere una transacción raíz propia.',
+        );
 
         try {
             return $connection->transaction(function () use ($connection, $pdo, $write) {
-                if ($connection->getPdo() !== $pdo || ! $pdo->inTransaction()) {
-                    throw new \RuntimeException('La conexión física cambió al iniciar la transacción; operación abortada.');
-                }
+                ReadCommittedSession::assertPhysical($connection, $pdo);
 
                 return $write();
             });
