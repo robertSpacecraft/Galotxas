@@ -8,7 +8,9 @@ de revisión independiente de la implementación.** La autorización expresa del
 tablas vacías, seguridad de migración, harness, pruebas MariaDB 11.4 aisladas
 y documentación. No autoriza despliegues, writers ni fases posteriores.
 **E6 APPROVED** por ADR-063; crear el esquema vacío no acredita cumplimiento
-operacional E6. **E1–E5 y P1/P2 permanecen pendientes.** El DDL revisado de c2
+operacional E6. **E1–E5 permanecen pendientes; P1/P2 están APPROVED** por el
+registro posterior [E6-A](07-decisions.md#g03-e6--p1p2-aprobadas-y-condiciones-de-diseño-e6-a).
+Su diseño de implementación continúa PROPOSED / NOT IMPLEMENTED. El DDL revisado de c2
 es el indicado en el apartado siguiente; las propuestas de c1 para c2b/c3–c6
 siguen sin implementar.
 
@@ -326,6 +328,24 @@ posterior de E6 no aprueba E1–E5 ni autoriza c2.
 
 ### E6 APPROVED — contrato normativo de borrado
 
+**Actualización documental E6-A, 2026-11-21:** P1/P2 ya están aprobadas; la
+presencia de inscripciones, equipos, entradas o fixtures generados sin uso no
+es por sí sola evidencia protegida. Esos permisos no destruyen manifests,
+revisiones (incluidas las de sólo estado), reportes, oficiales ni retiradas.
+ADR-063 mantiene su protección. El diseño corregido sigue
+[PROPOSED / NOT IMPLEMENTED](39-competitive-history-deletion-guards.md).
+Las recomendaciones DE-1, DR-1 (requests submitted), DE-2, DM-2 y DM-3 siguen
+PENDING y no se presentan como políticas aprobadas.
+E6-B puede implementar independientemente el evaluador interno triestado, sin
+definir respuesta operacional a DEFER_PRODUCT. **E6-A N-1: opción A APPROVED**
+por el usuario: rechazo temporal de DE-1/DR-1/DE-2 sin borrar ni modificar
+registros, HTTP 409 en JSON administrativo y error visible Blade; no clasificación
+permanente como historia protegida. E6-C1 D01–D06 sólo podrá activarse tras
+implementar y verificar el contrato aprobado, aún pendiente y sin autorización
+de implementación en este bloque. DEFER_PRODUCT no es HTTP ni permiso de borrado.
+Gate/T51 en documento 39 §12.2; P1/P2 APPROVED y ADR-063 conservada. Las políticas
+finales DE-1/DR-1/DE-2/DM-2/DM-3 siguen PENDING.
+
 Autoridad: ADR-063, 2026-11-14, alternativa B aprobada por delegación expresa del
 usuario. Sustituye **sólo** la consecuencia de ADR-062 que permite destruir
 evidencia de retirada mediante borrado de categoría/campeonato/temporada.
@@ -349,8 +369,10 @@ modifica esa implementación ni las FK existentes.
 | Cualquier manifest append-only generado o adoptado, aunque no se haya jugado | Prohibido; conservar también manifests de generaciones sustituidas. |
 | Historia deportiva real, incluso sin genesis/manifest | Prohibido. Incluye resultados validados, reportes relevantes, retiradas y evidencia, revisiones, oficiales y otra evidencia histórica de competición, incluidas reprogramaciones y autoría. |
 | Genesis legacy sin manifests | No acredita ausencia histórica: evaluar el dominio vivo y su evidencia. |
-| Entradas aprobadas o `category_registrations`, sin calendario | Clasificación operacional pendiente del diseño de guards; no equiparar inscripción con historia jugada ni dar permiso automático de borrado. |
-| Fixtures legacy sólo `scheduled`, sin manifests | Clasificación operacional pendiente del diseño de guards; el estado y la ausencia de manifest no prueban ausencia histórica. |
+| Entradas aprobadas, equipos o `category_registrations`, sin historia protegida | P1 APPROVED: eliminables como configuración preparatoria; comprobar toda evidencia y cascadas reales. |
+| Fixtures legacy sólo `scheduled`, sin manifests ni otra evidencia protegida | P2 APPROVED: calendario generado por sí solo no bloquea; no exigir prueba retrospectiva ni inventar ausencia histórica. |
+| Reprogramación con solicitudes `validated` | Evidencia protegida; no es una edición D2 del administrador. |
+| Solicitud de reprogramación `submitted` como única señal | DR-1 PENDING: no atribuir a ADR-063 una decisión explícita sobre pendientes que su texto no contiene. Recomendación y gate de su rama en documento 39. |
 | Oficial vigente o reabierto | Mantener la prohibición y defensa DB existentes de ADR-048/049. |
 
 Campeonato y temporada se rechazan **atómicamente** si alguna categoría
@@ -359,13 +381,15 @@ estado administrativo o visibilidad no exime de esta regla. La historia legacy
 no depende de un backfill para quedar protegida; tampoco se permite crear una
 genesis instrumentada retrospectiva para suplir su ausencia.
 
-**Alcance por cerrar antes de implementar los guards (M-1):** el diseño debe
-clasificar expresamente los dos casos pendientes de la tabla y concretar el
-catálogo de evidencia histórica protegida, incluida la relevancia de reportes,
-reprogramaciones, autoría y estados. Debe documentar consultas, criterios y
-expectativas verificables sin inferir historia jugada de la inscripción ni
-ausencia de historia de la falta de manifests. Este cierre no modifica la regla
-aprobada de genesis aislada eliminable ni aprueba E1–E5.
+**Cierre de P1/P2 y ramas aún abiertas:** los dos casos preparatorios de la tabla
+ya cuentan con aprobación; su implementación exige el catálogo y las lecturas
+actuales del documento 39. Una revisión admin_status_changed, aunque no tenga
+tanteos, protege por RESTRICT y append-only; no es un fixture nunca usado.
+Una reprogramación validated está protegida; la política específica de una
+solicitud submitted sigue pendiente (DR-1), sin inferir su aprobación de la
+referencia general a reprogramaciones en ADR-063. DE-1 sólo trata estados legacy
+sin otras señales; DE-2 y DM-3 mantienen su gate propio. Genesis sola eliminable
+y E1–E5 no se modifican.
 
 La regeneración legítima mantiene sus propios requisitos y no elimina
 procedencia histórica. **Copa rechaza la operación si eliminaría o reemplazaría
@@ -397,7 +421,7 @@ esquema vacío de c2 ni queda autorizada por aprobar E6.
 | --- | --- |
 | B2.c2 | Sólo esquema de procedencia vacío; sin guards operacionales ni writers. |
 | B2.c2b | Implementar guards administrativos básicos de historia legacy y revisiones; writer de revisiones y protección de regeneración. El núcleo legacy es independiente de la aprobación pendiente de E3. |
-| B2.c3 | Extender la protección y sus pruebas funcionales/de concurrencia para manifests y observaciones de retirada cuando sus writers se hagan operacionales. |
+| B2.c3 | Extender la protección y sus pruebas funcionales/de concurrencia para manifests y observaciones de retirada cuando sus writers se hagan operacionales. Activación de manifests sujeta al HARD PREREQUISITE DM-2. |
 | B2.c5 | Integrar la evidencia oficial v2 en la protección histórica de borrado existente. |
 
 Hay una brecha temporal entre ADR-063 aprobada y su implementación en código
@@ -407,6 +431,13 @@ producción como conforme con E6 hasta implementar y verificar todas las
 protecciones requeridas por la evidencia que sus writers realmente escriben.
 Cada bloque debe acreditar la protección de sus fuentes antes de activar esos
 writers, con rechazo atómico de ancestros y cero limpieza parcial de media.
+
+**HARD PREREQUISITE c3/manifests (H-1):** antes de activar operacionalmente los
+writers de manifests debe estar cerrado DM-2 por aprobación expresa y disponer
+del lifecycle no destructivo implementado y verificado bajo autorización propia.
+Mientras no exista, no activar esos writers ni usar un manifest como simple
+metadata sin consecuencias de retención. DM-2 sigue siendo una decisión pendiente,
+no una autorización de archivo/anulación; ADR-063 y los SQL protegidos no cambian.
 
 **Integridad DB esperada, sin FK definitivas:** genesis aislada no debe impedir
 el borrado permitido. Las relaciones de manifests, observaciones y revisiones

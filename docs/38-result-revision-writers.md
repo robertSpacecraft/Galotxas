@@ -8,8 +8,16 @@ sin BLOCKER/HIGH; remediación M-1–M-5 verificada localmente y confirmada por
 auditoría diferencial independiente. Esa revisión detectó N-1, cuya corrección
 focal se documenta al final. Sin despliegue. La autorización del usuario
 aprueba D1/D2 y limita esta etapa a writers, consumidores y verificación aislada.
-**P1/P2 y los guards de borrado de contenedores E6 permanecen PENDING.** No se
-implementan c3, preview v3, oficialización v2, backfill, reparación ni purga.
+**Estado histórico de Stage 2:** su autorización mantuvo P1/P2 y los guards de
+borrado de contenedores E6 pendientes. **Estado posterior vigente:** P1/P2 son
+objetivos de producto APPROVED por el [registro E6-A](07-decisions.md#g03-e6--p1p2-aprobadas-y-condiciones-de-diseño-e6-a);
+los guards E6 siguen [PROPOSED / NOT IMPLEMENTED](39-competitive-history-deletion-guards.md).
+Esta aprobación posterior no modifica la evidencia ni el alcance ejecutado de
+Stage 2. La opción A de E6-A N-1 está APPROVED como contención temporal;
+E6-C1 debe implementarla y verificarla antes de activarse, sin autorización de
+implementación por este registro. Es distinta del N-1 de mensajes de calendario
+de Stage 2 documentado aquí. No se implementan c3, preview v3,
+oficialización v2, backfill, reparación ni purga.
 
 Se leyeron los cinco Markdown del paquete recibido y se verificaron sus bytes
 con `sha256sum --check SHA256SUMS.txt`: todos OK.

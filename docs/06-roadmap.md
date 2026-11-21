@@ -882,7 +882,9 @@ genesis, manifests, observaciones de retirada, revisiones append-only y fuente
 oficial v2 con participantes relacionales. Preserva v1 byte por byte y separa
 adopción legacy del calendario original no demostrado. **E6 APPROVED** por
 ADR-063 el 2026-11-14, pendiente de implementación. E1–E5 permanecen pendientes
-de aprobación explícita de producto, al igual que P1/P2. **B2.c2 autorizado e
+de aprobación explícita de producto. **P1/P2 APPROVED** por el registro posterior
+E6-A en `07-decisions.md`; su diseño corregido está en documento 39 y permanece
+PROPOSED / NOT IMPLEMENTED. **B2.c2 autorizado e
 implementado sólo localmente**, sin writers ni despliegues; evidencia en documento 36.
 
 **C2b Stage 2, alcance local vigente y remediación de auditoría:** writers
@@ -903,7 +905,7 @@ Secuencia única de implementación, sin autorización implícita:
 | B2.c1 | Arquitectura y contrato de producto. |
 | B2.c2 | Sólo esquema vacío de procedencia; sin guards operacionales ni writers. |
 | B2.c2b | Implementar guards administrativos E6 de historia legacy y revisiones, además del writer de revisiones y protección de regeneración. Núcleo legacy independiente de aprobar E3, que sigue pendiente. |
-| B2.c3 | Writers de genesis, generación, observaciones y preview v3; extender protección E6 y pruebas de concurrencia para manifests/observaciones operacionales. |
+| B2.c3 | Writers de genesis, generación, observaciones y preview v3; extender protección E6 y pruebas de concurrencia para manifests/observaciones operacionales. Activación de manifests bloqueada hasta DM-2 aprobado, implementado y verificado. |
 | B2.c4 | Loader de snapshot bloqueado, validación de procedencia e integración del clasificador. |
 | B2.c5 | Esquema oficial v2, payload canónico y participantes; integrar su evidencia en la protección histórica de borrados existente. |
 | B2.c6 | Reconstrucción histórica, integridad del agregado y verificación de compatibilidad. |
@@ -920,11 +922,28 @@ cascadas anteriores. La regeneración segura conserva procedencia; Copa comprueb
 los fixtures afectados; actores conservan atribución sin retención innecesaria
 de cuentas. No se autoriza purga excepcional ni anulación administrativa.
 
-Antes de implementar guards, cerrar su diseño para entradas aprobadas o
-inscripciones sin calendario, fixtures legacy sólo programados sin manifests
-y catálogo de evidencia protegida. No equiparar inscripción e historia jugada,
+Antes de implementar guards, validar el diseño de los permisos P1/P2 ya aprobados
+para inscripciones/entradas preparatorias y fixtures sin uso, y el catálogo de
+evidencia protegida. No equiparar inscripción e historia jugada,
 ni ausencia de manifests y ausencia histórica. Todos los puntos operacionales,
 incluidos Blade/API de categoría/campeonato/temporada, deben cumplir E6.
+
+**Actualización E6-A:** P1/P2 ya están aprobadas para configuración y fixtures
+sin evidencia protegida; la matriz del documento 39 concreta el alcance. DE-1,
+DR-1 (solicitudes submitted), DE-2 y DM-3 siguen pendientes. E6-B puede avanzar
+independientemente con el evaluador triestado, sin decidir la respuesta a
+DEFER_PRODUCT. **E6-A N-1: opción A APPROVED** por el usuario: rechazo temporal
+controlado de DE-1/DR-1/DE-2, sin borrar ni modificar registros, HTTP 409 en JSON
+administrativo y error visible Blade. No es clasificación protegida permanente.
+**E6-C1 no puede activar D01–D06 hasta implementar y verificar ese contrato**;
+implementación/pruebas pendientes y no autorizadas por esta aprobación documental.
+DEFER_PRODUCT no es HTTP ni permiso de borrar; detalles y T51 en documento 39.
+**Activar writers de manifests c3 tiene HARD PREREQUISITE DM-2:** lifecycle no
+destructivo aprobado expresamente, implementado y verificado bajo autorización
+propia. DM-2 final no está aprobado ni implementado; no se pospone su resolución
+para después de producir manifests operacionales. Las revisiones sólo de estado
+siguen protegidas; no se relajan FK ni append-only para satisfacer P2. E6-A es
+sólo documentación; E6-B/C1/C2/D/E requieren autorización de implementación futura.
 Hay una brecha temporal con el código desplegado: producción no será descrita
 como conforme con E6 hasta implementar y verificar la protección exigida por
 toda evidencia que realmente se escriba. La aprobación documental no la cierra.

@@ -263,13 +263,39 @@ Contrato, inventario y límite interino: [documento 38](38-result-revision-write
 GET/HEAD con cadena dañada devuelve 409 sin redirect/token. Regeneración o
 borrado de un partido revisado puede alcanzar la FK y recibe un error técnico
 genérico con rollback; el preflight y rechazo de dominio E6 se difieren a su
-etapa autorizada. E6 de contenedores, P1/P2 y c3 siguen PENDING.
+etapa autorizada. Implementación E6 y c3 siguen PENDING; los objetivos P1/P2
+están APPROVED por el registro E6-A posterior, sin autorización de PHP.
 L-1: borrar contenedores con partidos revisados puede responder 500 por FK;
 la activación futura debe verificar APP_DEBUG=false. L-2: errores inesperados de
 Liga se reportan y no exponen mensajes arbitrarios. N-1 RESOLVED localmente;
 GO WITH CONDITIONS para commit por el seguimiento de aquella intermitencia,
 pendiente de revisión final del usuario. El cambio sigue sin preparar ni
 commit por el usuario. No es un checkpoint de traspaso ni autoriza remotos.
+
+**G0.3 E6-A — REVISIÓN DOCUMENTAL / PROPOSED / NOT IMPLEMENTED**, baseline
+`develop @ 82aeac2`. Auditoría independiente: GO WITH CONDITIONS para el núcleo
+P1/P2; auditoría focal confirma H-1–H-3/M-1–M-6 RESOLVED. Registro canónico
+P1/P2 APPROVED en `07-decisions.md`; propuesta corregida,
+trazabilidad H-1–H-3/M-1–M-6/L-1–L-5 y gates en
+[documento 39](39-competitive-history-deletion-guards.md).
+DM-2 es HARD PREREQUISITE antes de activar manifests c3, pero el lifecycle final
+sigue pendiente. Las políticas finales DE-1, DR-1 (submitted), DE-2 y DM-3
+permanecen pendientes. **E6-B es independientemente
+implementable** bajo autorización propia: evaluador interno triestado, sin
+definir respuesta operacional a DEFER_PRODUCT. **E6-A N-1: opción A APPROVED**
+por el usuario: rechazo temporal de DE-1/DR-1/DE-2 sin borrar ni modificar
+registros, HTTP 409 en JSON administrativo y error visible Blade, sin clasificación
+protegida permanente. **Implementación/pruebas PENDING; activación E6-C1 bloqueada
+hasta implementar y verificar ese contrato**, doc39 §12.2/T51. No se autoriza
+implementación ni despliegue por esta aprobación. DEFER_PRODUCT no es HTTP ni
+autorización de borrado. Remotos aún no
+tienen B2.c2 ni B2.c2b Stage 1: su despliegue previo validado y autorizado es
+prerrequisito remoto E6; el gate remoto sigue intacto. Puede existir legacy
+postponed/cancelled remoto, por lo que DE-1 es relevante antes de C1.
+Revisiones sólo de estado son historia inmutable protegida.
+No hay cambios de PHP, DDL, contratos deportivos,
+remotos ni autorización de implementación. El estado anterior de Stage 2
+describe su cierre histórico; no es el estado Git del bloque documental actual.
 
 Secuencia: c1 contrato → c2 esquema sólo de procedencia → c2b persistencia de
 revisiones/writer/protección de regeneración → c3 genesis/generación/

@@ -4393,10 +4393,26 @@ E6 sí está aprobada, sin implementación ni autorización de c2.
 
 ## E6 — Expectativas de borrado aprobadas, implementación pendiente
 
-ADR-063 registra la aprobación delegada por el usuario sobre `develop @ a2af5d9`.
-Sustituye sólo la consecuencia de borrado de ADR-062; las evidencias de pruebas
-anteriores describen el código anterior, no cumplimiento de E6. Este cambio es
-sólo documental: no se modifican tests, código, migraciones ni bases de datos.
+ADR-063 conserva sus protecciones y sustituye sólo la consecuencia de borrado
+de ADR-062. **P1/P2 están APPROVED** por el [registro E6-A](07-decisions.md#g03-e6--p1p2-aprobadas-y-condiciones-de-diseño-e6-a):
+inscripciones, equipos, entradas y fixtures generados sin uso no impiden por sí
+solos el borrado; sí lo impide la evidencia protegida. La fuente vigente del
+plan es [E6-A, PROPOSED / NOT IMPLEMENTED](39-competitive-history-deletion-guards.md),
+§11 (T01–T51/C01–C23) y §12 (gates). Los resultados ejecutados de B2.c2/c2b y
+Stage 2 que se documentan más abajo son evidencia histórica de aquellos bloques,
+no de implementación E6. Aquí no se crean ni ejecutan tests, código ni DDL.
+
+E6-B puede implementar independientemente el evaluador interno
+ALLOW_CORE / DENY_PROTECTED / DEFER_PRODUCT, bajo autorización propia; no decide
+la respuesta operacional a DEFER_PRODUCT. **E6-A N-1: opción A APPROVED** por el
+usuario: contención temporal ante DE-1/DR-1/DE-2, incluidos estados de pago no
+reconocidos, sin borrar ni modificar registros; HTTP 409 administrativo JSON y
+conflicto/error visible Blade, con mensaje estable y no revelador. **E6-C1 no
+puede activar D01–D06 antes de implementar y verificar ese contrato.** T51 debe
+probar el rechazo y cero cambios/evidencia descartada, sin reclasificar
+DEFER_PRODUCT como historia protegida permanente. Las políticas finales DE-1,
+DR-1, DE-2, DM-2 y DM-3 siguen PENDING. No se deduce HTTP del resultado interno
+en E6-B ni se autoriza implementación o ejecución de tests en este bloque.
 
 **Expectativas existentes a revisar en el bloque de implementación autorizado:**
 
@@ -4404,7 +4420,7 @@ sólo documental: no se modifican tests, código, migraciones ni bases de datos.
 | --- | --- |
 | `CategoryEntryWithdrawalPersistenceTest::test_category_deletion_keeps_its_cascading_policy_for_withdrawal_evidence` | Cambiar éxito/borrado por rechazo controlado y conservación íntegra de categoría, retirada, evidencia, partidos y media. Extender a campeonato/temporada y Blade/API. No cambiar ahora el test para fingir protección implementada. |
 | `AdminCategoryTest::test_admin_can_delete_an_empty_category`, `AdminChampionshipTest::test_admin_can_delete_an_empty_championship`, `AdminSeasonTest::test_active_admin_can_delete_an_existing_season` | Mantener éxito para estructura vacía y ampliar con sólo genesis y descendientes vacíos. |
-| `AdminCompetitionApiTest` | Ampliar regresión DELETE de categoría/campeonato/temporada: permisos, éxito para vacíos y rechazo `409` atómico por cada motivo E6, sin bajas parciales ni limpieza de media. |
+| `AdminCompetitionApiTest` | Ampliar DELETE de categoría/campeonato/temporada: permisos, éxito P1/P2 y rechazo atómico por evidencia cierta, sin bajas parciales ni limpieza de media. T33/T45 preservan negociación existente: SpaSessionMode ya añade Accept JSON cuando selecciona modo sesión; fuera de ese modo no imponer formato JSON global a requests sin Accept. El 404/409 específico E6 se define en doc39 §10; T51 verifica la contención temporal A ya aprobada para DEFER_PRODUCT. |
 | `OfficialResultMutationGuardTest` y `CategoryOfficialResultPersistenceTest` | Mantener rechazo directo/ancestral por oficiales y `reopened`, con precheck y defensa FK; no alterar fuentes/digests v1. |
 | `CompetitionImageTest::test_delete_cleans_managed_images_including_deleted_descendants` y `test_official_result_blocks_deletion_without_cleaning_any_images` | Mantener limpieza sólo tras borrado permitido; añadir todo motivo E6 y probar cero limpieza/baja parcial ante rechazo ancestral. |
 | `GenerateLeagueScheduleServiceTest` | Mantener regeneración legítima y rollback de lote; procedencia anterior inmutable, secuencias nuevas y protección de revisiones conforme a E3 cuando se apruebe. |
@@ -4414,21 +4430,27 @@ sólo documental: no se modifican tests, código, migraciones ni bases de datos.
 **Matriz integrada obligatoria**, en c2b/c3/c5 según sus tablas/writers y con
 autorización propia, antes de declarar E6 implementada:
 
-- Antes de implementar guards, cerrar en diseño la clasificación exacta de
-  entradas aprobadas/inscripciones sin calendario, fixtures legacy sólo
-  programados sin manifests y catálogo de evidencia protegida. Derivar de ese
-  cierre los casos positivos/negativos, sin equiparar inscripción con historia
-  jugada ni ausencia de manifest con ausencia de historia; genesis sola sigue
-  siendo eliminable. Este criterio no decide ahora los casos pendientes M-1.
+- P1/P2 ya resuelven en diseño los casos positivos preparatorios: categoría con
+  entradas/inscripciones/equipos o calendario Liga/Copa nunca usado y sin
+  evidencia protegida, incluso abandono/fusión. No equiparar inscripción con
+  historia jugada ni ausencia de manifest con ausencia de historia. Genesis sola
+  sigue siendo eliminable. Las políticas finales DE-1/DR-1/DE-2 siguen pendientes;
+  su contención temporal A está aprobada y requiere pruebas antes de activación.
+  No convertir recomendaciones de política final en decisiones aprobadas.
 - Categoría vacía con/sin genesis: borrado permitido directo y ancestral.
 - Manifest generado/adoptado sin partidos jugados: borrado prohibido; varias
   generaciones conservadas sin reescribir manifests ni reutilizar IDs.
-- Legacy sin genesis/manifest: validado, reporte relevante, reprogramación,
-  autoría, retirada con/sin partidos, estado/registro discordantes y oficial
-  vigente/reabierto protegen. Ausencia de procedencia no habilita borrado.
+- Legacy sin genesis/manifest: validado, reporte relevante, reprogramación
+  validated, autoría, retirada con/sin partidos, estado/registro discordantes y
+  oficial vigente/reabierto protegen. Submitted espera DR-1; postponed/cancelled
+  sin revisión ni otras señales espera DE-1. Ausencia de procedencia no habilita
+  borrado si existe otra evidencia protegida.
 - Revisión sin manifest y validado → programado sin reportes: la historia
   persiste; volver a programado no habilita borrado. Corrección auditada y
   rechazo de regeneración se validan según sus decisiones propias, sin aprobar E3.
+- Revisión sólo de estado scheduled → postponed/cancelled → scheduled: protege
+  aun sin tanteos. D2 sólo mueve fecha/pista sin revisión nueva y no borra historia
+  previa. Incluir T40/T41, pagos/desconocidos condicionados a DE-2 y T51.
 - Campeonato/temporada con categoría protegida y hermanas eliminables: rechazo
   completo en Blade/API, `409`/flash y cero cambios en filas, digests y media.
 - Referencias cruzadas y cascadas por rondas, entradas, equipos/jugadores y
@@ -4464,8 +4486,12 @@ y rechazo atómico de ancestros. C2b verifica núcleo legacy/revisiones, c3
 protección de procedencia operacional y c5 integración oficial v2 antes de
 activar sus respectivos writers. No se renumeran c1–c6 ni se autoriza desplegar.
 
-**B2.c2 NO AUTORIZADO.** Siguiente actividad: revisión independiente del DDL
-propuesto y del plan de implementación/validación/recuperación, sin ejecución.
+**Estado vigente:** B2.c2 y B2.c2b Stage 1 ya se implementaron/verificaron sólo
+localmente, con evidencia histórica en las secciones siguientes; no están
+desplegados en remotos. Su despliegue previo validado es requisito de activación
+remota E6, bajo el gate revisado y autorizado propio, sin migrate remoto ordinario
+ni bypass. E6-A no autoriza despliegue. DM-2 aprobado, implementado y verificado
+es HARD PREREQUISITE de activar manifests c3; su lifecycle final sigue PENDING.
 E1–E5 siguen pendientes; purga excepcional y anulación administrativa no autorizadas.
 La verificación de este registro se limita a consistencia documental, enlaces,
 UTF-8/LF, alcance sólo Markdown y `git diff --check`; no acredita PASS funcional.

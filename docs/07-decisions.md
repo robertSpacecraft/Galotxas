@@ -3294,3 +3294,76 @@ despliegues ni migraciones remotas. Los guards de borrado de contenedores E6 y
 P1/P2 permanecen **PENDING**; c3, preview v3 y E1–E5 quedan fuera de esta
 autorización. Se conservan el digest histórico de retirada v2, la fuente
 oficial `league-source-v1` y las reglas deportivas y de ranking vigentes.
+
+## G0.3-E6 — P1/P2 aprobadas y condiciones de diseño E6-A
+
+Estado: **P1 APPROVED / P2 APPROVED** por instrucción expresa del usuario,
+aprobación previa del 2026-11-16 ratificada en la revisión documental del
+2026-11-21. Registro canónico de decisiones ya aprobadas; **el diseño de implementación E6
+sigue PROPOSED / NOT IMPLEMENTED**. No autoriza PHP, guards, migraciones ni activación.
+
+**P1.** Una categoría preparatoria con inscripciones, equipos o entradas puede
+eliminarse físicamente cuando no exista historia competitiva ni otra evidencia
+protegida que la operación destruiría.
+
+**P2 revisada.** La mera existencia de fixtures generados no prohíbe borrar una
+categoría o borrar/reemplazar su calendario sin uso y sin evidencia protegida.
+Incluye errores de configuración, pocos participantes, fusión y reestructuración
+legítima. Sustituye la propuesta restrictiva de vetar todo calendario no acreditado.
+
+Esto no permite destruir reportes, oficiales, retiradas, observaciones,
+manifests ni revisiones, tampoco las de **sólo estado**. Scheduled →
+postponed/cancelled → scheduled registra historia administrativa duradera en Stage 2,
+aunque jamás haya tanteos; las FK RESTRICT y el carácter append-only impiden
+borrar físicamente esos partidos y categorías. Una edición sólo de fecha/pista
+por el administrador conserva D2 y no genera por sí misma una revisión; debe
+comprobarse que no haya otra evidencia previa. La reprogramación confirmada por
+participantes conserva filas validated y constituye evidencia protegida.
+
+**ADR-063 se conserva íntegra:** manifest protege categoría/ancestros aun sin
+resultados; genesis aislada no. Este registro cierra P1/P2 para los supuestos
+preparatorios sin evidencia y actualiza las menciones históricas de P1/P2
+PENDING en los documentos anteriores. No supersede las protecciones de ADR-063,
+no autoriza anulación/purga y no relaja G0.1 ni aprueba E1–E5.
+
+**HARD PREREQUISITE antes de activar writers de manifests c3:** DM-2 debe contar
+con decisión explícita, diseño revisado y un lifecycle no destructivo autorizado,
+implementado y verificado. Un primer manifest no debe activarse operacionalmente
+sin una salida preservadora para categorías sin actividad. El contenido final
+de DM-2 sigue **PENDING**; este gate no aprueba archivo, cancelación ni una adenda
+a ADR-063. Un diseño, un is_public=false o un status existente no satisfacen el
+gate por sí solos.
+
+Permanecen **PENDING, sin aprobación implícita**: DE-1 (postponed/cancelled legacy
+sin evidencia adicional), DR-1 (solicitudes de reprogramación submitted), DE-2
+(protección por pago y valores desconocidos), DM-3 (operación explícita de borrado
+puro de Liga) y DM-2 (lifecycle final). Sus alternativas y recomendaciones no
+son reglas nuevas aprobadas de denegación. E6-B puede avanzar independientemente
+con el evaluador interno **ALLOW_CORE / DENY_PROTECTED / DEFER_PRODUCT** bajo su
+autorización propia; no decide la respuesta operacional a DEFER_PRODUCT, que
+no es una respuesta HTTP ni un permiso de borrado.
+
+**E6-A N-1 — OPCIÓN A APPROVED por aprobación expresa del usuario**, registrada
+en esta actualización documental del 2026-11-21. Sustituye el estado anterior
+PENDING USER APPROVAL únicamente para la contención operacional temporal.
+En E6-C1 D01–D06, si el evaluador devuelve DEFER_PRODUCT por DE-1 (legacy
+postponed/cancelled sin otra evidencia protegida), DR-1 (reprogramación submitted)
+o DE-2 (información de pago cuya política de borrado sigue sin finalizar,
+incluidos valores no reconocidos), **rechazar provisionalmente sin borrar ni
+modificar registros**. Ninguna evidencia histórica puede descartarse mientras
+la política correspondiente siga pendiente.
+
+Contrato aprobado: **HTTP 409 en la respuesta administrativa JSON pertinente**
+y **conflicto/error visible en Blade**, conforme a la negociación existente,
+sin cambio global de formato API. Mensaje estable y no revelador:
+«Los datos existentes requieren revisión administrativa antes de eliminar este
+elemento». Es contención temporal, **no clasificación permanente como historia
+protegida** ni aprobación de las políticas finales DE-1/DR-1/DE-2 o de DM-2/DM-3.
+
+**Decisión de producto N-1 APPROVED; implementación y pruebas PENDING.** E6-B
+mantiene DEFER_PRODUCT interno, sin conexión a HTTP/controladores. E6-C1 debe
+implementar y verificar el contrato aprobado (T51) antes de activarse; no basta
+la aprobación documental. Esta aprobación no autoriza implementación E6-C1,
+despliegue ni operaciones remotas. P1/P2 conservan su aprobación.
+
+Diseño y correspondencia de auditoría: [documento 39](39-competitive-history-deletion-guards.md).

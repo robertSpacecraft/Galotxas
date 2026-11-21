@@ -904,7 +904,8 @@ inventa ni persiste una acreditación administrativa.
 compatibilidad v1 byte por byte, tipos de procedencia y límites de adopción,
 relación S/A/E/P, evidencia oficial, loader bloqueado y responsabilidades de
 integridad. No acredita retrospectivamente el calendario original ni autoriza
-ninguna fase posterior a B2.c2 local. E1–E5 y P1/P2 siguen pendientes; E6
+ninguna fase posterior a B2.c2 local. E1–E5 siguen pendientes; P1/P2 están
+aprobadas en el registro E6-A posterior de `07-decisions.md`. E6
 está aprobada por ADR-063, sin implementación operacional completa. C2 crea
 sólo tres tablas vacías: no hay atestación ni procedencia retroactiva nueva.
 B3 debe validar independientemente el contrato persistido antes de retirar el
@@ -1148,6 +1149,16 @@ acciones FK previas y quedan fuera de esta garantía.
 
 ## Borrado de categoría y ancestros — E6 aprobada, pendiente de implementar
 
+**Estado actualizado E6-A (2026-11-21): P1/P2 APPROVED; E6 PROPOSED / NOT
+IMPLEMENTED.** [Registro canónico](07-decisions.md#g03-e6--p1p2-aprobadas-y-condiciones-de-diseño-e6-a)
+y [diseño corregido](39-competitive-history-deletion-guards.md). Una categoría
+preparatoria con registros/equipos/entradas y un calendario generado sin uso
+pueden eliminarse cuando no se destruye evidencia protegida. No se aplica el
+antiguo veto a todo calendario no acreditado. Las revisiones sólo de estado
+también son historia protegida; la reprogramación submitted, DE-1 y DE-2 aún
+requieren decisión. DM-2 es condición dura de activación de manifests c3 y su
+contenido final sigue pendiente; DM-3 no es un endpoint existente ni aprobado.
+
 **Autoridad:** ADR-063, 2026-11-14, **E6 APPROVED** por delegación expresa del
 usuario. Sustituye únicamente la consecuencia de ADR-062 que admite eliminar
 evidencia de retirada al borrar categoría, campeonato o temporada. No modifica
@@ -1190,13 +1201,17 @@ sugerida. G0.1 no cubre estas bajas de contenedores.
   Purgas auditadas excepcionales y anulación administrativa de la competición
   quedan fuera de alcance y **NO AUTORIZADAS**.
 
-**Diseño de guards pendiente (M-1):** antes de implementarlos debe cerrarse la
-clasificación operacional de categorías con entradas aprobadas o inscripciones
-pero sin calendario, de fixtures legacy sólo programados sin manifests y del
-catálogo exacto de evidencia histórica protegida. La inscripción no prueba
-historia jugada y la falta de manifest no prueba que nunca hubiera historia.
-No se decide aquí permiso o prohibición para esos casos pendientes; se mantiene
-la regla aprobada de borrado con sólo genesis y sin otra historia.
+**Diseño de guards:** P1/P2 cierran los permisos preparatorios anteriores. Se
+mantiene la comprobación de toda evidencia histórica y la regla de genesis
+aislada eliminable. Scheduled con revisión admin_status_changed no es el mismo
+caso que scheduled sin evidencia; la FK RESTRICT impide borrar el primero.
+Los estados legacy postponed/cancelled sin evidencia adicional (DE-1), requests
+submitted (DR-1) y la regla de pagos (DE-2) siguen sin política final aprobada.
+La **opción A de E6-A N-1 está APPROVED**: contención temporal con rechazo sin
+borrar ni modificar registros, HTTP 409 administrativo JSON y error visible
+Blade, sin clasificación permanente de historia protegida. E6-B mantiene
+DEFER_PRODUCT interno; E6-C1 debe implementar y verificar A antes de activarse,
+bajo autorización separada. No se reconstruye historia para conceder permiso.
 
 El servicio común deberá aplicar guards E6 en Blade/API, preservar la
 precedencia oficial y devolver `409`/flash controlado. Debe releer bajo locks
@@ -1219,7 +1234,7 @@ posteriores conservan sus propias revisiones y autorizaciones.
 
 **E6 operacional no implementada:** c2 sólo añade localmente tres tablas
 vacías bajo autorización propia; implementación y evidencia en el documento 36.
-E1–E5 y P1/P2 siguen pendientes, sin guards ni writers nuevos;
+E1–E5 siguen pendientes; P1/P2 están aprobadas documentalmente, sin guards nuevos;
 c2b implementa revisiones y guards básicos, c3 protección de sus writers y c5
 integración oficial v2, todos con autorización propia. Existe una brecha entre
 la aprobación de ADR-063 y su implementación en código desplegado. Ningún

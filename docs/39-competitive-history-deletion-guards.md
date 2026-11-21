@@ -1,0 +1,1254 @@
+# E6 — Protección de historia competitiva en borrados y regeneración
+
+## 1. Estado, autoridad y resultado propuesto
+
+**PROPOSED / NOT IMPLEMENTED — E6-A, revisión 2026-11-21 del diseño de 2026-11-16.** Baseline inspeccionado:
+`develop @ 82aeac2a0233d1e07c90f2ef6c4fd4e5f6ef4be2`, árbol inicialmente limpio.
+Este documento no implementa PHP, rutas, tests, DDL, escrituras de base de datos
+ni cambios de ADR-063. Registra P1/P2 en documentación canónica sin cambiar sus
+protecciones. No acredita conformidad operacional E6 ni autoriza remotos.
+
+Autoridad, en este orden: instrucciones del usuario para este bloque;
+[AGENTS.md](../AGENTS.md); ADR-062 y ADR-063 en
+[decisiones](07-decisions.md); [dominio](01-domain.md),
+[roadmap](06-roadmap.md), [procedencia](36-league-provenance-and-official-evidence.md),
+[persistencia c2b](37-result-revision-persistence.md) y
+[writers Stage 2](38-result-revision-writers.md). Se contrastan con el código y
+las migraciones indicados abajo. P1/P2 se registran canónicamente en
+[decisiones E6-A](07-decisions.md#g03-e6--p1p2-aprobadas-y-condiciones-de-diseño-e6-a),
+con actualizaciones de dominio, roadmap, documento 36 y CURRENT_STATE. Las
+menciones históricas de P1/P2 PENDING no son su estado vigente. ADR-063 se conserva.
+
+Fuente de auditoría leída íntegramente: Claude,
+`galotxas_E6_auditoria_independiente_diseno_20261116.md`; SHA-256
+`91017b341d3699bfa0c35d99cc3cc74edae373a78b03f08ea796a0a234696113`.
+Su GO WITH CONDITIONS corresponde al núcleo P1/P2, no a aprobar las ramas de
+producto pendientes ni a autorizar implementación. Correspondencia exacta de
+H-1–H-3, M-1–M-6 y L-1–L-5 en §14.
+La auditoría focal posterior confirma H-1–H-3/M-1–M-6 RESOLVED. Su nuevo
+**E6-A N-1: opción A APPROVED** por aprobación expresa del usuario (§12.2).
+La implementación y las pruebas del rechazo temporal siguen pendientes y son
+requisito previo de activación E6-C1; E6-B permanece independiente. Seguimiento
+N-1/N-L1–N-L4 en §15. No se autoriza implementación ni despliegue.
+
+| Decisión | Estado y alcance vigente |
+| --- | --- |
+| P1 | **APPROVED.** Borrado de una categoría preparatoria con inscripciones, equipos o entradas si no existe historia competitiva ni otra evidencia protegida afectada. |
+| P2 revisada | **APPROVED.** Tener fixtures generados no impide por sí solo borrar una categoría o calendario. Se permite estructura `scheduled` sin uso ni evidencia protegida. Incluye abandono por pocos participantes, errores, fusión y reestructuración legítima. |
+| Reset y pérdida del estado vivo | **Sin permiso de borrado.** Se conserva toda evidencia previa: resultado, reporte, autoría, retirada, oficialización o revisión histórica. |
+| ADR-063 / manifests | **Vigente, sin debilitar.** Un manifest generado/adoptado protege físicamente su categoría y ancestros, aunque no haya resultado. La solución de archivo/cancelación para esos casos sigue propuesta y separada en §8. |
+
+Se descarta expresamente la propuesta antigua de bloquear **todo** calendario
+legacy/no acreditado por su sola existencia. Tampoco se toma ausencia de
+manifest como prueba de ausencia de historia: se inspeccionan todas las fuentes.
+
+**Recomendación:** implementar después de auditoría el núcleo E6 de preservación
+y permisos P1/P2 para destrucción sin evidencia, usando los predicados de §6.
+E6-B puede avanzar independientemente; activar endpoints E6-C1 requiere
+implementar y verificar la opción A ya aprobada (§12.2), bajo autorización de
+implementación separada que no concede esta actualización documental.
+La cancelación/archivo de categorías con manifests (DM-2) requiere decisión y
+lifecycle propios: **HARD PREREQUISITE antes de activar writers de manifests c3**.
+No basta posponerlo hasta después de c3. No condicionar el núcleo legacy a E3,
+c3 o a una reconstrucción; ninguna implementación se autoriza en este bloque.
+
+## 2. Comportamiento ejecutable comprobado
+
+### 2.1 Inventario exhaustivo de entradas destructivas de competición
+
+Rutas reales: [web.php](../backend/routes/web.php) y
+[api.php](../backend/routes/api.php). Prefijos completos `/admin` para Blade y
+`/api/v1/admin` para API. Blade usa `auth` + `IsAdmin`; API administrativa está
+dentro de autenticación Sanctum, usuario activo y `IsAdmin`. No se sustituye
+ninguna de esas barreras por un guard de historia.
+
+| ID | Entrada existente | Controlador → servicio → destrucción real |
+| --- | --- | --- |
+| D01 | Blade `DELETE /admin/categories/{category}`, `admin.categories.destroy` | `Admin/CategoryController::destroy` → `OfficialResultProtectedDeletionService::deleteCategory` → `Category::delete`, cascadas y SET NULL de §3. |
+| D02 | API `DELETE /api/v1/admin/categories/{category}`, recurso `categories` | `Api/V1/Admin/CategoryController::destroy` → el mismo `deleteCategory`; éxito 204. |
+| D03 | Blade `DELETE /admin/championships/{championship}`, `admin.championships.destroy` | `Admin/ChampionshipController::destroy` → `deleteChampionship` del mismo servicio. |
+| D04 | API `DELETE /api/v1/admin/championships/{championship}` | `Api/V1/Admin/ChampionshipController::destroy` → el mismo `deleteChampionship`; éxito 204. |
+| D05 | Blade `DELETE /admin/seasons/{season}`, `admin.seasons.destroy` | `Admin/SeasonController::destroy` → el mismo servicio, `deleteSeason`. |
+| D06 | API `DELETE /api/v1/admin/seasons/{season}` | `Api/V1/Admin/SeasonController::destroy` → el mismo `deleteSeason`; éxito 204. |
+| D07 | Blade `POST /admin/championships/{championship}/generate-league`, `admin.championships.generate-league` | `ChampionshipController::generateLeague` → `GenerateLeagueScheduleService::generate` → DELETE masivo de `game_matches` de rondas league, DELETE de esas `rounds`, nueva planificación y altas. Una unidad para todo el campeonato. |
+| D08 | Blade `POST /admin/categories/{category}/generate-cup`, `admin.categories.generate-cup` | `CategoryController::generateCup` → `GenerateCupService::generateSemifinals` → `mutate` → `deleteCupRounds` para **todas** las rondas con `type=cup`, incluidas finales/tercer puesto previos → alta de semifinales. |
+| D09 | Blade `DELETE /admin/categories/{category}/cup`, `admin.categories.delete-cup` | `CategoryController::deleteCup` → `GenerateCupService::deleteCup` → `mutate` → `deleteCupRounds` de todas las rondas `type=cup`. No exige Liga; alcanza Copa pura. |
+| D10 | Blade `POST /admin/categories/{category}/generate-finals`, `admin.categories.generate-finals` | `CategoryController::generateFinals` → `GenerateCupService::generateFinals` → `mutate` → `deleteCupRounds` sólo de `type=cup, phase=cup, stage IN(final,third_place)` → alta de final y tercer puesto; conserva semifinales. |
+| D11 | Blade `DELETE /admin/categories/{category}/registrations/{registration}` | `CategoryRegistrationController::destroy` → transacción → `CategoryEntryService::lockForParticipantMutation`; singles: `deleteForPlayer` → `CompetitiveHistoryDeletionGuard::assertEntriesCanBeDeleted` → DELETE entradas; doubles: rechaza miembro de equipo asignado; finalmente DELETE inscripción. |
+| D12 | Blade `DELETE /admin/categories/{category}/teams/{team}` | `CategoryTeamController::destroy` → transacción → `CategoryEntryService::lockForParticipantMutation` → `deleteForTeam` → guard de equipo y de todas sus entradas → DELETE entrada(s), DELETE equipo, cascada miembros. |
+| D13 | Blade `DELETE /admin/players/{player}` | `PlayerController::destroy` → transacción propia RC cuando es raíz → guard oficial y locks de categorías/competición → `CompetitiveHistoryDeletionGuard::assertPlayerCanBeDeleted` → DELETE jugador. Sus FK alcanzan inscripciones, entradas, miembros, reportes y reprogramaciones. |
+| D14 | Blade `DELETE /admin/users/{user}` | `UserController::destroy` → `ProfilePhotoService::deleteUser` → transacción del lifecycle de media → todas las categorías, competición, User y `assertUserCanBeDeleted` → DELETE usuario; rechaza jugador asociado y las referencias vivas/retiradas que consulta G0.1. No protege toda atribución histórica por valor; véase L-3 en §14. |
+| D15 | Blade `DELETE /admin/venues/{venue}` | `VenueController::destroy` → `VenueDeletionService::deleteIfUnused`; raíz exclusiva RC, lock Venue y `isInUse`; devuelve false si hay partidos o solicitudes. No borra fixtures ni es una vía de calendario. |
+
+**Ausencias verificadas en las rutas/controladores actuales:** no hay DELETE de
+partido individual, DELETE de ronda individual, DELETE puro de Liga ni API de
+generación/borrado de Copa/Liga. `PATCH /admin/categories/{category}/matches/{match}`
+edita, no borra; las API de validar/resolver tampoco borran. Los endpoints
+públicos son lectores y los de participante reportan/reprograman/solicitan
+inscripción: no eliminan calendarios. No se crean esas rutas ausentes en E6.
+
+`POST /api/v1/admin/categories/{category}/entries` sólo crea entradas.
+Las solicitudes de inscripción de campeonato públicas y sus decisiones
+administrativas actualizan registros preparatorios; sus FK participan en D01–D06.
+No se encontró un comando/job operacional que borre calendarios ni un observer
+de Category/Round/GameMatch que añada un guard implícito. Seeders, factories, migraciones, harness de esquema y SQL privilegiado no son endpoints operacionales
+ni reciben permiso de destruir evidencia por esta enumeración.
+
+### 2.2 Grafo común y transacciones actuales
+
+```text
+D01/D02 → OfficialResultProtectedDeletionService::deleteCategory
+            → DB::transaction
+            → guardAndLockForDeletion([category_id])
+              → OfficialResultMutationGuard::lockAndGuardCategories(CATEGORY_DELETE)
+                → OfficialResultLockService: categorías → oficiales vigentes
+              → CategoryOfficialResult::exists (cualquier versión)
+              → lockRoundsAndMatches → lockEntriesAndTeams
+            → relectura Category FOR UPDATE → deleteAndCleanup
+
+D03/D04 → deleteChampionship → DB::transaction
+            → Championship FOR UPDATE → enumeración categorías
+            → el mismo guardAndLockForDeletion → deleteAndCleanup
+
+D05/D06 → deleteSeason → DB::transaction
+            → Season FOR UPDATE → Championships FOR UPDATE
+            → enumeración categorías → el mismo guard → deleteAndCleanup
+
+deleteAndCleanup → DELETE raíz → CompetitionImageService::cleanupAfterCommit
+                     → lifecycle de media; nunca eliminar media antes del commit
+
+D07 → generate → DB::transaction → Championship → todas las categorías
+        → oficial vigente y cualquier histórico → rondas/partidos
+        → entradas/equipos/miembros → guards retirada/estado vivo/reportes/requests
+        → Venue(s) → DELETE antiguo → planificación/altas → commit
+
+D08/D09/D10 → GenerateCupService::mutate → DB::transaction
+        → Championship → Category/oficial vigente de Copa/histórico de Copa
+        → rondas/partidos → callback del caso
+        → guard del conjunto que se reemplaza → Venue(s) → DELETE/altas → commit
+```
+
+Código comprobado: [servicio de borrado](../backend/app/Services/OfficialResultProtectedDeletionService.php),
+[locks](../backend/app/Services/OfficialResultLockService.php),
+[guard oficial](../backend/app/Services/OfficialResultMutationGuard.php),
+[generador Liga](../backend/app/Services/GenerateLeagueScheduleService.php),
+[generador Copa](../backend/app/Services/GenerateCupService.php),
+[guard G0.1](../backend/app/Services/CompetitiveHistoryDeletionGuard.php),
+[entradas](../backend/app/Services/CategoryEntryService.php).
+
+Los contenedores hoy permiten anidación y no seleccionan RC: el `exists` de
+histórico y enumeraciones pueden ver un snapshot RR externo antiguo. Los
+generadores seleccionan RC sólo cuando empiezan en raíz, pero todavía admiten
+ambient y no usan el contrato físico reforzado del writer Stage 2. D11/D12
+usan DB::transaction; D13 conserva ambient si lo hay; D14 usa el lifecycle.
+No se describe ese comportamiento como el contrato E6 futuro.
+
+Actualmente la protección de revisiones es en último término FK: un resultado
+validado y reseteado puede llegar al DELETE de un generador antes de recibir
+1451. Los errores de generación se saneaban ya en Stage 2; un DELETE de
+contenedor con revisión/manifest puede todavía dar 500. La historia legacy
+sin oficial/revisión puede desaparecer por cascada. La prueba
+`CategoryEntryWithdrawalPersistenceTest::test_category_deletion_keeps_its_cascading_policy_for_withdrawal_evidence`
+acredita precisamente esa brecha; deberá cambiar su expectativa en E6.
+
+## 3. Grafo de FK y alcance de destrucción
+
+Fuente primaria: migraciones reales, no las relaciones Eloquent. `CASCADE`
+elimina hijos, `SET NULL` cambia referencias y `RESTRICT` impide borrar el padre.
+Las cascadas SQL no ejecutan los guards de G0.1 ni los eventos de cada hijo.
+
+| Padre | Hijo y columna real | ON DELETE y consecuencia |
+| --- | --- | --- |
+| seasons | championships.season_id | CASCADE. |
+| championships | categories.championship_id | CASCADE. |
+| championships | championship_registration_requests.championship_id | CASCADE. |
+| categories | rounds.category_id; category_entries.category_id; category_registrations.category_id | CASCADE por cada rama. |
+| categories | teams.category_id | SET NULL: **el equipo y sus miembros sobreviven** al borrado de categoría. No añadir borrado automático de equipos, jugadores o usuarios. |
+| categories | championship_registration_requests.suggested_category_id | SET NULL, incluso si una referencia legacy pertenece a otro campeonato. La solicitud no se elimina al borrar sólo categoría. |
+| rounds | game_matches.round_id | CASCADE. |
+| category_entries | game_matches.home_entry_id, away_entry_id | CASCADE, incluso si el partido está en una ronda de otra categoría. No hay FK compuesta que imponga concordancia. |
+| category_entries | game_matches.winner_entry_id | SET NULL, incluso si el partido sobreviviría por su ronda/lados. También es una modificación histórica que debe inspeccionarse. |
+| game_matches | match_result_reports.game_match_id; match_reschedule_requests.game_match_id | CASCADE: no existe defensa FK contra perder estos hechos legacy. |
+| category_entries | category_entry_withdrawals.category_entry_id | CASCADE. Una retirada sin partidos también se perdería. |
+| category_entry_withdrawals | category_entry_withdrawal_matches.withdrawal_id | CASCADE. |
+| game_matches | category_entry_withdrawal_matches.game_match_id | CASCADE, UNIQUE por partido. |
+| category_entries | category_entry_withdrawal_matches.previous_winner_entry_id | CASCADE: ruta alternativa hacia evidencia, potencialmente externa. |
+| categories | category_official_results.category_id | RESTRICT. Protege raíz oficial vigente y reopened. |
+| category_official_results | category_official_league_rows.official_result_id; category_official_cup_winners.official_result_id; category_official_result_match_snapshots.official_result_id | CASCADE desde la raíz oficial. E6 jamás borra ésta para desbloquear. |
+| categories | league_category_geneses.category_id | CASCADE (`fk_lcg_category`): genesis sola eliminable. |
+| categories | league_generation_manifests.category_id | RESTRICT (`fk_lgm_category`). |
+| league_category_geneses | manifests.(genesis_id,category_id,genesis_digest) | RESTRICT (`fk_lgm_genesis`). |
+| league_generation_manifests | su predecesor por categoría/secuencia/digest | RESTRICT (`fk_lgm_previous`); toda la cadena se conserva. |
+| categories / genesis / retirada / manifest | category_entry_withdrawal_observations.category_id / (genesis_id,category_id,genesis_digest) / withdrawal_id / (manifest_id,category_id,manifest_digest) | Todas RESTRICT (`fk_cewo_category/genesis/withdrawal/manifest`). La FK retirada no incluye categoría; comprobar discordancias. |
+| categories / game_matches | game_match_result_revisions.category_id / game_match_id | RESTRICT (`fk_gmrr_category`, `fk_gmrr_match`); no hay FK compuesta match/categoría. |
+| revisiones / manifest / retirada / evidencia de partido | revisiones por predecesor / manifest compuesto / cause_withdrawal_id / cause_game_match_id → withdrawal_matches.game_match_id | RESTRICT (`fk_gmrr_previous/manifest/withdrawal/cause_match`). CHECK exige cause_game_match_id=game_match_id en eventos de retirada, pero no prueba toda la correspondencia causal. |
+| teams | category_entries.team_id; team_members.team_id | CASCADE si se borra **el equipo**, no por SET NULL de categoría. |
+| players | registrations.player_id; entries.player_id; team_members.player_id; reports.player_id; reschedule_requests.player_id | CASCADE; D13 ya aplica G0.1. |
+| users | players.user_id; reports.user_id; reschedule_requests.user_id | CASCADE; D14 ya aplica G0.1. |
+| users / players | championship_registration_requests.user_id / player_id | CASCADE de solicitudes preparatorias; no son hijos de Category salvo la referencia sugerida SET NULL. |
+| users | game_matches.submitted_by, validated_by | SET NULL; autoría viva no equivale a referencia inocua. |
+| users / players | withdrawal.actor_user_id / affected_player_id; withdrawal_matches.previous_submitted_by, previous_validated_by a users | RESTRICT; no alterar estas FK ni sus guards. |
+| users | oficiales.officialized_by_user_id, reopened_by_user_id | SET NULL con snapshots de nombre existentes; distinto del resultado vivo. |
+| venues | game_matches.venue_id / requests.requested_venue_id | SET NULL / RESTRICT; el guard D15 evita borrar pistas usadas. |
+
+`source_entry_id`, `source_player_id`, `source_team_id`, `source_final_match_id`,
+`source_game_match_id` y `source_round_id` de las proyecciones oficiales son IDs
+**por valor, sin FK a su fuente viva**. Deben consultarse para no mutilar su
+fuente por una referencia discordante. Los JSON de manifest son también
+snapshots por valor: nombrar una fixture no equivale a una FK que la congele.
+No hay soft delete, `deleted_at` ni estado de archivo en Category.
+
+Migraciones verificadas:
+
+- [championships](../backend/database/migrations/2026_03_12_182007_create_championships_table.php), [categories](../backend/database/migrations/2026_03_12_182008_create_categories_table.php), [rounds](../backend/database/migrations/2026_03_12_182009_create_rounds_table.php), [entries](../backend/database/migrations/2026_03_12_182010_create_category_entries_table.php).
+- [matches](../backend/database/migrations/2026_03_12_182621_create_game_matches_table.php), [winner](../backend/database/migrations/2026_03_21_095829_add_winner_entry_id_to_game_matches_table.php), [reports](../backend/database/migrations/2026_03_20_083159_create_match_result_reports_table.php), [requests](../backend/database/migrations/2026_03_21_153839_create_match_reschedule_request_table.php).
+- [registrations](../backend/database/migrations/2026_03_17_174318_create_category_registrations_table.php), [teams-category](../backend/database/migrations/2026_03_17_174412_add_category_id_to_teams_table.php), [members](../backend/database/migrations/2026_03_12_182015_create_team_members_table.php), [championship requests](../backend/database/migrations/2026_03_22_070222_create_championship_registration_requests_table.php).
+- [officials](../backend/database/migrations/2026_09_03_000000_create_category_official_results_tables.php), [withdrawals](../backend/database/migrations/2026_11_08_000000_create_category_entry_withdrawals_tables.php).
+- SQL protegidos de [genesis](../backend/database/schema/league-provenance/league_category_geneses.sql), [manifests](../backend/database/schema/league-provenance/league_generation_manifests.sql), [observations](../backend/database/schema/league-provenance/category_entry_withdrawal_observations.sql), [revisions](../backend/database/schema/result-revisions/game_match_result_revisions.sql), con sus migraciones c2/c2b intactas.
+
+## 4. Matriz exacta de evidencia
+
+Clases: **1** impide destruir el hecho o su fuente protegida; **2** dato
+preparatorio/operacional eliminable en un alcance sin evidencia 1; **3** requiere
+decisión adicional explícita. La clase no autoriza saltar otros guards, ni
+convierte historia ajena al alcance en veto universal de toda la categoría.
+
+| Evidencia real / predicado | Clase | Política y precisión |
+| --- | --- | --- |
+| game_matches.status=`scheduled`, ambos scores NULL, winner/submitted_by/validated_by NULL, sin relaciones protegidas ni caso clase 3 pendiente aplicable | 2 | Fixture candidata a borrado/sustitución. Fecha, pista, antigüedad o procedencia no acreditada no prueban que se jugó. Evaluar el resto de filas, no sólo esta condición. |
+| status IN(`submitted`,`under_review`,`validated`), aun con scores NULL | 1 | Expresa resultado/reportado/revisión; vacío no permite borrar. |
+| home_score IS NOT NULL OR away_score IS NOT NULL | 1 | Incluye **0**, un solo tanteo, empate o estado incoherente; no usar truthiness ni exigir ambos valores. No reparar antes de borrar. |
+| winner_entry_id IS NOT NULL | 1 | Incluso sin tanteos o fuera de los lados; incoherencia no otorga permiso. |
+| submitted_by IS NOT NULL OR validated_by IS NOT NULL | 1 | Autoría deportiva conocida, aun con status scheduled y scores NULL. |
+| status=`postponed` o `cancelled` legacy, sin revisión ni otra evidencia | 3 — DE-1 final PENDING | DEFER_PRODUCT y rechazo temporal A aprobado para E6-C1 (§12.2), sin clasificación permanente ni descarte. La política final de borrado/archivo sigue pendiente. Si hay revisión, es clase 1 sin depender de DE-1. |
+| Cualquier match_result_reports por game_match_id, cualquier side/status | 1 | Primer reporte, acuerdo, conflicto y reporte huérfano. El reporte tiene scores NOT NULL; quien puede no tener tanteo es **game_matches** tras el primer reporte o conflicto. No fabricar un reporte de scores NULL en tests. |
+| match_reschedule_requests con status=`validated` | 1 | Reprogramación acordada y persistida; conservar ambas filas y trazabilidad. No equivale a una edición D2 del administrador. |
+| match_reschedule_requests con status=`submitted` | 3 — DR-1 final PENDING | ADR-063 no resuelve expresamente la clasificación permanente de propuestas pendientes. El usuario sí aprobó A: DEFER_PRODUCT y rechazo temporal en E6-C1, sin convertirlo en clase 1. Los generadores conservan su rechazo actual; la política final sigue pendiente. |
+| Cualquier game_match_result_revisions por categoría, partido o causa afectada | 1 | Todos los eventos, incluidas revisiones de estado/atribución y `admin_reset_result`. No basta mirar la cabeza o su after vacío. Una fila incoherente también impide borrado; no reparar ni recalcular digests. |
+| category_official_results, status official o reopened, cualquier versión/part | 1 | Guard oficial vigente primero; histórico después. Preservar raíz, source_digest, actores y todas las proyecciones. |
+| category_official_result_match_snapshots, por fuente de partido/ronda o entradas afectadas | 1 | También referencias fuera de la categoría esperada. IDs fuente no tienen FK; no inferir inexistencia por falta de relación Eloquent. |
+| category_official_league_rows y category_official_cup_winners, por source_entry/player/team/final_match efectivamente afectado | 1 | Conservar fuentes y proyecciones, incluido histórico reabierto; comprobar referencias externas discordantes. Compartir jugador con otra categoría no propaga por sí solo su protección; Player/User sobreviven a D01–D10. |
+| category_entries.status=`withdrawn`, incluso sin fila retirada | 1 | Señal histórica; discordancia requiere investigación, no eliminación. |
+| category_entry_withdrawals por category_entry_id | 1 | Independiente del status actual y de tener o no partidos. Preservar confirmed_digest v2, actor y motivo. |
+| category_entry_withdrawal_matches por withdrawal_id, game_match_id o previous_winner_entry_id afectado | 1 | Acciones not_played y legacy_annulled; preserva estado previo y autores. Comprobar todas las rutas de cascada. |
+| category_entry_withdrawal_observations por category_id, genesis_id, withdrawal_id o manifest_id afectado | 1 | Protegida aunque no haya revisión. Tabla disponible, aún sin writer operacional c3; no se ignora por ello. |
+| league_generation_manifests, cualquier secuencia y provenance_type permitido | 1 | Protege categoría y ancestros. En sustitución de fixtures sólo protege las filas de procedencia, no congela IDs de fixture por su mención en JSON; §8 separa autorización y writer futuro. |
+| league_category_geneses aislada, empty_instrumented o legacy_boundary | 2 | Su CASCADE se permite si no hay manifest, observación ni otra historia. No usar genesis legacy como certificado de nunca-jugado. |
+| rounds vacías o con sólo fixtures scheduled candidatos | 2 | La mera ronda, Liga o Copa pura no prueba historia. La estructura ambigua impide generar si lo exige el dominio, sin convertirla en historia ficticia. |
+| category_registrations, entradas pending/approved/rejected sin señales anteriores, equipos/miembros sin uso | 2 | P1 APPROVED. El borrado de categoría elimina registros/entradas por FK y deja equipos sin categoría; los jugadores y usuarios sobreviven. G0.1 sigue aplicándose al borrado directo de participantes. |
+| championship_registration_requests preparatorias con payment_status pending/not_required conocido | 2 | Mantener el tratamiento preparatorio del núcleo, sin otra evidencia. Borrar categoría conserva la solicitud/pago y pone la sugerencia a NULL; el borrado ancestral sin historia sigue su cascada preparatoria. La nueva protección financiera DE-2 no se presume aprobada. |
+| championship_registration_requests con payment_status paid/refunded/failed o desconocido que un ancestro eliminaría | 3 — DE-2 final PENDING | No es historia deportiva ni protección financiera permanente aprobada. A sí aprueba contención temporal: DEFER_PRODUCT y rechazo E6-C1 sin cambios, incluidos estados desconocidos. Leer valores crudos bajo lock (§9.6); no activar hasta implementar/verificar ese contrato. Política final pendiente. |
+| Metadatos category/championship/season, is_public, fechas, venue, portada | 2 | No prueban historia por sí mismos ni cancelan protecciones. Ocultar/cambiar status no autoriza borrar. Media sólo después de commit confirmado. |
+| Estado/relación ilegible, contradicción de pertenencia o esquema requerido ausente | Integridad | Fail-closed técnico/409 de integridad según causa, sin inventar un hecho deportivo. No inferir clase 2 ni ofrecer bypass. |
+
+**Tres resultados internos del evaluador E6-B:** `ALLOW_CORE` para un permiso aprobado
+sin evidencia, `DENY_PROTECTED` para protección cierta y `DEFER_PRODUCT` para una
+rama que requiere decisión. **DEFER_PRODUCT no es una respuesta HTTP ni una
+autorización para borrar.** E6-B identifica y devuelve ese resultado interno;
+no define su respuesta operacional. El rechazo temporal de la opción A ya está
+aprobado para E6-C1, sin cambiar la clasificación del evaluador. D01–D06 no
+pueden activarse hasta implementarlo y verificarlo según §12.2.
+Las alternativas y su UX se documentan en §12; no se convierte clase 3 en clase 1
+ni se ignoran esas filas para conceder un permiso.
+
+La admisibilidad se basa en evidencia **observada y persistida**, no en certificar
+un pasado que no existe en el sistema. Un legacy borrado previamente sin journal
+no se reconstruye. Si hoy todas las señales son preparatorias y no hay
+relaciones protegidas ni casos pendientes aplicables, P2 permite borrar; no añadir el antiguo veto global por
+«historia no demostrada». Si sí queda evidencia, ni reset ni actores nulos la
+neutralizan. D2 mantiene legítimas las ediciones de fecha/pista sin revisión:
+la sola diferencia de calendario no se convierte aquí en evento deportivo.
+
+### 4.1 H-2 — Historia administrativa duradera sin resultado
+
+El writer vigente clasifica scheduled → postponed/cancelled como
+`admin_status_changed` aunque home_score, away_score y winner sean NULL.
+`MatchResultService::updateFromAdmin` inserta esa revisión en la misma unidad.
+Volver a scheduled añade otra revisión de estado: no borra la anterior ni
+convierte el partido en «nunca usado». Esto puede hacer físicamente indeleble
+una categoría cuyo único historial es un aplazamiento administrativo erróneo;
+es una consecuencia explícita, no prueba de que se disputó el partido.
+
+`fk_gmrr_match` RESTRICT impide eliminar el partido, también por la cascada de
+Round o de una entrada. `fk_gmrr_category` RESTRICT impide eliminar su categoría,
+y por transitividad Championship/Season; no existe una excepción SQL por
+scores NULL o event_kind. Append-only impide limpiar esas revisiones para
+conceder P2. Se mantiene esta protección de Stage 1/Stage 2, sin cambiar FK,
+digests ni eventos. **No se aprueba borrar ni debilitar revisiones de sólo estado.**
+
+DE-1 se refiere sólo al legacy sin revisión ni otras señales. Dos postponed
+aparentemente iguales pueden tener evidencias diferentes: con revisión son
+clase 1 técnica; sin ella sigue pendiente la política final de clase 3, con
+rechazo temporal A ya aprobado para E6-C1 (§12.2). No hacer
+backfill para igualarlos. Cualquier propuesta futura de lifecycle para el caso
+instrumentado debe conservar su historia; no queda autorizada por P2 ni por DE-1.
+
+En cambio, una edición administrativa sólo de fecha/pista con estado deportivo
+idéntico conserva actores y no añade revisión (D2). Si no hay evidencia anterior,
+sigue siendo candidata P2. Si había una revisión, mover el calendario no la
+neutraliza. Una reprogramación acordada por participantes deja solicitudes
+validated aun sin revisión deportiva y protege por esa evidencia distinta.
+
+## 5. Alcance real de cada operación y referencias discordantes
+
+Definir un descriptor interno inmutable de operación, no un modelo con
+relaciones cacheadas: raíz y IDs observados, categorías bloqueadas `C`, rondas
+que se borran `R`, partidos que se borran `M`, entradas que se borran `E`,
+filas que sólo sufrirían SET NULL y evidencia que alcanzan las FK. Los conjuntos
+se calculan de nuevo bajo locks; cualquier lookup inicial sólo es una pista.
+
+Para borrar contenedores, expandir conceptualmente el alcance antes de autorizar:
+
+1. Descendientes estructurales por season/championship/category → `R` y `E`.
+2. Partidos por round_id en `R` **o home_entry_id/away_entry_id en `E`**.
+   Partidos supervivientes con winner_entry_id en `E` también son afectados.
+3. Retiradas por entry en `E`; evidencia por esas retiradas, partidos de `M`
+   o previous_winner_entry_id en `E`.
+4. Revisiones por category_id en `C`, game_match_id en `M`, cause_withdrawal_id
+   o cause_game_match_id que perderían sus padres; observaciones por cualquiera
+   de sus padres afectados. No asumir que la categoría almacenada coincide
+   con la ronda/entrada cuando la FK no lo impone.
+5. Oficiales/proyecciones por categoría y también referencias por valor a `R`,
+   `M`, `E` o equipos cuya asociación se modificaría. Revisar suggested_category_id
+   de solicitudes y los equipos que quedarían a NULL.
+
+No se sigue una referencia discordante adquiriendo otra categoría tras bloquear
+hijos. Una cascada deportiva o pérdida de fuente protegida que salga del conjunto
+de categorías bloqueado provoca aborto controlado
+`scope_inconsistent`, incluso si el partido externo parece scheduled. No se
+borra la categoría externa, se añaden locks tardíos ni se corrige la referencia.
+Un usuario no obtiene un mecanismo de fusión/reasignación por esta vía.
+
+Los SET NULL **esperados y preparatorios** de teams.category_id y
+championship_registration_requests.suggested_category_id se enumeran por separado en el descriptor y no
+son una cascada deportiva externa por sí mismos. Sus filas se releen/bloquean
+antes de borrar, sin adquirir el campeonato ajeno. No se bloquea una categoría
+preparatoria sólo porque un Player suyo tenga resultados en otra: no se borra
+Player, ni se consulta source_player_id para convertir esa identidad compartida
+en un veto global. En contenedores se buscan los IDs de entrada/partido/ronda
+destruidos y las asociaciones de equipo realmente modificadas. Las comprobaciones
+por source_player_id corresponden a D13, cuyo guard existente se conserva.
+
+Primero bloquear los padres propios de las referencias FK (especialmente `E`)
+y luego consultar referencias externas con lecturas actuales RC. Su ausencia no
+se apoya en el snapshot inicial. Un INSERT concurrente que intente referenciar
+ese padre por FK quedará bloqueado, o fallará al desaparecer éste. Las consultas
+externas de diagnóstico no toman locks de la categoría ajena. Los source_* sin
+FK dependen además de que sus writers operacionales sólo usen fuentes de su
+categoría: se debe verificar esa precondición en la auditoría de writers y tests.
+No se promete protección frente a SQL privilegiado que invente referencias
+por valor durante el DELETE ni frente a evidencia ya destruida fuera del sistema.
+
+Para reemplazar calendarios, `E` es vacío: no se borran participantes. El alcance
+incluye sólo `R/M` seleccionados y sus dependencias; la historia conservada en
+semifinales o Liga ajenas no se trata como si fuera eliminada. Los guards
+oficiales y deportivos existentes pueden imponer restricciones adicionales.
+
+## 6. Predicados y resultados por operación
+
+### 6.1 Predicados propuestos
+
+`sport_signal(m)` es verdadero si cualquiera de: status submitted/under_review/
+validated, score de cualquier lado no NULL, winner no NULL, submitted_by no NULL
+o validated_by no NULL. Se evalúan nulos explícitos y valores 0 por separado.
+
+`unused_scheduled(m)` exige status scheduled, los cinco campos de resultado y
+autoría NULL, ninguna señal ni fila protegida relacionada de §4 y pertenencias
+coherentes. Antes de conceder ALLOW_CORE se excluye además cualquier caso clase 3
+aplicable: una submitted pendiente no se ignora como si no existiera. No exige que la fecha sea futura ni que exista una genesis.
+
+`protected_category(c)` es verdadero por cualquier evidencia clase 1 propia o
+alcanzada por sus cascadas/SET NULL: incluye withdrawn sin partidos, cualquier
+oficial, observación, manifest o revisión aun sin resultados vivos. No es
+verdadero sólo por inscripciones, equipos, rondas o fixtures unused_scheduled.
+
+`allow_container(root)` para `ALLOW_CORE` exige: contrato transaccional, autorización,
+lectura actual coherente de todos sus descendientes y cero protected_category.
+Si la operación destruiría datos clase 3 sin decidir, el resultado del diseño
+es `DEFER_PRODUCT`; E6-C1 debe aplicar la contención A aprobada, aún no
+implementada, sin cambiar esa clasificación. Se permite genesis
+aislada. Un descendiente protegido rechaza **toda** la unidad, no sólo esa rama.
+
+`allow_calendar_replacement(R,M)` exige: ámbito completo y coherente, cada
+partido de `M` unused_scheduled, ninguna evidencia clase 1 destruida/modificada,
+toda procedencia conservada y guards oficiales, de retirada y del generador
+satisfechos. La presencia de un caso clase 3 deja su rama pendiente, sin ampliar
+ni relajar el rechazo ya existente del generador. No usa protected_category
+como veto total para una operación que
+conserva su historia. Las rondas vacías del ámbito pueden desaparecer.
+
+Estos son permisos del guard, no autorización para saltar requisitos de capacidad,
+seeding, fechas, modalidad, estructura o writer instrumentado. No se introducen
+eventos de revisión inventados para borrados de fixtures jamás usados ni nuevas
+revisiones para regeneraciones puramente de calendario.
+
+### 6.2 Matriz operacional propuesta
+
+| Operación | Permitir | Rechazar / conservar |
+| --- | --- | --- |
+| Partido individual | No hay endpoint actual; si se autoriza uno en otro bloque, usar el mismo descriptor y predicado de fixture intacta. | No añadir un DELETE directo como atajo E6. Historia, relaciones o revisión impiden destruirlo. |
+| Ronda individual | No hay endpoint actual; no se añade por E6. | No usarla para saltar checks de sus partidos o referencias. |
+| Borrado puro de Liga conservando categoría | **DM-3 PENDING.** No hay comando/ruta actual. P2 permite el objetivo sin crear implícitamente el endpoint. | D07 es regeneración por campeonato, exige 2–10 aprobados y no sustituye esta operación cuando se desea abandonar una Liga o quitar un participante. §12 presenta alternativas y gate exacto. |
+| Borrado puro Copa, incluida Copa pura | D09 elimina todas las rondas type=cup si el conjunto cumple el predicado, aunque exista Liga jugada que se conserve. | Reporte, resultado, autoría, request validated, revisión o evidencia de retirada afectada; oficial/histórico de Copa según guard existente. Request submitted conserva el rechazo actual del generador, sin decidir DR-1 para contenedores. |
+| Regenerar Liga | D07 puede sustituir **atómicamente** una Liga totalmente intacta de todas las categorías del campeonato. P1/P2 no obligan a conservar fixtures inutilizados. | Un partido/evidencia afectada protege el lote entero. Mantener guard de cualquier oficial e histórico, rechazo de estructura Copa/dependiente y requisitos 2–10 aprobados, clasificación, ventana y pistas. Quitar antes una Copa intacta usa D09, no borrado implícito. |
+| Crear/regenerar semifinales | D08 mantiene ranking/seeding existentes; sólo elimina las rondas cup intactas. Historia de Liga conservada no constituye bloqueo E6 por sí sola. | Revisión o historia en cualquier semifinal/final/tercer puesto que eliminaría. Mantener guard de Copa oficial/histórica y de retiradas. |
+| Crear/regenerar finales | D10 preserva las dos semifinales validadas, incluidos sus reportes/revisiones. Sólo reemplaza final y tercer puesto seleccionados. | Historia en final/tercer puesto a reemplazar; no confundir historia retenida en semifinales con historia borrada. No alterar elegibilidad, ganador o reglas deportivas. |
+| Borrar categoría | Vacía; con registros/entradas/equipos preparatorios; con Liga/Copa scheduled totalmente intacta; con genesis aislada, siempre sin otra protección ni caso pendiente aplicable. | Manifest, historia en cualquier parte o cascada externa/incoherente. Conservar registros de jugadores/usuarios y equipos huérfanos según FK real. |
+| Borrar campeonato | Todos sus descendientes cumplen allow_container y solicitudes afectadas están autorizadas por §4. | Una sola categoría protegida bloquea todo, incluidas hermanas vacías. Evaluar requests propias y referencias sugeridas externas. |
+| Borrar temporada | Todos sus campeonatos/categorías y dependencias cumplen lo anterior. | Cualquier descendiente protegido o caso no resuelto; no suprimir sólo ramas sin historia. |
+| Borrar participante/inscripción/equipo directamente | G0.1 existente permite sólo los casos sin uso que ya soporta. | **P2 no relaja G0.1:** cualquier partido vinculado sigue impidiendo borrar directamente su participante. Para Copa usar D09 si el calendario es íntegramente intacto; para Liga no hay esa operación: DM-3 está pendiente. Hoy la alternativa que elimina Liga sin regenerarla es borrar su categoría, perdiendo configuración preparatoria. |
+
+Un abandono o fusión sin historia se resuelve borrando configuraciones sin uso;
+no se añade un servicio automático de fusión ni reasignación de partidos. Si
+existe historia, la reestructuración debe conservar esa categoría y sus fuentes.
+Una retirada ya registrada no se trata como «abandono preparatorio» eliminable.
+
+## 7. Responsabilidades de servicios propuestas
+
+Los nombres siguientes son **propuestos, no clases existentes** salvo cuando
+se indica expresamente. Evitar duplicar las mismas consultas en seis controladores.
+
+| Responsabilidad | Ubicación/contrato propuesto |
+| --- | --- |
+| Unidad raíz destructiva | `CompetitionDestructiveTransaction`, o extracción reutilizable de la primitiva física de `MatchParticipantTransaction`. Mismo PDO, raíz exclusiva RC, clasificación de fallos y rollback íntegro; no copiar/reducir sus garantías. Mensaje específico de operación, sin reutilizar el texto «edición administrativa» para un borrado. |
+| Descriptor de alcance | `CompetitionDestructionScope`, inmutable; propósito explícito (container, league_replace, cup_replace, finals_replace), IDs bloqueados y filas afectadas. No mantiene relaciones Eloquent precargadas como autoridad. |
+| Lectura de evidencia | `CompetitiveHistoryEvidenceReader`, únicamente dentro de la unidad bloqueada: proyecciones mínimas, queries acotadas y current reads; detecta pertenencia discordante y prueba ausencia de señales. No reinterpreta JSON histórico ni reconstruye datos. |
+| Evaluación E6 común | `CompetitiveHistoryProtection`: aplicar §4–§6 con razones internas estables y mensajes seguros. Contenedores y fixtures son ámbitos distintos; no reutilizar el veto de G0.1 a cualquier match para calendar replacement. |
+| Coordinador de contenedores existente | Extender `OfficialResultProtectedDeletionService`, manteniendo sus tres métodos y los seis consumidores; guard oficial primero, histórico después, E6 antes de DELETE y callbacks. Una fachada nueva sólo si conserva delegación de todas las rutas y evita dos políticas divergentes. |
+| Generadores existentes | Insertar E6 en el ámbito exacto antes del primer DELETE; conservar reglas deportivas, mensajes tipados N-1, guards oficiales/retirada y planificación. El método privado deleteCupRounds no recibe permiso por ser privado: sólo un ámbito previamente validado en la misma unidad. |
+| G0.1 existente | Mantener guards de participantes y sus referencias externas; no invocarlos como veto ciego de borrado de categoría permitido por P1/P2. Auditar que ninguna ruta D11–D14 omita esa política. |
+| Media existente | Mantener `CompetitionImageService::cleanupAfterCommit` y lifecycle. No remover portadas ni variantes al rechazar, al hacer preflight o con commit incierto. |
+
+Para denegar por **presencia** de revisiones no hace falta hidratar y canonicalizar
+toda la cadena. Leer una fila actual suficiente impide el borrado tanto si la
+cadena es válida como si requiere investigación. No convertir `head=null` por
+error de lectura en ausencia, ni tocar `before/after/causal`, actor o digests.
+No se añade un baseline ni un evento `deletion` al enum protegido.
+
+## 8. Reconciliación de ADR-063 y manifests
+
+Referencias normativas exactas: ADR-063, apartado «Decisión», segundo punto
+«Desde el primer manifest append-only de calendario… se prohíbe el borrado
+ordinario de la categoría, aunque no haya partidos jugados»; tercer punto
+historia legacy; cuarto punto ancestros; quinto regeneración conservando
+procedencia; sexto Copa/fixtures revisados. El noveno excluye purgas/anulación.
+Documento 36 §«E6 APPROVED» repite la prohibición y aclara que IDs por valor no
+deben congelar fixtures por su mera mención. §«Genesis, generaciones» exige
+nueva secuencia al regenerar **instrumentadamente**, sin borrar generaciones.
+
+| Caso | Lectura propuesta compatible con las decisiones vigentes |
+| --- | --- |
+| A. Sin manifest/observación/historia, con o sin genesis | P1/P2 autorizan destrucción física de categoría o calendario intacto. No hace falta debilitar ADR-063. |
+| B1. Categoría con cualquier manifest, ningún partido jugado | Borrado físico de categoría y ancestros **DENY**. No eliminar manifest, genesis referenciada ni cambiar RESTRICT para satisfacer P2. |
+| B2. Retirar sólo fixtures intactas manteniendo categoría, participantes necesarios y toda procedencia | La mención de IDs en manifest no es un veto deportivo. El guard E6 distingue el ámbito, no bloquea sólo por ese JSON. No presentar un manifest histórico como inventario de fixtures actualmente vivas. |
+| B3. Regenerar un calendario instrumentado | Retener manifests y crear nueva secuencia atómica con fixtures pertenece al writer c3; **no implementarlo aquí**. La aprobación del predicado E6 no autoriza al generador Stage 2 sin instrumentación a fingir esa nueva generación acreditada. |
+| B4. Sacar del trabajo activo una categoría abandonada con manifest | Requiere mecanismo preservador explícito, no DELETE físico. Archivo/cancelación propuestos abajo, aún no autorizados ni implementados. |
+
+En este baseline no existe writer operacional de manifests ni verificador de
+pertenencia de fixtures a ellos. Stage 2 escribe `legacy_unproven` y no infiere
+procedencia por categoría. E6 debe reconocer y proteger filas presentes, incluso
+fixtures SQL de test, sin instalar un writer c3 encubierto.
+
+Para B2/B3 se propone separar dos comprobaciones: **el guard de historia no
+inventa un bloqueo por simples IDs por valor**, pero el comando instrumental
+requiere un workflow de procedencia compatible. Hasta disponer del writer c3
+autorizado, no aceptar que un generador no instrumentado sustituya una generación
+que pretenda conservar continuidad manifestada. La respuesta debe indicar que
+el workflow de procedencia necesario no está disponible, no afirmar que hubo
+un partido jugado. Las operaciones sobre Copa ajena al manifest no se atribuyen
+a éste por pertenecer a la misma categoría. No analizar un JSON sintético o de
+versión desconocida para conceder un permiso de destrucción dudoso.
+
+**Decisión mínima pendiente DM-1:** delimitar con aprobación de producto el
+comando de retirada de fixtures manifestadas sin reposición (B2): retención del
+manifest como hecho histórico puede ser suficiente según ADR-063, pero el
+registro explícito de cancelación y su UX no existen. Recomendación: no añadir
+esa ruta especial en E6; mantener categoría/manifests y tratar su lifecycle
+en un bloque propio coordinado con c3. No bloquear por este pendiente el caso A
+ni operaciones sobre Copa ajena que no destruyen esa procedencia.
+
+**DM-2 PENDING — HARD PREREQUISITE de activación c3/manifests:** para cumplir el objetivo práctico B4,
+aprobar una alternativa de archivo administrativo que conserve filas,
+participantes, manifests y evidencia, y describir visibilidad, acceso histórico,
+reversibilidad, actor y auditoría. Si se denomina «anulación», requiere adenda
+explícita a ADR-063 porque hoy está NO AUTORIZADA. Preferir archivo sin anular
+resultados ni rankings y sin reclasificar withdrawn; también requiere diseño y
+autorización propios. `CategoryStatus` sólo tiene pending/active; no hay estado
+archived ni deleted_at. No improvisar archivo reutilizando pending o is_public.
+Championship/Season tienen cancelled, pero su existencia no autoriza anulación
+histórica ni proporciona archivo de categoría auditado.
+
+**Gate H-1:** no activar operacionalmente writers c3 que creen manifests hasta
+que DM-2 esté aprobado expresamente y exista un lifecycle no destructivo
+implementado y verificado bajo autorización propia. Hace falta aceptación de
+persistencia, lectores, UX histórica, permisos y trazabilidad; una nota de diseño
+ni ocultar is_public satisfacen el gate. El núcleo E6 sin manifests puede avanzar;
+el contenido final de DM-2 continúa sin aprobar y ADR-063 permanece intacta.
+
+No hace falta cambiar ADR-063 para A ni para mantener B1 prohibido. Si se exige
+eliminar físicamente B1, sí sería necesaria una supersesión explícita de su
+prohibición y un nuevo diseño de preservación/FK: **no recomendado y fuera de
+este paquete**, sin permiso implícito derivado de P2. Ningún ADR se modifica aquí.
+
+Comparación de mecanismos para B4, sin autorización de ninguno en este bloque:
+
+| Alternativa | Evaluación |
+| --- | --- |
+| Cambiar is_public | Oculta al público con infraestructura existente, pero no archiva el trabajo administrativo ni registra una cancelación. No sustituye el mecanismo solicitado. |
+| Usar cancelled del campeonato/temporada | Estado existente, sin equivalencia de categoría; no implica anular resultados. No resuelve archivo individual ni permiso de DELETE. |
+| Usar retirada de participantes | No apropiado como atajo de archivo: es irreversible por ADR-062, crea evidencia/posibles cancelaciones deportivas y hoy rechaza Copa. Alteraría el dominio para resolver un problema administrativo. |
+| Archivo administrativo preservador | Recomendado para diseño posterior: conservar raíz e historia, distinguir trabajo activo de consulta histórica, auditar actor/motivo y fijar reversibilidad. Requiere contrato propio de persistencia/lectores/autorización, sin definir columnas o DDL ahora. |
+| Copiar evidencia y borrar raíz / purga extraordinaria | No autorizado, incompatible con las FK y prohibición ordinaria actuales. Un dump o copia externa no habilita DELETE ni satisface por sí solo ADR-063. |
+
+## 9. Contrato transaccional y orden de locks
+
+### 9.1 Raíz exclusiva y conexión física
+
+Aplicar raíz exclusiva READ COMMITTED a D01–D10, incluidos comandos de generación
+que pueden reemplazar estructura. Por simplicidad verificable, los generadores
+no aceptarán ambient tampoco cuando el conjunto inicial resulte vacío. Esto
+endurece deliberadamente su contrato interno actual, no sus rutas HTTP.
+Reportes, retiradas y reprogramaciones mantienen sus contratos ambient Stage 2;
+no se introduce un lock compartido de Championship.
+
+Antes de consultas decisivas o mutaciones, rechazar cualquier transacción
+Laravel/PDO ambiental (incluida RC) o discrepancia de niveles. No hacer rollback
+de trabajo externo sólo por rechazar una llamada anidada: todavía no se entró
+en la unidad E6. Un savepoint no satisface el contrato. No añadir bypass para
+RefreshDatabase ni para un coordinador no diseñado.
+
+Capturar el PDO, seleccionar aislamiento de la **siguiente transacción**, abrir
+BEGIN y verificar mismo PDO/en transacción antes del primer lock. No alterar
+el default de sesión, reabrir en otra conexión o reintentar silenciosamente
+consultas/escrituras. La variable de sesión de aislamiento sola no demuestra
+el aislamiento de la transacción: las pruebas medirán comportamiento RC real.
+
+La raíz mantiene la unidad completa desde preflight hasta DELETE/reemplazo y
+commit, usando una única conexión. Ningún servicio hijo abre una raíz autónoma,
+confirma por categoría, encola revisiones tras commit o continúa tras un error.
+Un cambio de conexión previo a BEGIN aborta antes de escribir; pérdida de
+conexión/ACK al commit conserva el resultado incierto, sin prometer rollback
+confirmado ni reintentar la eliminación por detrás del usuario.
+
+### 9.2 Prefijos y mutex
+
+| Unidad | Prefijo real propuesto antes de leer hijos |
+| --- | --- |
+| Categoría | Category X; no adquirir Championship/Season después de la categoría. |
+| Campeonato | Championship X → todas sus Category X ordenadas por ID. |
+| Temporada | Season X → todos sus Championship X ordenados por ID → todas sus Category X ordenadas por ID global dentro de la unidad. |
+| Liga | Championship X → todas sus Category X por ID, como el generador actual. |
+| Copa/Finales | Championship X → Category X, como mutate actual. Revalidar tras el lock la pertenencia observada inicialmente. |
+
+Category sigue siendo el primer mutex **de competición**. Los prefijos acotados
+de ancestros no son un lock global. No adquirir todas las categorías del sistema
+por defecto, ni introducir nuevos locks shared de campeonato para reportes.
+
+Después del prefijo: oficiales vigentes (orden categoría, league antes de cup,
+ID), histórico oficial relevante con current locking reads; rondas (categoría,
+ID), partidos (ronda, ID), entradas (categoría, ID), equipos (categoría, ID),
+miembros (equipo, jugador, ID); evidencia/inscripciones propias en orden fijo
+de tabla y PK, sin salir del ámbito. Orden propuesto para el lector E6 tras
+entradas: registros de inscripción, reportes, solicitudes de reprogramación,
+retiradas, evidencia de retirada, genesis, manifests, observaciones, revisiones.
+La presencia de una evidencia puede abortar antes de completar el recorrido.
+Los joins/proyecciones oficiales externas se inspeccionan como en §5, sin
+tomar una categoría nueva ni locks tardíos de identidad.
+
+Los writers pueden usar un orden de evidencia más específico dentro del mismo
+mutex ya exclusivo (el writer de revisión también consulta reports y cadena
+antes de cargar identidades). No invertir **categoría → hijos**, ni asumir que
+IDs de evidencia ordenados compensan no haber tomado todos los mutex necesarios.
+El borrado de contenedores no necesita bloquear Player/User: éstos sobreviven;
+evitar introducir por comodidad los locks de identidad de la oficialización.
+
+Sólo después de completar el ámbito, los locks deportivos y el preflight se
+adquieren Venue(s), en batch ascendente, en los generadores que ya los usan.
+Conservar su disciplina actual de occupancy y el batch existente de D09; no
+añadir locks GameMatch/Entry después de Venue. **D01–D06 no añaden locks de
+Venue:** liberar ocupación por DELETE no adquiere un slot nuevo. Un generador
+ajeno puede ver todavía el slot ocupado antes del commit y rechazar por
+capacidad; después del commit sus lecturas RC ven la liberación. Es un rechazo
+conservador permitido, no razón demostrada para un lock adicional global de
+pistas. C12 debe comprobarlo con operaciones reales.
+
+### 9.3 Prueba de exclusión de carreras y límites
+
+| Inserción/cambio rival | Barrera concreta; revalidación |
+| --- | --- |
+| Reporte, corrección, validación, revisión o rescheduling coherentes | Comparten Category X antes de Match; la afirmación de mutex común sólo vale para fuentes de la misma categoría. Los accesos cruzados reales se enumeran en §9.5; no se dan por cubiertos por ese mutex. FK hacia Match X añade defensa, pendiente de ensayo empírico. |
+| Retirada y causalidad | Confirm toma Category, competición/entradas y evidencia; E6 comparte mutex y comprueba retirada incluso sin fixture. FK hacia Entry/Match/Withdrawal bloqueados protege inserciones directas relacionadas, además de RESTRICT cuando existen observaciones/revisiones. |
+| Nuevas rondas/fixtures/entradas | Category X y locks de padres que referencia la FK impiden commits de hijos nuevos entre preflight y DELETE. Los generadores toman Championship antes de Category; E6 no lo adquiere en orden inverso. |
+| Nueva categoría bajo campeonato | Championship X; el INSERT requiere validación FK de ese padre y espera. Enumerar categorías **después** de bloquearlo, con current reads. |
+| Nuevo campeonato bajo temporada | Season X; FK del INSERT o de una reasignación espera. Releer descendants después de los locks, no el resultado de un pluck RR previo. |
+| Manifest/observación futuro | Category X del writer futuro y FK de categoría/genesis/retirada/manifest. Probar filas sintéticas ahora; antes de activar c3 volver a auditar todos sus writers, sin afirmar cobertura de un writer inexistente. |
+| Source_* oficial sin FK | Mutex de la categoría de su writer y validación de pertenencia; consultas explícitas por valor detectan inconsistencias ya presentes. FK no proporciona cobertura universal aquí; SQL privilegiado fuera del protocolo es un límite expreso. |
+
+RC no proporciona gap locks universales para las filas ausentes. La prueba de
+ausencia usa mutex/locks de **padres** y adhesión de los writers al protocolo,
+no un `SELECT ... FOR UPDATE` vacío por sí solo. No publicar un preflight
+read-only y ejecutar después el DELETE en otra transacción.
+
+### 9.4 Riesgos concretos que deben probarse
+
+- **RR antiguo:** servicio actual de contenedores enumera categorías/exists
+  histórico sin locking read. Nueva raíz RC y relectura bajo prefijos eliminan
+  esa dependencia; una llamada ambient debe fallar antes, no fingir snapshot nuevo.
+- **Hijo → padre:** un borrador que tomase Match/Entry antes de Category formaría
+  ciclo con reporte/retirada. No diseñarlo así. Copa no puede tomar Category
+  y después Championship; ya tiene el prefijo contrario.
+- **Cambio de temporada de Championship:** `ChampionshipMutationService` toma
+  Championship y después puede escribir season_id; la FK comprueba el nuevo
+  Season. Un DELETE de Season toma Season y después sus Championship. Existe
+  un orden potencialmente inverso si el enumerador alcanza una fila retenida
+  por la reasignación mientras ésta espera el padre. La materialización del
+  ciclo depende del momento del chequeo FK y de los locks de índice de InnoDB:
+  no se afirma haberlo reproducido en este diseño. C08 debe demostrarlo o
+  descartarlo observando las esperas reales. En cualquier caso, FK impide un
+  commit inconsistente y una víctima 1213/1205 debe revertir toda su unidad.
+  Si se demuestra necesaria prevención adicional, diseñar aparte el lock
+  ordenado de temporadas origen/destino antes de Championship, sin lock global.
+- **Referencias legacy externas:** bloqueo tardío de categoría externa puede
+  invertir el orden de otro generador. Detectar y abortar §5, no perseguirla.
+- **Venue → Match:** D15 bloquea Venue y lee uso en RC sin locks hijos; conservar
+  eso. E6/generadores usan competición → Venue. Eliminar por cascada puede pedir
+  locks implícitos FK/índices: hay que probarlos, no asumir sólo los explícitos.
+- **SET NULL de equipos/sugerencias:** el motor también actualiza estas filas.
+  No asumir que sólo borra rounds. Probar escrituras rivales sobre solicitudes
+  y equipos; adquirir anticipadamente sus filas propias cuando sea necesario,
+  o abortar por contención. No limpiar parcialmente dependencias para evitar 1451.
+- **Oficialización/reapertura:** mutex de Category compartido; oficial vigente
+  conserva precedencia y reopened protege siempre el contenedor. Un snapshot
+  por valor externo exige la comprobación específica de §5.
+- **Excepción al DELETE/INSERT o veto de modelo:** toda la unidad se revierte;
+  no se debe registrar success ni ejecutar cleanup de media.
+
+La atomicidad transaccional termina en el commit DB, no convierte storage en
+recurso transaccional. Fallar al registrar un callback antes del commit revierte
+la unidad; fallar al limpiar media **después de un commit confirmado** no permite
+resucitar la categoría ni reintentar el DELETE. Preservar el manejo/logging del
+lifecycle y distinguir ese fallo de mantenimiento del resultado deportivo ya
+confirmado. No prometer rollback de cambios confirmados por un error posterior.
+
+1213 real aborta transacción InnoDB; 1205 puede abortar sólo una sentencia.
+La frontera E6 normaliza rollback **completo** y estado Laravel/PDO en ambos,
+sin reintentar un DELETE, revisión o categoría de forma aislada. Propuesta:
+sin retry automático en la primera implementación; el usuario podrá emitir
+un comando nuevo tras respuesta controlada. SIGNAL con errno 1213/1205 es
+inyección sintética adicional, no ejecución de un deadlock real.
+
+### 9.5 M-5 — Writers existentes que alcanzan otra categoría
+
+Inventario contrastado con código, además de D01–D15:
+
+| Writer / helper existente | Locks y referencias cruzadas reales; consecuencia |
+| --- | --- |
+| `CategoryEntryWithdrawalService::confirm/snapshot` | Toma el mutex propio mediante CategoryEntryService y luego snapshot con FOR UPDATE. Matches incluye `round_id propio OR home_entry_id=entry OR away_entry_id=entry`; entradas incluyen los lados encontrados y equipos incluyen los team_id encontrados. Puede bloquear Match/Entry/Team ajenos antes de que matchBlocker detecte incoherencia. No es cierto que todos esos locks estén cubiertos por su Category X. |
+| `CompetitionWithdrawalGuard::assertEntriesWritable` | Desde el Match ya bloqueado toma las dos entradas por ID y sus retiradas, sin mutex de la categoría extranjera si el partido cruza categorías. Lo usan resultados, reportes y rescheduling. |
+| `GameMatchResultRevisionWriter::state/before` | Relee Round, toma los dos Entry por ID y comprueba después que category_id coincide; detecta la discordancia antes de escribir, pero puede haber esperado un lock ajeno antes de detectarla. |
+| `MatchResultReportService::submitReport` | Después del guard y before carga con FOR UPDATE home/away Entry, Player, Team y team.players, incluido team_members del join. Composición incoherente puede ampliar el conjunto de locks. No consulta Championship con shared lock. |
+| `MatchResultService` y `MatchRescheduleRequestService` | Comparten los guards de Match y de retirada; la confirmación de solicitud actualiza Match y ambas requests. No adquirir Championship después de Category por intentar cerrar una referencia externa. |
+| `CategoryEntryService::deleteForTeam` / `CompetitiveHistoryDeletionGuard::assertTeamCanBeDeleted` | Revisa todas las entradas del equipo, también las de otra categoría legacy. CategoryTeamController puede llegar a esa consulta tras sus locks propios. Las comprobaciones de jugadores también amplían categorías/entradas por equipos y memberships. |
+| `CategoryRegistrationController::store/destroy`, `CategoryTeamController::store/destroy`, API `CategoryController::storeEntry` | Mutex de la categoría propia; registros/entries/teams y miembros con FK. Las consultas de pertenencia no equivalen a tomar mutex de otra categoría. G0.1 se mantiene; no convertir P2 en permiso de borrar participantes individualmente. |
+| `PlayerController::destroy` y `ProfilePhotoService::deleteUser` | Player descubre categorías y revalida sin añadir mutex tardíos; User ya bloquea todas las categorías antes del User. Ese lock existente no justifica introducir uno global en E6. No cubre por sí solo source_* sin FK. |
+| `OfficializeLeagueResultService`, `OfficializeCupResultService` y reabrir oficiales | Mutex y fuentes oficiales; source_* se conservan por valor. Su validación de pertenencia, no una FK inexistente, debe impedir nuevas referencias arbitrarias externas desde el protocolo operacional. |
+| Generadores, CategoryMutationService y ChampionshipMutationService | Generadores: Championship → categorías; CategoryMutation no permite reparenting de championship_id; ChampionshipMutation sí actualiza season_id tras su lock. Conservar C08 empírico, no presentar como probado un ciclo dependiente del orden FK/índice. |
+
+**Regla obligatoria del lector E6:** antes de cualquier sentencia que pueda
+adquirir un lock ajeno, incluido un DELETE en cascada, completar un preflight
+externo **sin locking reads de esas filas ajenas**, en la raíz RC E6:
+
+1. Bloquear únicamente el prefijo, categorías propias, oficiales propios,
+   rondas/partidos de esas rondas y entradas/equipos propios por category_id.
+   No llamar antes a un helper que siga los side IDs hacia entradas ajenas o
+   evidencia discordante. Insertar esta comprobación de seguridad antes de esos
+   accesos del guard de retirada, conservando la precedencia oficial y de retirada
+   para los estados coherentes; no justificar un lock externo por preservar un
+   mensaje que puede emitirse desde la evidencia leída de forma segura.
+2. Con esos padres congelados, leer por joins/proyecciones actuales RC las
+   referencias descritas en §5: lados/ganador fuera de alcance, matches externos
+   que usan Entry propios, Entry externos de Team propio, previous_winner,
+   retirada/evidencia/observación/revisión discordantes y fuentes oficiales.
+   No añadir FOR UPDATE ni eager-loading que bloquee esas filas externas.
+3. Si cualquier referencia deportiva sale del ámbito, abortar por
+   `scope_inconsistent` **antes del primer DELETE, SET NULL, cancelación o INSERT
+   de reemplazo**, sin perseguir otro mutex ni limpiar evidencia. Una fila
+   preparatoria legítima que sólo pierde suggested_category_id se trata aparte.
+4. Sólo tras cerrar el ámbito se bloquea evidencia adicional propia y se permite
+   la operación. Padre/Entry/Team X impiden nuevas referencias por FK; las filas
+   sin FK siguen requiriendo el protocolo de sus writers y prueba empírica.
+
+Esto no afirma que los writers cruzados actuales nunca tomen locks ajenos: ya
+los toman antes de rechazar varias inconsistencias. El plan debe demostrar que
+E6 no cierra un ciclo tomando después esos locks externos. C20/C21 cubrirán
+withdrawal/report contra ambas categorías, en ambos órdenes. Si hay 1213/1205,
+se exige rollback completo; ninguna garantía de ausencia universal de deadlocks.
+Las transacciones ambient RR de report/withdrawal conservan su contrato Stage 2:
+no usar su lectura consistente vieja como prueba de ausencia externa ni cambiar
+su aislamiento silenciosamente. Cualquier corrección adicional necesaria de
+esos helpers se diseñará y autorizará en E6-B/D, sin implementarla ahora.
+
+### 9.6 M-2 — Pago: bloqueo para evaluar DE-2 y aplicar la contención A
+
+`Admin/ChampionshipRegistrationController::updatePaymentStatus`, ruta POST
+`/admin/championships/{championship}/registration-requests/{registrationRequest}/payment-status`,
+actualiza payment_status directamente. No toma Championship X ni establece una
+unidad de lectura/bloqueo propia. Un padre Championship X impide INSERTs nuevos
+por su FK, pero **no basta para impedir UPDATE de payment_status de una fila
+existente** cuyo FK no cambia.
+
+Para aplicar el rechazo temporal A ya aprobado, el borrado ancestral deberá
+bloquear todas las filas de
+`championship_registration_requests` de sus campeonatos, por ID, **FOR UPDATE
+antes de leer/evaluar payment_status**, reteniendo esos X hasta commit/rollback.
+El prefijo Championship X congela altas/reasignaciones y los locks de las
+solicitudes serializan los cambios de pago. No usar un exists o colección
+Eloquent precargada seguida de un DELETE posterior.
+
+Leer el string crudo con Query Builder, no empezar por el cast enum del modelo:
+la columna SQL es string NOT NULL sin CHECK de esos valores y permite un literal
+desconocido como `legacy_unknown` o `PAID`. Una lectura por enum puede lanzar
+ValueError antes de producir un error controlado. Con A aprobada, un desconocido
+produce DEFER_PRODUCT y rechazo temporal controlado sin SQL en E6-C1; no se
+convierte a pending ni a evidencia protegida permanente. La política final de
+DE-2, incluida proteger permanentemente paid/refunded/failed o desconocidos,
+**sigue PENDING**; cualquier alternativa futura debe conservar lectura actual
+y bloqueo de los datos de pago que decidan el permiso.
+
+Carrera a demostrar: si el UPDATE gana, el lector E6 espera y evalúa el valor
+recién confirmado; si E6 gana, el UPDATE espera y, tras un DELETE confirmado,
+debe releer la solicitud y dar 404, sin flash de pago actualizado para cero filas.
+La adaptación del writer de pago que haga falta deberá usar lectura actual de
+la fila/propiedad, sin adquirir un ancestro después de ella. No se implementa
+ahora. A no permite introducir por inercia un veto permanente de pagos como
+historia competitiva; la política final DE-2 permanece separada del núcleo.
+
+### 9.7 Padres/FK precisos frente a cada phantom
+
+Todas las filas enumeradas son **existentes y bloqueadas X** en la misma raíz;
+un FOR UPDATE vacío en una tabla hija no es la barrera. `S` denota el lock de
+validación FK del INSERT/UPDATE rival; su comportamiento concreto bajo RC en
+MariaDB 11.4 se debe verificar, no se afirma ensayado aquí.
+
+| Inserción o referencia nueva | Padre X concreto necesario | FK / límite |
+| --- | --- | --- |
+| Championship nuevo o cambiado de Season | Season destino bloqueada; Championship existente bloqueado en su enumeración | championships.season_id → seasons.id; C07/C08. |
+| Category nueva | Championship bloqueado | categories.championship_id → championships.id. |
+| Round o registration propia; Entry o Team nuevo en categoría | Category bloqueada | rounds/category_registrations/category_entries/teams.category_id → categories.id. |
+| Match nuevo en ronda; reporte o request de Match | Round X para nuevo Match; Match X para reports/requests | game_matches.round_id; reports.game_match_id; requests.game_match_id. Category X sólo no es una FK directa de report a Category. |
+| Side/winner de Match nuevo o modificado que referencia Entry propio | Cada Entry afectado X | home_entry_id/away_entry_id/winner_entry_id → category_entries.id. |
+| Entry externo que referencia Team propio; miembro nuevo de Team | Team propio X | category_entries.team_id y team_members.team_id → teams.id. |
+| Retirada nueva | Entry propio X | category_entry_withdrawals.category_entry_id → category_entries.id. |
+| Evidencia de retirada nueva o causa cruzada | Withdrawal X, Match X y previous_winner Entry X, según referencia | withdrawal_matches.withdrawal_id/game_match_id/previous_winner_entry_id. No usar sólo Category como barrera de una FK que no existe en esta tabla. |
+| Genesis / manifest nuevos | Category X; Genesis X si se usa; manifest predecesor X si se referencia | fk_lcg_category; fk_lgm_category/genesis/previous. No crear writers c3. |
+| Observation nueva | Category X y sus padres existentes afectados | fk_cewo_category/genesis/withdrawal/manifest; no garantiza concordancia categoría-retirada. |
+| Revision nueva | Match X, Category X y los padres causales/manifest que referencia | fk_gmrr_match/category/previous/manifest/withdrawal/cause_match. |
+| Oficial nuevo / proyección nueva | Category X para raíz oficial; OfficialResult X para hijos | category_official_results.category_id; official_result_id de las proyecciones. |
+| Nueva sugerencia de categoría en solicitud | Category X; Championship X si crea una request del campeonato borrado | suggested_category_id y championship_id. Filas existentes que sólo cambian pago necesitan además X propio, §9.6. |
+| source_* oficial o IDs dentro de JSON | **No hay FK a la fuente viva** | Sólo protocolo operacional, validación de pertenencia y comprobación de inconsistencias. No prometer barrera SQL universal. |
+
+### 9.8 Estado de las garantías y rollback
+
+Verificado estáticamente: consultas/columnas/FK existentes, órdenes declarados,
+writer de estado y huecos de ItemNotFound/Accept/pagos. Son requisitos de diseño,
+**pendientes de evidencia empírica MariaDB 11.4**, los S-locks FK bajo RC, el
+alcance de locks implícitos de CASCADE/SET NULL, los ciclos cruzados de §9.5,
+el UPDATE de pago frente al lector y la reasignación de temporada. No declarar
+probada su prevención por analizar sólo el código.
+
+Para 1213, 1205 o FK inesperada en D01–D10: abortar la unidad raíz completa,
+rollback explícito/normalización de Laravel y PDO; 1205 no se reduce a deshacer
+la última sentencia. Descartar callbacks pendientes de media y no devolver
+success/204. No reintentar un DELETE, una categoría o una revisión por separado.
+Un FK no previsto se reporta como técnico; no se transforma automáticamente en
+ProtectedCompetitiveHistoryException. Si la conexión impide confirmar rollback
+o el commit es incierto, conservar ese estado y no anunciar rollback conocido.
+Los fallos posteriores a commit confirmado siguen la distinción de media de §9.4.
+
+## 10. Errores de dominio y presentación
+
+Proponer `ProtectedCompetitiveHistoryException extends DomainException`, con
+razones internas cerradas (`sporting_history`, `reports`, `rescheduling_history`,
+`result_revisions`, `withdrawal_history`, `provenance_history`). No confundirla
+con `CompetitiveHistoryDeletionBlockedException` de G0.1, cuyo mensaje habla de
+participantes. No incorporar Throwable::getMessage a un mensaje permitido.
+
+| Situación | Contrato propuesto |
+| --- | --- |
+| Autenticación/autorización | 401/403/redirect de login existentes, antes del dominio; no convertirlos en E6. |
+| Request inválida, incluidos tokens gmrs1 donde ya se exigen | 422/errores Blade existentes. E6 no impone gmrs1 a reportes ni añade tokens genéricos de borrado. |
+| Ambient incompatible con raíz E6 | Excepción de contrato propia, respuesta controlada 422/flash, antes de mutación; no etiquetar historia inexistente. |
+| Oficial vigente / histórico | Conservar excepción y mensaje del guard oficial vigente; después el guard de cualquier versión relevante, incluido reopened. |
+| Retirada que ya bloquea el generador | Conservar precedencia y feedback del guard de retirada; no sustituirlo por un fallo SQL. |
+| Evidencia protegida identificada por E6 | API 409 con el envelope existente `{message, data:null}`; Blade redirect con flash error visible, sin success. Texto de contenedor: «No se puede eliminar este elemento porque conserva historia competitiva o procedencia protegida». Para fixture: «No se puede sustituir este calendario porque alguno de sus partidos conserva historia protegida». Razones internas no exponen SQL ni datos personales. |
+| Pertenencia incoherente observada | 409 de ámbito/integridad, sin adquirir locks externos ni ejecutar DML destructivo. No se presenta como resultado jugado. |
+| Caso clase 3 con política final pendiente: DE-1/DR-1/DE-2 | `DEFER_PRODUCT` sigue interno a E6-B. **Opción A APPROVED:** E6-C1 debe rechazar provisionalmente sin borrar ni modificar registros; HTTP 409 en la respuesta administrativa JSON pertinente y error/conflicto visible Blade, según §10.2. Mensaje estable: «Los datos existentes requieren revisión administrativa antes de eliminar este elemento». No clasificar permanentemente como historia protegida. Implementación/pruebas pendientes; activación condicionada a verificarlas (§12.2). |
+| Workflow de generación manifestada requerido pero aún no disponible | 409 controlado de workflow/procedencia pendiente, distinto de afirmar historia deportiva. No ejecutar un generador sin instrumentación ni inventar un manifest para conceder permiso. |
+| Raíz solicitada eliminada mientras esperaba | 404 tipado y renderizado según ruta, no flash técnico genérico. D01 ya usa Eloquent findOrFail; corregir el hueco de colección de D08–D10 y callers de participante descrito en §10.1. Mantener 204 sólo tras éxito propio. |
+| 1213/1205 | Excepción diferenciada de concurrencia, propuesta 409 JSON/flash con instrucción de recargar/reintentar; rollback íntegro confirmado cuando sea conocido. No cambiar el 422 de los writers participantes fuera de E6. |
+| FK 1451/1452 no prevista, otra QueryException, RuntimeException/Error inesperados | Reportar en servidor y mensaje técnico genérico; API 500 controlado, Blade feedback genérico. **No traducir todo 1451 a historia deportiva**. Preflight identifica causa de dominio antes de DELETE; una restricción inesperada es hallazgo técnico, no permiso de reparación. |
+| Commit incierto/conexión perdida | Mensaje «No se pudo confirmar…», sin declarar rollback o éxito, sin replay automático; investigación y lectura posterior del estado. |
+
+Las referencias JSON/API de esta tabla se aplican bajo la negociación de §10.2,
+incluido Accept efectivo de SpaSessionMode. No crean un cambio global de formato
+para peticiones sin Accept. La respuesta temporal aprobada pertenece al adaptador
+E6-C1; el evaluador E6-B no conecta DEFER_PRODUCT con HTTP/controladores.
+
+El renderer global deberá reconocer explícitamente la nueva excepción y
+coordinarse con `HandlesScheduleMutationErrors` para que D07–D10 no pierdan su
+semántica en un catch genérico. Preservar N-1: políticas/asignador emiten
+ScheduleGenerationException sólo para validaciones conocidas; fallos técnicos
+siguen genéricos y una causa PDO envuelta conserva precedencia.
+
+Para D01–D06 hace falta también un adaptador técnico acotado de operación,
+porque sus controladores actuales no tienen el catch saneado de generación.
+Puede presentar un error técnico propio con causa original para logging y
+renderer 500/flash genérico. No debe envolver una excepción arbitraria en
+ScheduleGenerationException ni en ProtectedCompetitiveHistoryException para
+hacerla «segura». Dejar pasar sin reclasificar autorización, validación,
+ausencia 404, dominio oficial y errores E6 reconocidos. No reemplazar globalmente
+todo Throwable de Laravel ni depender sólo de APP_DEBUG para sanear estas rutas.
+
+Blade ya muestra error/success en las pantallas de categoría, campeonatos y
+temporadas inspeccionadas. Verificar formularios reales y destino de redirect
+en cada D01–D10; no confiar sólo en assertSessionHas. Si el Referer desapareció,
+usar un listado/ancestro existente seguro. Un guard E6 de mutación no se aplica
+a GET de lectura; preservar el 409 sin redirect/token para integridad Stage 2
+y evitar bucles autorreferentes. API no devuelve detalles de constraint, SQL,
+stack o path ni aun en errores técnicos. Antes de cualquier activación remota
+deberá verificarse APP_DEBUG=false; esa activación sigue fuera de autorización.
+
+### 10.1 M-1 y L-2 — Ausencia de categoría, sin falsa equivalencia con lista vacía
+
+En el baseline, `OfficialResultLockService::lockCategoryAndCurrentOfficialResults`
+termina en `Collection::firstOrFail()`. La implementación local de Laravel lanza
+`Illuminate\Support\ItemNotFoundException`, RuntimeException, **no**
+`ModelNotFoundException` ni `RecordsNotFoundException`. D08–D10 la capturan como
+fallo técnico; los callers de participante pueden devolver 500. No basta escribir
+«404 por lectura actual» sin cerrar esa causa. D01 sí relee por findOrFail y ya
+puede devolver ModelNotFoundException.
+
+Diseño obligatorio: después del locking read del helper, comprobar la presencia
+del **ID de Category explícitamente solicitado** y, si no está, emitir una
+ModelNotFoundException de Category (o excepción de recurso ausente traducida
+explícitamente a 404). No convertir globalmente toda ItemNotFoundException de
+cualquier colección en 404. No dejar que el catch Throwable de generación ni el
+adaptador técnico capturen de nuevo ese 404 como mensaje genérico: debe llegar
+al renderer, igual que autorización/validación reconocidas.
+
+Para D08–D10 y report/withdrawal con Category explícita, ausencia entre hint y
+mutex → 404 sin writes. Parent desaparecido se maneja también como ausencia real,
+no como FK de historia ni success. Raíz presente con pertenencia cambiada →
+409 de ámbito, sin adquirir el nuevo ancestro después de Category.
+
+Retirada sigue siendo un servicio interno sin ruta operacional: en su test se
+comprueba la excepción de recurso ausente que correspondería a 404, no una API
+de retirada inventada. Las verificaciones HTTP se hacen en rutas existentes de
+generación, borrado y reportes; no activar G0.4 para obtener cobertura.
+
+**Liga D07 es diferente:** el comando solicita un Championship, no una lista
+inmutable de Category obtenida antes del lock. Bajo RC se reenumera tras el
+prefijo y se omite la categoría ya borrada; puede generar para las restantes si
+cumplen requisitos. Si ya no hay categorías, conserva su mensaje de prerrequisito
+«El campeonato no tiene categorías para generar la liga», no un 404 ficticio.
+Sólo si desaparece el Championship solicitado hay 404. Ese resultado concreto de
+la espera/enumeración es una expectativa a probar en MariaDB, no ensayo ejecutado.
+Una categoría bloqueada no puede desaparecer antes del commit por un rival;
+si el propio descriptor pierde coherencia después, es error de unidad, no permiso
+para omitirla en silencio.
+
+### 10.2 API con y sin Accept; errores fijos
+
+**No se propone un cambio global de formato API.** El baseline usa
+`expectsJson()` en sus renderers. [SpaSessionMode](../backend/app/Http/Middleware/SpaSessionMode.php),
+antepuesto al grupo API, ya establece `Accept: application/json` si selecciona
+modo sesión SPA y la petición no espera JSON. Para una ruta autenticada exige
+capacidad activa, cabecera de modo sesión, Origin permitido, ausencia de
+Authorization y cookie SPA; enviar sólo una cookie no basta. Las rutas
+explícitas de sesión tienen sus condiciones actuales. Fuera de ese modo no
+añade la cabecera. Sin Accept/AJAX, `expectsJson()` no es necesariamente true.
+
+| Contexto real | Contrato que se conserva / diseño específico E6 |
+| --- | --- |
+| API con Accept: application/json, o petición en modo sesión SPA seleccionado aunque el cliente omita Accept | Negociación JSON existente. Diseño E6: conflicto de historia identificada 409 `{message,data:null}` y raíz ausente 404 tipado de §10.1; no convertir ausencia en flash técnico. Los errores inesperados siguen saneados. DELETE propio exitoso 204 sin body. |
+| API sin Accept/AJAX, con */* o text/html, fuera del modo sesión SPA | Conservar negociación y renderizado actuales, incluidos los casos de redirect/HTML existentes. No imponer JSON por prefijo `/api/v1/*`, ni cambiar globalmente binding, autenticación, validación o fallos técnicos. |
+| Petición no autenticada, con o sin Accept | Mantener el contrato actual de autenticación según modo y cabeceras efectivos: JSON 401 cuando corresponde o redirect de login donde ya existe. El middleware puede seleccionar modo sesión antes de resolver la autenticación; no inferir la respuesta sólo del Accept enviado por el cliente. Autorización 403 y validación conservan sus contratos. |
+| Blade normal sin Accept JSON | Diseño E6: historia identificada, redirect a destino existente con flash error visible; raíz ausente, página 404; técnico, feedback genérico sin success. Éxito sólo tras commit conocido. |
+| Blade que solicita JSON | Negociación JSON existente; mantener autenticación, autorización y validación. |
+
+**Contrato E6 específico, separado:** §10.1 propone ausencia tipada 404 para el
+recurso realmente desaparecido y §10 propone 409 para historia protegida
+identificada. Su implementación futura se limita a esas operaciones/causas y
+respeta la negociación existente; no implica un envelope uniforme para todos
+los 404/409/422/500 de la API. Una excepción de formato para peticiones E6 sin
+Accept fuera del modo sesión necesitaría aprobación explícita adicional y
+pruebas acotadas; no se incluye ni se presupone aquí. La traducción operacional
+de `DEFER_PRODUCT` corresponde a E6-C1: opción A aprobada en §12.2, sin conexión
+HTTP en E6-B ni aprobación de las políticas finales.
+
+T33/T45 deben usar también `delete`/`post` ordinarios, comprobar las condiciones
+reales de SpaSessionMode y distinguir las cabeceras de entrada de las efectivas.
+No basta deleteJson/postJson, que añaden Accept automáticamente. El 404 de
+binding se prueba según el pipeline real, sin inventar un override global.
+
+**L-5:** HandlesScheduleMutationErrors hoy permite literalmente los mensajes de
+cualquier DomainException/InvalidArgumentException; es un comportamiento
+preexistente, no una garantía de que cualquier mensaje futuro sea seguro. La
+nueva excepción E6 sólo elegirá textos constantes de un catálogo cerrado por
+razón, sin interpolar SQL, paths, mensajes de causas ni Throwable::getMessage.
+Un PDOException envuelto mantiene el fallback técnico N-1. No se amplía aquí la
+allowlist ni se implementa una limpieza global de excepciones ajenas.
+
+## 11. Matriz de pruebas de implementación futura
+
+**No ejecutadas en este bloque de diseño.** Todo SQL/FK/concurrencia se ensayará
+con el runner oficial en MariaDB 11.4 aislada/desechable, nunca SQLite ni bases
+persistentes. No se considera suficiente un mock de una excepción FK o un test
+de arrays del evaluador.
+
+### 11.1 Políticas, alcance y compatibilidad
+
+| ID | Fixture y operación | Resultado y aserciones mínimas |
+| --- | --- | --- |
+| T01 | Categoría vacía, cada Blade/API D01/D02 | Eliminación permitida, redirect/204 y ausencia real de fila. |
+| T02 | Inscripciones pending/approved y entradas sin partidos, singles/doubles | P1 permite categoría; se conservan Player/User, equipos quedan category_id NULL y miembros sobreviven. |
+| T03 | Genesis aislada empty_instrumented y legacy_boundary | DELETE permitido y genesis cascada; no crear observación/manifest/revisión. |
+| T04 | Liga generada realmente, todos scheduled y campos NULL, sin evidencia | P2 permite categoría y regeneración; no imponer manifest obligatorio ni veto por calendario no probado. |
+| T05 | Calendario pasado o sin fecha, scheduled sin evidencia | Mismo permiso: fecha sola no prueba partido jugado. No inventar una acreditación de nunca-jugado. |
+| T06 | Copa pura con semifinales/final/tercer puesto unused | D09 permitido sin Liga; D08/D10 sólo si cumplen además sus prerequisitos deportivos reales. |
+| T07 | Error de configuración, abandono por pocos participantes o fusión preparatoria | Borrado de categoría permitido; no implementar fusión ni traslado automático de historia. |
+| T08 | Primer reporte real | game_matches sin scores pero reporte con scores, status submitted y revisión: denegar categoría, ancestros y reemplazo de ese partido. |
+| T09 | Dos reportes discrepantes | under_review sin scores/actores; conservar ambos reportes y revisiones; denegar. |
+| T10 | Validación real / acuerdo de reportes | Denegar; preservar toda cadena y autores. |
+| T11 | Validar y resetear por MatchResultService real | scheduled y campos NULL, revisiones existentes: preflight E6 deniega sin llegar al DELETE/FK. |
+| T12 | Legacy validado sin revisión, sólo scores, sólo winner, sólo autor; scores 0 y un lado NULL | Denegar por cada señal; no crear revisiones para justificarlo. |
+| T13 | submitted/under_review/validated vacíos; scheduled con datos contradictorios | Denegar/revisión de integridad según predicado; nunca autorizar por falta de ambos scores. |
+| T14 | Sólo postponed/cancelled legacy sin revisión ni otras señales | E6-C1 aplica rechazo temporal A aprobado, con DEFER_PRODUCT y cero cambios (T51); política final DE-1 pendiente. Generadores mantienen su rechazo actual y no se fabrica historia jugada ni clasificación permanente. |
+| T15 | Request de reprogramación confirmada por servicios reales | Filas validated protegen aunque no haya revisión de resultado. No igualar su historia a la edición D2; submitted se prueba separadamente en T42/DR-1. |
+| T16 | Retirada real, not_played / legacy_annulled / resultado preservado | Denegar categoría/ancestros y destrucción causal; confirmed_digest v2, evidencia y revisiones idénticos. |
+| T17 | Retirada sin partidos; status withdrawn sin fila; fila retirada con status discordante | Todos protegen; no fallback por ausencia de matches/observación. |
+| T18 | Observación antes de generación, legacy_unproven y manifested_generation | Denegar destrucción de sus padres; probar FK real por todas las ramas. Fixtures sintéticas declaradas, sin activar c3. |
+| T19 | Manifest solo generado y adoptado, también generación anterior | Categoría/ancestros denegados aunque no haya partidos; conservar todos los manifests/genesis. |
+| T20 | Fixtures sólo mencionadas en payload manifest | No llamarlas jugadas ni congelarlas sólo por ID; ensayar separación E6/workflow de §8. B2/B3 no se habilitan instrumentalmente en E6 sin su aprobación/dependencia. |
+| T21 | Oficial vigente y reopened, Liga/Copa | Preservar precedencia y mensajes actuales; API/Blade; no borrar ninguna proyección. |
+| T22 | Fuente oficial por valor que refiere a entry/match/round externos | Denegar pérdida de fuente o ámbito incoherente; no depender de una FK inexistente. |
+| T23 | Campeonato mixto con una categoría protegida y otra vacía | Denegar toda la operación: ningún DELETE parcial de hermanas, equipos/sugerencias ni cleanup de portadas. |
+| T24 | Temporada con descendiente protegido en otro campeonato | Mismo rechazo íntegro; incluir primer y último ID para detectar salida prematura del loop. |
+| T25 | Copa: revisión en semifinal retenida al generar finales | Permitir si los demás requisitos se cumplen; conservar semifinal y su revisión byte a byte. |
+| T26 | Copa: revisión en final o tercer puesto que se reemplaza, tras reset | Denegar toda pareja nueva; no borrar primero la otra ronda intacta. |
+| T27 | Liga jugada retenida, Copa nueva intacta | No veto E6 por historia ajena a `R/M`; mantener los guards oficiales de Copa reales. |
+| T28 | Reemplazo de calendario intacto, fallo de capacidad/segundo INSERT | Restaurar todos los IDs/filas antiguos; cero lote nuevo parcial, misma ocupación global. |
+| T29 | Cross-category home/away/winner y previous_winner_entry_id | Rechazo antes de DELETE, sin bloqueo tardío de categoría externa; preservar incluso su fixture scheduled. |
+| T30 | Revisión con category_id discordante o causas FK a evidencia externa | Denegar por cualquiera de las ramas reales; no reparar cadenas ni contenido causal. |
+| T31 | Inscripciones de campeonato y suggested_category_id | Categoria DELETE pone NULL sin eliminar solicitud, si no aparece otro caso pendiente/protegido; ancestor DELETE aplica A a los indicadores de pago con política DE-2 pendiente, sin descartarlos. |
+| T32 | D11–D14 contra las mismas fixtures | G0.1 sigue bloqueando participantes con cualquier partido, aunque P2 permita eliminar el calendario completo por otra operación. |
+| T33 | API sin credenciales/no admin/inactivo y Blade invitado/no admin, con JSON y sin Accept | Conservar contratos actuales según cabeceras efectivas y modo de autenticación: JSON 401 donde corresponde, redirect de login donde ya existe, autorización 403 y rechazo de inactivo sin cambios. Incluir modo SPA seleccionado (SpaSessionMode añade Accept) y petición fuera de ese modo; no imponer JSON global ni llamar al servicio destructivo ni mostrar success. |
+| T34 | Error E6 real en cada formulario de contenedor/calendario y API | Texto visible en HTML tras redirect, 409 `{message,data:null}` en API, sin SQL/path/stack ni success. |
+| T35 | Validación N-1 (fechas/ventana/edad/género) y error técnico del allocator | Instrucciones legítimas visibles; RuntimeException/PDOException/Error arbitrarios genéricos. No convertirlos en E6. |
+| T36 | Cadena rota o estado no coincidente con revisión | El borrado denegado no repara, rellena ni elimina evidencia; GET mantiene fail-closed Stage 2. |
+| T37 | official league-source-v1, ranking y withdrawal digest-v2 | Reutilizar suites/vectores y comparación de bytes existentes; sin duplicar tests del mismo algoritmo ni modificar artefactos. |
+| T38 | SQL directo de test contra cada FK protegida | Reutilizar harness c2/c2b para RESTRICT real, genesis sola CASCADE y rutas alternativas; no duplicar toda su matriz ni cambiar DDL. Añadir sólo interleavings E6 que falten. |
+| T39 | Categoría A preparatoria comparte Player con categoría B histórica | P1 permite borrar A conservando Player y toda B; no propagar el veto por identidad compartida. Sí denegar si la entrada concreta de A está referenciada discordantemente en B. |
+| T40 | Estado-only real: scheduled→postponed/cancelled→scheduled | MatchResultService y writer reales con token vigente en cada comando; scores siempre NULL, dos admin_status_changed. Partido/categoría/ancestros y regeneración afectada quedan protegidos por revisiones/FK. No borrar la primera revisión ni clasificarlo como reset de resultado. |
+| T41 | Movimiento administrativo D2 sin revisión, con y sin cadena anterior | Sin historia previa, cambiar fecha/pista conserva NULL/actores y cero revisiones, por lo que no bloquea P2. Con una revisión previa se conserva la cadena y el veto; D2 no la neutraliza. Comparar con movimiento acordado de T15. |
+| T42 | Reprogramación submitted frente a validated | Usar servicios reales. Validated: denegación cierta. Submitted: mantener rechazo actual de generadores; en contenedores, DEFER_PRODUCT y rechazo temporal A aprobado (T51), sin clasificarla como historia protegida permanente. Política final DR-1 pendiente. |
+| T43 | Pago conocido/desconocido: pending, not_required, paid, refunded, failed, legacy_unknown y PAID | Fixture SQL cruda en columna string, sin inventar NULL prohibido. Para estados sujetos a política pendiente, DEFER_PRODUCT y rechazo temporal A aprobado (T51), incluidos desconocidos; lectura bajo locks §9.6, sin ValueError, default pending ni SQL expuesto. Trato preparatorio conocido de §4 intacto; política final DE-2 pendiente. Activación sólo tras implementar/verificar A. |
+| T44 | Category desaparece tras binding/hint en D08–D10, reporte y retirada; D01 como control | Ausencia del ID solicitado se traduce a 404 tipado antes de DML; no ItemNotFound 500 ni flash genérico, no success. Incluir helper y controlador con catch Throwable. |
+| T45 | D02/D04/D06 y ausencia concurrente, Accept JSON, sin Accept/AJAX, `Accept: */*` y `Accept: text/html`, dentro y fuera del modo sesión SPA | Requests ordinarias: en SPA seleccionado, comprobar Accept efectivo JSON añadido por el middleware y errores E6 404/409 del diseño. Fuera del modo SPA, preservar negociación, binding, auth y validación existentes, incluidos HTML/redirect donde procedan; no exigir JSON uniforme 404/409/422/500 ni un override por prefijo API. Cualquier excepción E6 de formato sin Accept exige aprobación propia (§10.2); DEFER_PRODUCT se cubre sólo tras el gate T51. |
+| T46 | Borrado puro Liga preservando categoría/configuración, sólo si DM-3 se aprueba | Definir ruta/alcance cuando se apruebe; scheduled sin evidencia permite quitar Liga y después participante por G0.1. Cualquier revisión/report/oficial/retirada impide perder evidencia. No ejecutar el caso contra un endpoint inventado hoy. |
+| T47 | Categoría manifest-only, genesis-only y revision-only | Manifest requiere genesis válida; revision-only significa única evidencia protegida, con Match padre existente obligatorio y resto preparatorio. Manifest/revisión deniegan y genesis aislada permite. No crear una revisión sin su Match/FK para simular categoría vacía. |
+| T48 | Textos fijos de nueva excepción y fallos técnicos envueltos | Razones E6 eligen catálogo fijo; no concatenar mensaje SQL/RuntimeException/path. Mantener fallback técnico cuando exista causa PDO. El trait preexistente no hace seguro un mensaje dinámico nuevo. |
+| T49 | Contrato raíz en tests heredados que envuelven D01–D10 | Adaptar/split de las cinco suites de §11.3 a DatabaseTruncation para llamadas E6; pruebas ambient rechazan antes de mutación sin bypass. Conservar tests de media anidada como tales, no hacer E6 falsamente compatible. |
+| T50 | Proyecciones oficiales y portadas en rechazo/rollback ancestral | Reutilizar AdminCompetitionApiTest, CompetitionImageTest y CategoryOfficialResultPersistenceTest para éxito preparatorio, todo motivo E6, cero cleanup previo al commit y snapshot íntegro. No reescribir bytes fuente v1. |
+| T51 | Separación E6-B/E6-C1 y opción A APPROVED ante DEFER_PRODUCT por DE-1, DR-1 y DE-2 | E6-B devuelve los tres resultados internos sin decidir HTTP/controladores ni ejecutar borrados. E6-C1 rechaza temporalmente cada caso, incluidos pagos no reconocidos: HTTP 409 administrativo JSON y conflicto/error Blade realmente visible, con el mensaje estable de §12.2; negociación vigente y permisos intactos. Comparar todas las filas/evidencias/media antes y después: cero borrados o modificaciones, sin success. La clasificación sigue DEFER_PRODUCT, no DENY_PROTECTED permanente. Activación sólo tras implementación y pruebas aprobadas; no se crean ni ejecutan aquí. |
+
+### 11.2 Concurrencia, transacciones y fallos
+
+Todas las carreras con dos conexiones/procesos independientes, ambos órdenes y
+IDs de conexión registrados. Barreras de archivos con rename o IPC, señales de
+fases/BEGIN/locks y comprobación de INNODB_LOCK_WAITS/INNODB_TRX de las sesiones
+concretas. No aprobar una carrera porque se durmió un número fijo de milisegundos.
+
+| ID | Carrera/fallo | Resultado esperado |
+| --- | --- | --- |
+| C01 | Reporte vs categoría DELETE, ambos órdenes | Reporte primero: E6 ve reporte/revisión y deniega. DELETE primero: reporte no recrea match y termina por ausencia; no reporte/revisión huérfanos. |
+| C02 | Validación/reset real vs regeneración | Revisiones preceden al check actual; reset no concede permiso. No calcular antes del mutex desde relaciones viejas. |
+| C03 | Retirada sin y con partidos vs categoría/ancestro DELETE | Retirada primero protege; DELETE primero impide confirmar; sin pérdida causal ni escritura parcial. |
+| C04 | Liga/Copa generadas sin uso vs DELETE de categoría, ambos órdenes | Generación primero puede terminar seguida de DELETE permitido por P2. Borrado primero: Copa da 404 tras M-1; Liga con Championship vivo reenumera y puede generar para categorías restantes (o da prerrequisito sin categorías). Si se borró también el Championship, Liga da 404. Confirmar esos resultados RC y no recrear raíces. |
+| C05 | Dos administradores borran misma raíz | Un éxito real; otro 404 tras relectura, sin doble success/cleanup. |
+| C06 | Borrados de padre/hijo y dos ancestros parcialmente solapados | Orden prefijos/mutex; rollback entero de víctima si hay 1213/1205; no excluir hermano protegido por un pluck inicial viejo. |
+| C07 | INSERT de categoría/campeonato entre descubrimiento y locks de ancestro | Enumeración definitiva tras prefijo y FK de padres; nuevo protegido se observa o rival espera/falla. |
+| C08 | Campeonato cambia season_id mientras se borra Season origen/destino | Demostrar o descartar el ciclo potencial de §9.4 observando locks FK/índice reales; si hay víctima, registrar errno y rollback completo. Nunca reasignar hacia un padre eliminado. |
+| C09 | Report/request entre coordinate lookup y lock Category de E6/generador | Relectura actual detecta nueva evidencia; no RR stale ni token de formulario como prueba de permiso. |
+| C10 | INSERT directo de reporte/revisión/withdrawal/manifest tras preflight | SQL de test con FK activas queda bloqueado por padres, o deniega operación; documentar evidencia legacy sólo protegida por protocolo de aplicación. |
+| C11 | FK externa a Entry propio entre descubrimiento y cierre de ámbito | Congelar Entry; detectar referencia o rechazar al rival por FK. Nunca ampliar mutex en orden inverso. |
+| C12 | Rescheduling/confirmación y generación rival por Venue liberado | Mantener occupancy/horario canónico; batch Venue tras competición, sin falso éxito ni slot duplicado. |
+| C13 | Ambient RC, RR, savepoint y PDO transaccional sin nivel Laravel | D01–D10 rechazan antes de SET/lock/mutación; trabajo del dueño externo no alterado. Reports/withdrawal conservan su soporte ambient. |
+| C14 | PDO sustituido entre SET y BEGIN, desconexión antes del DELETE/INSERT | Aborto antes de mutar o rollback completo; no replay en otra conexión. |
+| C15 | Deadlock InnoDB real y lock timeout 1205 real | Provocar con locks reversos controlados/tiempo configurado en test; verificar niveles cero y ausencia total de cambios. SIGNAL sólo suplemento sintético. |
+| C16 | FK 1451/1452 conocida protegida frente a FK ajena | Dominio se detecta por preflight; fallo inesperado genérico y reportado. No usar errno solo como causa deportiva. |
+| C17 | Fallo tras cada boundary: lock/preflight, primer DELETE hijo, DELETE raíz, primer y último INSERT, callback y commit | Restauración del conjunto completo cuando rollback es conocido; incertidumbre de commit no se etiqueta rollback. Media no se elimina antes. |
+| C18 | Oficialización/reapertura y borrado/generación | Mutex compartido y prioridad oficial; todo snapshot/digest se conserva. |
+| C19 | Inserción de source_* sin FK por writer operacional | Validación de pertenencia bajo mutex demostrada; probar legacy externo ya presente. No prometer bloquear SQL privilegiado arbitrario. |
+| C20 | Withdrawal A sobre Entry A referido por Match de B vs E6 que borra A o B | Ambos órdenes y conexiones reales. Snapshot de retirada puede bloquear Match/Entry/Team externos; E6 los lee sin lock y aborta antes de lock ajeno/DELETE/cancelación. Registrar locks reales, estado intacto y rollback completo de una eventual víctima 1213/1205. |
+| C21 | Reporte/corrección/reprogramación en Match B con Entry/Team de A vs E6 A/B | Ejercitar assertEntriesWritable y before/state que toman Entry por ID antes de detectar incoherencia. E6 no sigue locks ajenos; ningún DELETE cascada ni INSERT de reporte/revisión se confirma tras el rechazo. Observar las consultas y locks por connection ID, no simular con arrays. |
+| C22 | UPDATE de payment_status vs borrado ancestral, incluida contención A aprobada | UPDATE primero: E6 espera X de la request y evalúa el commit vigente; valor con política pendiente/desconocido produce rechazo temporal sin cambios. E6 primero: UPDATE espera y, si el borrado preparatorio permitido eliminó request, termina 404 sin success falso. Sin ValueError ni clasificación deportiva; política final DE-2 pendiente. Parent X solo no satisface la prueba. |
+| C23 | Category desaparece entre hint y mutex para Copa/report/withdrawal y DELETE concurrente | Publicar fase antes del lock, confirmar borrado y continuar: excepción de ausencia tipada; 404 HTTP con/sin Accept sólo en rutas existentes, según negociación vigente y SpaSessionMode de §10.2, sin override global ni API de retirada inventada. No ItemNotFound, 500 ni redirect técnico. Cubrir Liga restante/C04, sin exigir 404 con Championship presente. |
+
+### 11.3 Reutilización de fixtures, workers y cambios de expectativas
+
+Reutilizar `CreatesWithdrawalWriterFixtures`, `CreatesCategoryParticipantFixtures`,
+factories de oficiales, `CreatesResultRevisionFixtures` y
+`CreatesLeagueProvenanceFixtures`. Las últimas contienen **SQL sintético** para
+genesis/manifests/observaciones; nunca se presentan como writer c3 real.
+Usar report/validate/reset/withdraw reales cuando se afirma historia operacional.
+
+Extender con cuidado:
+
+- `OfficialResultMutationGuardTest`: precedencia oficial y seis entradas de
+  contenedores; `AdminCategoryTest`, `AdminChampionshipTest` y `AdminSeasonTest`
+  para permisos y presentación reales. Añadir explícitamente `AdminCompetitionApiTest`,
+  `CompetitionImageTest` y `CategoryOfficialResultPersistenceTest`, como exige
+  `05-testing.md` §E6, incluidas las expectativas de media y fuentes oficiales.
+- `GenerateLeagueScheduleServiceTest`, `GenerateCupServiceTest`,
+  `VenueOccupancyConcurrencyTest`: intactos permitidos, ámbito preciso, rollback
+  y slots. Mantener los textos de rechazo legítimos corregidos en N-1.
+- `ResultRevisionRegenerationFailureTest`: convertir la expectativa primaria
+  de FK técnica por revisión en rechazo E6 **anterior al primer DELETE**;
+  conservar casos de FK inesperada/fault injection como defensa final.
+- `CategoryEntryWithdrawalPersistenceTest` citado en §2 cambia de borrar
+  evidencia a conservarla. No tocar los CHECK/FK para que el test pase.
+- `CompetitiveParticipantDeletionTest/ConcurrencyTest`,
+  `CompetitionWithdrawalWritersTest`, `ResultRevisionStage2Test` y
+  `ResultRevisionAdministrativeHtmlTest`: compatibilidad G0.1, digest v2,
+  rollback y D1/D2.
+- `LeagueProvenancePersistenceTest`, `GameMatchResultRevisionPersistenceTest`
+  y sus migration harnesses: acciones FK y artefactos intactos.
+
+Workers actuales `ResultRevisionRaceWorker`, `OfficialResultRaceWorker`,
+`CompetitionWithdrawalWriterRaceWorker`, `CategoryEntryWithdrawalRaceWorker`
+y `VenueOccupancyRaceWorker` sirven como referencia de bootstrap/acciones.
+No se pueden invocar D01–D10 dentro de un ambient de test para simular que
+son raíz. Adaptar los escenarios de generación de
+`CompetitionWithdrawalWriterConcurrencyTest` que hoy llaman al generador dentro
+de DB::beginTransaction: comandos destructivos en procesos raíz independientes,
+barrier después de su lock, otro proceso de retirada real. No suavizar contrato.
+
+Proponer nuevos workers aislados `CompetitiveHistoryDeletionRaceWorker` y
+`CompetitionDestructiveFaultWorker` (nombres aún no existentes): ejecutar los
+servicios comunes y publicar connection ID, adquisición de prefijo/mutex,
+preflight completo, resultado y excepción. No introducir hooks HTTP productivos
+de test; usar observers/listeners de consulta y barreras sólo en harness.
+
+Usar `DatabaseTruncation` + limpieza oficial en tests de raíz. La auditoría
+menciona cuatro archivos; el contraste actual encuentra **cinco** con
+RefreshDatabase que alcanzan D01–D10: `AdminChampionshipTest`, `AdminSeasonTest`,
+`CategoryEntryWithdrawalPersistenceTest`, `AdminCompetitionApiTest` y
+`CompetitionImageTest`. Migrar o separar sus casos E6 a clases sin transacción
+envolvente, sin bypass de contrato. `CategoryOfficialResultPersistenceTest`
+también usa RefreshDatabase, pero sus borrados actuales son SQL/modelo directo
+para probar FK; sólo sus futuros casos de servicio E6 requerirán raíz real.
+No convertir pruebas intencionadas de media/savepoints en excepciones que
+permitan anidar comandos destructivos. No se modifica ningún test en E6-A. Conservar 256 MB del runner oficial y la limpieza de
+`Tests\TestCase` de Stage 2. La intermitencia documentada del helper antiguo
+«No category-first wait observed» no se resuelve añadiendo sleeps: las nuevas
+carreras deben confirmar la espera real y conservar logs incluso en fallo.
+
+## 12. Decisiones pendientes, fases y gates
+
+P1 y P2 revisada son **APPROVED**, con registro canónico E6-A. No se requiere
+reaprobar esos objetivos ni implementar la propuesta antigua que veta cualquier
+calendario. Son permisos condicionados a no destruir evidencia protegida,
+incluida la historia administrativa durable de §4.1.
+
+Las siguientes alternativas son **PROPOSED / PENDING**, no políticas aprobadas.
+El default recomendado se describe para decidirlo, no para implementarlo sin
+aprobación de la política final. La **opción A de N-1 sí está APPROVED**, como
+contención temporal separada. `DEFER_PRODUCT` identifica una rama pendiente
+sólo dentro del evaluador; no es una respuesta HTTP ni permiso de borrado. La distinción de
+ramas permite desarrollar E6-B independientemente, pero **no permite activar
+E6-C1** antes de implementar y verificar el rechazo temporal aprobado para ese
+resultado. El gate global de activación de D01–D06 está en §12.2.
+
+| Decisión | Alternativas y default recomendado (sin aprobación) | Consecuencia visible y rama exacta bloqueada |
+| --- | --- | --- |
+| **DE-1**: postponed/cancelled legacy sin otra evidencia | A: rechazar/archivo preservador; B: permitir como preparatorio tras un procedimiento explícito que no invente nunca-jugado. Recomendar A para alinear la UX con la historia instrumentada, pero sigue PENDING. | A retendría la categoría aun sin resultado y requeriría salida no destructiva; B permitiría un DELETE en ese legacy. Bloquea sólo la nueva rama D01–D06 que destruiría esos matches sin revisión ni otras señales. D07–D10 ya rechazan esos estados y no se cambia ese comportamiento. Con revisión, el veto es clase 1 y no espera DE-1. |
+| **DR-1**: solicitud de reprogramación submitted | A: protegerla hasta resolución auditada futura G0.4; B: permitir cancelación/resolución preservadora expresamente diseñada; C: clasificarla como preparatoria eliminable mediante decisión explícita sobre ese alcance de ADR-063. Recomendar A, **sin aprobar clase 1 provisionalmente**. | A puede impedir borrar durante tiempo indefinido porque G0.4 no existe; B necesita flujo nuevo, sin forzar resultados; C perdería la propuesta por CASCADE y requiere decisión consciente. Bloquea sólo D01–D06 cuyo permiso dependería de eliminar la submitted como única señal. La validated ya está protegida; los generadores ya rechazan ambas, independientemente de esta clasificación pendiente. |
+| **DE-2**: registros de pago y desconocidos | A: considerarlos preparatorios para E6; B: proteger paid/refunded/failed, permitir pending/not_required y rechazar valor desconocido; C: retención externa/lifecycle propio con autorización separada. Recomendar B con locks de §9.6; no presumir obligación legal ni ledger inexistente. | Con B el ancestro no se podría eliminar y mostraría motivo de pago/revisión de datos, no historia deportiva. Desconocidos no se convierten a pending. Bloquea la rama nueva D03–D06 que destruiría paid/refunded/failed o desconocidos sujetos a la regla propuesta. Pending/not_required conocidos mantienen el trato preparatorio sin otra historia; no añadir un veto financiero allí. D01/D02 conserva la solicitud/pago y sólo anula la sugerencia. |
+| **DM-3**: borrado puro de Liga conservando categoría | A: crear operación explícita por categoría, sin regenerar; B: borrado puro por campeonato completo; C: aceptar que sólo pueda borrarse la categoría y perder su configuración. Recomendar A con el mismo predicado de calendario intacto; ruta, UI/API y validación requieren aprobación propia. | A permitiría retirar primero la Liga sin uso y después quitar un participante por G0.1; D07 no lo permite con menos de 2 o más de 10 aprobados ni es por categoría. C obliga hoy a borrar la categoría para abandonar la Liga sin regenerarla. Bloquea sólo esta operación nueva, inexistente en D01–D15; no P1/P2 de borrado de categoría ni regeneraciones existentes. |
+| **DM-2**: lifecycle final de categorías manifestadas | Archivo preservador, cancelación lógica con conservación, u otra salida explícita sin destrucción. Recomendar archivo administrativo con acceso histórico, permisos, trazabilidad y reversibilidad definidos; el contenido final sigue PENDING. Anulación requiere adenda explícita a ADR-063; no se aprueba aquí. | Sin lifecycle, el primer manifest mantiene la categoría físicamente indeleble aunque no se juegue. **HARD PREREQUISITE:** bloquea activar operacionalmente cualquier writer de manifests c3 hasta aprobación, implementación y verificación autorizadas de la salida no destructiva. No bloquea el núcleo E6 sin manifests ni la protección B1 actual. No se satisface ocultando is_public o marcando pending. |
+| **DM-1**: fixtures manifestadas sin reposición | Retener manifest histórico por valor con comando de lifecycle explícito, o diferir la operación. Recomendar no introducir ese comando en el núcleo; coordinarlo con DM-2/c3 y, para Liga, DM-3. | Sólo bloquea esa nueva retirada de fixtures manifestadas y su UX; no convierte IDs por valor en FK ni permite destruir la categoría/manifest. |
+
+### 12.1 Etapas listas y etapas bloqueadas
+
+«Lista» significa lista **en diseño para validación/autorización futura**, no
+permiso de PHP en este turno. La auditoría considera aprobado el núcleo de
+producto; la autorización vigente del usuario es **sólo documental**.
+
+| Etapa | Estado de diseño / alcance listo | Límite o dependencia |
+| --- | --- | --- |
+| **E6-A — documentación** | Registro P1/P2, corrección H-1/H-2/H-3, alternativas pendientes y trazabilidad. | No cerrar DE-1/DR-1/DE-2/DM-2/DM-3 por recomendación de un auditor. Revisar este documento antes de E6-B. |
+| **E6-B — primitiva, lector y evaluador** | Independientemente implementable bajo autorización propia: garantía física reutilizada de MatchParticipantTransaction, raíz exclusiva RC, lector actual, errores internos tipados, recurso ausente y evaluación ALLOW_CORE / DENY_PROTECTED / DEFER_PRODUCT; sin DDL ni activación de endpoints. | No define ninguna respuesta operacional a DEFER_PRODUCT, provisional ni definitiva. El adaptador HTTP pertenece a E6-C1 y su gate N-1. No alterar digests; validar empíricamente §9 antes de afirmar garantías. |
+| **E6-C1 — D01–D06** | Diseño del núcleo P1/P2, protección cierta y **opción A APPROVED**: rechazo temporal de DEFER_PRODUCT por DE-1/DR-1/DE-2, separado de historia protegida permanente. | **Implementación y pruebas PENDING; ACTIVACIÓN BLOQUEADA hasta implementar y verificar el contrato aprobado**, §12.2/T51. No activar sólo los casos claros omitiendo la contención temporal ni conectar HTTP en E6-B. Autorización de implementación separada requerida; la aprobación de producto no la concede. |
+| **E6-C2 — D07–D10** | Preflight antes del primer DELETE por revisiones/historia cierta; FK final intacta; conservar criterios y mensajes del generador, ámbito Copa y finales retenidos. | No aprobar E3 ni alterar su política amplia de regeneración parcial. Los rechazos actuales de submitted/estados no scheduled no se relajan ni se presentan como nueva aprobación de sus ramas de contenedores. |
+| **E6-D — concurrencia/fallos** | Matriz C01–C23, workers raíz y compatibilidad de writers cruzados; adaptación de tests ambient sin bypass. | Ejecución futura sólo MariaDB 11.4 aislada. Resultado no demostrado por este diseño ni por SIGNAL. C08/C20/C21/C22 son condiciones de aceptación, no garantías ya acreditadas. |
+| **E6-E — regresión/auditoría** | Runner oficial plano a 256 MB, regresión de UI afectada, errores reales, hashes protegidos, logs completos y auditoría de implementación. | Sólo después de implementación expresamente autorizada y resolución de fallos reales. No se ejecuta ahora. |
+| **DM-3 implementación** | Sólo propuesta, fuera de las rutas actuales. | Bloqueada hasta decisión de producto y especificación de ruta/consumidores/alcance. No crear comando silenciosamente en C1/C2. |
+| **c3/manifests operacional** | Fuera de E6-A y fuera del núcleo sin procedencia. | **Bloqueado por DM-2 como prerequisito duro**, además de su autorización propia, cobertura de writers e integridad/concurrencia; ninguna excepción por «calendario no jugado». |
+
+Pueden diseñarse y validarse de forma independiente las ramas sin decisiones
+pendientes y E6-B. Esto no concede un GO parcial de activación a los endpoints
+E6-C1: deben implementar y verificar el contrato temporal ya aprobado antes de
+activarse. Ni la aprobación de producto ni este plan de tests son evidencia de
+implementación o verificación ejecutada.
+
+### 12.2 E6-A N-1 — Gate de producto antes de activar E6-C1
+
+**OPCIÓN A APPROVED por aprobación expresa del usuario**, registrada el
+2026-11-21. Supersede el estado anterior PENDING USER APPROVAL para la respuesta
+temporal de E6-C1; la decisión de producto N-1 ya no espera aprobación.
+**Implementación y pruebas PENDING; E6 PROPOSED / NOT IMPLEMENTED.**
+
+| Opción | Estado | Contrato y límite |
+| --- | --- | --- |
+| **A — Rechazo temporal controlado** | **APPROVED** por el usuario; implementación/pruebas PENDING | Ante DEFER_PRODUCT por DE-1 (legacy postponed/cancelled sin otra evidencia protegida), DR-1 (reprogramación submitted) o DE-2 (información de pago con política de borrado no finalizada, incluidos estados no reconocidos): rechazar provisionalmente sin borrar ni modificar registros. HTTP 409 para la respuesta administrativa JSON pertinente y conflicto/error visible Blade conforme a §10.2. No descartar evidencia histórica mientras la política siga pendiente. No exponer detalles internos ni reclasificar permanentemente como historia protegida. |
+| **B — Políticas finales de los tres casos** | **PENDING**, no aprobadas por A | DE-1/DR-1/DE-2 finales siguen requiriendo decisión completa, incluidos valores desconocidos, consecuencias visibles y locks aplicables. Una aprobación futura sustituiría la contención de su ámbito mediante actualización explícita de contrato/pruebas; no se presume aquí. |
+
+Mensaje estable del contrato documental, sin SQL, constraints,
+paths ni detalles de causa: **«Los datos existentes requieren revisión
+administrativa antes de eliminar este elemento»**. El adaptador E6-C1 lo
+presenta como revisión administrativa pendiente, distinto de afirmar historia
+protegida cierta, y nunca devuelve success para un rechazo.
+
+**DEFER_PRODUCT es interno:** no codifica un status, redirect, mensaje, éxito,
+denegación de producto ni permiso para destruir. E6-B sólo lo devuelve con el
+motivo pendiente, sin decidir el tratamiento operacional ni conectarlo a HTTP
+o controladores. La decisión temporal aprobada es responsabilidad de E6-C1,
+sin convertir DE-1/DR-1/DE-2 en clase 1 permanente. T51 especifica su aceptación.
+
+E6-B permanece independiente de esa aprobación, bajo su autorización técnica
+propia. E6-C1 permanece bloqueado para activación incluso en entornos locales
+operacionales hasta implementar y verificar A, incluida T51. **La aprobación
+de producto no autoriza implementar E6-C1 ni desplegar nada.** DM-2 y DM-3
+mantienen sus gates distintos; A no aprueba sus mecanismos ni c3. Las políticas
+finales DE-1/DR-1/DE-2 siguen PENDING; P1/P2 permanecen APPROVED y ADR-063 intacta.
+
+E6 no habilita E1–E5, B4 ni G0.4. La preservación de revisiones ya la exigen FK y
+ADR-063; **no resuelve E3**, incluida una futura regeneración parcial que conserve
+fixtures históricos. No hay backfill, reparación, purga, force-delete, ranking
+nuevo ni cambio deportivo. c5 sólo integrará oficial v2 cuando exista bajo su
+propia autorización.
+
+### 12.3 Prerrequisitos remotos, sin autorización de despliegue
+
+El gate remoto de c2/c2b sigue intacto: un migrate --force remoto ordinario no
+está autorizado ni se rodea su allowlist. **Los entornos remotos actuales aún no
+tienen las migraciones B2.c2 ni B2.c2b Stage 1.** E6 sólo podrá activarse allí
+después del despliegue previo y validado de ambas dependencias de esquema,
+mediante procedimiento remoto revisado y expresamente autorizado. La existencia
+local de las tablas o de los guards no satisface ese prerrequisito.
+
+Los datos remotos pueden contener postponed/cancelled legacy sin revisión;
+**DE-1 es operacionalmente relevante antes de activar E6-C1**, aunque los
+writers nuevos protejan sus cambios de estado. No presumir que esa rama sea
+inalcanzable ni que permita omitir N-1. No se han inspeccionado datos remotos
+en esta revisión. Rollout/activación requieren además cobertura de
+binarios/writers, APP_DEBUG=false y autorización expresa; ninguna parte de
+E6-A toca bases persistentes o infraestructura remota.
+
+## 13. Verificación documental, inventario y dictamen
+
+E6-A sigue **PROPOSED / NOT IMPLEMENTED**. Se ha leído íntegramente la auditoría
+original (237 líneas) y contrastado sus hallazgos con fuentes del baseline,
+incluidos Collection::firstOrFail, Handler/negociación JSON, el writer de estado,
+el UPDATE de pago y los locks cruzados. No se ejecutan tests, PHP, Docker ni SQL.
+La matriz es un plan de aceptación, no evidencia de implementación E6.
+
+Inventario acumulado E6-A (ocho Markdown, sin código):
+
+- [docs/01-domain.md](01-domain.md): permisos preparatorios, políticas finales pendientes y contención temporal A aprobada.
+- [docs/05-testing.md](05-testing.md): expectativas P1/P2 actuales, T51 y gates; sin reescribir resultados históricos ejecutados.
+- [docs/06-roadmap.md](06-roadmap.md): dependencias y gates E6-C1/N-1 y c3/DM-2.
+- [docs/07-decisions.md](07-decisions.md): registro canónico P1/P2 y opción A N-1 APPROVED, con implementación/pruebas pendientes y sin alterar el texto ADR-063.
+- [docs/36-league-provenance-and-official-evidence.md](36-league-provenance-and-official-evidence.md): clasificación y gates de producto.
+- [docs/38-result-revision-writers.md](38-result-revision-writers.md): introducción histórica Stage 2 frente a P1/P2 aprobadas posteriormente; evidencia ejecutada conservada.
+- [docs/CURRENT_STATE.md](CURRENT_STATE.md): puntero y estados vigentes, gate N-1 y prerrequisitos remotos.
+- [docs/39-competitive-history-deletion-guards.md](39-competitive-history-deletion-guards.md): propuesta corregida y correspondencia completa, incluidos N-1/N-L1–N-L4.
+
+Esta actualización de aprobación modifica los ocho Markdown de la lista;
+se conservan las demás correcciones E6-A y su evidencia histórica.
+
+Se preservan PHP, tests, migrations/SQL c2/c2b, frontend, knowledge, digests y
+configuración. Verificación de cierre: UTF-8/LF, whitespace, enlaces locales,
+numeración T01–T51 y C01–C23, diff acotado a estos ocho Markdown, ningún cambio
+preparado, ADR-063 y los 51 artefactos protegidos comparados con el baseline.
+No convertir un cambio documental ni un resultado previo de Stage 2 en prueba
+de integridad/concurrencia E6 ejecutada.
+
+**Resultado del cierre E6-A: PASS documental.** Enlaces locales y formato
+UTF-8/LF comprobados; numeración completa de 74 escenarios. Se conservan los
+14 hallazgos de la auditoría original y se añade el seguimiento focal de §15.
+ADR-063 conserva los mismos bytes de su sección; los 51 artefactos protegidos
+permanecen idénticos a 82aeac2. Git: siete Markdown versionados modificados y
+la propuesta 39 sin seguimiento, cero cambios preparados. Sin ejecución de DB.
+
+**GO para commit documental E6-A gestionado por el usuario**, con los estados de
+§14/§15 explícitos. No es autorización de implementación ni aprobación de las
+políticas finales pendientes. La opción A de N-1 está APPROVED; E6-C1 continúa
+bloqueado hasta implementarla y verificarla; E6-B es independiente.
+Las verificaciones MariaDB futuras de §9 son condiciones de aceptación.
+
+## 14. Correspondencia exacta con la auditoría de Claude
+
+Estado «corregido en diseño» no afirma que el código haya cambiado. Los puntos
+de producto siguen abiertos donde se indica. La fuente es el informe de §1,
+incluidas sus secciones 9 (pruebas), 10 (decisiones), 11 (correcciones) y 12
+(etapas). No se atribuye al auditor la aprobación de una recomendación.
+
+| ID original | Hallazgo y corrección trazable | Estado de esta entrega |
+| --- | --- | --- |
+| **H-1** | §1, §8 y §12: DM-2 es HARD PREREQUISITE de activar manifests c3; registro también en decisiones, doc36, roadmap y CURRENT_STATE. Lifecycle aprobado, implementado y verificado antes del primer manifest operacional. | **Corregido en diseño**; DM-2 final PENDING y activación de manifests c3 bloqueada. No adenda/archivo implementados. |
+| **H-2** | §4.1 y T40/T41/T47: scheduled↔postponed/cancelled genera admin_status_changed sin scores. RESTRICT sobre Match/Category y append-only hacen persistente esa historia aunque se vuelva a scheduled. D2 y legacy sin revisión son casos diferentes. | **Corregido en documentación**; se reconoce el límite real de P2. No se eliminan/reclasifican revisiones para sortearlo; DE-1 sigue pendiente para legacy sin evidencia. |
+| **H-3** | Registro P1/P2 en doc07 y sincronización de doc01/06/36/CURRENT_STATE/39. Se actualiza el estado vigente sin reescribir la autorización histórica Stage 2 ni las protecciones de ADR-063. | **Resuelto documentalmente** antes de E6-B; ningún PHP autorizado. |
+| **M-1** | §10.1: identificar ItemNotFoundException real del helper, exigir ausencia tipada como ModelNotFoundException/404 y dejarla pasar por catches de generación. §10.2/T44/T45/C23 cubren API sin Accept y writers. D01 ya tenía findOrFail. | **Diseño técnico corregido**; implementación/pruebas futuras en B/C/D. No se afirma que el baseline ya devuelva esos 404. |
+| **M-2** | §9.6 y §9.7: parent X no serializa UPDATE de pago; requests FOR UPDATE antes de evaluar string crudo. Desconocidos no pasan por enum ni se normalizan. T43/C22 y adaptación de updatePaymentStatus evitan success para fila desaparecida. | **Diseño técnico corregido**; política final DE-2 PENDING. Actualización posterior: A aprueba rechazo temporal, incluidos desconocidos; implementar/verificar locks y contrato antes de activar E6-C1. |
+| **M-3** | §4 y §12: submitted pasa de clase 1 afirmada a clase 3 DR-1. Validated permanece protegida; §10 de la auditoría recomienda protección provisional, pero no la aprueba. T15/T42 separan ambos estados. | **Atribución incorrecta retirada**; política final DR-1 PENDING. La posterior aprobación del usuario de A autoriza sólo la contención temporal del contrato, no la clasificación permanente ni su implementación. |
+| **M-4** | D07 no borra Liga sin reposición, exige 2–10 aprobados y opera por campeonato; G0.1 impide quitar primero el participante con fixture. §6/§12 exponen DM-3 y la alternativa actual de borrar categoría, sin prometer un endpoint inexistente. T46 sólo si se aprueba. | **Hueco funcional documentado**; DM-3 PENDING. No se presenta P2 plenamente accesible para conservar categoría abandonando Liga. |
+| **M-5** | §9.5 enumera snapshot de retirada, assertEntriesWritable, writer/reportes y participantes que bloquean filas ajenas. Preflight E6 externo sin locks ajenos, tras congelar padres propios y antes de cualquier sentencia destructiva/lock externo. §9.7 precisa la FK y el padre, no sólo «Category». | **Diseño acotado corregido**; prueba empírica C20/C21 y rollback de víctimas pendientes. Sin garantía universal de ausencia de deadlocks ni nuevos mutex globales. |
+| **M-6** | §11 incorpora todos los casos de §9 del informe, workers existentes, tests de 05-testing.md y supresión de redundancia T37/T38. T01–T50/C01–C23. Contraste local: cinco suites RefreshDatabase alcanzan D01–D10, no sólo las cuatro mencionadas por la auditoría. | **Matriz ampliada en diseño**; ninguna prueba creada, migrada ni ejecutada. |
+| **L-1** | §2: eliminado el «+» de factories,+migraciones. | **Corregido**. |
+| **L-2** | §10.1/C04/C23: Liga reenumera categorías restantes si Championship vive; sólo Copa solicitada pierde Category/404. Liga sin categorías conserva validación de prerrequisito; con Championship ausente sí 404. | **Expectativa corregida**, comportamiento de espera/RC aún por verificar. |
+| **L-3** | D14 limita su descripción a referencias que el guard realmente consulta. No consulta actor_source_user_id de revisiones/manifests/observaciones; conservar esas filas no retiene automáticamente la cuenta ni resuelve su identidad histórica. | **Límite documentado**, tratamiento de identidad E5 fuera de E6. No añadir retención de cuentas/FK/nombres nuevos. |
+| **L-4** | §12 y C2: RESTRICT y ADR-063 ya obligan a conservar revisiones; eso no decide E3 ni autoriza regeneración parcial. | **Alcance explicitado**; E3 pendiente fuera de este bloque. |
+| **L-5** | §10.2/T48: reconocer allowlist amplia preexistente del trait; exigir textos constantes/catálogo cerrado para la nueva excepción y fallback técnico para PDO, sin interpolar mensajes arbitrarios. | **Contrato de diseño corregido**, sin modificar el trait ni fingir saneamiento global implementado. |
+
+Detalle de L-3: la revisión guarda actor_source_user_id por valor, sin FK a User
+ni actor_name_snapshot. Los manifests/observaciones sí tienen su snapshot de
+nombre de actor en el SQL Stage 1, pero su ID fuente tampoco es un guard vivo
+de borrado de cuenta. No confundir esa evidencia con G0.1 ni prometer identidad
+resoluble perpetua. La decisión de representación/retención sigue perteneciendo
+a E5; no se destruye ninguna fila de evidencia por esta corrección.
+
+**GO para validación focal de DISEÑO E6-A.** No es GO de implementación, de las
+ramas de producto pendientes, de c3 ni de operaciones remotas.
+
+## 15. Limpieza final tras la auditoría focal E6-A
+
+Fuente de esta revisión: auditoría focal comunicada por el usuario, que confirma
+H-1–H-3 y M-1–M-6 RESOLVED. No se atribuye aprobación de políticas pendientes
+a esa conformidad ni se modifica la correspondencia histórica de §14.
+La posterior aprobación expresa del usuario de la opción A de N-1 sustituye
+su anterior estado pendiente únicamente para la contención operacional temporal.
+
+| Hallazgo focal | Corrección y estado |
+| --- | --- |
+| **E6-A N-1** | **Decisión de producto APPROVED: opción A**, por instrucción expresa del usuario, §12.2 y doc07. E6-B independiente y sin HTTP; E6-C1 debe rechazar temporalmente DE-1/DR-1/DE-2 sin cambios, HTTP 409 administrativo JSON y error visible Blade. T51 verifica el mensaje estable, atomicidad y distinción frente a historia protegida permanente. **Implementación/pruebas PENDING; activación bloqueada hasta verificarlas.** Políticas finales pendientes; no autorización de implementación ni despliegue. |
+| **N-L1** | Doc05 actualiza expectativas con P1/P2 aprobadas, plan vigente y T51. Introducción doc38 distingue autorización histórica Stage 2 y aprobación posterior de P1/P2. Resultados/logs ejecutados conservados. **Corregido documentalmente.** |
+| **N-L2** | §10.2 y T33/T45 reconocen Accept efectivo de SpaSessionMode y conservan negociación/no-Accept/autenticación existentes fuera de ese modo. 404/409 E6 se diseñan por causa/operación; no cambio global de formato API. **Corregido en diseño.** |
+| **N-L3** | §1 conserva identificador/SHA-256 del informe original y elimina la ruta absoluta personal. **Corregido.** |
+| **N-L4** | §12.3 exige despliegue remoto previo validado de B2.c2 y B2.c2b Stage 1, hoy ausentes de remotos. Gate remoto conservado; legacy postponed/cancelled hace relevante DE-1 antes de C1. **Prerrequisito documentado**, sin acceso remoto. |
+
+**E6 PROPOSED / NOT IMPLEMENTED. P1/P2 APPROVED.** DE-1, DR-1, DE-2,
+DM-2 y DM-3 finales siguen PENDING. **N-1 producto APPROVED (A), implementación
+y pruebas PENDING. GO documental E6-A; no GO de activación E6-C1** hasta
+implementar y verificar el contrato aprobado, ni de c3, remotos o etapas posteriores.
