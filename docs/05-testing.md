@@ -6049,3 +6049,161 @@ promesa contra PDO/DDL prohibidos, corutinas ni pérdida real de ACK. Stage 2,
 writers, reportes, retiradas y media mantienen sus contratos y regresión PASS.
 C1.1-B operacional y N-1/409/Blade/T51 siguen pendientes, sin autorización de
 activación, c3, DM-2/DM-3, backfill, reparación, purga ni despliegue.
+
+## G0.3 E6-C1.1-B0.1 — Procedencia y diagnóstico final
+
+Baseline Git real **`develop @ 3520f51b61eb504ea7a0745e75edcfe44f7c2256`**, índice
+y árbol limpios, B0 commiteado; E6-A/E6-B/C1.0/C1.1-A en su ascendencia.
+Autorización sólo B0-1/B0-2. El usuario facilitó durante el bloque el informe
+final completo, leído íntegramente; origen/hash y correspondencia con el árbol
+B0 ahora commiteado se registran en doc39 §22. Las recomendaciones adicionales
+permanecen como gates, sin ampliar la implementación.
+Contrato/limitaciones e inventario de ocho archivos:
+[doc39 §22](39-competitive-history-deletion-guards.md#22-e6-c11-b01--procedencia-en-statementprepared-y-excepciones-distintas).
+
+Pruebas nuevas:
+
+| Suite | Evidencia |
+| --- | --- |
+| CompetitionStatementPreparedAttributionTest | Dispatcher real arrancado: cero listeners StatementPrepared. Doce variantes de listener que lanza QueryException construida, PDOException directo o QueryException de otra conexión (SIGNAL 1213 controlado), con raíz activa/COMMIT raw/rollback raw/KILL. Laravel envuelve y copia errno, pero E6 conserva unattributed; latch y rechazo de continuación; rollback sólo reconocido con ACK; causas, callbacks, persistencia independiente y limpieza por dispatcher clonado/finally, seguida de otra unidad sana. |
+| SELECT con listener correcto y bloqueo real | 1205 real de InnoDB después de StatementPrepared exitoso; e6_connection, rollback reconocido, observador independiente sin parcial. Listener retirado y sesión timeout restaurada al terminar. |
+| CompetitionOperationExceptionsTest | Cinco variantes tras compensación anidada fallida: excepción posterior distinta, cleanup adicional, KILL + cleanup, envoltorio de la primera y relanzamiento del mismo objeto. Identidades/cadenas, orden y deduplicación de operationFailures; canales compensationFailures/rollbackFailure/cleanupFailures intactos, sin ciclos ni replay y con DB observada independientemente. |
+| Regresión E6/Stage 2/media | 1213 reales de dos procesos y 1205 reales existentes, origen propio/externo, RC, límites raíz, lifetime/evidencia/tri-state, callbacks/compensación/ACK, Stage 2/concurrencia y harness de procedencia. No se modifican sus contratos ni archivos. |
+
+Los errores de listeners y las fronteras raw son **inyecciones**, no deadlocks
+InnoDB. El error SIGNAL viene de otro PDO real, pero es sintético y no acredita
+rollback de E6. KILL es SQL real de fallo del harness; la retirada/purga posterior
+es teardown fuera de la unidad, no reconexión automática. MariaDB **11.4.10**
+desechable, imagen 11.4 con tmpfs/red aislados. Memoria original **256 MB**,
+runner plano sin bootstrap ni argumentos de memoria. Los 1213 existentes siguen
+usando diagnóstico que refresca PDO: LC-3 permanece, sin afirmar cobertura nueva
+de pérdida de ACK por red, de S3 ni de runtime remoto.
+
+Logs/comandos/returncodes íntegros en `/tmp/galotxas-e6-c11b01/`, con parejas
+`.command/.log/.exit`. El repositorio registra los resultados canónicos; los
+logs efímeros no sustituyen el contexto de traspaso.
+
+```bash
+bash backend/scripts/run-tests.sh --filter='Competition(StatementPreparedAttribution|OperationExceptions|RollbackDiagnostics|RollbackAttribution|CleanupOutcome|ExternalConcurrency|NestedTransaction|RootBoundary|IntegrationPrerequisites|ServiceLifetime|Transaction|AfterCommit)Test|CompetitiveHistory|ResultRevision(Stage2|Concurrency)Test|ResponsiveMediaTransactionTest|LeagueProvenanceMigrationTest'
+bash backend/scripts/run-tests.sh
+python3 /tmp/galotxas-e6-c11b01/verify.py
+git diff --check
+```
+
+Primer foco `focused-dev.command/.log/.exit`: **48 PASS / 942 aserciones,
+5,41 s, exit 0**. Incluye ambas suites nuevas y la regresión B0/nested. Sin fallos
+en ese primer ensayo. No se introducen operaciones destructivas nuevas; la
+suite completa sí conserva sus regresiones históricas en DB desechable.
+
+Foco final `focused.command/.log/.exit`: **343 PASS / 4.763 aserciones,
+53,33 s, exit 0**, incluidos E6, ResultRevisionStage2/Concurrency,
+ResponsiveMediaTransaction y LeagueProvenanceMigration sin modificar sus contratos.
+Pint `--test` y lint sobre **5 PHP**: PASS/exit 0 (`pint`/`lint` con command/log/exit).
+Diff-check e integridad también PASS/exit 0. `pint-fix.log/.exit` registra sólo
+formato de los archivos de alcance. `php-under-test-sha256.json` fija los cinco
+PHP ensayados.
+
+`verification.json` compara bytes y SHA-256 contra el baseline real
+`3520f51b61eb504ea7a0745e75edcfe44f7c2256`: **1.574 archivos fuera de la lista
+autorizada permanecen idénticos**, incluidos los **51 protegidos**, doc07 íntegro
+(ADR-062/063), SQL/schema/migraciones/ejecutores/journal/configuración,
+digests/snapshots/rankings/fixture v1, Stage 2/media, manager, release, controllers,
+rutas, servicio de borrado y generadores. Se comprueba todo ese árbol sin
+reconstruir ni reducir la lista histórica de 51. Doc07 conserva SHA-256
+`c2456dc8031b9a1cd97b2ba7ba480d77728c7ed873e49f2342c64d98d9a72953`.
+El verificador incluye HEAD/rama/índice/ascendencia e inventario exacto de seis
+modificados y dos nuevos. UTF-8/LF, espacios finales y enlaces locales: PASS.
+
+### Fallo conservado del harness protegido
+
+Primera suite completa `full.command/.log/.exit`: **1 fallo / 3.593 PASS,
+30.486 aserciones, 271,88 s, exit 2**. Fallo en tearDown de
+`LeagueProvenanceMigrationTest::test_runner_stops_without_replay_when_killed_before_create_or_after_acknowledged_create`,
+tras KILL en la variante de CREATE reconocido: RuntimeException «Worker no
+reutilizable: ; restauración: Otro migrador mantiene el lock B2.c2.», desde línea
+78 del test y línea 97 del ejecutor (GET_LOCK con wait 0).
+
+Observación acreditada: el lock consultivo no se pudo adquirir al restaurar el
+harness. **No se observó su propietario en ese instante ni se estableció la causa
+raíz**. La hipótesis de liberación asíncrona tras KILL es compatible con el
+seguimiento histórico de doc39 §17.4, pero no está demostrada por este log.
+No se atribuye automáticamente al entorno, al baseline ni a B0.1.
+Test, ejecutor, workers y configuración permanecen idénticos byte a byte al
+baseline; ese ejecutor usa PDO directo y no invoca la raíz/Connection E6 nueva.
+No se modifica ni relaja ninguno de sus checks.
+
+Revalidación aislada, con infraestructura nueva:
+
+```bash
+bash backend/scripts/run-tests.sh --filter='LeagueProvenanceMigrationTest::test_runner_stops_without_replay_when_killed_before_create_or_after_acknowledged_create'
+```
+
+`harness-recheck.command/.log/.exit`: **6 PASS / 126 aserciones, 1,79 s, exit 0**,
+sin cambios de fuente/configuración. Un PASS posterior no demuestra la causa
+ni elimina el fallo anterior. La suite plana se repite íntegra sobre otra
+instancia desechable, con logs separados `full-repeat.command/.log/.exit`.
+
+### Segunda incidencia de verificación conservada
+
+`full-repeat.command/.log/.exit`: **1 fallo / 3.593 PASS, 30.489 aserciones,
+272,11 s, exit 1**. El harness de migración pasó esta vez. El fallo fue
+`ResultRevisionRegenerationFailureTest::test_fk_rejection_is_not_disclosed_and_rolls_back_regeneration_or_deletion`,
+variante delete-cup, línea 98: el HTML contenía la secuencia `1451`. Las
+comprobaciones anteriores de feedback, QueryException reportada, rollback,
+snapshot y ausencia de SQLSTATE/fk_gmrr_match habían pasado.
+
+La salida abreviada de PHPUnit no incluye la ubicación de `1451` en aquel HTML.
+**No se establece su causa**: una coincidencia en tokens/datos HTML es una
+hipótesis, no evidencia suficiente para descartar una fuga. El test y todos los
+controllers/generadores implicados siguen idénticos al baseline; no se modifica
+la aserción ni se declara corregido un problema de presentación ajeno al alcance.
+
+Para diagnóstico exclusivamente se añadió temporalmente
+`tests/Support/B01HtmlDiagnosticBootstrap.php`, que incluye el bootstrap original
+y registra un subscriber Prepared/RequestHandled de pruebas para leer contextos
+`1451` y SHA-256 de respuestas, sin alterar contenido ni dominio. Copia/hash del
+script y comando/salida/exit conservados fuera del repo. **Se retiró al terminar**;
+no forma parte del diff ni se usa en ninguna suite completa.
+
+```bash
+bash backend/scripts/run-tests.sh --bootstrap tests/Support/B01HtmlDiagnosticBootstrap.php --filter='ResultRevisionRegenerationFailureTest::test_fk_rejection_is_not_disclosed_and_rolls_back_regeneration_or_deletion'
+```
+
+`html-recheck.command/.log/.exit`: **4 PASS / 63 aserciones, 1,18 s, exit 0**;
+los ocho contextos de respuesta capturados no contenían `1451`. No reproduce ni
+explica el HTML de la ejecución fallida. Conserva el flujo y expectativas reales
+de las cuatro operaciones en DB temporal, sin cambios funcionales. Una última
+comprobación completa usa de nuevo el runner plano y logs separados
+`full-final.command/.log/.exit`, sin instrumentación ni cambios de fuente.
+
+### Resultado final B0.1
+
+| Ejecución/verificación | Resultado | Evidencia local |
+| --- | --- | --- |
+| Foco final E6/B0.1 + Stage 2/concurrencia + media/harness | **343 PASS / 4.763 aserciones, 53,33 s, exit 0** | focused.command/.log/.exit |
+| Primera suite completa plana | **1 fallo / 3.593 PASS / 30.486 aserciones, 271,88 s, exit 2** | full.command/.log/.exit |
+| Segunda suite completa plana | **1 fallo distinto / 3.593 PASS / 30.489 aserciones, 272,11 s, exit 1** | full-repeat.command/.log/.exit |
+| Suite completa final plana | **3.594 PASS / 30.490 aserciones, 276,53 s, exit 0**, 256 MB | full-final.command/.log/.exit |
+| Revalidación harness y diagnóstico HTML | **6 / 126, exit 0** y **4 / 63, exit 0**, respectivamente | harness-recheck y html-recheck |
+| Imagen del runner sin red/volúmenes | **PHP 8.2.32, memory_limit=256M, exit 0** | runtime.command/.log/.exit |
+| Pint/lint de cinco PHP, diff-check e integridad | **PASS / exit 0** | pint, lint, diff-check, integrity; verification.json |
+
+Todos los intentos completos ensayan los mismos cinco PHP, contrastados con
+`php-under-test-sha256.json`; no hay cambio entre intentos, bootstrap auxiliar,
+argumento de memoria ni selección parcial en las suites completas. En la última,
+LeagueProvenanceMigrationTest y ResultRevisionRegenerationFailureTest pasan.
+Las dos observaciones anteriores **no se declaran corregidas ni explicadas**
+por los PASS. Los logs originales se conservan íntegros y sus seguimientos
+quedan separados de los cambios B0-1/B0-2. El helper temporal se retiró; el
+inventario final vuelve a seis modificados y dos nuevos. DB/contenedores/red
+test retirados por el runner, sin cambios de desarrollo/remotos/Git de escritura.
+
+**B0-1 RESOLVED / B0-2 RESOLVED localmente; GO WITH CONDITIONS para auditoría
+independiente focal B0.1.** Condiciones: revisar ambos cambios y las dos
+observaciones de verificación sin causa establecida; conservar A4 y los gates
+heredados de LC-2/LC-3/LC-5/LC-6/LC-8/LC-9/N-L3, sesión/RateLimiter y runtime.
+La lectura íntegra del informe original B0 y su hash quedan registrados en
+`audit-source.sha256` y doc39 §22. No se amplía el alcance a A4, ancestros ni
+generadores. C1.1-B operativo, N-1/409/Blade/T51, DELETE con snapshots/carreras
+y bypass por ancestros permanecen fuera de este bloque. Sin cambios de políticas,
+c3, backfill, reparación, purga, despliegue ni operación remota.

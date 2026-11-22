@@ -55,6 +55,7 @@ final class CompetitionDestructiveTransaction
         $committing = false;
         $outcome = 'rollback_unconfirmed';
         $failure = null;
+        $operationFailures = [];
         $code = null;
         $cleanupFailures = [];
         $rollbackFailure = null;
@@ -158,11 +159,16 @@ final class CompetitionDestructiveTransaction
             }
             $outcome = $commitAcknowledged ? 'committed' : ($committing && ! $rolledBack ? 'commit_uncertain' : ($rolledBack ? 'rolled_back' : 'rollback_unconfirmed'));
             $operationException = $unit->compensatedOperationFailure() ?? $exception;
+            $operationFailures = [$operationException];
+            if ($exception !== $operationException) {
+                $operationFailures[] = $exception;
+            }
             $failure = $operationException;
             if ($committing || ! $rolledBack || $code !== null || $unit->integrityFailure() !== null) {
                 $failure = new CompetitionTransactionFailureException(
                     $outcome,
                     $code, $operationException, databaseErrorSource: $databaseErrorSource,
+                    operationFailures: $operationFailures,
                 );
             }
         } finally {
@@ -192,7 +198,7 @@ final class CompetitionDestructiveTransaction
             $diagnosticCause = $failure ?? ($cleanupFailures !== [] ? reset($cleanupFailures) : ($compensationFailures[0]['exception'] ?? $rollbackFailure));
             throw new CompetitionTransactionFailureException(
                 $outcome, $code, $diagnosticCause,
-                $cleanupFailures, $compensationFailures, $rollbackFailure, $databaseErrorSource,
+                $cleanupFailures, $compensationFailures, $rollbackFailure, $databaseErrorSource, $operationFailures,
             );
         }
         if ($failure !== null) {

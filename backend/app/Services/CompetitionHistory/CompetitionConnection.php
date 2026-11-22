@@ -8,7 +8,9 @@ use Illuminate\Database\MariaDbConnection;
 use Illuminate\Database\QueryException;
 use LogicException;
 use PDO;
+use PDOStatement;
 use Throwable;
+use WeakMap;
 
 /** A single-use connection. SQL failure poisons the entire E6 unit, even if caught. */
 final class CompetitionConnection extends MariaDbConnection
@@ -22,6 +24,9 @@ final class CompetitionConnection extends MariaDbConnection
     private ?Throwable $failure = null;
 
     private ?QueryException $databaseFailure = null;
+
+    /** @var WeakMap<Throwable, bool>|null */
+    private ?WeakMap $preparationFailures = null;
 
     private ?Throwable $compensatedOperationFailure = null;
 
@@ -94,6 +99,20 @@ final class CompetitionConnection extends MariaDbConnection
         return $this->compensatedOperationFailure;
     }
 
+    protected function prepared(PDOStatement $statement)
+    {
+        try {
+            return parent::prepared($statement);
+        } catch (Throwable $exception) {
+            // Laravel dispatches StatementPrepared here, inside runQueryCallback.
+            // A failure crossing this hook (including a bare PDOException) does
+            // not establish that the pinned PDO executed/rolled back a statement.
+            $this->preparationFailures ??= new WeakMap;
+            $this->preparationFailures[$exception] = true;
+            throw $exception;
+        }
+    }
+
     protected function runQueryCallback($query, $bindings, Closure $callback)
     {
         try {
@@ -103,7 +122,8 @@ final class CompetitionConnection extends MariaDbConnection
             // Hooks/listeners and nested external exceptions may also throw a
             // QueryException, even bearing this connection's name and errno.
             if ($this->protecting && $this->getRawPdo() === $this->pinned
-                && $exception->getPrevious() instanceof \PDOException) {
+                && $exception->getPrevious() instanceof \PDOException
+                && ! isset($this->preparationFailures[$exception->getPrevious()])) {
                 $this->databaseFailure ??= $exception;
             }
             throw $exception;

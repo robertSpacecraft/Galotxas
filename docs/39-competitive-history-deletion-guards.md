@@ -2614,3 +2614,185 @@ anteriores. A3 sólo recibe la conservación de causa inseparable de A1; el mane
 global Laravel permanece intacto. C1.1-B operacional, N-1/T51 y los ensayos de
 DELETE/concurrencia destructiva no están implementados ni activos. Este bloque
 termina en A1/A2; no concede GO de integración ni de despliegue.
+
+## 22. E6-C1.1-B0.1 — Procedencia en StatementPrepared y excepciones distintas
+
+**Sólo B0-1/B0-2, sin integración operacional.** Baseline Git real:
+`develop @ 3520f51b61eb504ea7a0745e75edcfe44f7c2256`, índice y árbol limpios.
+E6-A, E6-B, C1.0, C1.1-A y B0 están en su ascendencia. B0 está commiteado en ese
+HEAD. El usuario facilitó durante el bloque el informe completo
+`galotxas_E6-C1.1-B0_auditoria_independiente_20261122.md`, leído íntegramente;
+SHA-256 `e9dc429883a95583f1ec08e7595a3dac0c9db84b10c1d41adfe51d545397a8fa`.
+Audita el árbol B0 antes de su commit (base 577c02c), ahora contenido en el
+baseline commiteado 3520f51. Sus §§4/6 confirman B0-1/B0-2; §7 mantiene A3 resuelto
+en la salida raíz y A4 pendiente, y §13 conserva los gates operacionales.
+Este apartado precisa y supersede las garantías insuficientes de §21 en esos
+puntos, conservando su evidencia histórica. No implementa C1.1-B operacional,
+N-1 HTTP/Blade ni ningún borrado nuevo.
+
+### 22.1 B0-1 — Preparación no equivale a procedencia SQL
+
+Se inspeccionó **Laravel 12.69.0** instalado:
+`Connection::select/selectResultSets/cursor/prepared/runQueryCallback` y
+`QueryException::__construct`. `prepared()` configura el fetch mode y despacha
+`StatementPrepared` **dentro** del callback de consulta. `runQueryCallback`
+intercepta Exception y la envuelve en una nueva QueryException. Esta clase
+**hereda de PDOException** y copia errorInfo de su causa PDOException; por ello
+un listener que lance QueryException o un PDOException directo puede producir
+un envoltorio con 1213 indistinguible por tipo/código/nombre de un fallo PDO.
+La condición B0 de «causa PDOException dentro de runQueryCallback» no bastaba.
+
+`CompetitionConnection::prepared` añade una frontera local: si el hook de
+preparación propaga un Throwable, registra **su identidad** en un WeakMap y lo
+relanza sin sustituirlo. Cuando Laravel envuelve ese mismo objeto,
+`runQueryCallback` excluye ese origen de `databaseFailure`. El mapa no mantiene
+vivas excepciones que ya no se usen, no guarda estado global y pertenece sólo
+a la Connection temporal. Se conserva el pin PDO y la marca de protección.
+No se atribuye SQL por nombre de conexión, por texto ni por errno 1213 aislado.
+Excluir sólo QueryException de la causa PDO no cubriría el PDOException directo
+que un listener puede lanzar; la frontera por identidad cubre ambos casos.
+
+La exclusión es deliberadamente conservadora para cualquier fallo que atraviese
+`prepared`, incluido un fallo de configuración del statement: no equivale a
+prueba de ejecución/rollback del statement por MariaDB. La preparación PDO que
+ocurre antes de entrar en ese hook y la ejecución posterior conservan su
+atribución cuando satisfacen la frontera E6 existente. Una preparación y un
+listener correctos no invalidan consultas posteriores. Actualizar Laravel o
+admitir wrappers/custom requiere revisar estas fronteras; no se promete
+procedencia universal para callbacks o PDO externos prohibidos al caller.
+
+La invalidación de integridad de `run` sigue siendo irreversible aunque el
+caller capture el error; escritura, COMMIT y retorno normal no recuperan la
+unidad. El coordinador sigue intentando rollback legítimo si PDO informa raíz
+activa. Un ACK permite `rolled_back`; un 1213 del listener sin ACK no permite
+inferirlo y conserva `rollback_unconfirmed` o `commit_uncertain` según la fase.
+Un COMMIT reconocido permanece `committed`. No se cambian las reglas de ACK,
+no se hace replay, reconexión ni recuperación especulativa.
+
+**Listeners reales:** búsqueda en app/bootstrap/routes/providers sin registros
+StatementPrepared y comprobación del dispatcher de la aplicación arrancada:
+**0 listeners**, incluidos comodines resueltos. La prueba añade listeners sólo
+a un dispatcher clonado para la Connection temporal y los retira en finally;
+verifica identidad/listeners del owner y ejecuta otra unidad sana. No se altera
+el registro global de eventos ni se atribuyen los listeners inyectados a la app.
+La ausencia local no acredita configuración de extensiones remotas.
+
+### 22.2 B0-2 — Causa original y salida posterior accesibles
+
+El selector B0 `compensatedOperationFailure() ?? $exception` mantenía la causa
+original de una compensación anidada, pero podía ocultar una excepción distinta
+que el caller lanzase después. Se conserva el `previous` anterior por
+compatibilidad y se añade un argumento opcional al mismo contrato tipado:
+**`operationFailures: list<Throwable>`**.
+
+El coordinador recoge, antes de crear sus envoltorios, la causa original y luego
+la excepción que abandona la raíz, si es un objeto distinto. La comparación es
+por identidad; relanzar el mismo objeto produce una sola entrada. Si la segunda
+excepción ya envuelve la primera, se conservan sus identidades y cadena existente,
+sin duplicar entradas ni alterar `previous`. No se conectan artificialmente
+las dos cadenas, no se mutan las excepciones y no se incluye el nuevo envoltorio
+dentro de su propia lista. Los consumidores anteriores siguen viendo el mismo
+contrato/causa y los nuevos pueden inspeccionar ambas excepciones en orden.
+
+`compensationFailures`, `rollbackFailure` y `cleanupFailures` siguen separados,
+conservan sus objetos y no se usan como sustitutos de la excepción posterior.
+Los envoltorios finales transportan la misma lista de operación sin volver a
+insertar sus envoltorios internos. Si sólo falla cleanup después de una operación
+correcta, la lista de operación está vacía. Un rollback reconocido sigue
+`rolled_back`; añadir diagnóstico no lo vuelve incierto. No se repite ninguna
+transacción, callback ni compensación. La lista no pretende registrar toda
+excepción intermedia capturada dentro de código de aplicación que no sale de
+las fronteras observadas.
+
+### 22.3 Pruebas y evidencia de procedencia
+
+- `CompetitionStatementPreparedAttributionTest`: QueryException construida con
+  nombre `mariadb` y causa PDOException/1213, PDOException directo/1213 y
+  QueryException obtenida de **otra conexión real** mediante SIGNAL controlado.
+  Cada variante se lanza desde StatementPrepared con raíz activa, COMMIT raw,
+  rollback raw o KILL inyectados. Se comprueban envoltorio Laravel, identidad de
+  causa, origen unattributed, latch, rechazo de continuación, callbacks, limpieza
+  de listeners y persistencia desde PDO independiente. SIGNAL externo no es un
+  deadlock InnoDB ni evidencia sobre E6; los límites raw son inyecciones prohibidas
+  al caller. No se prueba pérdida de red durante COMMIT.
+- Un SELECT FOR UPDATE bloqueado produce **1205 InnoDB real** después de que un
+  listener StatementPrepared correcto se haya ejecutado. Conserva e6_connection,
+  rollback reconocido y cero persistencia parcial observada independientemente.
+- La regresión mantiene los **1213 reales** de dos procesos y 1205 reales de
+  CompetitionNestedTransactionTest con su atribución correcta, además de los
+  casos externos y de ACK del bloque B0. La lectura diagnóstica después de 1213
+  sigue refrescando PDO; no se elimina la limitación LC-3.
+- `CompetitionOperationExceptionsTest`: compensación anidada fallida seguida de
+  excepción de aplicación distinta, con/sin cleanup fallido, y con KILL real del
+  harness. Comprueba ambas identidades y causas, orden, separación de los tres
+  canales diagnósticos, deduplicación al relanzar y cadenas acíclicas. Una segunda
+  excepción que envuelve la primera conserva ambas. DB observada independientemente;
+  compensaciones una vez y unidad posterior sana. KILL se retira fuera de la
+  unidad fallida; no hay reconexión E6 automática.
+
+### 22.4 Inventario y gates conservados
+
+Ocho archivos, **seis modificados y dos nuevos**:
+
+- [CompetitionConnection.php](../backend/app/Services/CompetitionHistory/CompetitionConnection.php).
+- [CompetitionDestructiveTransaction.php](../backend/app/Services/CompetitionHistory/CompetitionDestructiveTransaction.php).
+- [CompetitionTransactionFailureException.php](../backend/app/Exceptions/CompetitionTransactionFailureException.php).
+- [CompetitionStatementPreparedAttributionTest.php](../backend/tests/Feature/CompetitionStatementPreparedAttributionTest.php) — nuevo.
+- [CompetitionOperationExceptionsTest.php](../backend/tests/Feature/CompetitionOperationExceptionsTest.php) — nuevo.
+- [05-testing.md](05-testing.md).
+- [39-competitive-history-deletion-guards.md](39-competitive-history-deletion-guards.md).
+- [CURRENT_STATE.md](CURRENT_STATE.md).
+
+Comandos, logs completos, exit codes, hashes y resultados:
+[testing B0.1](05-testing.md#g03-e6-c11-b01--procedencia-y-diagnóstico-final).
+Se conserva el runner oficial plano a 256 MB sobre MariaDB 11.4 desechable.
+Sin cambios del manager de transacciones, release, servicios de borrado,
+controllers/rutas, generadores, Stage 2, SQL/schema/migraciones, digests o rankings.
+Frontend/knowledge revisados sin impacto: no cambia API ni contenido editorial.
+
+A4 sigue LOW/NIT; LC-2/LC-3/LC-5/LC-6/N-L3 y los gates de listeners nuevos,
+sesión/wrappers y runtime remoto permanecen. P1/P2 y N-1 A APPROVED, políticas
+finales DE-1/DR-1/DE-2/DM-2/DM-3 PENDING, manifest protegido por ADR-063. Evaluador
+tri-state sin HTTP. No hay conformidad operacional C1.1, integración N-1/T51,
+c3, backfill, reparación, purga, Git de escritura ni operaciones remotas. El
+runner completo conserva sus pruebas destructivas históricas en DB temporal;
+no se añade ni ejecuta un borrado operacional/ad hoc nuevo. La auditoría §13
+mantiene para C1.1-B el mapping por outcome/campos, N-1/T51/negociación SPA,
+404 bajo lock, DELETE con snapshots DB/media y carreras D01/D02. El bypass
+por ancestros CASCADE y D07/D09 siguen fuera de ese bloque, sin modificarlos aquí.
+
+Foco final: **343 PASS / 4.763 aserciones, 53,33 s, exit 0**, MariaDB
+**11.4.10-MariaDB-ubu2404**, 256 MB. Pint/lint de cinco PHP y diff-check PASS.
+Comparación exhaustiva contra el baseline: **1.574 archivos fuera de la lista
+autorizada idénticos**, incluidos los 51 protegidos y ADR-062/063 (doc07 completo).
+Los cinco PHP conservan sus hashes de la ejecución focal.
+
+**Incidencia de verificación conservada:** la primera suite completa dio un fallo
+de restauración del harness protegido tras KILL: GET_LOCK B2.c2 no disponible,
+**1 fallo / 3.593 PASS, 271,88 s, exit 2**. No se observó el propietario del lock
+ni se estableció la causa raíz; no se presenta como fallo ambiental demostrado.
+Sus seis variantes pasan después aisladas (**6 / 126, 1,79 s, exit 0**), con
+fuentes/configuración protegidas intactas. El PASS no elimina la observación;
+seguimiento y logs en testing B0.1, junto a la repetición completa separada.
+
+La segunda suite completa conservó otro fallo, con el harness ya en PASS:
+**1 fallo / 3.593 PASS, 272,11 s, exit 1**. Una aserción de
+ResultRevisionRegenerationFailureTest encontró `1451` en todo el HTML; el log
+abreviado no localiza la coincidencia. No se afirma que sea una coincidencia
+inocua ni una fuga demostrada: causa sin establecer. Las cuatro variantes pasan
+al revalidarse con captura temporal (**4 / 63, 1,18 s, exit 0**), sin coincidencias
+en las respuestas nuevas. El helper diagnóstico se retiró y ninguna suite
+completa lo usa. Tests/controllers/generadores intactos; evidencia y límites en
+testing B0.1. Ambos fallos originales permanecen como observaciones separadas.
+
+**Aceptación final B0.1:** suite backend plana **3.594 PASS / 30.490 aserciones,
+276,53 s, exit 0**, límite original **256 MB**, sin bootstrap auxiliar. Los tests
+que fallaron en los dos intentos anteriores pasan esta vez, sin cambiar ningún
+PHP ni configuración; ambas observaciones y su incertidumbre permanecen en el
+registro de testing. Stack temporal retirado, HEAD e índice intactos.
+
+**B0-1 RESOLVED / B0-2 RESOLVED localmente. GO WITH CONDITIONS para auditoría
+independiente focal**, condicionada a revisar el diff y el seguimiento de las dos
+incidencias de verificación sin causa establecida, además de conservar los gates
+anteriores. No es GO operacional C1.1-B, N-1/T51, ancestros/generadores ni remotos.
+Este bloque termina exclusivamente en B0-1/B0-2.

@@ -19,6 +19,8 @@ final class CompetitionTransactionFailureException extends RuntimeException
         public readonly ?Throwable $rollbackFailure = null,
         /** e6_connection or unattributed; an errno alone never proves rollback. */
         public readonly ?string $databaseErrorSource = null,
+        /** @var list<Throwable> Original operation cause, then distinct root exit exception. */
+        public readonly array $operationFailures = [],
     ) {
         parent::__construct('La unidad transaccional de competición no se ha completado.', previous: $previous);
     }

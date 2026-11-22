@@ -294,20 +294,27 @@ D01/D02, restricciones LC-8/LC-9, ventanas de listeners y puntos de integración
 siguen en [doc39 §20](39-competitive-history-deletion-guards.md#20-e6-c11-a--prerrequisitos-finales-y-auditoría-del-caller-de-categoría).
 La revisión posterior detectó A1/A2; la evidencia C1.1-A no los daba por resueltos.
 
-**G0.3 E6-C1.1-B0 — remediación focal A1/A2 implementada localmente, pendiente de
-auditoría independiente y sin commit.** Compensaciones afterRollBack fallidas
-se conservan todas en diagnóstico estructurado, con causa original, orden y
-sin repetición; no cambian el outcome DB. El 1213 externo conserva errno/origen
-sin convertirse en prueba de rollback E6. Sólo evidencia atribuida a consulta
-PDO protegida puede sustentar esa inferencia; rollback no reconocido permanece
-incierto. A3 requiere conservación local de la causa anidada como parte de A1;
-A4 sigue LOW/NIT sin modificar release. Contrato, restricciones, inventario y
-resultados en [doc39 §21](39-competitive-history-deletion-guards.md#21-e6-c11-b0--diagnóstico-de-compensación-y-atribución-del-rollback)
-y [testing B0](05-testing.md#g03-e6-c11-b0--remediación-focal-a1a2).
-A1/A2 RESOLVED localmente; **GO WITH CONDITIONS para auditoría focal B0**.
-MariaDB 11.4.10: foco **324 / 4.289**, backend completo **3.575 / 30.016**, ambos
-exit 0, runner plano 256 MB; Pint/lint/diff-check PASS, 51 protegidos y ADR-062/063
-intactos. Los límites y gates de integración previos permanecen abiertos.
+**G0.3 E6-C1.1-B0 está commiteado** en
+`3520f51b61eb504ea7a0745e75edcfe44f7c2256`, sobre C1.1-A. Contrato y evidencia
+histórica A1/A2: [doc39 §21](39-competitive-history-deletion-guards.md#21-e6-c11-b0--diagnóstico-de-compensación-y-atribución-del-rollback).
+
+**G0.3 E6-C1.1-B0.1 — correcciones B0-1/B0-2 implementadas localmente, pendientes
+de auditoría independiente y sin commit.** Los fallos que cruzan prepared/
+StatementPrepared no acreditan un fallo PDO E6 por tener tipo/código SQL;
+se excluyen por identidad y conservan invalidación y outcome conservador.
+El error tipado mantiene previous y añade operationFailures, con la causa
+original y la salida posterior distinta, ordenadas y sin duplicación.
+Compensación/rollback/cleanup permanecen separados. Informe final independiente
+B0 facilitado por el usuario y leído íntegramente; hash/alcance en doc39 §22.
+Contrato, inventario, límites y evidencia:
+[doc39 §22](39-competitive-history-deletion-guards.md#22-e6-c11-b01--procedencia-en-statementprepared-y-excepciones-distintas)
+y [testing B0.1](05-testing.md#g03-e6-c11-b01--procedencia-y-diagnóstico-final).
+B0-1/B0-2 RESOLVED localmente; **GO WITH CONDITIONS para auditoría focal**.
+MariaDB 11.4.10: foco **343 / 4.763** y backend final **3.594 / 30.490**, exit 0,
+256 MB; Pint/lint/diff-check y 51 protegidos/ADR-062/063 PASS. Dos intentos
+completos previos tuvieron fallos distintos (lock del harness y aserción HTML
+1451), revalidados después sin cambiar fuentes; causas no establecidas y logs
+conservados en testing/doc39. No se presentan como incidencias corregidas.
 
 **C1.1-B/C/D y E6-C1 operacional NO implementados ni activos.** El servicio
 recomendado sigue siendo `OfficialResultProtectedDeletionService::deleteCategory`;
@@ -321,7 +328,7 @@ sin HTTP; DE-1/DR-1/DE-2 finales y DM-2/DM-3 PENDING. Manifest protegido por
 ADR-063 y DM-2 hard prerequisite de c3. c2/c2b Stage 1 requieren despliegue previo
 específicamente autorizado antes de E6 remoto. Sin cambios de controllers,
 servicios de borrado, generadores, schema, rankings, frontend/knowledge ni remotos.
-Este bloque termina en C1.1-B0/A1-A2; Git permanece bajo control del usuario.
+Este bloque termina en C1.1-B0.1/B0-1-B0-2; Git permanece bajo control del usuario.
 
 Secuencia: c1 contrato → c2 esquema sólo de procedencia → c2b persistencia de
 revisiones/writer/protección de regeneración → c3 genesis/generación/
