@@ -39,9 +39,11 @@ class OfficialResultProtectedDeletionService
     public function deleteCategory(Category $category): void
     {
         $entered = false;
+        $rootInvoked = false;
         try {
             $this->categoryPrerequisites->assertSupported();
             $scope = CompetitionDestructionScope::category((int) $category->id);
+            $rootInvoked = true;
             $this->categoryTransaction->run(function (CompetitionTransactionContext $tx) use ($scope, &$entered): void {
                 $entered = true;
                 $locked = Category::query()->lockForUpdate()->findOrFail($scope->id);
@@ -53,10 +55,13 @@ class OfficialResultProtectedDeletionService
                 }
                 $tx->assertEvidence($evidence, $scope);
                 $this->deleteAndCleanup($locked, [$locked->image_path]);
-            });
+            }, reportPreflightFailure: true);
         } catch (CategoryDeletionConflictException|OfficialResultMutationBlockedException|OfficialResultHistoryDeletionBlockedException|ModelNotFoundException|CompetitionTransactionFailureException $exception) {
             throw $exception;
         } catch (Throwable $exception) {
+            if (! $rootInvoked) {
+                throw CompetitionTransactionFailureException::beforeStart($exception);
+            }
             // E6 propagates ordinary application errors only after an ACKed
             // rollback. Errors before entering its callback establish no ACK.
             $code = null;

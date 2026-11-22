@@ -12,6 +12,7 @@ use App\Services\OfficialResultProtectedDeletionService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use SplObjectStorage;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -19,6 +20,8 @@ use Throwable;
 /** Local D01/D02 adapter; negotiation and other deletion endpoints stay unchanged. */
 final class CategoryDeletionResponse
 {
+    public const NOT_STARTED = 'El borrado no se ha iniciado. No se han realizado cambios en esta operación.';
+
     public const ROLLED_BACK = 'No se pudo eliminar la categoría. Los cambios de base de datos se han revertido.';
 
     public const ROLLBACK_UNCONFIRMED = 'No se ha podido confirmar la reversión de la operación. Requiere revisión administrativa. No repitas el borrado.';
@@ -31,14 +34,20 @@ final class CategoryDeletionResponse
     {
         try {
             $deletions->deleteCategory($category);
+            if ($request->hasSession()) {
+                $request->session()->forget('category_deletion_diagnostic');
+            }
 
             return null;
         } catch (CategoryDeletionConflictException|OfficialResultMutationBlockedException|OfficialResultHistoryDeletionBlockedException $conflict) {
             return $this->failure($request, $category, $conflict->getMessage(), 409);
         } catch (CompetitionTransactionFailureException $failure) {
+            $operational = ['code' => 'category_deletion_failed', 'outcome' => $failure->outcome,
+                'incident_id' => (string) Str::uuid(), 'retryable' => false];
             // Diagnostic collections are independent. Never unwrap a domain
             // cause if another operation, compensation or restoration also failed.
             $diagnostics = [
+                'incident_id' => $operational['incident_id'],
                 'category_id' => $category->id,
                 'outcome' => $failure->outcome,
                 'databaseError' => $failure->databaseError,
@@ -73,13 +82,14 @@ final class CategoryDeletionResponse
                 }
             }
             $message = match ($failure->outcome) {
+                'not_started' => self::NOT_STARTED,
                 'committed' => self::COMMITTED,
                 'rolled_back' => self::ROLLED_BACK,
                 'commit_uncertain' => self::COMMIT_UNCERTAIN,
                 default => self::ROLLBACK_UNCONFIRMED,
             };
 
-            return $this->failure($request, $category, $message, 500);
+            return $this->failure($request, $category, $message, 500, $operational);
         }
     }
 
@@ -106,16 +116,25 @@ final class CategoryDeletionResponse
         return $value;
     }
 
-    private function failure(Request $request, Category $category, string $message, int $status): Response
+    private function failure(Request $request, Category $category, string $message, int $status, ?array $operational = null): Response
     {
         if ($request->expectsJson()) {
-            return response()->json(['message' => $message, 'data' => null], $status);
+            return response()->json(['message' => $message, 'data' => null,
+                ...($operational === null ? [] : ['error' => $operational])], $status);
         }
 
         // The referring category page may no longer exist after a COMMIT.
         $response = redirect()->route('admin.championships.categories', $category->championship_id);
         if ($request->hasSession()) {
             $response->setSession($request->session());
+        }
+
+        if ($operational !== null) {
+            $response->with('category_deletion_diagnostic', $operational);
+            $response->headers->set('X-Galotxas-Deletion-Outcome', $operational['outcome']);
+            $response->headers->set('X-Galotxas-Incident-Id', $operational['incident_id']);
+        } elseif ($request->hasSession()) {
+            $request->session()->forget('category_deletion_diagnostic');
         }
 
         return $response->with('error', $message);

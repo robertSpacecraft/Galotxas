@@ -452,7 +452,7 @@ class CompetitionImageTest extends TestCase
                 } catch (RuntimeException $exception) {
                     if ($table === 'categories' && $operation === 'delete') {
                         $this->assertInstanceOf(CompetitionTransactionFailureException::class, $exception);
-                        $this->assertSame('rollback_unconfirmed', $exception->outcome); // Unreviewed deleting listener rejected before E6.
+                        $this->assertSame('not_started', $exception->outcome); // Unreviewed deleting listener rejected before E6.
                     } else {
                         $this->assertStringStartsWith('forced ', $exception->getMessage());
                     }
@@ -562,7 +562,7 @@ class CompetitionImageTest extends TestCase
                 } catch (RuntimeException $exception) {
                     if ($table === 'categories' && $operation === 'delete') {
                         $this->assertInstanceOf(CompetitionTransactionFailureException::class, $exception);
-                        $this->assertSame('rollback_unconfirmed', $exception->outcome);
+                        $this->assertSame('not_started', $exception->outcome);
                     } else {
                         $this->assertStringStartsWith('No se pudo ', $exception->getMessage());
                     }

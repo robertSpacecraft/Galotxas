@@ -24,35 +24,47 @@ final class CompetitionDestructiveTransaction
         }
     }
 
-    /** @param Closure(CompetitionTransactionContext): mixed $operation */
-    public function run(Closure $operation): mixed
+    /**
+     * @param  Closure(CompetitionTransactionContext): mixed  $operation
+     * @param  bool  $reportPreflightFailure  Opt-in typed entry diagnostics; legacy preflight exceptions remain unchanged.
+     */
+    public function run(Closure $operation, bool $reportPreflightFailure = false): mixed
     {
-        $owner = DB::connection();
-        if ($owner->getDriverName() !== 'mariadb') {
-            throw new LogicException('Se requiere MariaDB.');
+        try {
+            $owner = DB::connection();
+            if ($owner->getDriverName() !== 'mariadb') {
+                throw new LogicException('Se requiere MariaDB.');
+            }
+            $pdo = ReadCommittedSession::capture($owner, true, 'La operación requiere una transacción raíz propia.');
+            $originalTransactions = app('db.transactions');
+            if ($originalTransactions->getPendingTransactions()->contains('connection', $owner->getName())
+                || $originalTransactions->getCommittedTransactions()->contains('connection', $owner->getName())) {
+                throw new LogicException('El estado transaccional global de la conexión no es compatible.');
+            }
+            $flags = $pdo->query('SELECT @@foreign_key_checks AS fk, @@check_constraint_checks AS ck')->fetch(\PDO::FETCH_ASSOC);
+            if ((int) $flags['fk'] !== 1 || (int) $flags['ck'] !== 1) {
+                throw new LogicException('Se requieren las restricciones de integridad activas.');
+            }
+            // Scope both the facade/container and Eloquent's resolver. Hydrated
+            // models retain the original connection name, so a default-only alias
+            // would leave a reconnect/replay path through the old Connection.
+            // Opaque identity retained only by the coordinator, never by the callback.
+            $lifecycleOwner = new \stdClass;
+            $unit = CompetitionConnection::from($owner, $lifecycleOwner);
+            $manager = new CompetitionTransactionsManager;
+            $originalDatabase = DB::getFacadeRoot();
+            $originalResolver = Model::getConnectionResolver();
+            $database = new CompetitionDatabaseManager($unit);
+        } catch (Throwable $exception) {
+            if ($reportPreflightFailure) {
+                throw CompetitionTransactionFailureException::beforeStart($exception);
+            }
+            throw $exception;
         }
-        $pdo = ReadCommittedSession::capture($owner, true, 'La operación requiere una transacción raíz propia.');
-        $originalTransactions = app('db.transactions');
-        if ($originalTransactions->getPendingTransactions()->contains('connection', $owner->getName())
-            || $originalTransactions->getCommittedTransactions()->contains('connection', $owner->getName())) {
-            throw new LogicException('El estado transaccional global de la conexión no es compatible.');
-        }
-        $flags = $pdo->query('SELECT @@foreign_key_checks AS fk, @@check_constraint_checks AS ck')->fetch(\PDO::FETCH_ASSOC);
-        if ((int) $flags['fk'] !== 1 || (int) $flags['ck'] !== 1) {
-            throw new LogicException('Se requieren las restricciones de integridad activas.');
-        }
-        // Scope both the facade/container and Eloquent's resolver. Hydrated
-        // models retain the original connection name, so a default-only alias
-        // would leave a reconnect/replay path through the old Connection.
-        // Opaque identity retained only by the coordinator, never by the callback.
-        $lifecycleOwner = new \stdClass;
-        $unit = CompetitionConnection::from($owner, $lifecycleOwner);
-        $manager = new CompetitionTransactionsManager;
-        $originalDatabase = DB::getFacadeRoot();
-        $originalResolver = Model::getConnectionResolver();
-        $database = new CompetitionDatabaseManager($unit);
         $context = null;
         $committing = false;
+        $establishmentAttempted = false;
+        $operationEntered = false;
         $outcome = 'rollback_unconfirmed';
         $failure = null;
         $operationFailures = [];
@@ -62,6 +74,10 @@ final class CompetitionDestructiveTransaction
         $databaseErrorSource = null;
         try {
             $id = (int) $pdo->query('SELECT CONNECTION_ID()')->fetchColumn();
+            // From the first mutable framework binding onward, external hooks
+            // could execute work. Only the preceding read-only preparation can
+            // establish not_started; an absent PDO transaction alone cannot.
+            $establishmentAttempted = true;
             app()->instance('db.transactions', $manager);
             $unit->setTransactionManager($manager);
             $unit->setReadPdo($pdo);
@@ -91,6 +107,7 @@ final class CompetitionDestructiveTransaction
             $context = new CompetitionTransactionContext($unit, $owner, $pdo, $id, $this);
             $this->activeContext = $context;
             $context->assertActive();
+            $operationEntered = true;
             $result = $operation($context);
             $context->assertActive();
             // The evidence lease ends before commit listeners/callbacks can
@@ -158,13 +175,16 @@ final class CompetitionDestructiveTransaction
                 $manager->discard($unit->getName());
             }
             $outcome = $commitAcknowledged ? 'committed' : ($committing && ! $rolledBack ? 'commit_uncertain' : ($rolledBack ? 'rolled_back' : 'rollback_unconfirmed'));
+            if ($reportPreflightFailure && ! $establishmentAttempted && ! $rolledBack && $rollbackFailure === null) {
+                $outcome = 'not_started';
+            }
             $operationException = $unit->compensatedOperationFailure() ?? $exception;
             $operationFailures = [$operationException];
             if ($exception !== $operationException) {
                 $operationFailures[] = $exception;
             }
             $failure = $operationException;
-            if ($committing || ! $rolledBack || $code !== null || $unit->integrityFailure() !== null) {
+            if (($reportPreflightFailure && ! $operationEntered) || $committing || ! $rolledBack || $code !== null || $unit->integrityFailure() !== null) {
                 $failure = new CompetitionTransactionFailureException(
                     $outcome,
                     $code, $operationException, databaseErrorSource: $databaseErrorSource,

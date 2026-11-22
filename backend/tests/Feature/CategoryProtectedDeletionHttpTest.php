@@ -242,7 +242,7 @@ class CategoryProtectedDeletionHttpTest extends TestCase
         $this->app->instance(OfficialResultProtectedDeletionService::class, $service);
         Log::spy();
         $this->deleteJson('/api/v1/admin/categories/'.$category->id)
-            ->assertStatus(500)->assertExactJson(['message' => $message, 'data' => null])
+            ->assertStatus(500)->assertJson(['message' => $message, 'data' => null, 'error' => ['outcome' => $outcome, 'retryable' => false]])
             ->assertDontSee('SQLSTATE')->assertDontSee('1451')->assertDontSee('secret_table')->assertDontSee('private_constraint');
         Log::shouldHaveReceived('error')->once()->withArgs(function ($label, $context) use ($failure): bool {
             foreach (['outcome', 'databaseError', 'databaseErrorSource', 'operationFailures',
@@ -282,7 +282,7 @@ class CategoryProtectedDeletionHttpTest extends TestCase
         $originalLog = ini_set('error_log', $log);
         try {
             $this->deleteJson('/api/v1/admin/categories/'.$category->id)->assertStatus(500)
-                ->assertExactJson(['message' => CategoryDeletionResponse::COMMITTED, 'data' => null])
+                ->assertJson(['message' => CategoryDeletionResponse::COMMITTED, 'data' => null, 'error' => ['outcome' => 'committed', 'retryable' => false]])
                 ->assertDontSee('secret logging');
             $diagnostics = file_get_contents($log);
             $this->assertStringContainsString('"outcome":"committed"', $diagnostics);
@@ -310,7 +310,7 @@ class CategoryProtectedDeletionHttpTest extends TestCase
             DB::connection()->setPdo($pdo)->setReadPdo($pdo);
             try {
                 $this->deleteJson('/api/v1/admin/categories/'.$category->id)->assertStatus(500)
-                    ->assertExactJson(['message' => $fault === 'rollback' ? CategoryDeletionResponse::ROLLED_BACK : CategoryDeletionResponse::COMMIT_UNCERTAIN, 'data' => null]);
+                    ->assertJson(['message' => $fault === 'rollback' ? CategoryDeletionResponse::ROLLED_BACK : CategoryDeletionResponse::COMMIT_UNCERTAIN, 'data' => null, 'error' => ['outcome' => $fault === 'rollback' ? 'rolled_back' : 'commit_uncertain']]);
             } finally {
                 DB::connection()->setPdo($original)->setReadPdo($original);
             }
@@ -334,7 +334,7 @@ class CategoryProtectedDeletionHttpTest extends TestCase
         $this->app->instance(ResponsiveMediaStorage::class, $media);
         Sanctum::actingAs(User::factory()->admin()->create());
         $this->deleteJson('/api/v1/admin/categories/'.$category->id)->assertStatus(500)
-            ->assertExactJson(['message' => CategoryDeletionResponse::COMMITTED, 'data' => null]);
+            ->assertJson(['message' => CategoryDeletionResponse::COMMITTED, 'data' => null, 'error' => ['outcome' => 'committed', 'retryable' => false]]);
         $observer = new PDO('mysql:host=test-db;dbname=galotxas_testing', 'galotxas_test', 'galotxas_test');
         $this->assertSame(0, (int) $observer->query('SELECT COUNT(*) FROM categories WHERE id='.(int) $category->id)->fetchColumn());
         Storage::disk('media_local')->assertExists($key);

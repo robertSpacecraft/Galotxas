@@ -305,31 +305,40 @@ B0-1/B0-2 y evidencia histórica:
 Los seguimientos advisory-lock del harness y HTML 1451 continúan sin causa
 establecida; no se cambian sus tests protegidos ni se declaran corregidos.
 
-**G0.3 E6-C1.1-B — integración local del borrado directo de categoría**, pendiente
-de auditoría independiente y commit del usuario. D01/D02 comparten
-`OfficialResultProtectedDeletionService::deleteCategory`: raíz E6 propia RC,
-locks/guard oficial/lector/evaluador/DELETE/media en una unidad. N-1 A para
-DE-1/DR-1: 409 JSON `{message,data:null}` o error Blade visible, cero cambios;
-DE-2 no se aplica a pagos que sobreviven por SET NULL en categoría, y queda
-pendiente con ancestros. Mensajes técnicos según outcome/diagnóstico, sin SQL
-ni retry. Contratos, inventario y gates:
-[doc39 §23](39-competitive-history-deletion-guards.md#23-e6-c11-b--integración-local-del-borrado-directo-de-categoría)
-y [testing C1.1-B](05-testing.md#g03-e6-c11-b--borrado-directo-de-categoría).
+**G0.3 E6-C1.1-B está commiteado** en
+`1c4fdd5908386f2df05952aca2a69c9cd42bbdf7`, baseline limpio C1.1-C; GO WITH
+CONDITIONS independiente para commit local comunicado por el usuario.
+Contrato/evidencia histórica: [doc39 §23](39-competitive-history-deletion-guards.md#23-e6-c11-b--integración-local-del-borrado-directo-de-categoría).
 
-Verificación local MariaDB 11.4.10: foco **822 / 9.865** y suite backend plana
-**3.662 / 30.927**, exit 0, 256 MB; Pint/lint/diff-check e integridad 51/51 y
-ADR-062/063 PASS. **GO WITH CONDITIONS para auditoría independiente directa**,
-sin cerrar los seguimientos advisory-lock/HTML 1451.
+**G0.3 E6-C1.1-C — implementado localmente, pendiente de auditoría independiente
+y commit del usuario.** B-L1: not_started distingue preflight conocido de
+establecimiento incierto, sin cambiar API previa por defecto ni los cuatro
+outcomes anteriores. B-L2: error técnico JSON aditivo con outcome/incident_id/
+retryable=false; 409/204 intactos y diagnóstico Blade correlacionado. B-L3:
+hidratación E6 observada sólo Category/CategoryOfficialResult; check existente.
+84 carreras reales (servicios/FK, ambos órdenes y Blade/API), más reproducción
+HTTP separada de **M-1 MEDIUM abierto**: reporte perdedor recibe 500 en vez de
+404, sin persistencia parcial. El usuario reservó su corrección compartida para
+un bloque posterior a la auditoría C1.1-C; **no se ha implementado ni resuelto**.
+Contratos, matriz, writers/consumidores afectados e inventario:
+[doc39 §24](39-competitive-history-deletion-guards.md#24-e6-c11-c--concurrencia-destructiva-directa-y-diagnóstico-operacional)
+y [testing C1.1-C](05-testing.md#g03-e6-c11-c--concurrencia-destructiva-y-diagnóstico-operacional).
+
+Verificación MariaDB 11.4.10 / 256 MB: foco E6/Stage 2 **923 / 13.627**,
+revalidación final directa **169 / 4.282** y backend completo plano
+**3.763 / 34.730**, exit 0. Pint/lint/diff-check e integridad 51/51 y ADR PASS.
+**GO WITH CONDITIONS para auditoría C1.1-C local**; M-1 MEDIUM y fiabilidad
+advisory-lock/HTML 1451 continúan abiertos, sin pérdida de integridad observada.
 
 **LOCAL ONLY / NOT DEPLOYABLE. E6-C1.1 no se declara completo.** Sólo D01/D02;
 bypasses de deleteChampionship/deleteSeason y Cup deletion/regeneration siguen
-fuera de este bloque. Matriz destructiva D01/D02 completa pendiente de C1.1-C;
+fuera de este bloque. Matriz C1.1-C directa documentada, con M-1 y casos no implementados/futuros explícitos;
 C1.1-D/C1.2/C2/D/E/c3 no activados. LC-2/LC-3/LC-5/LC-6/LC-8/LC-9/N-L3 y A4
 conservan sus límites. P1/P2/N-1 A APPROVED; políticas finales DE-1/DR-1/DE-2 y
 DM-2/DM-3 PENDING. Manifest protegido por ADR-063; DM-2 es hard prerequisite
 de c3. Stage 2, SQL/migraciones, 51 protegidos, ADR-062/063, rankings y generadores
 se preservan. c2/c2b Stage 1 exigen despliegue previamente autorizado antes de
-E6 remoto. Este bloque termina en C1.1-B, sin remotos/despliegue ni Git de escritura.
+E6 remoto. Este bloque termina en C1.1-C, sin remotos/despliegue ni Git de escritura.
 
 Secuencia: c1 contrato → c2 esquema sólo de procedencia → c2b persistencia de
 revisiones/writer/protección de regeneración → c3 genesis/generación/

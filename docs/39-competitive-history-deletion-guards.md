@@ -2996,3 +2996,290 @@ backfill/repair/purge/archive ni remotos. P1/P2/N-1 A y ADR-062/063 intactos.
 Frontend/knowledge revisados: no existe consumidor de borrado administrativo en
 React; se conserva el esquema API y se añade conflicto al flujo Blade existente,
 sin contenido editorial nuevo ni cambios en esas capas. Git sólo lectura.
+
+## 24. E6-C1.1-C — Concurrencia destructiva directa y diagnóstico operacional
+
+**LOCAL ONLY / NOT DEPLOYABLE. Sólo C1.1-C.** Baseline real verificado:
+`develop @ 1c4fdd5908386f2df05952aca2a69c9cd42bbdf7`, commit C1.1-B,
+índice/árbol inicialmente limpios. E6-A/B/C1.0/C1.1-A/B0/B0.1 en ascendencia.
+El GO WITH CONDITIONS independiente de B fue comunicado por el usuario para
+commit local; no autoriza operación remota ni cierre del E6 completo.
+
+### 24.1 B-L1 — Entrada conocida frente a resultado incierto
+
+**RESOLVED localmente.** `CompetitionTransactionFailureException` conserva su
+constructor y todos los campos anteriores; añade la factoría beforeStart y el
+outcome **not_started**, sin jerarquía paralela. La raíz ofrece el argumento
+opcional `reportPreflightFailure=false`: los llamadores previos conservan sus
+excepciones de preflight originales. Sólo deleteCategory opta por el diagnóstico
+tipado de entrada. No se modifica el manager global de Laravel.
+
+Prerrequisitos de aplicación rechazados antes de invocar la raíz, raíz ambient,
+registros globales obsoletos y fallo de conexión/capacidad en preparación
+conocida read-only se informan not_started. No se revierte ni limpia la
+transacción/los registros del llamador; los tests verifican su conservación.
+No equivale a afirmar que un intento anterior o una transacción ajena carezca
+de efectos: **la unidad destructiva solicitada no se ha iniciado**. N-L3 sigue
+exigiendo diagnóstico del proceso/operación anterior fuera de la unidad rechazada.
+
+La marca de establecimiento se activa antes del primer binding mutable del
+framework, no sólo antes de PDO::beginTransaction. Desde ahí, un hook puede haber
+hecho trabajo: PDO inactivo por sí solo no acredita not_started. Fallo antes del
+BEGIN físico dentro de ese establecimiento puede quedar rollback_unconfirmed;
+BEGIN físico seguido de fallo y ACK de rollback queda rolled_back. Un test del
+núcleo inyecta un hook prohibido que escribe en autocommit y lanza: el observador
+ve la escritura y el outcome sigue rollback_unconfirmed, **nunca not_started**.
+El caller de categoría rechaza ese hook antes de ejecutarlo.
+
+COMMIT confirmado, rollback confirmado, rollback no confirmado y COMMIT incierto
+conservan su clasificación, atribución y diagnósticos. Las excepciones ordinarias
+anteriores al callback se tipan con el resultado real del coordinador cuando se
+opta por el nuevo contrato. Tras entrar en callback, las denegaciones y ausencia
+ordinarias conservan sus tipos; no se convierten a fallos de preflight.
+Error después de DELETE, rollback fallido, ACK perdido y fallo post-ACK se
+revalidan con el servicio/HTTP reales y PDO observador independiente.
+
+El administrador recibe para not_started: «El borrado no se ha iniciado. No se
+han realizado cambios en esta operación.» No se le presenta como un borrado
+completado cuyo resultado hay que investigar. No hay retry, reconnect ni replay.
+
+### 24.2 B-L2 — Extensión aditiva local del error técnico
+
+**RESOLVED localmente.** Se inspeccionó ApiResponse: base message/data y errors
+opcional de validación; no existía código operacional de esta mutación. No se
+renombra ni retira ningún campo, no cambia data, ningún 409 ni el 204 vacío.
+Sólo las respuestas técnicas JSON pertinentes del borrado directo (HTTP 500)
+añaden:
+
+```json
+{
+  "message": "<mensaje administrativo controlado>",
+  "data": null,
+  "error": {
+    "code": "category_deletion_failed",
+    "outcome": "commit_uncertain",
+    "incident_id": "<UUID por respuesta>",
+    "retryable": false
+  }
+}
+```
+
+outcome tiene las cinco semánticas estables: not_started, committed,
+commit_uncertain, rolled_back, rollback_unconfirmed. El código identifica la
+operación; el outcome identifica el estado. No se parsean mensajes. Se conserva
+el texto específico de cada estado de B, incluidos «No repitas el borrado» tras
+COMMIT confirmado con fallo posterior o resultado incierto. not_started usa el
+texto de §24.1. Los clientes deben atender el estado estructurado, sin inferir
+reversión de un HTTP 500 ni repetir automáticamente.
+
+Blade mantiene redirect/error visible y sin success; incorpora flash
+category_deletion_diagnostic con ese mismo objeto y headers
+`X-Galotxas-Deletion-Outcome` / `X-Galotxas-Incident-Id` para lectura estructurada
+sin cambiar vistas. El diagnóstico de una respuesta anterior se retira en éxito
+o conflicto de dominio. SPA seleccionado/negociación fuera de SPA permanecen
+iguales. UUID correlaciona respuesta y log, que conserva databaseErrorSource,
+operationFailures, compensationFailures, rollbackFailure y cleanupFailures por
+separado, además de outcome/databaseError/exception. También llega al fallback
+PHP si falla el logger. Nada de SQL/constraints/excepciones se envía al cliente.
+
+Extensión compatible: los consumidores de message/data mantienen sus campos;
+React no tiene un consumidor de borrado administrativo directo. La revisión de
+api/client.js confirma que los 409/500 no se repiten: sólo existe la renovación
+CSRF 419 previa a la mutación, ajena a este bloque. No se modifican frontend,
+knowledge, rutas, controllers ni el handler global de excepciones.
+
+### 24.3 Matriz REAL — 84 carreras y una reproducción separada M-1
+
+Dos procesos/PDO distintos por caso, servicio real o endpoint DELETE real,
+readiness/start/holding/release explícitos, plazos limitados y finally. La pausa
+se introduce **después** de un statement PDO real mediante instrumentación de
+test, no por listeners de aplicación. INNODB_LOCK_WAITS con thread IDs, tabla,
+índice, modo y query acredita el orden; el polling no se usa como prueba temporal.
+Cada worker conserva orden SQL, BEGIN/COMMIT/ROLLBACK, estado físico/counters al
+salir, registros globales, snapshot previo al COMMIT y llamadas reales a media.
+El observador independiente lee antes de release y después de ambos finales.
+Los logs íntegros se enlazan en testing C1.1-C.
+
+Cada fila de la tabla se ejecuta en **writer primero y DELETE primero**, y por
+**API y Blade** (cuatro casos por operación):
+
+| Operación real | Writer primero | DELETE primero |
+| --- | --- | --- |
+| MatchResultReportService::submitReport | Reporte/revisión comprometidos; DELETE 409 DENY, hechos intactos | DELETE permitido; writer aborta antes de DML por categoría ausente (M-1) |
+| MatchResultService::updateFromAdmin con resultado | Revisión comprometida; DELETE 409 DENY | DELETE permitido; writer aborta antes de DML (M-1) |
+| Reset real de resultado | Dos revisiones, marcador NULL; DELETE 409 DENY | Historia inicial impide DELETE; reset posterior conserva ambas revisiones |
+| CategoryEntryWithdrawalService::confirm | Retirada/causa/revisión reales; DELETE 409 DENY | DELETE permitido; confirm aborta antes de DML (M-1); no API de retirada inventada |
+| MatchRescheduleRequestService::submitRequest | Submitted comprometida; DELETE 409 DEFER | DELETE permitido; solicitud aborta antes de DML (M-1) |
+| MatchRescheduleRequestService::confirmRequest | Validated comprometida; DELETE 409 DENY | Submitted inicial provoca 409 DEFER; confirm posterior valida sin destruir historia |
+| OfficializeLeagueResultService::officialize | Agregado oficial completo; guard oficial prioritario 409 | Liga jugada ya bloquea DELETE; oficialización posterior persiste |
+| OfficializeCupResultService::officialize | Agregado Cup completo; guard prioritario 409 | Liga/Copa jugadas bloquean DELETE; oficialización posterior persiste |
+| GenerateLeagueScheduleService::generate | Fixtures reales sin uso; DELETE permitido P2 | DELETE permitido; generador rechaza campeonato sin categorías, raíz Championship todavía presente |
+| Regeneración League con generate | Fixtures sin uso reemplazadas; DELETE permitido P2 | Igual; sin calendario parcial |
+| GenerateCupService::generateSemifinals con liga jugada | Nueva Copa; DELETE 409 por historia de Liga | DELETE 409; Copa posterior persiste |
+| Regeneración de semifinales sin uso, liga jugada | Reemplazo Cup real; DELETE 409 por Liga | DELETE 409; reemplazo posterior persiste |
+| GenerateCupService::generateFinals | Semifinales jugadas/revisiones; DELETE 409 | DELETE 409; final/tercer puesto posteriores persisten |
+| Semifinales Cup preparatorias, ranking a cero | El generador actual admite cuatro entradas sin resultados; DELETE permitido P2 | DELETE permitido; generador aborta por ausencia (M-1) |
+| Regeneración Cup preparatoria sin uso | Reemplazo real; DELETE permitido P2 | DELETE permitido; generador aborta por ausencia (M-1) |
+| CategoryEntryService::ensureForPlayer con sus locks | Entrada preparatoria comprometida; DELETE permitido P1 | DELETE permitido; alta aborta por ausencia (M-1) |
+| CategoryRegistrationController::store | Inscripción/entry reales; DELETE permitido P1 | DELETE permitido; alta aborta por ausencia (M-1) |
+| CategoryTeamController::store | Equipo/miembros/entry reales; DELETE aplica SET NULL/CASCADE P1 | DELETE permitido; alta aborta por ausencia (M-1) |
+
+Son **72 carreras** de servicios/altas, sin simular sus mutaciones. Las fixtures
+deportivas iniciales pueden ser legacy SQL/factory; los writers competidores son
+los de producción. No se exige liga jugada donde el generador Cup actual no la
+exige: no se define ni cambia aquí una política de clasificación a cero.
+
+Otras **12 carreras** ejercitan UPDATE SQL transaccional real de las FK entrantes
+home_entry_id, away_entry_id y winner_entry_id de un partido de otra categoría,
+en ambos órdenes y ambos DELETE HTTP. Son pruebas físicas de integridad; **no**
+un supuesto endpoint deportivo que permita introducir referencias incoherentes.
+FK primero: DELETE detecta scope inconsistente, rollback confirmado y 500
+JSON/flash técnico, nunca DENY deportivo, y ambas categorías siguen íntegras.
+E6 primero (lock X de entries ya adquirido): FK espera y recibe **1452** tras
+DELETE confirmado; el partido/categoría ajenos y su FK previa sobreviven.
+En estas ejecuciones no se observó 1213 en esa carrera; la rama de victimización
+no se presenta como ejercitada. No se han perdido hechos protegidos.
+
+P1/P2 comprueban ausencia de hijos correspondientes y supervivencia de equipos,
+jugadores/usuarios, con SET NULL. En denegaciones, los snapshots posteriores
+coinciden con todas las filas capturadas antes del COMMIT del writer, incluidos
+revisiones, reportes, retirada, agregados oficiales y sus hijos. No se ejecuta
+DELETE ante DENY ni DEFER. Se verifica exactamente una raíz destructiva, cero
+replay y un único cleanup de la portada después del ACK; tras rechazo, ninguna
+llamada de cleanup. Los objetos son archivos locales reales compartidos entre
+procesos, sin limpiar un Storage fake desde el segundo worker.
+
+### 24.4 Orden categoría/partido y 1213/1205 reales
+
+La inversión potencial no existe en el camino de resultados inspeccionado:
+CompetitionWithdrawalGuard → OfficialResultMutationGuard::lockAndGuardMatch
+lee coordenadas **sin lock**, después toma Category/current official → Round X
+→ GameMatch X. La lectura inicial no es un lock de partido. El token del formulario
+es una transacción read-only anterior a la petición de escritura, no una
+transacción mutante que posea el match y espere Category. Los tests suministran
+el token real previo, igual que el consumidor administrativo.
+
+Los writers de resultados/reportes/reprogramación que esperan a E6 lo hacen en
+Category antes de cualquier match X; orden SQL e InnoDB lo verifican. No se
+reprodujo un deadlock categoría/partido con esos servicios reales y no se altera
+su lock ordering. No se fabrica un ciclo con locks ajenos para atribuírselo al
+servicio. Los 1213/1205 genuinos del núcleo E6 y sus savepoints se revalidan con
+las suites existentes: root rollback del victim, savepoint eliminado, continuación
+rechazada y observación independiente. Conservan la limitación LC-3 del SELECT
+diagnóstico que refresca el indicador PDO; no equivalen a una carrera DELETE
+con 1213 observada en esta matriz. Sin retry, reconnect o recovery nuevos.
+
+### 24.5 M-1 abierto — Excepción de ausencia del writer perdedor
+
+**MEDIUM, preexistente en §10.1/T44/C23, confirmado ahora; NO RESOLVED.**
+Cuando DELETE gana, report/admin/withdraw/request/ensure/register/team y Cup
+preparatoria pueden obtener `Illuminate\Support\ItemNotFoundException` de
+OfficialResultLockService::lockCategoryAndCurrentOfficialResults →
+Collection::firstOrFail. Se conservan las excepciones reales y las transacciones
+abortadas en los resultados de workers. Confirm/reset/oficialización con historia
+no pueden perder la categoría frente a un DELETE E6 permitido en sus estados
+válidos; no se atribuye a esos casos una ausencia no ejercitada. League dirigida
+a Championship existente sin categorías usa su ScheduleGenerationException;
+no se inventa un 404 de Championship.
+
+Reproducción independiente por **POST /api/v1/matches/{gameMatch}/submit-result**:
+binding mientras E6 posee Category; espera InnoDB del reporte; COMMIT del DELETE;
+respuesta real **HTTP 500** del reporte, cero reports/revisions persistidos y
+ningún éxito falso. El comportamiento requerido es ausencia tipada/404. El DELETE
+sigue devolviendo su 204 correcto. La reproducción se nombra como deuda conocida:
+la aserción del 500 **registra el defecto, no lo aprueba como contrato permanente**.
+
+Impacto: no se observó pérdida de integridad, persistencia parcial ni destrucción
+de historia. Sí afecta al contrato funcional de error de los consumidores:
+useMatchWorkflow captura el mensaje genérico, devuelve false y conserva el estado
+previo de partido/workflow; no diferencia la desaparición ni repite el POST.
+Los callers Blade sin catch apropiado también pueden tratarla como error técnico;
+la confirmación HTTP de este bloque es la del reporte, no todos esos endpoints.
+No basta prometer que cambiar 500 por 404 hará que el cliente borre su estado:
+el hook actual no ramifica por ese status. Revisar consumidores al definir el
+bloque posterior, sin alterar frontend aquí.
+
+El usuario **autorizó reservar un bloque independiente posterior a la auditoría
+C1.1-C**, manteniendo este helper y los contratos Stage 2 intactos. No autorizó
+implementar todavía la corrección. Remedio a estudiar: ausencia explícita del ID
+Category solicitado en el helper, ModelNotFoundException o tipo equivalente, y
+paso a 404 por los catches de consumidores/generadores que corresponda. No un
+mapping global de toda ItemNotFoundException. Ficheros candidatos de revisión:
+OfficialResultLockService, consumidores de OfficialResultMutationGuard/
+CategoryEntryService, catches de generación y endpoints de writers; alcance exacto
+se definirá tras auditoría. Revisión candidata concreta (sin modificar aquí):
+`backend/app/Services/OfficialResultLockService.php`,
+`OfficialResultMutationGuard.php`, `CompetitionWithdrawalGuard.php`,
+`CategoryEntryService.php`; callers
+`backend/app/Http/Controllers/Api/V1/MatchController.php`,
+`backend/app/Http/Controllers/Admin/GameMatchController.php`,
+`CategoryRegistrationController.php`, `CategoryTeamController.php`,
+`CategoryController.php` (generateCup) y
+`backend/app/Http/Controllers/Concerns/HandlesScheduleMutationErrors.php`.
+Los tres últimos nombres abreviados de controllers pertenecen al mismo directorio
+Admin. Son candidatos a estudiar, no una autorización para editarlos. El POST de
+reporte sí tiene HTTP real capturado; para otros callers se separa excepción real
+del servicio e inferencia por su catch/renderer. Los payloads deportivos/digests
+y las validaciones no se han demostrado incorrectos; el incumplimiento observado
+es el tipo/status de ausencia y su tratamiento funcional por el consumidor.
+Este camino de implementación queda detenido; las
+pruebas independientes continúan sin ocultar M-1. No se cambia ningún componente
+compartido/protegido para hacer verde la matriz.
+
+### 24.6 B-L3, límites y casos no acreditados
+
+El dispatcher observador de test registra la hidratación **real dentro de E6**
+en éxito y guard oficial: sólo Category y CategoryOfficialResult. El lector usa
+Query Builder/stdClass, incluso para Championship/Season; no se han añadido
+modelos operacionales dentro del callback. El prerequisite check actual de ambos
+modelos sigue siendo suficiente para este grafo, sin ampliación especulativa.
+Los listeners/hook de transacción/StatementPrepared no auditados se siguen
+rechazando antes de entrada; el único QueryExecuted admitido es el renderer de
+Laravel inspeccionado. La instrumentación PDO/MessageLogged de tests no registra
+listeners SQL/transaccionales de producción ni realiza mutaciones de dominio.
+
+No existe endpoint/servicio implementado de traslado de un equipo existente a
+otra categoría ni de nombramientos arbitrales que se haya encontrado en este
+grafo: store/destroy de CategoryTeamController y oficialización League/Cup son
+los caminos reales cubiertos. No se fabrica un servicio de reasignación.
+Manifest/observations c3 no tienen writer operacional; sus carreras futuras no
+se acreditan por generar fixtures actuales. Cup deletion por sí misma,
+championship/season deletion, todas las combinaciones multicategoría y ancestros
+siguen gates separados. No se implementan C1.1-D/C1.2/c3 ni DM-2/DM-3.
+
+Raw PDO/conexiones externas, control SQL manual, DDL/TRUNCATE, builders/conexiones
+capturados, helpers que recuperan SQL y continúan y referencias temporales de
+larga vida siguen prohibidos en el caller protegido. LC-2/LC-3/LC-5/LC-6/N-L3 y
+**A4 LOW/NIT** permanecen. El advisory-lock del harness y la aserción amplia HTML
+1451 siguen follow-ups de fiabilidad separados e intactos, sin causa establecida.
+P1/P2/N-1 A y tri-state intactos; políticas finales DE-1/DR-1/DE-2/DM-2/DM-3
+PENDING, manifest protegido ADR-063. No cambios SQL/migraciones/rankings/digests,
+Stage 2/writers/withdrawals/generadores, ancestros, rutas ni controllers.
+
+Verificación, inventario exacto y logs: [testing C1.1-C](05-testing.md#g03-e6-c11-c--concurrencia-destructiva-y-diagnóstico-operacional).
+No se declara E6-C1.1 completo ni desplegable. **M-1 continúa abierto** y el
+bloque compartido posterior requiere definir su alcance después de esta auditoría.
+
+
+### 24.7 Verificación y dictamen local
+
+Foco E6/Stage 2/media **923 PASS / 13.627 aserciones, 163,60 s, exit 0**;
+revalidación final matriz/diagnóstico/directos **169 PASS / 4.282 aserciones,
+50,27 s, exit 0**. Suite backend oficial **plana: 3.763 PASS / 34.730 aserciones,
+322,20 s, exit 0**, MariaDB 11.4.10, PHP 8.2.32 y **256 MB originales**.
+Fuentes de producción idénticas en ambos focos y suite; los últimos cambios del
+harness sólo añaden captura de evidencia/aserciones, con hashes de cada versión
+conservados. Pint --test/lint de 12 PHP, UTF-8/LF/diff-check PASS. Comparación
+exhaustiva de 1.579 archivos fuera de allowlist: **51/51 protegidos** y
+ADR-062/063 intactos, al igual que Stage 2, helper compartido M-1, withdrawals,
+generadores, SQL/migraciones y rankings/digests. Cuerpos de ancestros idénticos.
+
+**B-L1 RESOLVED / B-L2 RESOLVED localmente; B-L3 grafo auditado, sin nuevos modelos.**
+No pérdida de historia protegida ni persistencia parcial observada. M-1 sigue
+**MEDIUM abierto**, reservado por el usuario para un bloque posterior a esta
+auditoría. No BLOCKER/HIGH nuevo de integridad observado; A4 y LOW heredados
+permanecen, así como advisory-lock/HTML 1451 aunque sus pruebas pasen esta vez.
+**GO WITH CONDITIONS para auditoría independiente C1.1-C**, sujeto a revisar
+implementación/evidencia y conservar esos gates. No es GO operacional de E6,
+aceptación del 500 M-1 ni autorización de despliegue. **LOCAL ONLY / NOT DEPLOYABLE**.
+El bloque termina en C1.1-C, con HEAD/índice sin cambios y commit del usuario.

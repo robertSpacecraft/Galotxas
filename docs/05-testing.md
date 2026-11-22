@@ -6389,3 +6389,199 @@ conservar estos seguimientos, completar C1.1-C y cerrar bypasses de ancestros
 antes de cualquier habilitación remota autorizada. No es GO de despliegue.
 El bloque termina en C1.1-B, con 10 modificados/8 nuevos, índice sin cambios y
 HEAD en el baseline; commit exclusivamente del usuario.
+
+## G0.3 E6-C1.1-C — Concurrencia destructiva y diagnóstico operacional
+
+Baseline real `develop @ 1c4fdd5908386f2df05952aca2a69c9cd42bbdf7`, C1.1-B
+commiteado; preflight de árbol/índice limpios y ascendencia E6-A/B/C1.0/C1.1-A/
+B0/B0.1 PASS. **Sólo C1.1-C, LOCAL ONLY / NOT DEPLOYABLE**. Contratos, matriz y
+M-1 abierto en [doc39 §24](39-competitive-history-deletion-guards.md#24-e6-c11-c--concurrencia-destructiva-directa-y-diagnóstico-operacional).
+
+### Pruebas nuevas y límites de evidencia
+
+`CategoryDeletionDiagnosticsTest` separa siete fallos: prerequisitos, ambient,
+registros obsoletos, capacidad, conexión, fallo antes del BEGIN físico dentro del
+establecimiento y fallo después de BEGIN. Los primeros cinco acreditan
+not_started sin tocar trabajo/registros del llamador; los dos restantes conservan
+rollback_unconfirmed/rolled_back según ACK. Observador PDO independiente confirma
+filas. Un hook inyectado autocommitea y lanza antes del BEGIN: outcome incierto,
+no not_started. Ese hook está prohibido y el servicio de categoría lo rechaza.
+Se comprueba API anterior sin opt-in, los cinco estados operacionales, UUID/
+correlación con logs, campos JSON exactos del contrato técnico aditivo y Blade,
+prerrequisito HTTP real y grafo de hidratación E6 real (Category y
+CategoryOfficialResult solamente). No se amplía el check a modelos especulativos.
+
+`CategoryDestructiveWriterConcurrencyTest` ejecuta **84 carreras**: 18 operaciones
+reales × 2 órdenes × API/Blade (72), más las tres FK home/away/winner × 2 órdenes
+× API/Blade (12). Además conserva **una reproducción HTTP separada del M-1
+conocido**, que registra 500 como defecto abierto, no como respuesta aprobada.
+La tabla completa de métodos/casos está en doc39 §24.3. Incluye report,
+updateFromAdmin, reset, retirada, solicitud y confirmación real de reprogramación,
+oficialización League/Cup, generación y regeneración League, semifinales Cup con
+liga jugada y preparatoria, regeneración de ambas y finales Cup, ensureForPlayer,
+registro real y alta de equipo real desde sus controllers/servicios existentes.
+
+No se cambia el ranking: el generador actual de semifinales admite una tabla a
+cero con cuatro entradas. Por eso se ensayan separadamente esas fixtures sin
+historia y las que ya contienen Liga jugada. P2 permite borrar las primeras;
+las segundas bloquean por historia independientemente del nuevo trabajo Cup.
+Manifest sigue protegido y se revalida en los tests B; c3 carece de writer
+operacional y sus carreras no se acreditan aquí.
+
+`CategoryConcurrencyPdo` y `CategoryDestructiveRaceWorker` son instrumentación
+exclusiva de test sobre test-db/galotxas_testing. Ejecutan PDO/servicios reales,
+pausan después de locks físicos, usan readiness/start/holding/release y plazos
+acotados, y hacen cleanup en finally. No registran listeners SQL/transaccionales
+en producción para sincronizar. INNODB_LOCK_WAITS captura thread IDs, query,
+tabla, índice, modo y registro. Los polls no constituyen prueba de orden.
+Cada resultado incluye SQL en orden, BEGIN/COMMIT/ROLLBACK, estado PDO y nivel,
+registros pending/committed del manager, snapshot antes del COMMIT y llamadas a
+media. MessageLogged de test sólo captura diagnósticos después de la unidad;
+no escribe dominio. Filas iniciales/finales y resultados completos de workers
+quedan en el log crudo, con datos exclusivamente de fixtures desechables.
+
+Observador separado confirma invariantes tras ambos finales; en denegaciones
+compara íntegros los snapshots comprometidos del writer, incluidos agregados
+oficiales y sus hijos. En P1/P2 verifica hijos eliminados, teams SET NULL,
+supervivencia de miembros/jugadores/usuarios y solicitud/pago salvo suggestion.
+Media usa disco local real compartido entre procesos; exactamente un cleanup de
+la portada tras COMMIT de DELETE, cero tras DENY/DEFER/rollback. Se comprueba una
+sola raíz destructiva, ningún replay y cero registros transaccionales filtrados.
+Los tests C1.1-B conservan error después de DELETE, rollback fallido, ACK perdido,
+fallo post-ACK y Storage/diagnóstico independientes.
+
+Los 12 casos de FK usan UPDATE SQL transaccional verdadero como prueba física;
+no simulan un endpoint que permita cambiar un partido a entradas ajenas.
+Con referencia comprometida antes: scope inconsistente, técnico rolled_back,
+500 JSON/flash y todas las filas conservadas, databaseError/source NULL.
+Con E6 primero: **1452 real**, sin cambio parcial del partido ajeno. No hubo
+1213 en esas carreras. El ciclo sugerido match → category no existe en los
+writers actuales de resultado: coordenadas sin lock, Category → Round → Match.
+Se acredita el orden y la espera; no se altera el writer ni se fabrica un ciclo.
+Los 1213/1205 genuinos del núcleo heredado siguen en el foco y suite completa;
+no equivalen a un deadlock DELETE observado. LC-3 conserva su limitación de
+refresco diagnóstico de PDO.
+
+**M-1 MEDIUM abierto y reservado por el usuario para otro bloque posterior a
+la auditoría C1.1-C.** Writer perdedor: ItemNotFoundException del helper común;
+reproducción real POST submit-result tras DELETE API 204: **HTTP 500**, categoría
+ausente y cero reportes/revisiones parciales. Se conserva la excepción realmente
+reportada y su trace en el resultado de worker. Debe ser ausencia tipada/404.
+No se modifica OfficialResultLockService, el renderer global, writers ni sus
+consumidores para hacerlo pasar. La aserción del 500 registra la deuda y no la
+cierra ni rebaja pérdida de integridad a LOW: no se observó tal pérdida.
+Doc39 §24.5 identifica los writers afectados y la diferencia entre contratos
+DB y consumidores. React useMatchWorkflow devuelve false, conserva su estado y
+muestra error genérico; no reintenta 500. Corregir el status por sí solo no
+implementa una transición de UI por recurso desaparecido. No hay frontend nuevo.
+
+### Inventario exacto
+
+Modificados (11):
+
+1. `backend/app/Exceptions/CompetitionTransactionFailureException.php`
+2. `backend/app/Http/Responses/CategoryDeletionResponse.php`
+3. `backend/app/Services/CompetitionHistory/CompetitionDestructiveTransaction.php`
+4. `backend/app/Services/OfficialResultProtectedDeletionService.php`
+5. `backend/tests/Feature/CategoryProtectedDeletionHttpTest.php`
+6. `backend/tests/Feature/CategoryProtectedDeletionTest.php`
+7. `backend/tests/Feature/CompetitionImageTest.php`
+8. `backend/tests/Feature/ResponsiveUploadLifecycleTest.php`
+9. `docs/39-competitive-history-deletion-guards.md`
+10. `docs/05-testing.md`
+11. `docs/CURRENT_STATE.md`
+
+Nuevos (4):
+
+1. `backend/tests/Feature/CategoryDeletionDiagnosticsTest.php`
+2. `backend/tests/Feature/CategoryDestructiveWriterConcurrencyTest.php`
+3. `backend/tests/Support/CategoryConcurrencyPdo.php`
+4. `backend/tests/Support/CategoryDestructiveRaceWorker.php`
+
+Los cuatro tests anteriores sólo adaptan expectativas de preflight a not_started
+y permiten el campo técnico aditivo; los 409 conservan assertExactJson y se
+comprueba por separado la estructura exacta de los cinco errores técnicos.
+Sin modificar controllers/rutas, Stage 2, helpers compartidos, withdrawals,
+generadores, schema/migraciones, rankings/digests ni los tests protegidos de
+advisory-lock/1451. deleteChampionship/deleteSeason se comparan byte a byte.
+
+### Ejecuciones, logs y hashes
+
+Directorio local **`/tmp/galotxas-e6-c11c/`**: comandos exactos, stdout/stderr
+íntegros y exit por intento en `.command/.log/.exit`; baseline.json, manifiestos
+SHA-256 de PHP, verificación exhaustiva y metadatos del framework. MariaDB
+**11.4.10-MariaDB-ubu2404**, PHP **8.2.32**, **256M originales**, tmpfs desechable;
+runner oficial sin bootstrap auxiliar ni opciones de memoria.
+
+Se conservan intentos intermedios:
+
+| Intento | Resultado | Interpretación |
+| --- | --- | --- |
+| matrix-first | 4 fallos / 112 PASS / 1.571 aserciones, 30,60 s, exit 1 | Dos tests contaban como mutación el COMMIT read-only del formulario obtenido dentro del worker; dos usaban preview de retirada anterior al cambio de portada y el digest caducaba. No fue destrucción de retirada comprometida. |
+| withdraw-diagnostic | 2 fallos / 14 PASS / 156 aserciones, 2,52 s, exit 1 | Conserva diagnóstico anterior a corregir la preparación de tokens; B-L1/B-L2 pasan. |
+| matrix-second | 74 PASS / 1.576 aserciones, 31,31 s, exit 0 | Token administrativo real y preview válidos antes de competir; FK en ambos órdenes. |
+| matrix-final | 155 PASS / 2.375 aserciones, 43,23 s, exit 0 | Ampliación a regeneración/finales y C1.1-B; anterior a últimos casos preparatorios/M-1. |
+| focused-intermediate | 914 PASS / 12.165 aserciones, 158,59 s, exit 0 | Foco E6/Stage 2/media, anterior a ampliación final del harness. |
+| focused-stage2 | 923 PASS / 13.627 aserciones, 163,60 s, exit 0 | Matriz completa + B-L1/B-L2 + E6/Stage 2/media; fuentes de producción finales. |
+| focused | 169 PASS / 4.282 aserciones, 50,27 s, exit 0 | Revalidación final de los últimos registros/aserciones del harness y contratos directos, mismas fuentes de producción. |
+
+**Suite completa final oficial plana: 3.763 PASS / 34.730 aserciones,
+322,20 s, exit 0**, mismo límite 256 MB, sin filtros ni bootstrap auxiliar.
+Pint --test y lint de **12 PHP**, UTF-8/LF y diff-check PASS. Foco final y suite
+completa usan los mismos hashes PHP. El foco Stage 2 anterior difiere sólo en
+instrumentación/aserciones de los dos archivos de harness finales, sin cambio
+de producción. Logs full.command/.log/.exit, pint-check y lint; inventario final
+en final-inventory.json y comprobación en verification.json.
+
+Los **170 resultados de workers** de la matriz final incluyen 84 pares y el par
+M-1. Entre perdedores de servicios: 18 ItemNotFoundException, cuatro
+ScheduleGenerationException de League sin categorías y seis QueryException
+1452 de FK; se distinguen del reporte HTTP 500 con ItemNotFoundException real
+capturada por MessageLogged. No hubo 1213 en la nueva matriz. Los 1213 genuinos
+heredados sí pasan y conservan su límite LC-3; no se atribuyen al DELETE nuevo.
+No BLOCKER/HIGH nuevo observado en integridad; M-1 permanece **MEDIUM abierto**,
+no arreglado por estar documentado. Los tests del advisory-lock y HTML 1451
+pasan esta suite, sin cerrar sus seguimientos de fiabilidad ni modificar fuentes.
+
+No se modificaron writers ni se relajaron aserciones de conservación para
+resolver los primeros fallos. Se movieron tokens a su momento real anterior a
+la operación; luego se añadieron aserciones y trazabilidad. El foco Stage 2
+precede únicamente a cambios de instrumentación/aserciones de dos archivos de
+test; sus hashes se conservan en php-stage2-sha256.json. El foco final y suite
+plana usan php-under-test-sha256.json / php-full-sha256.json, comprobados otra vez
+al terminar. No se suman focos como si fueran tests distintos de la suite.
+
+Comandos de aceptación:
+
+```bash
+bash /tmp/galotxas-e6-c11c/focused-stage2.command
+bash /tmp/galotxas-e6-c11c/focused.command
+bash backend/scripts/run-tests.sh
+python3 /tmp/galotxas-e6-c11c/verify.py
+git diff --check
+```
+
+Integridad: comparación exhaustiva contra el HEAD real de **1.579 archivos fuera
+de allowlist**, incluyendo **51/51 protegidos**, todos los SQL/migraciones,
+Stage 2/writers/withdrawals/generadores, helper OfficialResultLockService,
+rankings/digests y doc07 íntegro. ADR-062/063 conservan SHA-256 de doc07
+`c2456dc8031b9a1cd97b2ba7ba480d77728c7ed873e49f2342c64d98d9a72953`.
+Índice/HEAD sin cambios. Sin Git de escritura ni remotos/despliegue.
+
+**Gates:** M-1 sigue MEDIUM sin resolver; bloque compartido posterior reservado,
+alcance exacto después de auditoría C1.1-C. A4 LOW/NIT y LC-2/LC-3/LC-5/LC-6/
+LC-8/LC-9/N-L3 permanecen. Advisory-lock del harness y aserción HTML 1451 quedan
+como seguimientos separados sin modificar ni declarar resuelta su fiabilidad.
+No se acredita traslado de equipos ni nombramientos arbitrales inexistentes,
+writes c3 de manifests/observations ni todas las combinaciones multicategoría.
+Ancestros/Cup deletion y gates propios de regeneración siguen separados;
+C1.1-D/C1.2/c3/DM-2/DM-3 fuera de alcance. **LOCAL ONLY / NOT DEPLOYABLE**.
+
+**GO WITH CONDITIONS para auditoría independiente C1.1-C local**: revisar B-L1/
+B-L2, evidencia/cobertura real y los casos expresamente no acreditados, conservar
+M-1 MEDIUM para el bloque posterior reservado por el usuario y mantener los LOW
+y follow-ups anteriores. No es aprobación de los 500 de M-1 ni autorización de
+despliegue. B-L1/B-L2 RESOLVED localmente; B-L3 grafo auditado sin nuevos modelos.
+E6-C1.1 no se declara completo. El bloque termina en C1.1-C; HEAD/índice intactos,
+11 modificados/4 nuevos sin preparar, commit del usuario. DB/contenedores/red
+test retirados por el runner; sin Git de escritura ni operación remota.

@@ -376,7 +376,7 @@ class CategoryProtectedDeletionTest extends TestCase
             app(OfficialResultProtectedDeletionService::class)->deleteCategory($category);
             $this->fail('Unreviewed hook was accepted');
         } catch (CompetitionTransactionFailureException $exception) {
-            $this->assertSame('rollback_unconfirmed', $exception->outcome);
+            $this->assertSame('not_started', $exception->outcome);
             $this->assertSame(0, $calls);
             $this->assertSame(1, $this->countObserved($this->observer(), 'categories', $category->id));
         } finally {

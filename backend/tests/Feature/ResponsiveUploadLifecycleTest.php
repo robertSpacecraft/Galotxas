@@ -293,7 +293,7 @@ class ResponsiveUploadLifecycleTest extends TestCase
                 $this->deleteEntity($stale);
                 $this->fail('Category deletion must reject an ambient transaction.');
             } catch (CompetitionTransactionFailureException $exception) {
-                $this->assertSame('rollback_unconfirmed', $exception->outcome);
+                $this->assertSame('not_started', $exception->outcome);
                 $this->assertObjects($objects, true);
                 $this->assertModelExists($stale);
             } finally {
@@ -368,7 +368,7 @@ class ResponsiveUploadLifecycleTest extends TestCase
                 } catch (RuntimeException $exception) {
                     if ($domain === 'category' && $operation === 'delete') {
                         $this->assertInstanceOf(CompetitionTransactionFailureException::class, $exception);
-                        $this->assertSame('rollback_unconfirmed', $exception->outcome);
+                        $this->assertSame('not_started', $exception->outcome);
                     } else {
                         $this->assertStringStartsWith('No se pudo ', $exception->getMessage());
                     }
@@ -473,7 +473,7 @@ class ResponsiveUploadLifecycleTest extends TestCase
                 $this->deleteEntity($entity);
                 $this->fail('Category deletion must reject an ambient transaction.');
             } catch (CompetitionTransactionFailureException $exception) {
-                $this->assertSame('rollback_unconfirmed', $exception->outcome);
+                $this->assertSame('not_started', $exception->outcome);
                 foreach ($objects as $set) {
                     $this->assertObjects($set, true);
                 }
