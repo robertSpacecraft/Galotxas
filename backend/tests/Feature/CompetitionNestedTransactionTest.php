@@ -144,6 +144,7 @@ class CompetitionNestedTransactionTest extends TestCase
             $this->fail('Invalidated root committed');
         } catch (CompetitionTransactionFailureException $exception) {
             $this->assertSame(1213, $exception->databaseError);
+            $this->assertSame('e6_connection', $exception->databaseErrorSource);
             $this->assertSame('rolled_back', $exception->outcome);
         } finally {
             if ($worker !== null) {
@@ -234,6 +235,7 @@ class CompetitionNestedTransactionTest extends TestCase
             $this->fail('Caught SQL failure committed');
         } catch (CompetitionTransactionFailureException $exception) {
             $this->assertSame($kind === 'timeout' ? 1205 : 1054, $exception->databaseError);
+            $this->assertSame('e6_connection', $exception->databaseErrorSource);
             $this->assertSame('rolled_back', $exception->outcome);
         } finally {
             $blocker->rollBack();

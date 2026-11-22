@@ -5948,3 +5948,104 @@ ensayos destructivos reales/concurrentes, lifecycle HTTP de sesión, configuraci
 runtime/remota y las limitaciones LC-2/LC-3/LC-5/LC-6/N-L3 de doc39. Las políticas
 P1/P2/N-1 aprobadas y DE-1/DR-1/DE-2/DM-2/DM-3 pendientes permanecen iguales.
 No hubo operaciones Git de escritura, cambio remoto ni despliegue.
+
+## G0.3 E6-C1.1-B0 — Remediación focal A1/A2
+
+Baseline real: **`develop @ 577c02cf7f07e30259fcf3fb6d274ac3fcff6c87`**, árbol e
+índice limpios; E6-C1.1-A commiteado, con C1.0 y E6-B en la ascendencia.
+Sólo A1/A2, pruebas focales/regresión y documentación. Contrato e interacciones
+A3/A4: [doc39 §21](39-competitive-history-deletion-guards.md#21-e6-c11-b0--diagnóstico-de-compensación-y-atribución-del-rollback).
+C1.1-B operacional, controllers/servicio de borrado/rutas y N-1 HTTP/Blade no se
+conectan en este bloque. Se revisa impacto frontend/knowledge: ninguno porque
+no cambia API, presentación, contenido ni reglas deportivas.
+
+### Casos y separación de evidencias
+
+| Cobertura | Evidencia |
+| --- | --- |
+| CompetitionRollbackDiagnosticsTest, matriz raíz | Tres callbacks ordenados: todos correctos, uno fallido o dos fallidos, cada caso con excepción ordinaria o SQL 1054 real. Lista completa, ubicación de callbacks, Throwable original y causa, outcome rolled_back, sin confundir fallo de compensación con rollback físico. Observador MariaDB independiente y Storage fake comprobados por separado. Unidad posterior sana sin replay. |
+| Compensación anidada/A3 | Dos callbacks hijo fallidos y uno raíz fallido, orden hijo→raíz; índices repetidos 0/1/0 en niveles 2/2/1 sin sobrescritura. Savepoint realmente revertido antes del fallo de compensación; la raíz se invalida y revierte. Causa de aplicación recuperada en la salida raíz sin alterar Laravel globalmente. |
+| Media/post-ACK | Lifecycle, preparación y storage real en disco fake; deleteSet real o fallo inyectado al nivel del servicio. Referencia DB revertida en ambos casos; set nuevo eliminado o conservado según compensación. Otra unidad no vuelve a compensar. Trabajo nuevo iniciado por callback post-COMMIT falla junto con su compensación: el COMMIT original conserva committed y su persistencia independiente. |
+| CompetitionRollbackAttributionTest, 10 variantes | QueryException construida con errorInfo 1213 y nombre mariadb, o DomainException con texto concurrente, frente a raíz activa, rollback raw, COMMIT raw, KILL y fallo en TransactionCommitting. LC-7 sigue invalidando; errno externo no prueba rollback. Root callbacks sólo después de rollback reconocido; no replay/reconexión. |
+| Hooks de consulta, 2 variantes | QueryException externa antes de ejecutar o en QueryExecuted después de escribir. Ambas quedan unattributed, aunque el nombre lógico sea mariadb; rollback real del coordinador y persistencia independiente. |
+| 1213/1205 reales | CompetitionNestedTransactionTest conserva dos procesos y barrera INNODB_LOCK_WAITS para 1213, lock externo/timeout para 1205; añade assert e6_connection. Excepción ordinaria y savepoints sanos conservados. |
+| Regresión | E6/LC-4, callbacks, lifetime, tri-state/evidencia, límites raíz; Stage 2, concurrencia, reports/withdrawals y media; harness de procedencia. Sin modificar los contratos Stage 2/media ni sus artefactos protegidos. |
+
+Servidor: **11.4.10-MariaDB-ubu2404**, imagen MariaDB 11.4 con tmpfs/red aislados
+del runner oficial. Límite original **256 MB**. No se usa bootstrap diagnóstico,
+argumento de memoria ni cambio de configuración. El runner completo ejecuta sus
+regresiones destructivas históricas exclusivamente en DB desechable; no se
+introduce ningún DELETE operacional/ad hoc.
+
+Los 1213/1205 de locks son fallos InnoDB reales. La matriz externa usa errores
+**construidos**: un errorInfo 1213 no demuestra un deadlock del servidor. KILL
+es SQL real del harness, pero la excepción externa asociada sigue siendo una
+inyección. COMMIT/ROLLBACK raw son inyecciones del estado físico, prohibidas al
+caller; no son pérdida de ACK por red. El diagnóstico raw tras 1213 real sigue
+refrescando el indicador PDO, conservando la limitación LC-3 sin atribuir cobertura
+nueva de su rama sin diagnóstico. No se prueba S3 ni atomicidad DB/storage.
+
+### Comandos y logs brutos
+
+Directorio efímero de esta ejecución: `/tmp/galotxas-e6-c11b0/`. Cada prueba
+conserva comando exacto, stdout/stderr íntegros y returncode en
+`.command/.log/.exit`. La documentación del repositorio registra los resultados
+canónicos; esos logs no sustituyen el contexto para un siguiente agente.
+
+```bash
+bash backend/scripts/run-tests.sh --filter='Competition(RollbackDiagnostics|RollbackAttribution|CleanupOutcome|ExternalConcurrency|NestedTransaction|RootBoundary|IntegrationPrerequisites|ServiceLifetime|Transaction|AfterCommit)Test|CompetitiveHistory|ResultRevision(Stage2|Concurrency)Test|ResponsiveMediaTransactionTest|LeagueProvenanceMigrationTest'
+bash backend/scripts/run-tests.sh
+python3 /tmp/galotxas-e6-c11b0/verify.py
+git diff --check
+```
+
+`focused-dev.command/.log/.exit`: **54 PASS / 1.267 aserciones, 4,66 s, exit 0**,
+antes de ampliar el caso anidado con fallo raíz e índices repetidos. No hubo
+fallos de pruebas en ese primer foco. El foco final incluye la ampliación y las
+suites completas de compatibilidad indicadas en el comando.
+
+`focused.command/.log/.exit`: **324 PASS / 4.289 aserciones, 50,50 s, exit 0**,
+sobre el PHP final. Incluye E6 y ResultRevisionStage2/Concurrency,
+ResponsiveMediaTransaction y LeagueProvenanceMigration completas sin cambios de
+sus contratos. Los tests existentes de CompetitionAfterCommit/ServiceLifetime
+sólo adaptan la salida de callback rollback fallido al contrato tipado A1, y
+CompetitionNestedTransaction añade la atribución explícita de los errores reales.
+
+Pint `--test` y lint sobre los **9 PHP** afectados, `git diff --check` e
+integridad: **PASS / exit 0**, logs `pint`, `lint`, `diff-check`, `integrity`, con
+sus comandos/exit. Pint de formato en `pint-fix*.log/.exit`.
+
+`verification.json` registra comparación byte a byte y SHA-256 contra
+`577c02cf7f07e30259fcf3fb6d274ac3fcff6c87`: **1.568 archivos fuera de la lista
+autorizada permanecen idénticos**, incluidos los **51 protegidos**, todo SQL,
+schema, migraciones/ejecutores/journal/config, oficiales/digests/snapshots/rankings,
+fixture v1, Stage 2/media, controllers, servicio de borrado, rutas y generadores.
+La comparación exhaustiva cubre los 51 sin reconstruir ni reducir su lista
+histórica. Doc07 completo conserva SHA-256
+`c2456dc8031b9a1cd97b2ba7ba480d77728c7ed873e49f2342c64d98d9a72953`:
+ADR-062/063 intactos. El verificador también comprueba HEAD/índice/rama,
+ascendencia, dos nuevos y lista exacta de diez modificados. UTF-8/LF, ausencia
+de espacios finales y enlaces locales nuevos: PASS.
+
+### Resultado final B0
+
+| Verificación | Resultado | Evidencia local |
+| --- | --- | --- |
+| Foco final E6/A1/A2 + Stage 2/concurrencia + media/harness | **324 PASS / 4.289 aserciones, 50,50 s, exit 0** | focused.command/.log/.exit |
+| Suite backend completa, runner plano | **3.575 PASS / 30.016 aserciones, 276,82 s, exit 0**, 256 MB | full.command/.log/.exit |
+| Runtime de la misma imagen, sin red ni volúmenes | **PHP 8.2.32, memory_limit=256M, exit 0** | runtime.command/.log/.exit |
+| Pint, lint nueve PHP, diff-check e integridad | **PASS / exit 0** | pint, lint, diff-check, integrity; verification.json |
+
+Los 12 archivos exactos se enumeran en doc39 §21.4; diez modificados y dos nuevos.
+`php-under-test-sha256.json` conserva los nueve PHP ensayados. El stack de pruebas
+se retiró al finalizar, sin cambiar infraestructura de desarrollo. HEAD e índice
+permanecen intactos, sin Git de escritura ni operaciones remotas.
+
+**A1 RESOLVED y A2 RESOLVED localmente; GO WITH CONDITIONS para auditoría
+independiente focal B0.** A3 se atiende sólo en la conservación local de causa
+necesaria para A1; A4 permanece LOW/NIT. No se cierran LC-2/LC-3/LC-5/LC-6/N-L3
+ni los gates HTTP/sesión, de concurrencia destructiva y runtime remoto. No hay
+promesa contra PDO/DDL prohibidos, corutinas ni pérdida real de ACK. Stage 2,
+writers, reportes, retiradas y media mantienen sus contratos y regresión PASS.
+C1.1-B operacional y N-1/409/Blade/T51 siguen pendientes, sin autorización de
+activación, c3, DM-2/DM-3, backfill, reparación, purga ni despliegue.

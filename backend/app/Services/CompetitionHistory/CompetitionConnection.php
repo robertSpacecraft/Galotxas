@@ -5,6 +5,7 @@ namespace App\Services\CompetitionHistory;
 use Closure;
 use Illuminate\Database\Connection;
 use Illuminate\Database\MariaDbConnection;
+use Illuminate\Database\QueryException;
 use LogicException;
 use PDO;
 use Throwable;
@@ -19,6 +20,10 @@ final class CompetitionConnection extends MariaDbConnection
     private bool $rollingBack = false;
 
     private ?Throwable $failure = null;
+
+    private ?QueryException $databaseFailure = null;
+
+    private ?Throwable $compensatedOperationFailure = null;
 
     private PDO $pinned;
 
@@ -77,6 +82,32 @@ final class CompetitionConnection extends MariaDbConnection
     public function integrityFailure(): ?Throwable
     {
         return $this->failure;
+    }
+
+    public function databaseFailure(): ?QueryException
+    {
+        return $this->databaseFailure;
+    }
+
+    public function compensatedOperationFailure(): ?Throwable
+    {
+        return $this->compensatedOperationFailure;
+    }
+
+    protected function runQueryCallback($query, $bindings, Closure $callback)
+    {
+        try {
+            return parent::runQueryCallback($query, $bindings, $callback);
+        } catch (QueryException $exception) {
+            // Only the actual PDO query boundary attributes a database failure.
+            // Hooks/listeners and nested external exceptions may also throw a
+            // QueryException, even bearing this connection's name and errno.
+            if ($this->protecting && $this->getRawPdo() === $this->pinned
+                && $exception->getPrevious() instanceof \PDOException) {
+                $this->databaseFailure ??= $exception;
+            }
+            throw $exception;
+        }
     }
 
     public function assertUsable(): void
@@ -189,7 +220,19 @@ final class CompetitionConnection extends MariaDbConnection
             $this->failure ??= $e;
         }
 
-        return parent::handleTransactionException($e, $currentAttempt, $maxAttempts);
+        $compensationsBefore = count($this->transactionsManager->compensationFailures());
+        try {
+            return parent::handleTransactionException($e, $currentAttempt, $maxAttempts);
+        } catch (Throwable $propagated) {
+            // Laravel's ordinary savepoint path can replace $e with a throwing
+            // compensation. Keep the operation cause separately for the root;
+            // the manager retains every callback failure without replaying it.
+            if ($this->protecting && $propagated !== $e
+                && count($this->transactionsManager->compensationFailures()) > $compensationsBefore) {
+                $this->compensatedOperationFailure ??= $e;
+            }
+            throw $propagated;
+        }
     }
 
     public function rollBack($toLevel = null)

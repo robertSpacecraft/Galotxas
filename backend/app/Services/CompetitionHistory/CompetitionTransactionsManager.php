@@ -13,6 +13,14 @@ final class CompetitionTransactionsManager extends DatabaseTransactionsManager
 
     private bool $retired = false;
 
+    /** @var list<array{connection: string, level: int, callback: int, exception: Throwable}> */
+    private array $compensationFailures = [];
+
+    public function compensationFailures(): array
+    {
+        return $this->compensationFailures;
+    }
+
     public function retire(): void
     {
         $this->retired = true;
@@ -99,10 +107,14 @@ final class CompetitionTransactionsManager extends DatabaseTransactionsManager
         }
         $failure = null;
         foreach ($records as $record) {
-            foreach ($record->getCallbacksForRollback() as $callback) {
+            foreach ($record->getCallbacksForRollback() as $index => $callback) {
                 try {
                     $callback();
                 } catch (Throwable $exception) {
+                    $this->compensationFailures[] = [
+                        'connection' => (string) $connection, 'level' => $record->level,
+                        'callback' => $index, 'exception' => $exception,
+                    ];
                     $failure ??= $exception;
                 }
             }

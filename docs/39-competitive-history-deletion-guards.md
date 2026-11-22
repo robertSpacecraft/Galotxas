@@ -2431,3 +2431,186 @@ Inventario exacto C1.1-A (9 modificados, 3 nuevos; `+` indica nuevo):
 - [05-testing.md](05-testing.md).
 - [39-competitive-history-deletion-guards.md](39-competitive-history-deletion-guards.md).
 - [CURRENT_STATE.md](CURRENT_STATE.md).
+
+## 21. E6-C1.1-B0 — Diagnóstico de compensación y atribución del rollback
+
+**Remediación focal A1/A2, sin integración operacional.** Preflight obtenido de
+Git: `develop @ 577c02cf7f07e30259fcf3fb6d274ac3fcff6c87`, índice y árbol limpios;
+E6-C1.1-A commiteado en ese HEAD, con E6-B y C1.0 en su ascendencia. La auditoría
+posterior de Claude identifica A1 (compensación perdida) y A2 (1213 externo
+confundido con evidencia E6). Este apartado complementa §20: conservar el outcome
+ante release fallido no acreditaba aún estas dos garantías. No se implementa
+C1.1-B operacional, ningún endpoint, N-1 HTTP/Blade ni borrado de categoría.
+
+### 21.1 A1 — Compensaciones fallidas conservadas
+
+El manager temporal E6 sigue desprendiendo registros **antes** de compensar,
+recorriendo los registros del nivel más profundo al padre y los callbacks de
+cada registro en su orden de registro. Intenta todos una sola vez y sigue
+propagando el primer fallo hacia Laravel; ahora conserva además **todos** los
+fallos en una lista ordenada. Cada entrada tiene `connection`, `level`, `callback`
+(índice del callback en su registro) y `exception` (Throwable original). Los
+índices se pueden repetir entre niveles sin sobrescribir diagnósticos. La lista
+pertenece a una sola unidad, no se borra al desprender registros y no habilita
+repetición ni mutación del manager retirado.
+
+El coordinador ya no descarta las excepciones de compensación. Sincroniza
+Connection y manager en pasos independientes; si el primero lanza, el segundo
+puede finalizar los registros restantes sin reproducir los ya desprendidos.
+Recoge la lista incluso si un caller capturó el fallo anidado. Después de un
+rollback PDO reconocido, el resultado sigue siendo `rolled_back`, aunque fallen
+una o varias compensaciones o una restauración. Una compensación de trabajo
+abierto por un callback después del ACK original tampoco cambia `committed`.
+
+Se amplía **la misma** `CompetitionTransactionFailureException`, manteniendo los
+argumentos previos y añadiendo parámetros opcionales:
+
+| Campo | Interpretación interna |
+| --- | --- |
+| `outcome` | Resultado DB autoritativo/conservador existente; nunca derivado del éxito de Storage. |
+| `databaseError` | Errno de la causa DB seleccionada; no prueba por sí solo que E6 fuera la víctima. |
+| `databaseErrorSource` | `e6_connection` sólo si se observó en la frontera PDO de consultas E6; `unattributed` si procede de otra cadena sin esa atribución; NULL si no hay errno. |
+| `compensationFailures` | Lista completa y ordenada de fallos afterRollBack, con ubicación y Throwable, separada de los fallos DB. |
+| `rollbackFailure` | Throwable de la tentativa física de rollback del coordinador, si lanza; no se usa para un fallo de media. NULL no equivale por sí solo a rollback reconocido. |
+| `cleanupFailures` | Fallos de sincronización/restauración/release; conserva el contrato LC-4 y los errores agrupados de release. |
+| `previous` | Excepción de operación completa, eventualmente bajo el envoltorio tipado existente; conserva identidad y cadena causal. Los fallos adicionales van en sus campos, sin sustituirla. |
+
+Si compensación y restauración son correctas, una excepción ordinaria raíz se
+propaga idéntica, como antes. Con compensación fallida se devuelve el contrato
+tipado incluso si la causa de operación era una RuntimeException ordinaria.
+No hay jerarquía de excepciones paralela, catch global, retry, reconexión ni
+reintento automático de compensación.
+
+**Media:** los ensayos con `ResponsiveMediaLifecycle` usan un set preparado y
+almacenado realmente en Storage fake, anidación/registro real de callbacks y
+una inyección explícita en `ResponsiveMediaStorage::deleteSet` para que el fallo
+alcance el callback. Sin inyección se elimina el set nuevo; con excepción
+inyectada se conserva, se diagnostica y no se repite la compensación. En ambos
+casos un PDO MariaDB independiente confirma la reversión de la referencia DB.
+No se altera el contrato best-effort de deleteSet que registra warnings por
+fallos de adaptador; esos fallos internos no se convierten en excepciones nuevas.
+No se acredita atomicidad DB/storage, recuperación automática ni comportamiento
+S3 por usar Storage fake.
+
+### 21.2 A2 — Atribución del 1213 separada de LC-7
+
+Laravel instalado sigue siendo 12.69.0. Se inspeccionó además
+`Connection::run/runQueryCallback`: los hooks beforeExecuting y el evento
+QueryExecuted están **fuera** del callback que ejecuta la consulta PDO. Capturar
+una QueryException en `run` no distingue esos orígenes. Tampoco bastan su
+connectionName, errorInfo, SQLSTATE ni mensaje: pueden proceder de otro adaptador.
+
+`CompetitionConnection` conserva ahora una referencia separada al primer error
+DB visto en `runQueryCallback`, sólo durante protección, con PDO idéntico al
+pin y una causa PDOException en la excepción que envuelve Laravel. Los errores
+de hooks/listeners y las excepciones externas de LC-7 conservan la invalidación
+irreversible, pero **no rellenan esa evidencia DB**. El manager sigue sin poder
+reproducir una transacción anidada. No se debilitan N-L1, M-C1, RC ni las
+comprobaciones de nivel, PDO, contexto y lifetimes.
+
+El coordinador intenta `rollBack()` sobre el PDO capturado si éste informa una
+transacción activa. Su ACK permite `rolled_back` incluso si la excepción era
+externa. Si PDO ya no informa transacción, la inferencia de rollback por 1213
+requiere `databaseErrorSource=e6_connection`; la mera marca de integridad LC-7
+no sirve. Un 1213 externo conserva su errno y Throwable con origen
+`unattributed`, sin afirmar que MariaDB revirtió E6.
+
+| Situación observada por el coordinador | Resultado y compensación raíz |
+| --- | --- |
+| Excepción externa, raíz E6 todavía activa y rollback PDO reconocido | `rolled_back`; compensar una vez. |
+| 1213 propio atribuido a consulta E6, PDO sin transacción tras el fallo InnoDB | `rolled_back` por evidencia del servidor atribuible; compensar una vez. |
+| Excepción externa, PDO sin transacción y sin ACK de finalización propia | `rollback_unconfirmed`; no inferir víctima InnoDB ni publicar compensación raíz por un 1213 ajeno. |
+| PDO no disponible o rollback que lanza sin resultado acreditado | `rollback_unconfirmed` antes de COMMIT, con `rollbackFailure`; no reconectar ni publicar compensación raíz confirmada. |
+| Fallo durante intento de COMMIT, sin ACK y sin rollback reconocido | `commit_uncertain`; no sustituirlo por rollback por código externo. |
+| COMMIT original reconocido, después falla trabajo/callback/compensación | `committed`; conservar diagnóstico separado, nunca repetir la operación original. |
+
+La etiqueta refleja lo que acredita la unidad, no información privilegiada del
+harness. Una prueba puede observar después que KILL revirtió las filas, o que
+un COMMIT raw inyectado las hizo durables; eso no autoriza al coordinador a
+inventar un ACK que no recibió. Los callbacks anidados ya invocados por la rama
+Laravel LC-7 no se repiten ni se confunden con una compensación raíz confirmada.
+
+### 21.3 Interacción A3/A4 y LOW conservados
+
+- **A3, LOW preexistente:** en la rama ordinaria de handleTransactionException,
+  un callback de rollback anidado puede sustituir la excepción de aplicación.
+  Preservarla resulta inseparable del requisito A1 de conservar la operación
+  original. La corrección local E6 detecta que al delegar a Laravel aparecieron
+  fallos nuevos de compensación y una excepción propagada distinta; retiene
+  aquella causa de operación para la salida raíz. La propagación inmediata de
+  Laravel al caller anidado permanece igual, y las compensaciones quedan en la
+  lista. No se modifica el framework ni su handling global; una excepción
+  ordinaria con savepoint/compensación correctos sigue sin invalidar la raíz.
+- **A4, NIT/LOW conservado:** `release()` usa `queue.<nombre>` y
+  `queue.connection` para un paso de binding; el nombre de driver `connection`
+  puede colisionar en el registro de errores. No se modifica ese helper en B0.
+  Los nuevos fallos de compensación usan una lista, no un mapa por nombre;
+  sus índices repetidos en niveles distintos no sobrescriben entradas.
+  `rollback_synchronization` y `rollback_records` son pasos separados de los
+  pasos de restauración LC-4. No se afirma haber corregido la colisión antigua.
+
+LC-2/LC-3, LC-5/LC-6 y N-L3 conservan los límites de §19/§20: ayudas que capturan
+SQL, diagnóstico PDO tras deadlock, wrappers previos/custom, sesión, registros
+obsoletos y corutinas. B0 no añade una promesa de recuperación de PDO después de
+1213 sin diagnóstico ni una prueba real de pérdida de ACK por red.
+
+### 21.4 Evidencia, inventario y salida
+
+Los tests nuevos separan compensación correcta, fallo único, múltiples fallos,
+fallo junto a SQL 1054 real, compensación anidada, media y trabajo post-ACK. La
+matriz de atribución usa QueryException 1213 construida (incluso con nombre
+`mariadb`) y DomainException concurrente con raíz activa, rollback raw, COMMIT
+raw, KILL CONNECTION y fallo en TransactionCommitting; añade errores externos
+en hooks antes/después de una consulta. Las manipulaciones raw son **inyecciones
+prohibidas a callers**, no funcionalidades nuevas. Persistencia verificada con
+observador MariaDB independiente, no inferida de Storage fake ni del mensaje.
+
+La regresión de `CompetitionNestedTransactionTest` conserva los 1213 reales de
+dos procesos y los 1205 reales por lock, y comprueba explícitamente atribución
+`e6_connection`. El 1213 real usa el diagnóstico PDO existente; su limitación
+LC-3 permanece declarada. No llamar «deadlock real» a la matriz de errores
+construidos, ni «pérdida de red» a COMMIT raw seguido de una excepción.
+
+Resultados finales, comandos exactos, logs completos, exit codes, versión
+MariaDB, memoria e integridad: [testing B0](05-testing.md#g03-e6-c11-b0--remediación-focal-a1a2).
+El runner completo conserva las regresiones destructivas existentes en su DB
+desechable; no se introduce ni ejecuta un DELETE operacional/ad hoc nuevo.
+P1/P2 y N-1 A siguen APPROVED; DE-1/DR-1/DE-2/DM-2/DM-3 PENDING, manifest protegido
+por ADR-063. Evaluador y contratos HTTP permanecen iguales. Integración C1.1-B,
+N-1/T51 y pruebas destructivas concurrentes siguen pendientes y requieren su
+propio bloque autorizado. Frontend/knowledge sin cambios, al no cambiar API,
+reglas deportivas, presentación ni fuente editorial.
+
+Inventario B0 (**12 archivos: 10 modificados y 2 nuevos**, sin jerarquía nueva):
+
+- [CompetitionTransactionFailureException.php](../backend/app/Exceptions/CompetitionTransactionFailureException.php).
+- [CompetitionConnection.php](../backend/app/Services/CompetitionHistory/CompetitionConnection.php).
+- [CompetitionDestructiveTransaction.php](../backend/app/Services/CompetitionHistory/CompetitionDestructiveTransaction.php).
+- [CompetitionTransactionsManager.php](../backend/app/Services/CompetitionHistory/CompetitionTransactionsManager.php).
+- [CompetitionRollbackDiagnosticsTest.php](../backend/tests/Feature/CompetitionRollbackDiagnosticsTest.php) — nuevo.
+- [CompetitionRollbackAttributionTest.php](../backend/tests/Feature/CompetitionRollbackAttributionTest.php) — nuevo.
+- [CompetitionAfterCommitTest.php](../backend/tests/Feature/CompetitionAfterCommitTest.php).
+- [CompetitionServiceLifetimeTest.php](../backend/tests/Feature/CompetitionServiceLifetimeTest.php).
+- [CompetitionNestedTransactionTest.php](../backend/tests/Feature/CompetitionNestedTransactionTest.php).
+- [05-testing.md](05-testing.md).
+- [39-competitive-history-deletion-guards.md](39-competitive-history-deletion-guards.md).
+- [CURRENT_STATE.md](CURRENT_STATE.md).
+
+Foco final **324 PASS / 4.289 aserciones, 50,50 s, exit 0**, sobre MariaDB
+**11.4.10-MariaDB-ubu2404**, runner oficial y 256 MB. Incluye Stage 2/concurrencia,
+media y harness protegido. Pint/lint de nueve PHP y diff-check PASS. Verificación
+exhaustiva contra el baseline real: **1.568 archivos fuera de la lista autorizada
+idénticos byte a byte**, incluidos los 51 protegidos y doc07 íntegro (ADR-062/063),
+controllers, servicio de borrado, rutas, generadores, schema, rankings y Stage 2.
+
+Suite backend oficial plana: **3.575 PASS / 30.016 aserciones, 276,82 s, exit 0**,
+con el límite original **256 MB** (imagen verificada: PHP 8.2.32/256M).
+Stack temporal retirado. HEAD e índice intactos; los doce archivos son el único
+delta autorizado, sin Git de escritura ni remotos.
+
+**A1 RESOLVED / A2 RESOLVED localmente. GO WITH CONDITIONS para auditoría
+independiente focal B0**, manteniendo A4 LOW/NIT y los límites/gates explícitos
+anteriores. A3 sólo recibe la conservación de causa inseparable de A1; el manejo
+global Laravel permanece intacto. C1.1-B operacional, N-1/T51 y los ensayos de
+DELETE/concurrencia destructiva no están implementados ni activos. Este bloque
+termina en A1/A2; no concede GO de integración ni de despliegue.

@@ -86,8 +86,13 @@ class CompetitionServiceLifetimeTest extends TestCase
             });
             $this->assertSame('commit', $ending);
         } catch (CompetitionTransactionFailureException $exception) {
-            $this->assertSame('callback_failure', $ending);
-            $this->assertSame('committed', $exception->outcome);
+            $this->assertContains($ending, ['callback_failure', 'rollback_callback_failure']);
+            $this->assertSame($ending === 'callback_failure' ? 'committed' : 'rolled_back', $exception->outcome);
+            if ($ending === 'rollback_callback_failure') {
+                $this->assertSame('rollback', $exception->getPrevious()->getMessage());
+                $this->assertSame('rollback callback failure', $exception->compensationFailures[0]['exception']->getMessage());
+                $this->assertNull($exception->rollbackFailure);
+            }
         } catch (RuntimeException $exception) {
             if ($exception instanceof AssertionFailedError) {
                 throw $exception;

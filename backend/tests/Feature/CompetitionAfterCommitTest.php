@@ -92,8 +92,13 @@ class CompetitionAfterCommitTest extends TestCase
             });
             $this->assertSame('commit', $outcome);
         } catch (CompetitionTransactionFailureException $exception) {
-            $this->assertSame('uncertain', $outcome);
-            $this->assertSame('commit_uncertain', $exception->outcome);
+            $this->assertContains($outcome, ['uncertain', 'rollback_callback_failure']);
+            $this->assertSame($outcome === 'uncertain' ? 'commit_uncertain' : 'rolled_back', $exception->outcome);
+            if ($outcome === 'rollback_callback_failure') {
+                $this->assertSame('failure after callback registration', $exception->getPrevious()->getMessage());
+                $this->assertSame('rollback observer failed', $exception->compensationFailures[0]['exception']->getMessage());
+                $this->assertNull($exception->rollbackFailure);
+            }
         } catch (RuntimeException $exception) {
             $this->assertContains($outcome, ['rollback', 'media_failure', 'rollback_callback_failure']);
             $this->assertSame($outcome === 'media_failure' ? 'media mutation failed' : 'failure after callback registration', $exception->getMessage());

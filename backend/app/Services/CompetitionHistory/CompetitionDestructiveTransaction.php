@@ -57,6 +57,8 @@ final class CompetitionDestructiveTransaction
         $failure = null;
         $code = null;
         $cleanupFailures = [];
+        $rollbackFailure = null;
+        $databaseErrorSource = null;
         try {
             $id = (int) $pdo->query('SELECT CONNECTION_ID()')->fetchColumn();
             app()->instance('db.transactions', $manager);
@@ -103,11 +105,14 @@ final class CompetitionDestructiveTransaction
             $this->activeContext = null;
             $unit->finishWork($lifecycleOwner);
             $code = null;
-            for ($cause = $unit->integrityFailure() ?? $exception; $cause; $cause = $cause->getPrevious()) {
+            for ($cause = $unit->databaseFailure() ?? $unit->integrityFailure() ?? $exception; $cause; $cause = $cause->getPrevious()) {
                 if ($cause instanceof PDOException) {
                     $code = isset($cause->errorInfo[1]) ? (int) $cause->errorInfo[1] : null;
                     break;
                 }
+            }
+            if ($code !== null) {
+                $databaseErrorSource = $unit->databaseFailure() !== null ? 'e6_connection' : 'unattributed';
             }
             // Capture the ACK before callbacks: they may open a new transaction
             // and change the level without undoing the original durable commit.
@@ -117,10 +122,13 @@ final class CompetitionDestructiveTransaction
                 // Roll back the captured PDO even if a hook substituted a new one.
                 if ($pdo->inTransaction()) {
                     $rolledBack = $pdo->rollBack();
-                } elseif ($code === 1213 && $unit->integrityFailure() !== null) {
-                    $rolledBack = true; // InnoDB victim; synthetic SIGNAL tests also exercise cleanup.
+                } elseif ($code === 1213 && $databaseErrorSource === 'e6_connection') {
+                    // Only a PDO query failure observed by E6 can establish an
+                    // InnoDB victim. LC-7's external exception latch is not proof.
+                    $rolledBack = true;
                 }
-            } catch (Throwable) {
+            } catch (Throwable $rollbackException) {
+                $rollbackFailure = $rollbackException;
                 // Preserve the original error and an explicitly unconfirmed outcome.
             }
             if ($rolledBack) {
@@ -131,19 +139,30 @@ final class CompetitionDestructiveTransaction
                     if ($unit->getRawPdo() === $pdo) {
                         $unit->rollBack(0);
                     }
+                } catch (Throwable $synchronizationFailure) {
+                    if (! in_array($synchronizationFailure, array_column($manager->compensationFailures(), 'exception'), true)) {
+                        $cleanupFailures['rollback_synchronization'] = $synchronizationFailure;
+                    }
+                }
+                // If Connection synchronization threw, still compensate remaining
+                // detached/pending records once; the manager never replays callbacks.
+                try {
                     $manager->rollback($unit->getName(), 0);
-                } catch (Throwable) {
-                    // Compensation failures cannot trigger another callback attempt.
+                } catch (Throwable $compensationFailure) {
+                    if (! in_array($compensationFailure, array_column($manager->compensationFailures(), 'exception'), true)) {
+                        $cleanupFailures['rollback_records'] = $compensationFailure;
+                    }
                 }
             } else {
                 $manager->discard($unit->getName());
             }
             $outcome = $commitAcknowledged ? 'committed' : ($committing && ! $rolledBack ? 'commit_uncertain' : ($rolledBack ? 'rolled_back' : 'rollback_unconfirmed'));
-            $failure = $exception;
+            $operationException = $unit->compensatedOperationFailure() ?? $exception;
+            $failure = $operationException;
             if ($committing || ! $rolledBack || $code !== null || $unit->integrityFailure() !== null) {
                 $failure = new CompetitionTransactionFailureException(
                     $outcome,
-                    $code, $exception,
+                    $code, $operationException, databaseErrorSource: $databaseErrorSource,
                 );
             }
         } finally {
@@ -168,8 +187,13 @@ final class CompetitionDestructiveTransaction
                 }
             }
         }
-        if ($cleanupFailures !== []) {
-            throw new CompetitionTransactionFailureException($outcome, $code, $failure ?? reset($cleanupFailures), $cleanupFailures);
+        $compensationFailures = $manager->compensationFailures();
+        if ($cleanupFailures !== [] || $compensationFailures !== [] || $rollbackFailure !== null) {
+            $diagnosticCause = $failure ?? ($cleanupFailures !== [] ? reset($cleanupFailures) : ($compensationFailures[0]['exception'] ?? $rollbackFailure));
+            throw new CompetitionTransactionFailureException(
+                $outcome, $code, $diagnosticCause,
+                $cleanupFailures, $compensationFailures, $rollbackFailure, $databaseErrorSource,
+            );
         }
         if ($failure !== null) {
             throw $failure;
