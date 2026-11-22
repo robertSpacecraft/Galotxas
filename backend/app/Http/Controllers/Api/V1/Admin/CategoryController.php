@@ -8,14 +8,16 @@ use App\Http\Requests\Admin\UpdateCategoryRequest;
 use App\Http\Requests\Api\Admin\StoreCategoryEntryRequest;
 use App\Http\Requests\Api\Admin\StoreCategoryRequest;
 use App\Http\Resources\AdminCategoryResource;
+use App\Http\Responses\CategoryDeletionResponse;
 use App\Models\Category;
 use App\Models\Championship;
 use App\Services\CategoryEntryService;
 use App\Services\CategoryMutationService;
 use App\Services\OfficialResultProtectedDeletionService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Response;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\Response;
 
 class CategoryController extends Controller
 {
@@ -67,10 +69,14 @@ class CategoryController extends Controller
     }
 
     public function destroy(
+        Request $request,
         Category $category,
         OfficialResultProtectedDeletionService $deletions,
+        CategoryDeletionResponse $response,
     ): Response {
-        $deletions->deleteCategory($category);
+        if ($failure = $response->delete($request, $category, $deletions)) {
+            return $failure;
+        }
 
         return response()->noContent();
     }

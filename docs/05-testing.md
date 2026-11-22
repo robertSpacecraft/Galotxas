@@ -6207,3 +6207,185 @@ La lectura íntegra del informe original B0 y su hash quedan registrados en
 generadores. C1.1-B operativo, N-1/409/Blade/T51, DELETE con snapshots/carreras
 y bypass por ancestros permanecen fuera de este bloque. Sin cambios de políticas,
 c3, backfill, reparación, purga, despliegue ni operación remota.
+
+## G0.3 E6-C1.1-B — Borrado directo de categoría
+
+Baseline real **`develop @ 7bfaaa84f4b6c1a7015d34b077c7d4e8ff2139b0`**, B0.1
+commiteado, índice/árbol inicialmente limpios; ascendencia E6-A/B/C1.0/C1.1-A/B0
+comprobada con Git. **Sólo integración D01/D02, LOCAL ONLY / NOT DEPLOYABLE**;
+contrato y límites en [doc39 §23](39-competitive-history-deletion-guards.md#23-e6-c11-b--integración-local-del-borrado-directo-de-categoría).
+No se declara completo E6-C1.1 ni se avanza a C1.1-C.
+
+### Cobertura nueva y adaptación estrecha
+
+- `CategoryProtectedDeletionTest`: servicio público real, P1 y P2 con DELETE
+  físico de fixtures League/Cup sin uso; genesis sola; manifest sin ningún
+  partido; resultados/revisiones/reset/reports/oficial vigente/reopened,
+  retiradas/causas/observaciones, DE-1 y DR-1 y precedencia DENY. Snapshots de
+  todas las tablas vía PDO independiente y objetos media idénticos tras rechazo.
+  Writers reales Stage 2 (reporte y resultado/reset), retirada y petición real
+  alimentan ensayos de borrado. No se sustituyen por mocks del evaluador.
+- FK observadas: CASCADE de entries/registrations/rounds/matches/genesis;
+  SET NULL de teams y suggestions (también de otro campeonato), conservando
+  miembros, jugadores, usuarios, solicitud y pago. Incoming home/away/winner
+  ajenos producen fallo técnico y snapshot íntegro. RESTRICT históricos intactos
+  y revalidados por las pruebas SQL existentes. Siete strings de pago se conservan
+  en HTTP; **DE-2 no se inventa para categoría**, pues no elimina solicitudes.
+- `CategoryProtectedDeletionHttpTest`: endpoints reales, 204 y redirect/success;
+  DENY y N-1 provisional 409 `{message,data:null}`, flash/error HTML realmente
+  visible tras redirect, sin success ni SQL. Sesión SPA database real, cookies y
+  CSRF, admin, modo seleccionado/no seleccionado; Accept ausente (HTTP_ACCEPT
+  null en el harness), */*, HTML, JSON y AJAX. Cache database y RateLimiter
+  inicializado antes; segunda unidad/petición y alternancia SPA/web. Ausencia
+  posterior al binding 404; ningún borrado ajeno.
+- La matriz **del adaptador** inyecta CompetitionTransactionFailureException en
+  el límite del servicio, exclusivamente para comprobar los campos independientes
+  y messages/status, incluido operationFailures con causa posterior distinta.
+  No acredita un DELETE por sí misma. Otros tests HTTP sí usan servicio/DELETE
+  reales con faults PDO o callback media; observador separado confirma filas.
+- `CategoryProtectedDeletionConcurrencyTest`: workers independientes, barreras e
+  INNODB_LOCK_WAITS real. Writer SQL confirmado antes de adquirir mutex se lee y
+  bloquea; desaparición tras binding es ModelNotFound; DELETE retiene el lock
+  hasta COMMIT e INSERT FK tardío recibe 1452. **No acredita la matriz C1.1-C**
+  D01/D02 de reports/withdrawals/rescheduling/officialization/generation con sus
+  servicios reales y ambos órdenes.
+- `CategoryDeletionFaultPdo` / `CategoryDeletionWorker`: sólo soporte de test
+  contra test-db/galotxas_testing. DELETE/COMMIT son MariaDB reales; afterDelete,
+  before/afterCommit y rollback fallido son **inyecciones controladas**. No se
+  presentan como pérdidas reales de ACK de red o fallos espontáneos del servidor.
+  1205 de mutex es InnoDB real; 1213/1205 genuinos y procedencia externa/listener
+  se revalidan en los tests E6 heredados. Observación independiente separa estado
+  durable y estado reportado, sin basarse en Storage fake.
+- Media: callback sólo tras ACK, no tras rollback/ACK incierto, sin replay.
+  Callback que lanza después del ACK conserva committed. El storage real conserva
+  best-effort/warnings; no se promete atomicidad DB/storage ni que todo objeto
+  haya sido retirado. Un logger que lanza no sustituye el outcome: fallback PHP
+  estructurado con causas/referencias por identidad, sin recorrer objetos de la
+  aplicación; comprobación de tamaño del diagnóstico y ausencia de secreto HTTP.
+
+Los tests que requerían raíz propia pasan de RefreshDatabase a
+DatabaseTruncation + CleansTruncatedDatabase: AdminCompetitionApiTest,
+CompetitionImageTest y CategoryEntryWithdrawalPersistenceTest. Sólo la expectativa
+operacional de borrado de categoría con retirada cambia a rechazo íntegro; sus
+ensayos SQL del esquema conservan su política física. ResponsiveUploadLifecycleTest
+ya truncaba: categoría rechaza raíz ambient y hooks de modelo no auditados,
+conserva objetos y luego admite raíz propia. Los casos season/championship
+mantienen su flujo. No se modifican los tests protegidos del harness advisory-lock
+ni de HTML 1451, ni Stage 2, writers, generadores o contratos de media.
+
+### Inventario exacto del bloque
+
+Modificados (10):
+
+1. `backend/app/Http/Controllers/Admin/CategoryController.php`
+2. `backend/app/Http/Controllers/Api/V1/Admin/CategoryController.php`
+3. `backend/app/Services/OfficialResultProtectedDeletionService.php`
+4. `backend/tests/Feature/AdminCompetitionApiTest.php`
+5. `backend/tests/Feature/CategoryEntryWithdrawalPersistenceTest.php`
+6. `backend/tests/Feature/CompetitionImageTest.php`
+7. `backend/tests/Feature/ResponsiveUploadLifecycleTest.php`
+8. `docs/39-competitive-history-deletion-guards.md`
+9. `docs/05-testing.md`
+10. `docs/CURRENT_STATE.md`
+
+Nuevos (8):
+
+1. `backend/app/Exceptions/CategoryDeletionConflictException.php`
+2. `backend/app/Http/Responses/CategoryDeletionResponse.php`
+3. `backend/app/Services/CompetitionHistory/CategoryDeletionPrerequisites.php`
+4. `backend/tests/Feature/CategoryProtectedDeletionTest.php`
+5. `backend/tests/Feature/CategoryProtectedDeletionHttpTest.php`
+6. `backend/tests/Feature/CategoryProtectedDeletionConcurrencyTest.php`
+7. `backend/tests/Support/CategoryDeletionFaultPdo.php`
+8. `backend/tests/Support/CategoryDeletionWorker.php`
+
+### Ejecución y trazabilidad
+
+Logs/comandos/exits/hashes locales bajo **`/tmp/galotxas-e6-c11b/`**. Runner
+oficial, MariaDB **11.4.10-MariaDB-ubu2404** tmpfs desechable, PHP **8.2.32**,
+`memory_limit=256M` original. No argumentos de memoria ni bootstrap auxiliar.
+`.command/.log/.exit` para cada ejecución; `baseline.json`,
+`php-under-test-sha256.json`, `framework-source-sha256.json` y
+`verification.json` conservan identidad y hashes. `verify.py` compara cada blob
+Git del baseline con el árbol; fuera de la allowlist explícita no permite ningún
+cambio. Compara además byte a byte los cuerpos de deleteChampionship/deleteSeason.
+
+Comandos de aceptación:
+
+```bash
+# Selección exacta completa en focused.command; patrón de clases reales E6,
+# writers/Stage 2, categoría, HTTP, concurrencia y media.
+bash /tmp/galotxas-e6-c11b/focused.command
+bash backend/scripts/run-tests.sh
+python3 /tmp/galotxas-e6-c11b/verify.py
+git diff --check
+```
+
+Ejecuciones de desarrollo conservadas, sin ocultar fallos: service-first y
+hooks-diagnostic detectaron el listener QueryExecuted del renderer debug Laravel;
+se auditó y sólo su método exacto quedó permitido. direct-second detectó errores
+del nuevo harness de RateLimiter/cookies/Accept y aserciones de identidad que no
+seguían el wrapping QueryException. integration-first detectó CSRF de cookies
+mal preparadas, Store de flash cacheada tras alternar SPA/web y otro caso de
+media ambient; harness corregido, respuesta local ligada a sesión actual y tests
+de raíz actualizados. **direct-third: 122 PASS / 2.984 aserciones, 63,73 s, exit 0.**
+Primer foco: **1 fallo / 644 PASS / 8.636 aserciones, 103,06 s, exit 2**: la prueba
+nueva usaba @@tx_isolation como si representara el aislamiento de la transacción.
+Se corrigió sólo la prueba: dos lecturas ven un COMMIT externo bajo RC; no se
+alteró ReadCommittedSession. Foco intermedio: **645 PASS / 8.646 aserciones,
+103,56 s, exit 0**. Conserva el cambio posterior de reporting por separado.
+`focused-logging-failure.log`, exit 1: el primer fallback print_r recorría
+objetos/trace args y agotó los 256 MB en la nueva prueba del logger. Sustituido
+por diagnóstico explícito Throwable/causas y referencias por identidad, sin
+recorrer objetos arbitrarios; **no se amplió la memoria**. Los hashes anteriores
+se mantienen en php-focused-first/intermediate y php-logging-failure-sha256.json.
+
+Aceptación final de foco y calidad (fuentes PHP congeladas):
+
+| Verificación | Resultado | Logs locales |
+| --- | --- | --- |
+| HTTP final real + matriz del adaptador + logger | **29 PASS / 300 aserciones, 2,55 s, exit 0** | http-final.command/.log/.exit |
+| Foco final E6/savepoints/procedencia/cleanup/compensación + integración D01/D02 + Stage 2/writers/concurrencia/media/admin | **822 PASS / 9.865 aserciones, 119,05 s, exit 0** | focused.command/.log/.exit |
+| Suite backend completa plana | **3.662 PASS / 30.927 aserciones, 275,36 s, exit 0**, 256 MB | full.command/.log/.exit; php-full-sha256.json |
+| Pint --test de los 15 PHP | **PASS, exit 0** | pint-check.command/.log/.exit |
+| PHP lint de los 15 PHP + versión/memoria | **PASS, PHP 8.2.32 / 256M, exit 0** | lint.command/.log/.exit |
+
+Los seguimientos de B0.1 **advisory-lock del harness** y **HTML 1451** siguen
+abiertos, con causa no establecida y tests intactos. Un PASS en este bloque no
+los cierra ni convierte el 1451 observado antes en coincidencia inocua probada.
+A4 LOW/NIT y LC-2/LC-3/LC-5/LC-6/LC-8/LC-9/N-L3 permanecen declarados.
+
+Los RESTRICT se ejercitan con SQL real en los tests existentes e intactos:
+`LeagueProvenancePersistenceTest::test_new_evidence_rejects_sql_model_and_mass_ancestor_deletion_atomically`,
+`GameMatchResultRevisionPersistenceTest::test_parent_cascades_cannot_destroy_revisions_or_siblings`
+y `CategoryOfficialResultPersistenceTest::test_category_and_ancestors_cannot_delete_official_history`.
+No se sustituye esa evidencia por una lectura de migraciones ni por un 1451
+fabricado en el test del adaptador HTTP.
+
+La integridad no es sólo una selección inferida de 51 nombres: comparación
+exhaustiva de **1.572 archivos fuera de allowlist**, incluidos los **51 protegidos**,
+todo SQL/schema/migración, digests/rankings, Stage 2, generadores y doc07 íntegro.
+ADR-062/063 conservan doc07 SHA-256
+`c2456dc8031b9a1cd97b2ba7ba480d77728c7ed873e49f2342c64d98d9a72953`.
+Ningún cambio de frontend/knowledge, rutas, bootstrap/configuración/runner o
+framework. La revisión de consumidores no encontró borrado administrativo React.
+No Git de escritura ni remotos/despliegue.
+
+**Gates conservados:** auditoría independiente C1.1-B; C1.1-C y matriz destructiva
+completa; bypass de ancestros y gates separados de Cup/League regeneration;
+C1.1-D/C1.2 y C2/D/E fuera de alcance. P1/P2/N-1 A APPROVED; políticas finales
+DE-1/DR-1/DE-2 y DM-2/DM-3 PENDING, manifest protegido ADR-063, DM-2 requisito
+de c3. **LOCAL ONLY / NOT DEPLOYABLE**, sin reparación/backfill/purga/archivo.
+
+**Resultado final C1.1-B: GO WITH CONDITIONS para auditoría independiente de
+implementación directa.** Foco 822 / 9.865 y suite completa plana 3.662 / 30.927,
+exit 0, fuentes PHP idénticas entre ambas; sin bootstrap auxiliar ni cambio de
+memoria. Pint/lint/diff-check, UTF-8/LF e integridad exhaustiva PASS. 51/51
+protegidos y ADR-062/063 intactos; cuerpos de ancestros y generadores intactos.
+LeagueProvenanceMigrationTest y ResultRevisionRegenerationFailureTest pasan en
+esta suite, **sin cerrar** los seguimientos advisory-lock/HTML 1451. Stack test
+retirado por el runner. Condiciones: revisar el diff y los diagnósticos/HTTP,
+conservar estos seguimientos, completar C1.1-C y cerrar bypasses de ancestros
+antes de cualquier habilitación remota autorizada. No es GO de despliegue.
+El bloque termina en C1.1-B, con 10 modificados/8 nuevos, índice sin cambios y
+HEAD en el baseline; commit exclusivamente del usuario.

@@ -2796,3 +2796,203 @@ independiente focal**, condicionada a revisar el diff y el seguimiento de las do
 incidencias de verificación sin causa establecida, además de conservar los gates
 anteriores. No es GO operacional C1.1-B, N-1/T51, ancestros/generadores ni remotos.
 Este bloque termina exclusivamente en B0-1/B0-2.
+
+## 23. E6-C1.1-B — Integración local del borrado directo de categoría
+
+**Alcance autorizado: sólo D01/D02. LOCAL ONLY / NOT DEPLOYABLE.** Baseline
+verificado `develop @ 7bfaaa84f4b6c1a7015d34b077c7d4e8ff2139b0`, B0.1
+commiteado, índice/árbol inicialmente limpios, con E6-A/B/C1.0/C1.1-A/B0 en
+ascendencia. Las secciones anteriores conservan la evidencia de sus respectivos
+bloques; sus menciones a C1.1-B pendiente se actualizan únicamente para D01/D02
+mediante esta sección. No se declara E6-C1.1 completo ni se habilitan remotos.
+
+### 23.1 Servicio, scope, precedencia y DELETE atómico
+
+Ambos destroy mantienen `OfficialResultProtectedDeletionService::deleteCategory`
+como entrada pública. Sólo ese método sustituye su DB::transaction por
+`CompetitionDestructiveTransaction::run`; no hay raíz ambient, retry ni una
+transacción entre permiso y DELETE. La raíz sigue siendo exclusiva READ
+COMMITTED, sobre el PDO fijado, con restauración/lifetime y contrato tipado B0.1
+intactos. El método recibe el modelo sólo como identidad y construye
+`CompetitionDestructionScope::category(id)`. Dentro de E6:
+
+1. Category por PK `FOR UPDATE/findOrFail`: estado autoritativo y ausencia 404.
+2. Guard oficial CATEGORY_DELETE: primero vigente, después cualquier oficial
+   incluido reopened, conservando las dos excepciones y mensajes anteriores.
+3. `CompetitiveHistoryEvidenceReader::read($tx, $scope)` y
+   `CompetitiveHistoryProtection::evaluate($tx, $evidence, $scope)`, sin caché.
+   Se conserva el orden completo del lector, sin Championship X tardío.
+4. DENY_PROTECTED/DEFER_PRODUCT lanzan `CategoryDeletionConflictException` con
+   la decisión diferenciada. Sólo ALLOW_CORE llega a `assertEvidence` y
+   `deleteAndCleanup` sobre la fila recién bloqueada y su portada actual.
+5. DELETE Eloquent y registro del cleanup media dentro de esa misma unidad;
+   COMMIT/ROLLBACK y callbacks exclusivamente por el coordinador E6.
+
+El helper privado separa estrechamente el guard oficial de los locks de
+rounds/matches/entries/teams. deleteChampionship y deleteSeason conservan sus
+cuerpos y la secuencia anterior de ese helper; **siguen siendo bypasses E6**.
+No se añaden borrados de hijos ni se desactivan FK/CHECK. Las excepciones de
+aplicación ordinarias que E6 propaga tras rollback confirmado se normalizan al
+contrato tipado existente con rolled_back; un fallo previo a entrar en callback
+no acredita rollback y queda rollback_unconfirmed. No se convierte ningún error
+FK/SQL/esquema/ámbito en denegación deportiva.
+
+P1 permite categoría preparatoria con registrations/entries/teams; P2 permite
+fixtures League/Cup sin uso. Genesis sola no bloquea; **manifest protege incluso
+sin partidos**, ADR-063. Revisiones, también tras reset del marcador, reports,
+oficiales, retiradas/causas/observaciones y reprogramación validada mantienen su
+protección. DENY tiene precedencia sobre DEFER y no se cambian las políticas.
+
+### 23.2 N-1, negociación y diagnóstico HTTP
+
+`CategoryDeletionResponse` es el adaptador local común. Controllers pequeños,
+autorización/middleware/binding intactos, sin lógica E6 duplicada. Éxito conserva
+API 204 vacío y Blade redirect/success «Categoría eliminada». Los conflictos
+usan `{message, data: null}` en JSON, y redirect al listado del campeonato con
+flash `error`, sin success, en HTML. Destino estable aunque la categoría ya no
+exista. El flash se liga a la sesión **de la petición actual**: un Redirector
+cacheado puede conservar otra Store tras alternar SPA/web en el mismo proceso;
+no se modifica el middleware ni la infraestructura global de sesión.
+
+| Causa/estado estructurado | JSON administrativo pertinente | Blade y semántica |
+| --- | --- | --- |
+| Oficial vigente / histórico | 409, mensajes existentes | Error visible, cero cambios |
+| DENY_PROTECTED | 409, mensaje estable de histórico competitivo | Error visible, cero cambios |
+| DEFER_PRODUCT | 409, «Los datos existentes requieren revisión administrativa antes de eliminar este elemento» | Mismo mensaje visible; provisional, cero cambios, T51 |
+| Entidad ausente bajo lock | 404 del handler existente | 404 existente, sin DELETE ajeno |
+| rolled_back técnico | 500, mensaje de reversión DB confirmada | Error controlado; no afirmar compensación storage exitosa |
+| rollback_unconfirmed | 500, reversión no confirmada | Revisión administrativa y no repetir |
+| commit_uncertain | 500, finalización del borrado no confirmada | Revisión administrativa y no repetir |
+| committed + fallo posterior | 500, categoría eliminada y tarea posterior fallida | Confirmar borrado, revisión y no repetir; nunca afirmar rollback |
+
+El adaptador inspecciona outcome, databaseError/databaseErrorSource,
+operationFailures, compensationFailures, rollbackFailure y cleanupFailures.
+Registra esos campos y la excepción en servidor. Un fallo del logger conserva
+el mapping y usa error_log con excepciones/causas estructuradas y referencias
+por identidad, sin recorrer objetos de la aplicación. No parsea mensajes para
+inferir estado. Una causa de dominio/ausencia dentro de un error tipado sólo se reconoce
+con rollback confirmado, **una** operationFailure, sin errno/atribución SQL ni
+fallos de compensación/rollback/cleanup; una excepción posterior distinta impide
+ocultar el fallo técnico. Ningún SQLSTATE, tabla, constraint o mensaje SQL llega
+al cliente. No se introduce retry ni un handler global por prefijo API.
+
+Se usa `expectsJson()` efectivo. SPA seleccionado por middleware añade Accept
+JSON y mantiene sesión/CSRF; fuera de ese modo se conserva JSON explícito/AJAX
+y HTML/redirect con Accept ausente, */* o text/html. Tests usan cookies y sesión
+database reales en ambos modos, cache database/RateLimiter previo, segunda
+petición y sesión web después de SPA. Se comprueba error realmente renderizado,
+no sólo presencia de flash. Auth/activo/admin y CSRF no se eluden.
+
+N-1 A queda implementado **para los casos aplicables a categoría**, DE-1
+postponed/cancelled sin señal más fuerte y DR-1 submitted. DE-2 sigue PENDING:
+el lector existente sólo lo aplica a solicitudes que borraría un ancestro.
+En categoría, `suggested_category_id` pasa a NULL y solicitud/pago sobreviven;
+no se inventa DEFER ni se eliminan/reclasifican pagos. Pruebas de los siete
+strings pending/not_required/paid/refunded/failed/legacy_unknown/PAID confirman
+supervivencia íntegra salvo SET NULL. La integración DE-2 de ancestros/T51
+restante está fuera de B. DM-2/DM-3, políticas finales DE-1/DR-1/DE-2 pendientes.
+
+### 23.3 Prerrequisitos Laravel y restricciones de ejecución
+
+El grafo real sigue siendo auth/sesión/middleware → destroy → adaptador →
+deleteCategory → guard/lector/evaluador → deleteAndCleanup → afterCommit media.
+Sesión database y autenticación se resuelven antes de la raíz y se persisten
+fuera; RateLimiter se resuelve explícitamente antes de E6. Servicios guard/locks,
+lector/evaluador y media no conservan Connection/builders previos. Facade,
+Eloquent y manager son los temporales E6 dentro y los originales al salir.
+No se ejecuta sesión/cache/queue/presence verifier dentro del callback.
+
+`CategoryDeletionPrerequisites` rechaza antes de entrar hooks de conexión
+beforeStartingTransaction/beforeExecuting, listeners de transacción,
+StatementPrepared y listeners QueryExecuted no auditados, así como
+retrieved/deleting/deleted de Category/CategoryOfficialResult, incluidos los
+comodines resueltos. **Inspección actual:** cero listeners de aplicación de
+transacción/preparación/modelos en app/providers/bootstrap/routes. El renderer
+de errores de Laravel 12.69.0 sí registra QueryExecuted cuando debug está activo:
+`Illuminate\Foundation\Exceptions\Renderer\Listener::onQueryExecuted` guarda
+hasta 101 diagnósticos y prepara bindings sin ejecutar SQL ni conservar Connection.
+Sólo ese método concreto del tipo exacto está permitido; no se autoriza cualquier
+closure ni un observer por compartir nombre. Nuevos listeners/hooks requieren revisión y se rechazan; un dispatcher sin
+las APIs de enumeración revisadas también se rechaza. Los dispatchers custom
+no se acreditan por esta inspección y mantienen su gate de auditoría. Este control depende de las APIs/properties
+Laravel 12 inspeccionadas; repetir auditoría al actualizar framework.
+
+LC-8 permanece obligatorio para el callback y dependencias: prohibidos PDO raw,
+conexiones externas, SQL de control transaccional, DDL/TRUNCATE, alteración de
+constraints/autocommit, builders/relaciones/Connection capturados y helpers que
+capturan errores SQL y continúan (createOrFirst/firstOrCreate/updateOrCreate,
+insertOrIgnore). No aparecen en el callback auditado; no se implementa parser
+SQL ni una promesa universal frente a extensiones o COMMIT implícito. Las ventanas
+LC-9 de §20.4 siguen restringidas. Los dobles PDO/listeners de tests son
+inyecciones explícitas, nunca un patrón permitido al caller de producción.
+
+### 23.4 FK y media comprobados con MariaDB real
+
+Pruebas sin transacción ambient, servicio real y observador PDO independiente:
+CASCADE elimina categoría, registrations, entries, rounds, fixtures sin uso y
+genesis sola. SET NULL conserva teams, team_members, players/users y solicitudes
+con pagos, incluso suggestions desde otro campeonato. Incoming home/away y
+winner de otra categoría se rechazan antes del DELETE, evitando cascada o SET
+NULL ajenos. Las FK RESTRICT de hechos protegidos se conservan y se verifican
+además con la suite de persistencia existente; el servicio bloquea antes de que
+el DELETE intente destruir sus hechos. No se modifica esquema ni se infieren los
+efectos CASCADE/SET NULL sólo de las migraciones.
+
+Portada administrada se resuelve de la categoría autoritativa; cleanup después
+del ACK, una vez. Rollback confirmado conserva fila/referencia/objeto. DELETE
+real seguido de fallo antes de COMMIT revierte; COMMIT real seguido de pérdida
+inyectada de ACK queda commit_uncertain aunque el observador vea ausencia, sin
+cleanup ni replay. Un callback post-ACK que lanza conserva committed y no invita
+a repetir. ResponsiveMediaStorage mantiene su contrato best-effort/warnings:
+fallo del adaptador de storage no implica rollback DB ni eliminación garantizada
+de todos los objetos. No hay atomicidad MariaDB/storage ni compensación nueva
+para una portada antigua; no se refactoriza media.
+
+### 23.5 Evidencia y gates de salida
+
+Tres clases nuevas de pruebas cubren servicio real, HTTP real y carreras básicas.
+Snapshots de todas las tablas y media para rechazos del servicio; writers reales
+Stage 2 (reporte y resultado/reset), retirada y petición de reprogramación antes
+del intento de DELETE. El observador independiente comprueba persistencia sin
+basarse en Storage fake. Se acredita READ COMMITTED y raíz nivel 1 en DELETE.
+
+Carreras con procesos/PDO distintos, barreras y INNODB_LOCK_WAITS observado:
+evidencia confirmada antes del lock se vuelve a leer y bloquea; desaparición
+tras binding produce ModelNotFound; DELETE mantiene el lock hasta ACK e INSERT
+FK tardío termina 1452. No son la matriz D01/D02 completa: reports, withdrawals,
+rescheduling, officialization, generation y ambos órdenes con servicios reales
+siguen pendientes de **C1.1-C**. 1205 de mutex es InnoDB real; pérdida de ACK,
+fallos después de DELETE/antes de COMMIT/rollback/post-ACK son inyecciones
+controladas alrededor de DELETE/COMMIT MariaDB reales. 1213/1205 genuinos del
+núcleo se revalidan en el foco heredado; no se llama deadlock real a una excepción
+sintética ni a un código SIGNAL inyectado.
+
+Verificación ejecutada y logs: [testing C1.1-B](05-testing.md#g03-e6-c11-b--borrado-directo-de-categoría).
+Foco final **822 PASS / 9.865 aserciones, 119,05 s, exit 0**, incluidos
+savepoints/concurrencia externa, atribución de 1213/1205, compensaciones y Stage 2.
+HTTP final **29 / 300, exit 0**; Pint --test y lint de 15 PHP PASS, PHP 8.2.32,
+256 MB originales. Los fallos de desarrollo y sus correcciones de prueba/reporting
+quedan explícitos en testing, sin elevar memoria ni modificar el coordinador.
+Suite backend oficial **plana: 3.662 PASS / 30.927 aserciones, 275,36 s,
+exit 0**, MariaDB 11.4.10 y 256 MB. Fuentes PHP idénticas al foco final; sin
+bootstrap auxiliar. Comparación exhaustiva: 1.572 archivos fuera de allowlist
+intactos, incluidos **51/51 protegidos**, ADR-062/063 (doc07 completo), Stage 2,
+generadores y SQL/migraciones. Cuerpos públicos de ancestros byte a byte iguales.
+Pint/lint/diff-check y UTF-8/LF PASS; stack test retirado. Los dos tests de
+fiabilidad histórica pasan sin modificación; no se cierran sus observaciones.
+**GO WITH CONDITIONS para auditoría independiente C1.1-B directa**, condicionado
+a revisar implementación/diagnóstico y conservar los gates siguientes; no es GO
+de despliegue ni conclusión de E6-C1.1.
+Se conservan A4 LOW/NIT y LC-2/LC-3/LC-5/LC-6/N-L3; no hay garantía universal
+sobre corutinas, wrappers custom, extensiones, indisponibilidad o ACK de red real.
+Los seguimientos **advisory-lock del harness** y **HTML 1451** de B0.1 siguen
+abiertos sin causa establecida; sus tests protegidos no se modifican ni se
+presenta un PASS posterior como corrección.
+
+**Sólo borrado directo de categoría. LOCAL ONLY / NOT DEPLOYABLE.** Ancestros
+(deleteChampionship/deleteSeason), Cup deletion/regeneration y League/Cup
+regeneration conservan sus gates separados. No C1.1-C/D, C1.2, C2/c3, DM-2/DM-3,
+backfill/repair/purge/archive ni remotos. P1/P2/N-1 A y ADR-062/063 intactos.
+Frontend/knowledge revisados: no existe consumidor de borrado administrativo en
+React; se conserva el esquema API y se añade conflicto al flujo Blade existente,
+sin contenido editorial nuevo ni cambios en esas capas. Git sólo lectura.

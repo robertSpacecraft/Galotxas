@@ -298,37 +298,38 @@ La revisión posterior detectó A1/A2; la evidencia C1.1-A no los daba por resue
 `3520f51b61eb504ea7a0745e75edcfe44f7c2256`, sobre C1.1-A. Contrato y evidencia
 histórica A1/A2: [doc39 §21](39-competitive-history-deletion-guards.md#21-e6-c11-b0--diagnóstico-de-compensación-y-atribución-del-rollback).
 
-**G0.3 E6-C1.1-B0.1 — correcciones B0-1/B0-2 implementadas localmente, pendientes
-de auditoría independiente y sin commit.** Los fallos que cruzan prepared/
-StatementPrepared no acreditan un fallo PDO E6 por tener tipo/código SQL;
-se excluyen por identidad y conservan invalidación y outcome conservador.
-El error tipado mantiene previous y añade operationFailures, con la causa
-original y la salida posterior distinta, ordenadas y sin duplicación.
-Compensación/rollback/cleanup permanecen separados. Informe final independiente
-B0 facilitado por el usuario y leído íntegramente; hash/alcance en doc39 §22.
-Contrato, inventario, límites y evidencia:
-[doc39 §22](39-competitive-history-deletion-guards.md#22-e6-c11-b01--procedencia-en-statementprepared-y-excepciones-distintas)
-y [testing B0.1](05-testing.md#g03-e6-c11-b01--procedencia-y-diagnóstico-final).
-B0-1/B0-2 RESOLVED localmente; **GO WITH CONDITIONS para auditoría focal**.
-MariaDB 11.4.10: foco **343 / 4.763** y backend final **3.594 / 30.490**, exit 0,
-256 MB; Pint/lint/diff-check y 51 protegidos/ADR-062/063 PASS. Dos intentos
-completos previos tuvieron fallos distintos (lock del harness y aserción HTML
-1451), revalidados después sin cambiar fuentes; causas no establecidas y logs
-conservados en testing/doc39. No se presentan como incidencias corregidas.
+**G0.3 E6-C1.1-B0.1 está commiteado** en
+`7bfaaa84f4b6c1a7015d34b077c7d4e8ff2139b0`, baseline limpio de C1.1-B.
+B0-1/B0-2 y evidencia histórica:
+[doc39 §22](39-competitive-history-deletion-guards.md#22-e6-c11-b01--procedencia-en-statementprepared-y-excepciones-distintas).
+Los seguimientos advisory-lock del harness y HTML 1451 continúan sin causa
+establecida; no se cambian sus tests protegidos ni se declaran corregidos.
 
-**C1.1-B/C/D y E6-C1 operacional NO implementados ni activos.** El servicio
-recomendado sigue siendo `OfficialResultProtectedDeletionService::deleteCategory`;
-ambos endpoints conservan su comportamiento actual. N-1 A/HTTP 409/Blade/T51,
-DELETE real, CASCADE/SET NULL y concurrencia destructiva requieren su bloque
-posterior autorizado. LC-2/LC-3, LC-5/LC-6 y N-L3 mantienen los gates de doc39;
-sesión/cache previos, wrappers custom, pérdida real de ACK y corutinas no tienen
-una garantía universal. C2/D/E no se activan por este bloque.
-P1/P2 y N-1 A APPROVED; evaluador ALLOW_CORE / DENY_PROTECTED / DEFER_PRODUCT
-sin HTTP; DE-1/DR-1/DE-2 finales y DM-2/DM-3 PENDING. Manifest protegido por
-ADR-063 y DM-2 hard prerequisite de c3. c2/c2b Stage 1 requieren despliegue previo
-específicamente autorizado antes de E6 remoto. Sin cambios de controllers,
-servicios de borrado, generadores, schema, rankings, frontend/knowledge ni remotos.
-Este bloque termina en C1.1-B0.1/B0-1-B0-2; Git permanece bajo control del usuario.
+**G0.3 E6-C1.1-B — integración local del borrado directo de categoría**, pendiente
+de auditoría independiente y commit del usuario. D01/D02 comparten
+`OfficialResultProtectedDeletionService::deleteCategory`: raíz E6 propia RC,
+locks/guard oficial/lector/evaluador/DELETE/media en una unidad. N-1 A para
+DE-1/DR-1: 409 JSON `{message,data:null}` o error Blade visible, cero cambios;
+DE-2 no se aplica a pagos que sobreviven por SET NULL en categoría, y queda
+pendiente con ancestros. Mensajes técnicos según outcome/diagnóstico, sin SQL
+ni retry. Contratos, inventario y gates:
+[doc39 §23](39-competitive-history-deletion-guards.md#23-e6-c11-b--integración-local-del-borrado-directo-de-categoría)
+y [testing C1.1-B](05-testing.md#g03-e6-c11-b--borrado-directo-de-categoría).
+
+Verificación local MariaDB 11.4.10: foco **822 / 9.865** y suite backend plana
+**3.662 / 30.927**, exit 0, 256 MB; Pint/lint/diff-check e integridad 51/51 y
+ADR-062/063 PASS. **GO WITH CONDITIONS para auditoría independiente directa**,
+sin cerrar los seguimientos advisory-lock/HTML 1451.
+
+**LOCAL ONLY / NOT DEPLOYABLE. E6-C1.1 no se declara completo.** Sólo D01/D02;
+bypasses de deleteChampionship/deleteSeason y Cup deletion/regeneration siguen
+fuera de este bloque. Matriz destructiva D01/D02 completa pendiente de C1.1-C;
+C1.1-D/C1.2/C2/D/E/c3 no activados. LC-2/LC-3/LC-5/LC-6/LC-8/LC-9/N-L3 y A4
+conservan sus límites. P1/P2/N-1 A APPROVED; políticas finales DE-1/DR-1/DE-2 y
+DM-2/DM-3 PENDING. Manifest protegido por ADR-063; DM-2 es hard prerequisite
+de c3. Stage 2, SQL/migraciones, 51 protegidos, ADR-062/063, rankings y generadores
+se preservan. c2/c2b Stage 1 exigen despliegue previamente autorizado antes de
+E6 remoto. Este bloque termina en C1.1-B, sin remotos/despliegue ni Git de escritura.
 
 Secuencia: c1 contrato → c2 esquema sólo de procedencia → c2b persistencia de
 revisiones/writer/protección de regeneración → c3 genesis/generación/

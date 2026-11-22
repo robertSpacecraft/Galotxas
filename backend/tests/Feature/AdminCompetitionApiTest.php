@@ -14,13 +14,15 @@ use App\Models\Championship;
 use App\Models\Season;
 use App\Models\User;
 use App\Services\SeasonService;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\TestCase;
 
 class AdminCompetitionApiTest extends TestCase
 {
-    use RefreshDatabase;
+    use CleansTruncatedDatabase;
+    use DatabaseTruncation;
 
     public function test_every_competition_crud_route_requires_an_active_administrator(): void
     {

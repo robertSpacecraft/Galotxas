@@ -3,13 +3,26 @@
 namespace App\Services;
 
 use App\Enums\OfficialResultMutationImpact;
+use App\Exceptions\CategoryDeletionConflictException;
+use App\Exceptions\CompetitionTransactionFailureException;
 use App\Exceptions\OfficialResultHistoryDeletionBlockedException;
+use App\Exceptions\OfficialResultMutationBlockedException;
 use App\Models\Category;
 use App\Models\CategoryOfficialResult;
 use App\Models\Championship;
 use App\Models\Season;
+use App\Services\CompetitionHistory\CategoryDeletionPrerequisites;
+use App\Services\CompetitionHistory\CompetitionDestructionScope;
+use App\Services\CompetitionHistory\CompetitionDestructiveTransaction;
+use App\Services\CompetitionHistory\CompetitionTransactionContext;
+use App\Services\CompetitionHistory\CompetitiveHistoryEvidenceReader;
+use App\Services\CompetitionHistory\CompetitiveHistoryOutcome;
+use App\Services\CompetitionHistory\CompetitiveHistoryProtection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use PDOException;
 use RuntimeException;
+use Throwable;
 
 class OfficialResultProtectedDeletionService
 {
@@ -17,16 +30,47 @@ class OfficialResultProtectedDeletionService
         private readonly CompetitionImageService $covers,
         private readonly OfficialResultMutationGuard $guard,
         private readonly OfficialResultLockService $locks,
+        private readonly CompetitionDestructiveTransaction $categoryTransaction,
+        private readonly CompetitiveHistoryEvidenceReader $history,
+        private readonly CompetitiveHistoryProtection $protection,
+        private readonly CategoryDeletionPrerequisites $categoryPrerequisites,
     ) {}
 
     public function deleteCategory(Category $category): void
     {
-        DB::transaction(function () use ($category): void {
-            $this->guardAndLockForDeletion([$category->id]);
-            $locked = Category::query()->lockForUpdate()->findOrFail($category->id);
-            $oldKey = $locked->image_path;
-            $this->deleteAndCleanup($locked, [$oldKey]);
-        });
+        $entered = false;
+        try {
+            $this->categoryPrerequisites->assertSupported();
+            $scope = CompetitionDestructionScope::category((int) $category->id);
+            $this->categoryTransaction->run(function (CompetitionTransactionContext $tx) use ($scope, &$entered): void {
+                $entered = true;
+                $locked = Category::query()->lockForUpdate()->findOrFail($scope->id);
+                $this->guardOfficialHistoryForDeletion([(int) $locked->id]);
+                $evidence = $this->history->read($tx, $scope);
+                $evaluation = $this->protection->evaluate($tx, $evidence, $scope);
+                if ($evaluation->outcome !== CompetitiveHistoryOutcome::ALLOW_CORE) {
+                    throw new CategoryDeletionConflictException($evaluation->outcome);
+                }
+                $tx->assertEvidence($evidence, $scope);
+                $this->deleteAndCleanup($locked, [$locked->image_path]);
+            });
+        } catch (CategoryDeletionConflictException|OfficialResultMutationBlockedException|OfficialResultHistoryDeletionBlockedException|ModelNotFoundException|CompetitionTransactionFailureException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            // E6 propagates ordinary application errors only after an ACKed
+            // rollback. Errors before entering its callback establish no ACK.
+            $code = null;
+            for ($cause = $exception; $cause; $cause = $cause->getPrevious()) {
+                if ($cause instanceof PDOException && isset($cause->errorInfo[1])) {
+                    $code = (int) $cause->errorInfo[1];
+                    break;
+                }
+            }
+            throw new CompetitionTransactionFailureException(
+                $entered ? 'rolled_back' : 'rollback_unconfirmed', $code, $exception,
+                databaseErrorSource: $code === null ? null : 'unattributed', operationFailures: [$exception],
+            );
+        }
     }
 
     public function deleteChampionship(Championship $championship): void
@@ -77,6 +121,13 @@ class OfficialResultProtectedDeletionService
     {
         $ids = collect($categoryIds)->map(static fn ($id): int => (int) $id)->all();
 
+        $this->guardOfficialHistoryForDeletion($ids);
+        $this->locks->lockRoundsAndMatches($ids);
+        $this->locks->lockEntriesAndTeams($ids);
+    }
+
+    private function guardOfficialHistoryForDeletion(array $ids): void
+    {
         $this->guard->lockAndGuardCategories(
             $ids,
             OfficialResultMutationImpact::CATEGORY_DELETE
@@ -86,7 +137,5 @@ class OfficialResultProtectedDeletionService
             throw new OfficialResultHistoryDeletionBlockedException;
         }
 
-        $this->locks->lockRoundsAndMatches($ids);
-        $this->locks->lockEntriesAndTeams($ids);
     }
 }

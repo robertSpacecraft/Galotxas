@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\CategoryAgeGroup;
+use App\Exceptions\CompetitionTransactionFailureException;
 use App\Models\Category;
 use App\Models\CategoryOfficialResult;
 use App\Models\Championship;
@@ -286,6 +287,24 @@ class ResponsiveUploadLifecycleTest extends TestCase
             $current = $this->update($stale, $this->image());
         }
         $objects = $this->objects($this->key($current));
+        if ($domain === 'category') {
+            DB::beginTransaction();
+            try {
+                $this->deleteEntity($stale);
+                $this->fail('Category deletion must reject an ambient transaction.');
+            } catch (CompetitionTransactionFailureException $exception) {
+                $this->assertSame('rollback_unconfirmed', $exception->outcome);
+                $this->assertObjects($objects, true);
+                $this->assertModelExists($stale);
+            } finally {
+                DB::rollBack();
+            }
+            $this->deleteEntity($stale);
+            $this->assertModelMissing($stale);
+            $this->assertObjects($objects, false);
+
+            return;
+        }
         foreach ([false, true] as $commit) {
             DB::beginTransaction();
             $this->deleteEntity($stale);
@@ -347,7 +366,12 @@ class ResponsiveUploadLifecycleTest extends TestCase
                     $operation === 'replace' ? $this->update($entity, $this->image()) : $this->deleteEntity($entity);
                     $this->fail('A model veto must fail the media mutation.');
                 } catch (RuntimeException $exception) {
-                    $this->assertStringStartsWith('No se pudo ', $exception->getMessage());
+                    if ($domain === 'category' && $operation === 'delete') {
+                        $this->assertInstanceOf(CompetitionTransactionFailureException::class, $exception);
+                        $this->assertSame('rollback_unconfirmed', $exception->outcome);
+                    } else {
+                        $this->assertStringStartsWith('No se pudo ', $exception->getMessage());
+                    }
                 }
                 $this->assertSame($key, $this->key($entity->fresh()));
                 $this->assertSame($objects, Storage::disk('media_local')->allFiles());
@@ -442,6 +466,27 @@ class ResponsiveUploadLifecycleTest extends TestCase
         $objects = [];
         foreach ([$season, $championship, $category] as $row) {
             $objects[$row->getTable()] = $this->objects($this->key($row));
+        }
+        if ($domain === 'category') {
+            DB::beginTransaction();
+            try {
+                $this->deleteEntity($entity);
+                $this->fail('Category deletion must reject an ambient transaction.');
+            } catch (CompetitionTransactionFailureException $exception) {
+                $this->assertSame('rollback_unconfirmed', $exception->outcome);
+                foreach ($objects as $set) {
+                    $this->assertObjects($set, true);
+                }
+            } finally {
+                DB::rollBack();
+            }
+            $this->deleteEntity($entity);
+            $this->assertModelMissing($entity);
+            $this->assertObjects($objects['categories'], false);
+            $this->assertObjects($objects['championships'], true);
+            $this->assertObjects($objects['seasons'], true);
+
+            return;
         }
         foreach ([false, true] as $commit) {
             DB::beginTransaction();

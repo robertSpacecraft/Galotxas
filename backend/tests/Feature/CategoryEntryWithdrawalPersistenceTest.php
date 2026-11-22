@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\GameMatchStatus;
+use App\Exceptions\CategoryDeletionConflictException;
 use App\Exceptions\CategoryEntryIntegrityException;
 use App\Exceptions\CompetitiveHistoryDeletionBlockedException;
 use App\Models\CategoryEntry;
@@ -15,16 +16,18 @@ use App\Models\Round;
 use App\Models\User;
 use App\Services\CategoryEntryService;
 use Illuminate\Database\QueryException;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesCategoryParticipantFixtures;
 use Tests\TestCase;
 
 class CategoryEntryWithdrawalPersistenceTest extends TestCase
 {
+    use CleansTruncatedDatabase;
     use CreatesCategoryParticipantFixtures;
-    use RefreshDatabase;
+    use DatabaseTruncation;
 
     public function test_withdrawal_evidence_round_trips_through_its_relations(): void
     {
@@ -266,7 +269,7 @@ class CategoryEntryWithdrawalPersistenceTest extends TestCase
         $this->assertSame(1, CategoryEntry::query()->where('player_id', $fixture['player']->id)->count());
     }
 
-    public function test_category_deletion_keeps_its_cascading_policy_for_withdrawal_evidence(): void
+    public function test_category_deletion_preserves_withdrawal_evidence_without_changes(): void
     {
         $fixture = $this->fixture('doubles', 'validated');
         $withdrawal = $this->withdraw($fixture, ['affected_player_id' => $fixture['player']->id]);
@@ -276,11 +279,12 @@ class CategoryEntryWithdrawalPersistenceTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create())
             ->delete(route('admin.categories.destroy', $fixture['category']))
-            ->assertSessionHas('success');
+            ->assertSessionHas('error', CategoryDeletionConflictException::PROTECTED_MESSAGE)
+            ->assertSessionMissing('success');
 
-        $this->assertModelMissing($fixture['category']);
-        $this->assertSame(0, CategoryEntryWithdrawal::query()->count());
-        $this->assertSame(0, CategoryEntryWithdrawalMatch::query()->count());
+        $this->assertModelExists($fixture['category']);
+        $this->assertSame(1, CategoryEntryWithdrawal::query()->count());
+        $this->assertSame(2, CategoryEntryWithdrawalMatch::query()->count());
         $this->assertModelExists($fixture['admin']);
         $this->assertModelExists($fixture['player']);
     }

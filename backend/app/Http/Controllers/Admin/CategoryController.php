@@ -9,6 +9,7 @@ use App\Http\Controllers\Concerns\HandlesScheduleMutationErrors;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreCategoryRequest;
 use App\Http\Requests\Admin\UpdateCategoryRequest;
+use App\Http\Responses\CategoryDeletionResponse;
 use App\Models\Category;
 use App\Models\CategoryRegistration;
 use App\Models\Championship;
@@ -21,6 +22,7 @@ use App\Services\MatchWritePrecondition;
 use App\Services\OfficialResultProtectedDeletionService;
 use App\Services\Ranking\BuildCategoryRankingService;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\Request;
 use Throwable;
 
 class CategoryController extends Controller
@@ -193,15 +195,20 @@ class CategoryController extends Controller
     }
 
     public function destroy(
+        Request $request,
         Category $category,
         OfficialResultProtectedDeletionService $deletions,
+        CategoryDeletionResponse $response,
     ) {
         $championship = $category->championship;
 
-        $deletions->deleteCategory($category);
+        if ($failure = $response->delete($request, $category, $deletions)) {
+            return $failure;
+        }
 
         return redirect()
             ->route('admin.championships.categories', $championship)
+            ->setSession($request->session())
             ->with('success', 'Categoría eliminada');
     }
 
