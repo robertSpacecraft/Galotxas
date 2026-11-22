@@ -78,17 +78,25 @@ final class CompetitionTransactionsManager extends DatabaseTransactionsManager
     public function rollback($connection, $newTransactionLevel): void
     {
         $this->assertAvailable();
-        if ($newTransactionLevel !== 0) {
-            parent::rollback($connection, $newTransactionLevel);
-
-            return;
-        }
         $records = [];
-        for ($record = $this->currentTransaction[$connection] ?? null; $record !== null; $record = $record->parent) {
+        $record = $this->currentTransaction[$connection] ?? null;
+        while ($record !== null && $record->level > $newTransactionLevel) {
             $records[] = $record;
+            if ($newTransactionLevel !== 0) {
+                $this->removeCommittedTransactionsThatAreChildrenOf($record);
+            }
+            $record = $record->parent;
         }
-        // Detach first: a throwing compensation must never be retried by finally.
-        $this->discard($connection);
+        // Detach BEFORE compensation at savepoints as well as at the root.
+        // A throwing nested callback must not be executed again by root cleanup.
+        if ($newTransactionLevel === 0) {
+            $this->discard($connection);
+        } else {
+            $this->pendingTransactions = $this->pendingTransactions->reject(
+                fn ($pending) => $pending->connection === $connection && $pending->level > $newTransactionLevel
+            )->values();
+            $this->currentTransaction[$connection] = $record;
+        }
         $failure = null;
         foreach ($records as $record) {
             foreach ($record->getCallbacksForRollback() as $callback) {

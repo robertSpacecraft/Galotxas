@@ -2117,3 +2117,317 @@ N-L3 sigue siendo un prerequisito operacional de disponibilidad en procesos
 persistentes. No se conecta ningún borrado, generador o contrato HTTP/Blade,
 no se decide política pendiente ni se cambia schema/historia deportiva.
 Este pase termina en la remediación C1.0.
+
+## 20. E6-C1.1-A — Prerrequisitos finales y auditoría del caller de categoría
+
+**IMPLEMENTADO Y VERIFICADO LOCALMENTE; pendiente de auditoría independiente.**
+Alcance autorizado: C1.1-A exclusivamente. Preflight: `develop`, índice y árbol
+limpios, HEAD real `a2298ea5e2b3db9b9db3bf609743b56f1cb9f5e0`, que contiene
+E6-C1.0/M-C1. E6-B `85956a7` y E6-A `409eb22` permanecen en su ascendencia.
+Las menciones a LC-4 abierto en §19 describen aquel baseline; su estado actual
+es el de este apartado. **C1.1 operacional no está completo ni activo**:
+C1.1-B/C/D, endpoints/N-1 y operaciones destructivas nuevas no se implementan aquí.
+No cambia el comportamiento administrativo existente ni el de generadores.
+
+### 20.1 LC-4 — Outcome conservado ante fallo de cleanup
+
+**RESOLVED dentro del contrato E6.** `CompetitionDestructiveTransaction::run`
+conserva el resultado antes de liberar referencias. Después de COMMIT reconocido,
+un fallo de restauración lanza `CompetitionTransactionFailureException` con
+`outcome=committed`; nunca lo presenta como rollback ni como COMMIT incierto.
+Un rollback reconocido conserva `rolled_back`; sin ACK de COMMIT ni rollback
+reconocido conserva `commit_uncertain`. `rollback_unconfirmed` sigue disponible
+para las salidas que no acreditan ninguno. Ninguna etiqueta autoriza replay.
+
+Se mantiene la firma pública `run(Closure): mixed`. La excepción transaccional
+mantiene sus tres argumentos y añade el opcional
+`cleanupFailures: array<string, Throwable>`. Con cleanup correcto se propaga la
+misma excepción anterior, sin envolver errores ordinarios innecesariamente.
+Con cleanup fallido, `previous` retiene la excepción original completa, incluida
+su cadena causal y, si existía, su envoltorio transaccional tipado. Si sólo falla
+cleanup, `previous` es ese fallo. No se sustituye una causa SQL por el fallo de
+liberación; se conserva también `databaseError`.
+
+El finalizador intenta independientemente cerrar contexto, desprender registros,
+retirar manager, restaurar `db.transactions`, resolver Eloquent y facade DB,
+retirar resolver temporal, liberar servicios y caducar/desconectar Connection.
+Cada fallo queda accesible por nombre de paso, sin handler global ni catch
+silencioso añadido. `CompetitionServiceReferences::release` conserva su API
+`void`: intenta los inventarios de queue/cache y cada driver/store/binding de
+batch independientemente; agrega errores en
+`CompetitionCleanupFailureException::failures`. Un store defectuoso no impide
+liberar otro store o ambos bindings del repositorio batch.
+
+La excepción informa un fallo técnico aunque las filas estén confirmadas.
+El futuro adaptador debe informar/reportar ese estado sin ofrecer repetición de
+la destrucción. Una referencia que no se pudo liberar puede seguir cacheada:
+la Connection temporal caduca igualmente y su uso falla cerrado. Reparar esa
+extensión o retirar el proceso queda fuera de la unidad. Las pruebas de
+reutilización desactivan la inyección explícitamente; no acreditan una reparación
+automática de servicios defectuosos ni recuperación de cualquier binding custom.
+
+`CompetitionCleanupOutcomeTest` inyecta dos fallos de `getStore` en la liberación:
+rechazo antes de COMMIT, COMMIT confirmado, rollback confirmado, COMMIT incierto,
+fallo de callback post-COMMIT, fallo de compensación y error SQL 1054. Comprueba
+outcome, causas, errores de ambos stores, restauración, liberación posterior de
+batch/cache y caducidad. Cada caso repite dos unidades fallidas y dos sanas en
+el mismo proceso. Un PDO independiente observa las filas persistidas.
+
+### 20.2 LC-7 — Rama anidada de concurrencia de Laravel
+
+**RESOLVED dentro de la frontera E6**, sin cambiar Stage 2 ni el framework.
+Se inspeccionaron las fuentes instaladas de **Laravel v12.69.0**:
+`ManagesTransactions::handleTransactionException` y `ConcurrencyErrorDetector`.
+Cuando el detector acepta la excepción y el nivel es mayor que uno, Laravel
+reduce el nivel, llama al manager de rollback y lanza `DeadlockException`.
+**No ejecuta ROLLBACK TO SAVEPOINT en esa rama.** El detector reconoce texto
+además de SQLSTATE; no exige que la excepción proceda de la Connection activa.
+
+El override de `CompetitionConnection::handleTransactionException` marca la
+primera causa de integridad **antes** de delegar a esa rama, sólo mientras la
+protección está activa y concurre ese predicado anidado. Una QueryException
+externa o una DomainException cuyo texto reconoce Laravel invalidan la unidad,
+aunque el caller capture todo y el servidor conserve raíz/savepoint. Las
+escrituras, el COMMIT y el cierre normal posterior fallan; sólo el coordinador
+revierte la raíz física. No hay recuperación especulativa, reconexión ni retry.
+Las excepciones ordinarias que no satisfacen el detector conservan su rollback
+de savepoint y permiten continuar una raíz sana; éxito anidado también válido.
+
+El ensayo de callback anidado que lanza reveló que el manager Laravel puede
+volver a ejecutarlo al revertir la raíz si no avanzó su puntero. El manager
+**temporal E6** desprende ahora también los registros anidados antes de compensar,
+conserva la eliminación de registros hijos committed de Laravel e intenta todos
+los callbacks afectados una sola vez. El manager global fuera de E6 permanece
+intacto. No se alteran los servicios/transacciones Stage 2.
+
+Evidencia diferenciada:
+
+- **MariaDB real 1213:** dos procesos, víctima E6 y superviviente, barrera
+  `INNODB_LOCK_WAITS`; raíz física desaparecida y savepoint `trans2` inexistente
+  (1305). PDO puede conservar un indicador obsoleto hasta consultar al servidor.
+  Se comprueba persistencia con conexión independiente y una sola compensación.
+- **MariaDB real 1205:** lock externo y `innodb_lock_wait_timeout=1`; con la
+  configuración ensayada sólo se revierte la sentencia. En la rama de captura
+  exterior siguen activos raíz, escrituras parciales y `trans2`; un diagnóstico
+  raw del harness confirma el savepoint. E6 impide continuarlas y revierte todo.
+- **Inyección controlada:** QueryException construida con nombre `external`, o
+  DomainException con texto `deadlock detected`, después de escritura real en
+  un savepoint E6. No se atribuye un deadlock InnoDB a esas excepciones. Se observa
+  que el savepoint no se revirtió, se rechazan escritura/COMMIT/contexto, se
+  comprueban callbacks con y sin fallo y persistencia independiente. Una unidad
+  posterior confirma correctamente.
+
+Los PDO/ROLLBACK TO de diagnóstico pertenecen exclusivamente al harness, nunca
+al contrato de un caller. La observación tras 1213 sigue refrescando el indicador
+PDO: no cierra por sí sola la limitación LC-3 sobre la rama sin diagnóstico.
+No se prueba pérdida real de red durante COMMIT ni ejecución por corutinas.
+
+### 20.3 LC-8 — Restricciones verificadas para el callback destructivo
+
+**Restricciones de integración obligatorias; no promesa universal contra COMMIT
+implícito.** `Connection::run` no convierte DDL en una operación reversible.
+Se inspeccionaron `Connection::statement/unprepared`,
+`Query\Builder::truncate` y `Eloquent\Builder::createOrFirst/firstOrCreate`.
+Dentro del futuro callback, incluidos todos sus servicios/eventos indirectos:
+
+| Acceso prohibido | Motivo y alternativa contractual |
+| --- | --- |
+| Raw PDO, `getPdo/getRawPdo/getReadPdo` para ejecutar operaciones | Elude el latch, la reserva de raíz y las comprobaciones E6. El pin interno no es permiso de acceso raw. |
+| SQL `BEGIN/START TRANSACTION/COMMIT/ROLLBACK/SAVEPOINT/RELEASE`, cambios de autocommit/aislamiento o de FK/CHECK | No se parsea todo SQL ni se puede reconciliar una frontera manual con callbacks/locks/evidencia. Sólo coordinador y savepoints Laravel admitidos. |
+| DDL/Schema, `TRUNCATE`, incluido `DB::table(...)->truncate()` y `Model::truncate()` | Query Builder compila TRUNCATE y lo envía por `statement`; Eloquent lo delega al builder. Pasar por Connection no impide el COMMIT implícito de MariaDB. No añadir una heurística SQL como garantía. |
+| Conexiones externas/alternativas, PDO nuevo o reconexión | El alias temporal rechaza nuevas conexiones por sus APIs, pero no controla clientes ya creados. Sólo facade/Eloquent resueltos dentro de E6 o `tx->connection`. |
+| Connection, manager, builder, relación Eloquent ya construida o servicio que los capture antes de `run` | Mantienen el objeto previo aunque compartan PDO. Sólo transportar ID/modelo como identidad y construir queries/relaciones de nuevo dentro; no usar estado precargado como evidencia. |
+| Helpers que capturan SQL fallido y siguen, incluido `createOrFirst` y rutas de creación de `firstOrCreate/updateOrCreate`; helpers con supresión como `insertOrIgnore` | Una unique violation invalida E6 incluso si Laravel pretende recuperarla leyendo tras savepoint. No limpiar el latch ni usar estos helpers como flujo esperado; sólo operaciones de lectura/DELETE verificadas y propagación de fallos. |
+
+No aparecen esos helpers, DDL ni PDO directo en la cadena actual
+`deleteCategory → guard/locks → deleteAndCleanup → cleanupAfterCommit`.
+Los servicios guard/locks no capturan Connection: construyen queries al invocarse.
+`CompetitionImageService` y `ResponsiveMediaLifecycle` capturan servicios de
+storage, no un builder/Connection permanente. Esto admite su resolución previa,
+pero no convierte todo el contenedor ni futuras extensiones en seguros.
+
+### 20.4 LC-9 — Listeners y ventanas de lifecycle reales
+
+La inspección de `app/`, `bootstrap/`, `routes/` y providers no encontró listeners
+operacionales de transacción ni observers/deleting hooks de Category/Round/
+GameMatch. `bootstrap/providers.php` sólo registra `AppServiceProvider`, cuyo
+boot configura limiters y correo de reset. La prueba del dispatcher arrancado
+confirma **cero** listeners para `TransactionBeginning`, `TransactionCommitting`,
+`TransactionCommitted` y `TransactionRolledBack`, incluidos comodines resueltos.
+Los listeners de fallos/ACK de las pruebas son inyecciones, no registros de app.
+
+| Ventana Laravel real | Riesgo y límite para C1.1-B |
+| --- | --- |
+| Hooks `beforeStartingTransaction` y `TransactionBeginning` (este evento se dispara **después** del BEGIN/registro, antes de `protect`) | Hooks copiados del owner pueden ejecutar SQL/límites sin latch activo. El hook RC interno es conocido; todo hook adicional exige auditoría y no puede mutar dominio, hacer DDL ni cambiar PDO/raíz. El chequeo físico posterior no deshace un COMMIT implícito ya sucedido. |
+| `TransactionCommitting` | Contexto cerrado y `finishWork` ya ejecutado; listeners no están cubiertos por el latch activo. Prohibido añadir mutaciones destructivas, DDL/raw/límites o consultas que pretendan recuperar errores. Una excepción antes del ACK se evalúa conservadoramente; nunca usar el listener como segunda fase de borrado. |
+| Manager afterCommit y después `TransactionCommitted` | ACK ya registrado antes de callbacks; un fallo no revierte las filas originales. Los callbacks posteriores pueden quedar sin ejecutar si otro lanza. Sólo efectos post-COMMIT previstos; nada que use evidencia caducada o reintente el DELETE. |
+| Rollback | El coordinador revierte primero PDO, después sincroniza Connection/manager; compensaciones se desprenden antes de invocar. Una compensación fallida no debe repetirse. Los listeners de rollback no pueden escribir ni abrir otra unidad sobre el PDO de E6. |
+
+El callback **real** de esta cadena es el que registra
+`CompetitionImageService::cleanupAfterCommit → ResponsiveMediaLifecycle::cleanupAfterCommit
+→ DB::afterCommit → ResponsiveMediaStorage::deleteSet`. Es I/O posterior al ACK,
+con eliminación best-effort y warnings propios, no atomicidad entre MariaDB y
+storage ni garantía de retirada efectiva de todos los objetos. No se refactoriza
+ese contrato aquí. Queue/Event afterCommit genéricos del framework están probados
+en C1.0, pero no aparecen como tarea de dominio en el borrado de categoría actual.
+Cada nuevo listener/hook/observer requerirá repetir esta auditoría; la ausencia
+local no prueba la configuración remota ni plugins de otro proceso.
+
+### 20.5 Grafo REAL D01/D02 y puntos C1.1-B (análisis read-only)
+
+Fuentes revalidadas: rutas web/API, ambos CategoryController,
+`OfficialResultProtectedDeletionService`, `OfficialResultMutationGuard`,
+`OfficialResultLockService`, modelos y migraciones (§3), servicios de imagen/media,
+`bootstrap/app.php`, middleware y tests administrativos actuales.
+
+| Entrada | Flujo vigente y contrato |
+| --- | --- |
+| D01 `DELETE /admin/categories/{category}`; `admin.categories.destroy` | Grupo web `/admin`, `auth` e `IsAdmin`, sesión/CSRF web. Binding implícito `Category $category` por PK. `Admin\CategoryController::destroy` lee `$category->championship` para redirigir, llama a `deleteCategory(Category): void` y devuelve redirect a `admin.championships.categories` con success «Categoría eliminada». |
+| D02 `DELETE /api/v1/admin/categories/{category}` | `Route::apiResource('categories', AdminCategoryController::class)` bajo `/api/v1/admin`: `SpaSessionMode`, `RejectLegacyBearer`, `auth:sanctum`, `EnsureUserIsActive`, `IsAdmin`. Binding implícito por PK. `Api\V1\Admin\CategoryController::destroy` llama al mismo servicio y devuelve 204 sin cuerpo. |
+
+`IsAdmin` exige rol admin y activo; Blade invalida sesión y redirige al login
+para inactivo; la API tiene previamente `EnsureUserIsActive` (403 y revocación).
+No hay CategoryPolicy ni `authorize` adicional en esos destroy; no inventar uno.
+El binding anterior a la raíz no bloquea la fila y su éxito no prueba existencia
+cuando E6 adquiera locks. Ausencia durante la espera requiere relectura tipada.
+
+La secuencia vigente, **sin cambio en C1.1-A**, es:
+`deleteCategory → DB::transaction → guardAndLockForDeletion([$id]) →
+lockAndGuardCategories(CATEGORY_DELETE) → exists de cualquier oficial →
+lockRoundsAndMatches → lockEntriesAndTeams → Category FOR UPDATE/findOrFail →
+deleteAndCleanup → $entity->delete() → registro cleanup media`. Oficial vigente
+lanza `OfficialResultMutationBlockedException` primero; cualquier oficial,
+incluso reopened, lanza `OfficialResultHistoryDeletionBlockedException` después.
+No consulta el evaluador E6; permite raíz ambient y conserva las brechas legacy
+ya descritas en §2.2. Los guards G0.1 de entradas/equipos no son invocados por
+cascadas SQL de categoría ni hay observer que los añada.
+
+Decisiones de integración para el bloque **futuro**, sin implementar:
+
+| Punto solicitado | Propietario y ubicación concreta recomendados |
+| --- | --- |
+| **A. Dueño de la raíz** | Mantener `OfficialResultProtectedDeletionService::deleteCategory(Category): void` como único coordinador de D01/D02; sustituir sólo su raíz por `CompetitionDestructiveTransaction::run`. No anidar E6 dentro de su DB::transaction ni cambiar deleteChampionship/deleteSeason o generadores. |
+| **B. Scope/locks** | Construir `CompetitionDestructionScope::category((int) $category->id)` desde identidad, sin transportar queries. Dentro de E6, releer/bloquear la categoría por ID, confirmar existencia y ejecutar guard oficial. `CompetitiveHistoryEvidenceReader::read($tx, $scope)` adquiere/revalida los locks completos mediante el contexto. En container category su prefijo no toma Championship X tardío. |
+| **C. Evidencia/evaluación** | El mismo callback llama `reader->read` y `CompetitiveHistoryProtection::evaluate($tx, $evidence, $scope)`; usar evaluation vigente, sin caché, devolución de permiso ni intervalo entre validación y DELETE. Mantener precedencia DENY_PROTECTED sobre DEFER_PRODUCT. |
+| **D. Guard oficial vigente** | Dentro de esa raíz, antes de decidir E6, conservar `lockAndGuardCategories(..., CATEGORY_DELETE)` y el rechazo de cualquier versión oficial. No llamar sin revisión al helper privado completo **antes** del lector: adelantaría rounds/entries a la lectura/bloqueo de todo oficial. C1.1-B deberá separar estrechamente la parte de guard de categoría del bloqueo restante, conservando la secuencia antigua para ancestros fuera de su alcance. |
+| **E. DELETE C1.1-B** | Sólo después del guard y ALLOW_CORE en el callback, sobre Category recién leída/bloqueada; reutilizar `deleteAndCleanup` para sus comprobaciones y registro de portadas. No borrar manualmente hijos ni quitar constraints para evitar 1451. La implementación concreta y sus tests siguen pendientes. |
+| **F. Referencias previas** | Inicializar sesión web/SPA, handler database, autenticación/usuario activo y el cache/RateLimiter de middleware antes de entrar, y guardar sesión después de salir; nunca usarlos para SQL dentro del callback. Resolver previamente los servicios de dominio/media (auditados sin Connection permanente) es admisible. No usar dentro un presence verifier/queue/cache/batch construido antes si captura manager/Connection original. Las referencias DB que use el callback se resuelven dentro; si crea drivers database de queue/cache/batch, caducan/liberan al salir y no se exportan. No resolver un handler de sesión nuevo dentro ni purgar el que está atendiendo la petición. |
+
+Efectos FK confirmados, incluyendo **G**:
+
+- Se eliminan entries, registrations, rounds y sus matches/reportes/requests por
+  CASCADE; las retiradas y evidencia antigua también tienen cascadas. Esto no
+  ejecuta guards ni eventos individuales. Deben bloquearse antes por evidencia.
+- `teams.category_id` pasa a NULL; **equipos, miembros, jugadores y usuarios
+  sobreviven**. No convertir el borrado de categoría en borrado de equipo.
+- `game_matches.home_entry_id/away_entry_id` pueden provocar DELETE de partidos
+  en otra categoría; `winner_entry_id` puede ponerse a NULL en un partido ajeno.
+  `previous_winner_entry_id` puede borrar evidencia ajena. El lector rechaza
+  incoherencia/entrantes antes de destruir; no persigue mutex ajenos tardíamente.
+- Una entry de otra categoría que apunta a un equipo propio es una referencia
+  cruzada a inspeccionar, aunque el SET NULL del equipo no borre esa entry.
+  También se rechazan fuentes oficiales por valor ajenas, no cubiertas por FK.
+- `championship_registration_requests.suggested_category_id` se pone a NULL,
+  incluso en una solicitud de otro campeonato: la solicitud y sus pagos
+  **sobreviven**. El lector bloquea suggestions y observa su ancestro sin X
+  tardío. DE-2 clasifica solicitudes que borraría un **ancestro**; no hay que
+  reclasificar pagos supervivientes como si categoría los borrase. Los cambios
+  de pago del controlador administrativo no se serializan sólo por el padre:
+  preservar los locks de filas de §9.6 cuando se integren ancestros, fuera de B.
+- Oficiales, manifests, observaciones y revisiones RESTRICT protegen sus hechos;
+  genesis sola CASCADE. Mantener esas FK y ADR-063, sin reparar ni purgar.
+
+**H. Respuestas futuras:** conservar 204 y redirect/success sólo tras éxito real;
+DENY_PROTECTED debe producir conflicto de dominio estable, conservando primero
+los mensajes oficiales actuales. DEFER_PRODUCT exige N-1 A: rechazo atómico,
+JSON administrativo pertinente 409 con `data: null` y «Los datos existentes
+requieren revisión administrativa antes de eliminar este elemento»; Blade error
+visible sin success. `bootstrap/app.php` ya renderiza las tres excepciones de
+bloqueo existentes con `expectsJson() ? 409 JSON : back()->with('error', ...)`;
+no existe aún excepción/rendering DEFER_PRODUCT ni mapping técnico E6.
+Las vistas `admin/categories/index` y `show` muestran `session('error')`.
+
+Binding/ausencia bajo lock: 404 negociado, no denegación ni éxito. Un fallo
+SQL/FK/esquema/integridad inesperado es técnico, nunca «sin historia» ni una
+clasificación indiscriminada de 1451: reportar en servidor y feedback genérico
+sin SQL/paths/cadenas causales. JSON pertinente 500; Blade feedback genérico
+controlado según §10.2. `committed` con error post-ACK debe conservar ese estado
+al informar, sin afirmar cero cambios ni invitar a repetir; `commit_uncertain`
+requiere revisión y no retry automático. No se implementa ninguno de esos mappings.
+
+La API usa `expectsJson`, no sólo prefijo URL. `SpaSessionMode` añade Accept JSON
+al seleccionar sesión; fuera de ese modo permanecen negociación HTML/redirect
+cuando proceda. Verificar en B Accept JSON, ausente, `*/*`, HTML y AJAX, además de
+sesión SPA on/off. No cambiar globalmente el handler por prefijo.
+
+**I. Tests existentes que B deberá adaptar:**
+`AdminCategoryTest::test_admin_can_delete_an_empty_category`, el CRUD de
+`AdminCompetitionApiTest`, casos category de `CompetitionImageTest` y
+`ResponsiveUploadLifecycleTest`: API e imagen de competición usan RefreshDatabase;
+AdminCategory y ResponsiveUploadLifecycle ya usan DatabaseTruncation. Adaptar
+los primeros al nuevo requisito de raíz y revisar los segundos manteniendo su
+limpieza para no contaminar otras clases RefreshDatabase. Preservar los casos championship/
+season, no ampliarlos incidentalmente. La expectativa de borrado de retiradas de
+`CategoryEntryWithdrawalPersistenceTest::test_category_deletion_keeps_its_cascading_policy_for_withdrawal_evidence`
+debe pasar a rechazo íntegro. Revisar sólo la parte category de
+`OfficialResultMutationGuardTest` (vigente/reopened), y distinguir ensayos SQL
+puro de `LeagueProvenancePersistenceTest`/`GameMatchResultRevisionPersistenceTest`:
+los tests del esquema no se convierten en autorización de endpoint ni se
+reescriben sus políticas físicas.
+
+**J. Tests destructivos nuevos requeridos en B/D:** D01/D02 reales preparatorios
+sin/con genesis y fixtures sin uso (P1/P2), equipos/miembros y suggestions
+supervivientes; cada motivo protegido y DEFER_PRODUCT aplicable, precedencia
+oficial, ausencia antes/después de binding, permisos/CSRF/negociación y flash
+visible; snapshots íntegros de DB y media para todo rechazo; fallos antes/después
+de DELETE y registro de cleanup; fallo post-ACK/ACK incierto sin replay;
+conexiones/session/cache reales y segunda petición del proceso. Carreras de DELETE
+contra report/withdrawal/reschedule/oficialización/generación y referencias
+cruzadas CASCADE/SET NULL, locks reales, callback counts y observación independiente.
+No se acreditan estas operaciones por los ensayos de UPDATE del núcleo.
+
+### 20.6 Verificación y gates de salida
+
+Foco final C1.1-A/E6/Stage 2/media/harness: **302 tests / 3.897 aserciones,
+52,29 s, exit 0**, MariaDB **11.4.10-MariaDB-ubu2404** desechable. Los resultados
+completos, comandos, exit codes e integridad se registran en
+[testing C1.1-A](05-testing.md#g03-e6-c11-a--prerrequisitos-y-auditoría-de-integración).
+Suite backend oficial plana: **3.553 tests / 29.624 aserciones, 288,88 s,
+exit 0**, presupuesto original **256 MB**. Pint/lint de nueve PHP y diff-check
+PASS. Comparación exhaustiva contra HEAD: **51/51 protegidos intactos**, ADR-062/063
+(doc07 íntegro), Stage 2, controllers/borrado y generadores sin cambios; 1.566
+archivos fuera de la allowlist idénticos byte a byte.
+El inventario de C1.1-A es de doce archivos: dos excepciones, cuatro servicios
+E6, tres tests y estos tres documentos. Sin cambios frontend/knowledge: no se
+cambia API, presentación ni reglas editoriales/deportivas.
+
+P1/P2 y N-1 A siguen APPROVED; DE-1/DR-1/DE-2 finales, DM-2/DM-3 siguen PENDING;
+manifest conserva su protección ADR-063. El evaluador permanece
+ALLOW_CORE / DENY_PROTECTED / DEFER_PRODUCT sin HTTP. C1.1-B necesita autorización
+propia, integración/test de N-1 A, lifecycle de sesión y evidencia de DELETE real.
+C1.1-C/D y E6-D conservan gates de concurrencia/destrucción; C2 no se implementa.
+LC-2/LC-3, LC-5/LC-6 y N-L3 mantienen sus límites explícitos. No se prueba runtime
+remoto, corutinas ni pérdida real de red; c2/c2b requieren despliegue previo
+expresamente autorizado para E6 remoto. DM-2 sigue hard prerequisite de c3.
+No hay DDL nuevo/migración, borrado operacional de categorías, modificación de
+controllers/servicios de borrado/generadores, reparación histórica ni Git de
+escritura. La suite oficial sí ejecuta sus regresiones existentes en DB temporal;
+no se ejecuta un DELETE de categoría ad hoc ni se añade uno en este bloque.
+
+**GO WITH CONDITIONS para auditoría independiente C1.1-A**, con los gates
+anteriores conservados; no GO operacional C1.1 ni autorización C1.1-B/C/D/remota.
+
+Inventario exacto C1.1-A (9 modificados, 3 nuevos; `+` indica nuevo):
+
+- + [CompetitionCleanupFailureException.php](../backend/app/Exceptions/CompetitionCleanupFailureException.php).
+- [CompetitionTransactionFailureException.php](../backend/app/Exceptions/CompetitionTransactionFailureException.php).
+- [CompetitionConnection.php](../backend/app/Services/CompetitionHistory/CompetitionConnection.php).
+- [CompetitionDestructiveTransaction.php](../backend/app/Services/CompetitionHistory/CompetitionDestructiveTransaction.php).
+- [CompetitionServiceReferences.php](../backend/app/Services/CompetitionHistory/CompetitionServiceReferences.php).
+- [CompetitionTransactionsManager.php](../backend/app/Services/CompetitionHistory/CompetitionTransactionsManager.php).
+- + [CompetitionCleanupOutcomeTest.php](../backend/tests/Feature/CompetitionCleanupOutcomeTest.php).
+- + [CompetitionExternalConcurrencyTest.php](../backend/tests/Feature/CompetitionExternalConcurrencyTest.php).
+- [CompetitionNestedTransactionTest.php](../backend/tests/Feature/CompetitionNestedTransactionTest.php).
+- [05-testing.md](05-testing.md).
+- [39-competitive-history-deletion-guards.md](39-competitive-history-deletion-guards.md).
+- [CURRENT_STATE.md](CURRENT_STATE.md).

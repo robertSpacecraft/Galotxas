@@ -5844,3 +5844,107 @@ commit C1.0 por el usuario.** LC-4 sigue abierto aunque la suite pase; LC-2,
 LC-3, LC-5/LC-6 y N-L3 conservan sus límites y gates en doc39 §19. No se da por
 probada una operación destructiva integrada, el runtime remoto o una pérdida
 real de red durante COMMIT. C1.1 y la activación C1/C2 permanecen pendientes.
+
+## G0.3 E6-C1.1-A — Prerrequisitos y auditoría de integración
+
+Baseline real: `develop @ a2298ea5e2b3db9b9db3bf609743b56f1cb9f5e0`
+(E6-C1.0/M-C1), inicialmente índice/árbol limpios; E6-B/E6-A ancestros.
+Alcance **C1.1-A exclusivamente**, sin integración de DELETE ni HTTP nuevo.
+Contrato, auditoría read-only del grafo D01/D02 y gates futuros:
+[doc39 §20](39-competitive-history-deletion-guards.md#20-e6-c11-a--prerrequisitos-finales-y-auditoría-del-caller-de-categoría).
+Los resultados LC-4 abierto de C1.0/M-C1 son históricos; quedan supersedidos en
+este aspecto por la resolución C1.1-A, sin reescribir aquella evidencia.
+
+### Matriz del bloque
+
+| Suite/caso | Evidencia y límite |
+| --- | --- |
+| CompetitionCleanupOutcomeTest (7 variantes) | Dos errores de getStore durante release, con rechazo antes de COMMIT, ACK confirmado, rollback confirmado, ACK incierto, callback post-ACK fallido, compensación fallida y SQL 1054. Dos ciclos fallidos/sanos por caso en el mismo proceso; Connection/DB/Eloquent/manager restaurados, caducidad, liberación independiente cache/batch, causas y outcome tipados. PDO observador independiente verifica filas. La inyección se desactiva antes de la siguiente unidad sana. |
+| CompetitionExternalConcurrencyTest (4 variantes + auditoría listeners) | QueryException externa construida y DomainException con texto reconocido por Laravel, con/sin callback rollback fallido. Se observa que Laravel decrementa nivel sin revertir trans2; latch antes de callbacks, rechazo de escritura/COMMIT/contexto aunque se capture, callbacks una sola vez, rollback completo y unidad siguiente sana observados independientemente. No son deadlocks InnoDB reales. Dispatcher arrancado: cero listeners en los cuatro eventos transaccionales. |
+| CompetitionNestedTransactionTest ampliada | Deadlock 1213 real en dos procesos, captura interior/exterior; savepoint desaparecido (1305), raíz del servidor inactiva, comparación del indicador PDO. Timeout 1205 real por bloqueo, con raíz física y savepoint supervivientes en la rama exterior. Conteo de compensaciones y persistencia independiente. Conserva excepción ordinaria y éxito anidado. Raw PDO sólo como diagnóstico del harness. |
+| E6 existente / Stage 2 / media / procedencia | CompetitionTransaction/RootBoundary/AfterCommit/ServiceLifetime/IntegrationPrerequisites, CompetitiveHistory*, ResultRevisionStage2/Concurrency, ResponsiveMediaTransaction y LeagueProvenanceMigration sin cambios de contratos. ACK perdido inyectado, KILL real, lifetime, media, RC y errores SQL según sus tests existentes. |
+
+Servidor ensayado: **11.4.10-MariaDB-ubu2404**, imagen `mariadb:11.4`, DB test
+desechable sobre tmpfs y red aislada del Compose oficial. Memoria original
+**256 MB**, sin `-d memory_limit`, sin bootstrap diagnóstico y sin modificar
+runner/phpunit/Docker. La versión y los eventos reales quedan en los logs.
+La suite completa conserva sus pruebas destructivas históricas en esa DB
+temporal; no se ejecuta categoría DELETE ad hoc ni se añade un caller destructivo.
+
+### Comandos, logs brutos y fallos de desarrollo
+
+Evidencia local en `/tmp/galotxas-e6-c11a/`. Cada runner conserva `.command`,
+`.log` (stdout/stderr íntegros) y `.exit`; los recursos test se retiran al salir.
+Estos archivos efímeros son evidencia de esta ejecución, no contexto canónico
+para el siguiente agente ni sustituto de los resultados registrados aquí.
+
+```bash
+bash backend/scripts/run-tests.sh --filter='Competition(CleanupOutcome|ExternalConcurrency|NestedTransaction|RootBoundary|IntegrationPrerequisites|ServiceLifetime|Transaction|AfterCommit)Test|CompetitiveHistory|ResultRevision(Stage2|Concurrency)Test|ResponsiveMediaTransactionTest|LeagueProvenanceMigrationTest'
+bash backend/scripts/run-tests.sh
+python3 /tmp/galotxas-e6-c11a/verify.py
+git diff --check
+```
+
+- `focused-dev.log/.exit`: **9 fallos / 9 PASS, exit 1**. Siete expectativas de
+  harness por repositorio batch ya resuelto sobre owner en el segundo ciclo;
+  dos reproducciones de compensación anidada duplicada cuando lanza un callback.
+  Corregidos el setup explícito de cada ciclo y el manager temporal E6.
+- `focused-dev2.log/.exit`: **7 fallos / 11 PASS, exit 1**. Se había olvidado
+  sólo el binding interfaz batch, sin su singleton concreto; corregidos ambos.
+  No se cambió el contrato de identidad de servicios preexistentes.
+- `focused-dev3.log/.exit`: **18 / 473 aserciones, 3,52 s, exit 0**, antes de
+  ampliar diagnósticos reales y añadir auditoría de listeners.
+- `focused.command/.log/.exit`: **302 / 3.897 aserciones, 52,29 s, exit 0**,
+  código final, incluye E6, Stage 2, media y harness protegido.
+
+La inyección de ACK incierto confirma físicamente mediante PDO en un listener
+y lanza antes del retorno normal de COMMIT. Acredita la etiqueta conservadora
+`commit_uncertain` frente a una fila realmente durable; **no prueba pérdida de
+red**. 1213/1205 de CompetitionNestedTransactionTest sí proceden de locks InnoDB,
+no de SIGNAL ni de excepciones construidas. El diagnóstico raw tras 1213 puede
+refrescar PDO::inTransaction: no adjudicar a esta ejecución la rama sin ese
+refresco descrita en LC-3. E6-D y DELETE/CASCADE/SET NULL concurrentes no quedan
+acreditados por estas pruebas de UPDATE del núcleo.
+
+### Calidad e integridad
+
+Pint `--test` y `php -l` sobre los **9 PHP** afectados: PASS/exit 0;
+`pint.command/.log/.exit` y `lint.command/.log/.exit`. `git diff --check`:
+PASS/exit 0, `diff-check.command/.log/.exit`. Pint previo de formato queda en
+`pint-fix*.log/.exit`. UTF-8/LF y enlaces locales nuevos revisados.
+
+`integrity.command/.log/.exit` y `verification.json` comparan bytes y SHA-256
+contra el HEAD real: **1.566 archivos fuera de la allowlist de nueve modificados
+permanecen idénticos**; sólo hay además tres archivos nuevos autorizados. Esta
+comprobación exhaustiva incluye los **51 artefactos protegidos**, todo schema/
+migraciones, SQL literal/efectivo, ejecutores/journal/configuración, rankings,
+snapshot/digest/fixture v1, ADR-062/063 (doc07 íntegro), Stage 2/media, controllers,
+rutas, servicio de borrado y generadores. No se reduce la garantía a una lista
+reconstruida de nombres de aquellos 51. Hash doc07:
+`c2456dc8031b9a1cd97b2ba7ba480d77728c7ed873e49f2342c64d98d9a72953`.
+El verificador incluye el inventario exacto de los doce archivos y sus hashes,
+ascendencia E6-A/E6-B, rama y ausencia de cambios en índice.
+
+### Resultado final
+
+| Verificación | Resultado final | Log/exit en el directorio de evidencia |
+| --- | --- | --- |
+| Foco C1.1-A + E6 + Stage 2/concurrencia + media + harness | **302 PASS / 3.897 aserciones, 52,29 s, exit 0** | focused.log/.exit |
+| Backend completo, runner oficial plano | **3.553 PASS / 29.624 aserciones, 288,88 s, exit 0**, 256 MB | full.command/.log/.exit |
+| Pint, lint, diff-check e integridad | **PASS, exit 0** | pint, lint, diff-check, integrity; verification.json |
+| Límite PHP de la imagen local usada por Compose | **256M, exit 0**, lectura sin red ni volúmenes | runtime-image.command/.log/.exit |
+
+El intento auxiliar `runtime.command/.log/.exit` dio exit 1 porque el runner ya
+había retirado el contenedor efímero; no es un fallo de la suite ni una lectura
+del límite. La lectura posterior de la misma imagen confirmó 256M. El Compose
+retiró DB/contenedores/red test; no se alteró infraestructura de desarrollo.
+
+**LC-4 y LC-7 RESOLVED en el núcleo local; GO WITH CONDITIONS para auditoría
+independiente C1.1-A.** Stage 2/media mantienen su regresión sin modificaciones.
+LC-8/LC-9 son restricciones auditadas para el callback futuro, no soporte de
+PDO/DDL/conexiones previas. N-1 A/409/Blade y T51 siguen sin integración;
+C1.1-B/C/D y E6-C1 operacional no están completos ni activos. Pendientes los
+ensayos destructivos reales/concurrentes, lifecycle HTTP de sesión, configuración
+runtime/remota y las limitaciones LC-2/LC-3/LC-5/LC-6/N-L3 de doc39. Las políticas
+P1/P2/N-1 aprobadas y DE-1/DR-1/DE-2/DM-2/DM-3 pendientes permanecen iguales.
+No hubo operaciones Git de escritura, cambio remoto ni despliegue.

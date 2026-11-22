@@ -64,6 +64,7 @@ class CompetitionNestedTransactionTest extends TestCase
         mkdir($directory, 0700);
         $worker = null;
         $monitor = new PDO('mysql:host=test-db;dbname=galotxas_testing', 'root', 'root_test');
+        fwrite(STDERR, "\nE6 C1.1-A MariaDB: ".$monitor->query('SELECT VERSION()')->fetchColumn()."\n");
         $attempts = $caught = $rejected = $compensations = 0;
         try {
             app(CompetitionDestructiveTransaction::class)->run(function ($tx) use ($a, $heavy, $target, $directory, $monitor, $catchInside, &$worker, &$attempts, &$caught, &$rejected, &$compensations): void {
@@ -101,6 +102,12 @@ class CompetitionNestedTransactionTest extends TestCase
                     // Read-only raw diagnostic refreshes it; application queries stay poisoned.
                     $serverActive = (int) $pdo->query('SELECT @@in_transaction')->fetchColumn();
                     $this->assertSame(0, $serverActive);
+                    try {
+                        $pdo->exec('ROLLBACK TO SAVEPOINT trans2');
+                        $this->fail('An InnoDB deadlock must destroy the savepoint');
+                    } catch (\PDOException $savepointFailure) {
+                        $this->assertSame(1305, (int) $savepointFailure->errorInfo[1]);
+                    }
                     fwrite(STDERR, "\nE6 C1.0 REAL nested deadlock: ".json_encode([
                         'catch' => $catchInside ? 'inside' : 'outside', 'class' => $exception::class,
                         'level' => DB::transactionLevel(), 'pdo_before_diagnostic' => $reportedBefore,
@@ -153,6 +160,7 @@ class CompetitionNestedTransactionTest extends TestCase
         $this->assertSame(1, $rejected);
         $this->assertSame(1, $compensations);
         $this->assertSame('Other survivor', $a->fresh()->name);
+        $this->assertSame('Other survivor', $monitor->query('SELECT name FROM users WHERE id='.(int) $a->id)->fetchColumn());
         $this->assertNotNull($target->fresh());
         $this->assertSame(0, DB::transactionLevel());
     }
@@ -169,12 +177,17 @@ class CompetitionNestedTransactionTest extends TestCase
         $b = User::factory()->create();
         $target = User::factory()->create();
         $blocker = DB::build(config('database.connections.mariadb'));
+        $observer = new PDO('mysql:host=test-db;dbname=galotxas_testing', 'galotxas_test', 'galotxas_test');
         $blocker->beginTransaction();
         $blocker->table('users')->where('id', $b->id)->lockForUpdate()->first();
         DB::statement('SET SESSION innodb_lock_wait_timeout=1');
-        $attempts = $rejected = 0;
+        $attempts = $rejected = $nestedRollbacks = $rootRollbacks = 0;
         try {
-            app(CompetitionDestructiveTransaction::class)->run(function ($tx) use ($a, $b, $target, $kind, $catchInside, &$attempts, &$rejected): void {
+            app(CompetitionDestructiveTransaction::class)->run(function ($tx) use ($a, $b, $target, $kind, $catchInside, &$attempts, &$rejected, &$nestedRollbacks, &$rootRollbacks): void {
+                $pdo = $tx->connection->getPdo();
+                DB::afterRollBack(function () use (&$rootRollbacks): void {
+                    $rootRollbacks++;
+                });
                 DB::table('users')->where('id', $a->id)->update(['name' => 'Root partial']);
                 $sql = function () use ($a, $b, $kind, &$attempts): void {
                     $attempts++;
@@ -187,7 +200,10 @@ class CompetitionNestedTransactionTest extends TestCase
                     $this->rejectContinuation($target->id, $rejected);
                 };
                 try {
-                    DB::transaction(function () use ($sql, $caught, $catchInside): void {
+                    DB::transaction(function () use ($sql, $caught, $catchInside, &$nestedRollbacks): void {
+                        DB::afterRollBack(function () use (&$nestedRollbacks): void {
+                            $nestedRollbacks++;
+                        });
                         if ($catchInside) {
                             try {
                                 $sql();
@@ -204,6 +220,16 @@ class CompetitionNestedTransactionTest extends TestCase
                     }
                     $caught();
                 }
+                if ($kind === 'timeout') {
+                    // Real 1205 is statement-only with this server configuration.
+                    // Laravel's external catch branch did not roll back trans2;
+                    // the inside catch instead propagates E6's ordinary latch error.
+                    $this->assertSame(1, (int) $pdo->query('SELECT @@in_transaction')->fetchColumn());
+                    $this->assertSame($catchInside ? 'Root partial' : 'Nested partial', $pdo->query('SELECT name FROM users WHERE id='.(int) $a->id)->fetchColumn());
+                    $pdo->exec('ROLLBACK TO SAVEPOINT trans2');
+                    $this->assertSame('Root partial', $pdo->query('SELECT name FROM users WHERE id='.(int) $a->id)->fetchColumn());
+                    fwrite(STDERR, "\nE6 C1.1-A REAL 1205: physical root active, trans2 exists, nested rollback callbacks=".$nestedRollbacks."\n");
+                }
             });
             $this->fail('Caught SQL failure committed');
         } catch (CompetitionTransactionFailureException $exception) {
@@ -216,7 +242,10 @@ class CompetitionNestedTransactionTest extends TestCase
         }
         $this->assertSame(1, $attempts);
         $this->assertSame(1, $rejected);
+        $this->assertSame(1, $nestedRollbacks);
+        $this->assertSame(1, $rootRollbacks);
         $this->assertSame('Before', $a->fresh()->name);
+        $this->assertSame('Before', $observer->query('SELECT name FROM users WHERE id='.(int) $a->id)->fetchColumn());
         $this->assertNotNull($target->fresh());
         $this->assertFalse(DB::connection()->getPdo()->inTransaction());
     }

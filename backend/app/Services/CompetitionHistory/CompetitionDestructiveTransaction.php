@@ -53,6 +53,10 @@ final class CompetitionDestructiveTransaction
         $database = new CompetitionDatabaseManager($unit);
         $context = null;
         $committing = false;
+        $outcome = 'rollback_unconfirmed';
+        $failure = null;
+        $code = null;
+        $cleanupFailures = [];
         try {
             $id = (int) $pdo->query('SELECT CONNECTION_ID()')->fetchColumn();
             app()->instance('db.transactions', $manager);
@@ -93,8 +97,7 @@ final class CompetitionDestructiveTransaction
             $unit->finishWork($lifecycleOwner);
             $committing = true;
             $unit->commit();
-
-            return $result;
+            $outcome = 'committed';
         } catch (Throwable $exception) {
             $context?->close();
             $this->activeContext = null;
@@ -135,27 +138,43 @@ final class CompetitionDestructiveTransaction
             } else {
                 $manager->discard($unit->getName());
             }
+            $outcome = $commitAcknowledged ? 'committed' : ($committing && ! $rolledBack ? 'commit_uncertain' : ($rolledBack ? 'rolled_back' : 'rollback_unconfirmed'));
+            $failure = $exception;
             if ($committing || ! $rolledBack || $code !== null || $unit->integrityFailure() !== null) {
-                throw new CompetitionTransactionFailureException(
-                    $commitAcknowledged ? 'committed' : ($committing && ! $rolledBack ? 'commit_uncertain' : ($rolledBack ? 'rolled_back' : 'rollback_unconfirmed')),
+                $failure = new CompetitionTransactionFailureException(
+                    $outcome,
                     $code, $exception,
                 );
             }
-            throw $exception;
         } finally {
-            $context?->close();
             $this->activeContext = null;
-            $manager->discard($unit->getName());
-            $manager->retire();
-            app()->instance('db.transactions', $originalTransactions);
-            Model::setConnectionResolver($originalResolver);
-            DB::swap($originalDatabase);
-            $database->retire();
-            try {
-                CompetitionServiceReferences::release($unit);
-            } finally {
-                $unit->expire();
+            // Each independent restoration is attempted once. Finalization must
+            // neither mask the original cause nor relabel an acknowledged outcome.
+            foreach ([
+                'context' => fn () => $context?->close(),
+                'records' => fn () => $manager->discard($unit->getName()),
+                'transactions_retire' => fn () => $manager->retire(),
+                'transactions_restore' => fn () => app()->instance('db.transactions', $originalTransactions),
+                'eloquent_restore' => fn () => Model::setConnectionResolver($originalResolver),
+                'database_restore' => fn () => DB::swap($originalDatabase),
+                'database_retire' => fn () => $database->retire(),
+                'service_references' => fn () => CompetitionServiceReferences::release($unit),
+                'connection_expire' => fn () => $unit->expire(),
+            ] as $step => $restore) {
+                try {
+                    $restore();
+                } catch (Throwable $cleanupFailure) {
+                    $cleanupFailures[$step] = $cleanupFailure;
+                }
             }
         }
+        if ($cleanupFailures !== []) {
+            throw new CompetitionTransactionFailureException($outcome, $code, $failure ?? reset($cleanupFailures), $cleanupFailures);
+        }
+        if ($failure !== null) {
+            throw $failure;
+        }
+
+        return $result;
     }
 }

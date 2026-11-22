@@ -178,6 +178,20 @@ final class CompetitionConnection extends MariaDbConnection
         }, 1);
     }
 
+    protected function handleTransactionException(Throwable $e, $currentAttempt, $maxAttempts)
+    {
+        // Laravel's nested concurrency branch decrements the level and publishes
+        // rollback callbacks WITHOUT rolling back the savepoint. Its detector
+        // also accepts exceptions from outside this connection (including text).
+        // Latch before callbacks: catching the propagated error cannot restore
+        // transaction integrity. Ordinary savepoint rollback stays unchanged.
+        if ($this->protecting && $this->transactions > 1 && $this->causedByConcurrencyError($e)) {
+            $this->failure ??= $e;
+        }
+
+        return parent::handleTransactionException($e, $currentAttempt, $maxAttempts);
+    }
+
     public function rollBack($toLevel = null)
     {
         // Match Laravel's effective target and numeric comparisons, including

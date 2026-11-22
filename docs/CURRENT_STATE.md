@@ -283,49 +283,40 @@ M-1/M-2 RESOLVED y auditoría diferencial final cerrada sin BLOCKER/HIGH/MEDIUM.
 La evidencia histórica E6-B y su deuda de pruebas se mantienen en doc39 §16/§17
 y `05-testing.md`; no equivalen a pruebas de DELETE integrado.
 
-**G0.3 E6-C1.0 — endurecimiento transaccional implementado localmente**,
-auditado GO WITH CONDITIONS; N-L1/N-L2 RESOLVED dentro de este alcance y N-L3
-fail-closed documentado. **Remediación focal M-C1 implementada localmente,
-pendiente de auditoría diferencial**; el bloque completo sigue sin commit sobre
-ese E6-B. COMMIT raíz y rollback que alcance 0 se rechazan antes de PDO y dejan
-la unidad invalidada, aunque se capture el error. Sólo el coordinador dispone
-de la capacidad privada de transición; savepoints válidos conservados.
-Sólo prerrequisitos: marca irreversible de fallo SQL en la unidad E6,
-savepoints válidos conservados, cero replay, conexiones temporales caducadas,
-resolvers retenidos que siguen el binding vigente y liberación selectiva de
-cachés Laravel que retenían esa Connection. Deadlocks anidados 1213 y timeouts
-1205 reales, errores capturados y uso posterior de servicios en el mismo
-proceso probados; estado PDO tras deadlock contrastado con el servidor.
-Revalidación de categoría de oficiales añadida; no cambia Stage 2.
-Aceptación anterior a M-C1: foco 250 / 2.830 y backend completo 3.520 / 28.672,
-exit 0, runner oficial plano 256 MB. Pint/lint/diff-check PASS; 51 protegidos y
-ADR-062/063 intactos frente a E6-B. GO WITH CONDITIONS para auditoría C1.0.
-Contrato, evidencia, inventario y límites: [doc39 §18](39-competitive-history-deletion-guards.md#18-e6-c10--endurecimiento-transaccional-previo-a-integración)
-y [testing C1.0](05-testing.md#g03-e6-c10--endurecimiento-previo-a-integración).
-M-C1 y LOW conservados: [doc39 §19](39-competitive-history-deletion-guards.md#19-remediación-focal-m-c1--finalización-de-la-raíz-reservada-al-coordinador).
-LC-2 conserva invalidación por SQL en createOrFirst/helpers; LC-3 limita la
-rama acreditada por el diagnóstico PDO; LC-4 (cleanup desde finally puede
-ocultar un outcome confirmado) sigue abierto, sin corregir ni probar.
-Aceptación M-C1: foco **290 / 3.464** y backend completo **3.541 / 29.191**,
-exit 0, runner plano 256 MB; Pint/lint/diff-check PASS y 51 protegidos intactos.
-**M-C1 RESOLVED localmente; GO WITH CONDITIONS para auditoría diferencial final
-y commit C1.0 por el usuario.** LC-4 sigue abierto; no es una garantía corregida.
-LC-5/LC-6 mantienen gates de integración/disponibilidad. N-L3 conserva el
-rechazo por registros globales obsoletos sin limpieza ajena: prerequisito
-operacional expreso para procesos de larga duración.
-Antes de C1.1: auditoría/autorización propia, lifecycle de proceso y de sesión,
-auditoría de referencias previas y wrappers/custom del caller real, driver
-mariadb, esquema/runtime y prerrequisitos remotos verificados donde corresponda.
-No se ha probado pérdida real de red durante COMMIT ni corutinas.
+**G0.3 E6-C1.0/M-C1 está commiteado** en
+`a2298ea5e2b3db9b9db3bf609743b56f1cb9f5e0`, sobre E6-B. Raíz reservada al
+coordinador, latch SQL, savepoints, lifetime de servicios y sus límites:
+[doc39 §§18–19](39-competitive-history-deletion-guards.md#18-e6-c10--endurecimiento-transaccional-previo-a-integración).
 
-**E6-C1 operacional y C2/D/E no implementados ni activos.** N-1 A aprobado,
-HTTP 409/Blade/T51 pendientes de integración. Evaluador conserva
-ALLOW_CORE / DENY_PROTECTED / DEFER_PRODUCT y su precedencia. P1/P2 APPROVED;
-DE-1/DR-1/DE-2/DM-2/DM-3 finales PENDING; DM-2 sigue hard prerequisite de c3.
-Sin cambio de controllers, generación, resultados, reportes, retirada, historia
-oficial, schema, frontend/knowledge ni remotos. B2.c2/B2.c2b Stage 1 mantienen
-su gate de despliegue previo específicamente autorizado antes de E6 remoto.
-Este bloque termina en C1.0; Git permanece bajo control del usuario.
+**G0.3 E6-C1.1-A — implementado y verificado localmente; pendiente de auditoría
+independiente, sin commit.** Baseline `develop` limpio en ese HEAD; E6-A y E6-B
+en su ascendencia. LC-4 RESOLVED: cleanup no cambia outcome reconocido, conserva
+causa original y expone fallos agregados mientras intenta las restauraciones.
+LC-7 RESOLVED en E6: la rama Laravel de concurrencia anidada invalida antes de
+callbacks incluso por excepción externa/textual; compensaciones se desprenden
+antes de invocar y no se duplican si fallan. Stage 2 permanece intacto.
+Auditoría read-only de D01/D02, restricciones LC-8/LC-9 y ventanas reales de
+listeners, contrato tipado, inventario y puntos concretos de integración B:
+[doc39 §20](39-competitive-history-deletion-guards.md#20-e6-c11-a--prerrequisitos-finales-y-auditoría-del-caller-de-categoría).
+Validación MariaDB 11.4.10: foco **302 / 3.897** y backend completo
+**3.553 / 29.624**, exit 0, 256 MB; Pint/lint/diff-check PASS, 51 protegidos y
+ADR-062/063 intactos. **GO WITH CONDITIONS para auditoría C1.1-A**.
+Evidencia MariaDB real frente a inyecciones y resultados:
+[testing C1.1-A](05-testing.md#g03-e6-c11-a--prerrequisitos-y-auditoría-de-integración).
+
+**C1.1-B/C/D y E6-C1 operacional NO implementados ni activos.** El servicio
+recomendado sigue siendo `OfficialResultProtectedDeletionService::deleteCategory`;
+ambos endpoints conservan su comportamiento actual. N-1 A/HTTP 409/Blade/T51,
+DELETE real, CASCADE/SET NULL y concurrencia destructiva requieren su bloque
+posterior autorizado. LC-2/LC-3, LC-5/LC-6 y N-L3 mantienen los gates de doc39;
+sesión/cache previos, wrappers custom, pérdida real de ACK y corutinas no tienen
+una garantía universal. C2/D/E no se activan por este bloque.
+P1/P2 y N-1 A APPROVED; evaluador ALLOW_CORE / DENY_PROTECTED / DEFER_PRODUCT
+sin HTTP; DE-1/DR-1/DE-2 finales y DM-2/DM-3 PENDING. Manifest protegido por
+ADR-063 y DM-2 hard prerequisite de c3. c2/c2b Stage 1 requieren despliegue previo
+específicamente autorizado antes de E6 remoto. Sin cambios de controllers,
+servicios de borrado, generadores, schema, rankings, frontend/knowledge ni remotos.
+Este bloque termina en C1.1-A; Git permanece bajo control del usuario.
 
 Secuencia: c1 contrato → c2 esquema sólo de procedencia → c2b persistencia de
 revisiones/writer/protección de regeneración → c3 genesis/generación/
