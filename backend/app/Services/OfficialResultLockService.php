@@ -13,6 +13,7 @@ use App\Models\Round;
 use App\Models\Team;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -68,7 +69,10 @@ class OfficialResultLockService
         $categoryId = $category instanceof Category ? $category->getKey() : $category;
 
         /** @var OfficialResultLock $lock */
-        $lock = $this->lockCategoriesAndCurrentOfficialResults([$categoryId])->firstOrFail();
+        $lock = $this->lockCategoriesAndCurrentOfficialResults([$categoryId])->first();
+        if ($lock === null) {
+            throw (new ModelNotFoundException)->setModel(Category::class, [$categoryId]);
+        }
 
         return $lock;
     }

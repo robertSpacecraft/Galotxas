@@ -822,6 +822,9 @@ deberá verificarse APP_DEBUG=false; esa activación sigue fuera de autorizació
 
 ### 10.1 M-1 y L-2 — Ausencia de categoría, sin falsa equivalencia con lista vacía
 
+La remediación focal posterior E6-M1 está registrada en §25. El baseline y el
+diseño siguientes explican la causa original; no sustituyen ese estado posterior.
+
 En el baseline, `OfficialResultLockService::lockCategoryAndCurrentOfficialResults`
 termina en `Collection::firstOrFail()`. La implementación local de Laravel lanza
 `Illuminate\Support\ItemNotFoundException`, RuntimeException, **no**
@@ -860,6 +863,13 @@ si el propio descriptor pierde coherencia después, es error de unidad, no permi
 para omitirla en silencio.
 
 ### 10.2 API con y sin Accept; errores fijos
+
+**Finalización E6-M1 tras auditoría (23/11/2026): opción B elegida.** Se retira
+el renderer global de Category que amplió el alcance. bootstrap/app.php vuelve
+a ser idéntico al baseline a8dd129. La ausencia tipada da 404 por el tratamiento
+estándar de Laravel; su JSON preexistente incluye el modelo y el ID. No se
+normaliza ese mensaje ni se introduce un contrato nuevo. Véase §25.2;
+N-M1-L1 cerrado por retirada, N-M1-L2/L3 permanecen documentados.
 
 **No se propone un cambio global de formato API.** El baseline usa
 `expectsJson()` en sus renderers. [SpaSessionMode](../backend/app/Http/Middleware/SpaSessionMode.php),
@@ -3171,6 +3181,9 @@ con 1213 observada en esta matriz. Sin retry, reconnect o recovery nuevos.
 
 ### 24.5 M-1 abierto — Excepción de ausencia del writer perdedor
 
+Estado histórico de C1.1-C; la remediación autorizada posterior, sus límites y
+la nueva evidencia 404 figuran en §25. Se conserva aquí la reproducción original.
+
 **MEDIUM, preexistente en §10.1/T44/C23, confirmado ahora; NO RESOLVED.**
 Cuando DELETE gana, report/admin/withdraw/request/ensure/register/team y Cup
 preparatoria pueden obtener `Illuminate\Support\ItemNotFoundException` de
@@ -3283,3 +3296,178 @@ permanecen, así como advisory-lock/HTML 1451 aunque sus pruebas pasen esta vez.
 implementación/evidencia y conservar esos gates. No es GO operacional de E6,
 aceptación del 500 M-1 ni autorización de despliegue. **LOCAL ONLY / NOT DEPLOYABLE**.
 El bloque termina en C1.1-C, con HEAD/índice sin cambios y commit del usuario.
+
+## 25. E6-M1 — Ausencia tipada después de DELETE concurrente
+
+Baseline verificado: `develop @ a8dd1291b6e1a026da833437938b29401839262c`,
+C1.1-C commiteado, índice/árbol inicialmente limpios y todas las fases E6 en
+ascendencia. Sólo M-1/C-L1, LOCAL ONLY / NOT DEPLOYABLE.
+
+### 25.1 Cambio mínimo y auditoría previa del helper
+
+Se inspeccionó íntegro OfficialResultLockService y sus callers antes de editarlo.
+lockCategoriesAndCurrentOfficialResults devuelve un OfficialResultLock por cada
+Category encontrada y bloqueada, con colección de oficiales posiblemente vacía.
+No devuelve una colección de oficiales ni omite categorías sin oficial. El
+wrapper singular sólo solicita un ID. Category no usa SoftDeletes ni scopes
+globales; su scope público local no interviene en esta consulta. Por ello, no
+encontrar el lock significa que falta esa Category, no que falte un resultado oficial. El batch y todos sus
+locks permanecen sin cambios.
+
+El único archivo protegido autorizado a cambiar es
+`backend/app/Services/OfficialResultLockService.php`: el wrapper singular usa
+first y emite ModelNotFoundException con Category::class y el ID solicitado si
+no hay fila. Con categoría existente conserva el mismo OfficialResultLock y los
+guards de oficiales posteriores. No hay mapping global de ItemNotFoundException.
+
+Se conserva únicamente el ajuste estrecho de propagación HTTP en
+`HandlesScheduleMutationErrors`: deja pasar ModelNotFoundException de Category,
+pues su catch Throwable la convertiría en flash técnico. Tras la auditoría
+independiente del 23/11/2026 y la opción B expresa del usuario, se retiran el
+renderer global de bootstrap/app.php y sus imports: el archivo coincide byte a
+byte con a8dd129. No se añade renderer de reemplazo. No se cambian callbacks de
+autorización/validación, errores de otros modelos, SQL/DDL, writers, generadores,
+transacción ni orden de locks.
+
+### 25.2 Propagación comprobada y límites semánticos
+
+Callers singulares directos: OfficialResultMutationGuard::lockAndGuard y
+lockAndGuardMatch, OfficializeLeagueResultService::officialize,
+OfficializeCupResultService::officialize, ReopenLeagueResultService::reopen y
+ReopenCupResultService::reopen. El guard de partidos obtiene primero coordenadas
+match/round/category; si faltan desde ese primer lookup, conserva su
+ModelNotFoundException **de GameMatch**, sin inventar Category. Si encuentra las
+coordenadas y espera al mutex de una Category que desaparece, recibe ahora la
+ausencia tipada de esa Category. No cambia su orden categoría → oficiales →
+round → match ni las raíces/aislamiento de los consumidores.
+
+| Consumidor | Propagación de ausencia / comportamiento conservado |
+| --- | --- |
+| MatchResultReportService, MatchResultService::updateFromAdmin/reset/validateExistingResult/resolveConflict, MatchRescheduleRequestService::submitRequest/confirmRequest | CompetitionWithdrawalGuard → OfficialResultMutationGuard. MatchParticipantTransaction sólo normaliza fallos PDO/concurrencia; relanza esta ausencia sin envolverla. Los catches de duplicados SQL o InvalidArgumentException no la interceptan. |
+| CategoryEntryWithdrawalService::confirm | Guard de categoría antes de persistir retirada/evidencia; preview conserva findOrFail propio. No existe endpoint de retirada en el grafo inspeccionado: se acredita contrato de servicio. |
+| CategoryEntryService y controllers de entradas, inscripciones y equipos | Guard PARTICIPANTS; no catches genéricos de ausencia. API entries, Blade registration/team reciben 404. No hay nuevo contrato de reasignación de equipo. |
+| OfficializeLeague/CupResultService | Primer mutex por Category; catches de QueryException/DeadlockException no convierten ModelNotFoundException. Los controllers sólo capturan errores de dominio nombrados. |
+| ReopenLeague/CupResultService | Primer mutex por Category antes de buscar oficial vigente; DB::transaction propaga la ausencia. Si Category existe sin oficial vigente, siguen NoCurrentLeague/CupOfficialResultException. |
+| GenerateCupService::mutate | Guard CUP_DECISIVE conserva ausencia tipada; HandlesScheduleMutationErrors la relanza en lugar de reportarla como flash técnico. Otros errores de calendario/SQL siguen su mapping previo. |
+| GenerateLeagueScheduleService | Usa el helper **batch**, no el singular. Si el campeonato sobrevive sin categorías tras DELETE, conserva ScheduleGenerationException; no se cambia a Category 404. |
+| ChampionshipMutationService, eliminación de participantes/identidades y ancestros | Callers batch conservan filtrado/orden y omisión de IDs ausentes; no reciben una conversión global de colecciones ni cambios de política. |
+
+HTTP usa ModelNotFoundException/NotFoundHttpException del framework, sin nueva
+jerarquía ni renderer global. La respuesta 404 JSON preexistente con debug=false
+es `{message: "No query results for model [App\\Models\\Category] ID"}`;
+Laravel conserva sus campos de diagnóstico cuando debug=true. HTML mantiene la
+página 404 del framework, sin success/redirect técnico por la ausencia. Se
+respeta expectsJson efectivo y la negociación SPA/Blade/API, sin override por
+prefijo. No cambia 204, 409 E6, 422, auth ni el adaptador transaccional. El modelo
+y los IDs permanecen en la excepción de servicio y en la captura de test.
+Las aserciones JSON exigen el mensaje estándar exacto; HTML exige content-type
+correcto y ambos conservan ausencia de SQLSTATE/QueryException/ItemNotFound.
+La información de modelo del mensaje estándar es un riesgo previo separado,
+no un diagnóstico SQL ni una nueva garantía de redacción.
+
+**N-M1-L1 CLOSED:** se elimina la expansión global del cuerpo JSON 404; la
+corrección de M-1 no la necesita. docs/03-api-contract.md queda sin cambios.
+**N-M1-L2 LOW permanece:** Category, GameMatch, Round y Championship pueden
+aparecer en los mensajes estándar de ausencia según el punto de binding/lock.
+Al retirar el renderer desaparece la redacción especial de Category; el posible
+hardening uniforme de esos mensajes requiere otro bloque, no se implementa aquí.
+**N-M1-L3 LOW permanece:** internalDontReport de Laravel normalmente excluye
+ModelNotFoundException del log. El 404 tipado ya no tiene el log automático del
+antiguo 500 ItemNotFoundException; los bypasses de ancestros pendientes también
+pueden generar ausencias sin trazabilidad específica. No se añade logging
+global ni se cambia Stage 2 para compensarlo. La auditoría no observó pérdida
+de integridad; se conserva la verificación de atomicidad de los perdedores.
+
+No se elimina una categoría con historia oficial para fabricar una carrera de
+reapertura. Para ausencia se usa categoría elegible y el servicio real; para
+historia existente se mantienen las suites de ciclo de oficiales, guards y
+writer-first/DENY_PROTECTED. La ruta Blade de reopen exige binding de un oficial
+real y su categoría: una categoría con ese historial no puede desaparecer por
+E6. No se atribuye a esa ruta una carrera de DELETE exitoso imposible bajo el
+guard; sus convenciones existentes se verifican por regresión de ciclo/admin.
+
+### 25.3 Matriz M-1 / C-L1 y observación independiente
+
+Se mantienen las 84 carreras C1.1-C (72 servicios/HTTP DELETE, 12 FK físicas),
+y la reproducción HTTP separada deja de aceptar el antiguo 500. Los **18 casos
+M-1** son nueve operaciones × DELETE API/Blade: report, admin, withdraw,
+request, cup-preparatory, cup-regenerate-preparatory, ensure, register y team.
+Cada perdedor exige clase exacta ModelNotFoundException, Category::class e ID
+solicitado, errno null, cero commits y un rollback; no basta status=exception.
+League/league-regenerate exigen su ScheduleGenerationException exacta, y los
+perdedores físicos FK QueryException con errno 1452/1213 conservan su naturaleza
+SQL, no ausencia ni denegación deportiva.
+
+Se añaden cuatro carreras de servicio (officialize League/Cup y reopen
+League/Cup) y 18 carreras HTTP reales: report, admin update, reschedule submit,
+API entry create, Blade registration/team, Cup preparatoria y officialize
+League/Cup, cada una con Accept JSON y HTML. Más la reproducción original de
+reporte: **107 carreras/reproducciones** en la clase. Los tests de contrato
+adicionales distinguen ID/modelo previamente ligado, Category existente sin
+oficial, batch con ID ausente, requisito transaccional, restricciones de
+oficialización/reapertura, GameMatch ausente y respuesta JSON estándar debug true/false.
+
+Los procesos PHP y conexiones MariaDB siguen siendo independientes; readiness,
+release y cleanup en finally, límites de espera y connection IDs. La segunda
+operación sólo se libera tras verificar INNODB_LOCK_WAITS/INNODB_TRX y registrar
+SQL/índice/modo de lock. No se usa sleep como prueba del orden ni mocks de
+negocio. El observer PDO separado comprueba estado final, cascadas, registros,
+teams/team_members, revisiones, reportes, retiradas, reprogramaciones y oficiales.
+El perdedor no confirma snapshot alguno ni ejecuta limpieza de media. Se
+conservan los checks de cover real en disco en ambos órdenes y del superviviente
+con historia íntegra. No hay replay/retry ni cambios en transacciones/Stage 2.
+
+### 25.4 Verificación y gates
+
+Resultados y hashes del bloque: [testing E6-M1](05-testing.md#g03-e6-m1--ausencia-tipada-tras-delete-concurrente).
+La comparación de integridad identifica OfficialResultLockService.php como
+**única excepción protegida autorizada**. No se declara 51/51 intactos después
+de modificarlo. ADR-062/063 y todo artefacto fuera del inventario autorizado se
+comparan contra el HEAD real a8dd129. No se editan writers, revisiones, SQL,
+migraciones, generators, rankings, digests, policies, rutas ni ancestros.
+
+M-1/C-L1 requieren auditoría independiente de esta corrección; la evidencia de
+C1.1-C sigue histórica y no se reescribe como si hubiera probado 404. A4 y LOW
+heredados LC-2/3/5/6/8/9/N-L3 siguen visibles, al igual que advisory-lock del
+harness y la aserción amplia HTML 1451, sin alterar sus tests ni declararlos
+resueltos por un PASS. Ancestros (deleteChampionship/deleteSeason), Cup deletion
+y regeneración, C1.1-D/C1.2/c3 y gates futuros siguen separados. P1/P2/N-1 A,
+tri-state y ADR-063 intactos; DE-1/DR-1/DE-2/DM-2/DM-3 PENDING. **LOCAL ONLY /
+NOT DEPLOYABLE**, sin Git de escritura, remoto ni despliegue. El bloque termina
+en E6-M1.
+
+El informe anterior declaró 1.144/16.237, 118/5.150 y 3.796/36.237; sus logs
+bajo /tmp se perdieron tras el reinicio y la auditoría no pudo verificarlos.
+No se han recuperado ni se usan para acreditar las fuentes finales sin renderer.
+La finalización regenera ejecuciones nuevas y evidencia persistente en
+`/home/robert/galotxas-e6-audit/E6-M1-final/`, con comandos, stdout/stderr,
+exits, versiones, hashes de fuentes antes/después, workers/esperas y manifest.
+Resultados finales nuevos en doc05; M-1/C-L1 siguen resueltos en código y en
+aserciones exactas, sujetos a esa ejecución y a la auditoría diferencial final.
+El seguimiento de proceso/evidencia N-M1-L4 se atiende con ese registro nuevo,
+sin presentar el informe previo no verificable como evidencia recuperada.
+La matriz de carreras no se amplía en esta finalización: DELETE frente a
+validate/resolveConflict, borrado de usuarios/jugadores y portada concurrente
+siguen sin acreditarse por estas carreras; una regresión funcional no cierra
+esos gates. No se modifica su implementación para ampliar cobertura aquí.
+
+
+Cierre de la ejecución nueva tras retirar el renderer: foco **118 PASS / 5.160
+aserciones / 55,41 s**, regresión **1.144 PASS / 16.653 / 203,49 s**, backend
+completo oficial plano **3.796 PASS / 36.247 / 342,69 s**, todos exit 0.
+MariaDB **11.4.10**, PHP **8.2.32**, **256M originales**. Pint --test/lint/diff/
+UTF-8/LF PASS. Bootstrap idéntico a a8dd129; helper y propagación idénticos a la
+versión auditada, con parche mínimo tipado. **1.587 blobs fuera del inventario
+final idénticos al baseline**, incluidos ADR-062/063, doc03, Stage 2 y generadores.
+Las 1.546 fuentes/configuraciones fuera de docs/ coinciden entre los tres runs y
+el código final; hashes antes/después y copias en final-sources/.
+
+Evidencia nueva verificable en E6-M1-final/manifest.json y manifest.sha256;
+stdout/stderr, comandos, exits y workers/esperas/snapshots persisten fuera de
+/tmp. Se conserva también el exit 1 de consulta de versión posterior al
+desmontaje de test-db, seguido del éxito durante regresión; no se oculta como
+si todos los comandos auxiliares hubieran pasado a la primera.
+**M-1 RESOLVED / C-L1 RESOLVED; N-M1-L1 CLOSED. GO WITH CONDITIONS para auditoría
+diferencial final local**, con N-M1-L2/L3 LOW y gates anteriores abiertos.
+No se observó pérdida de historia ni persistencia parcial. **LOCAL ONLY /
+NOT DEPLOYABLE**, sin Git de escritura, remoto, despliegue ni C1.2.

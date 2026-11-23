@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Concerns;
 
 use App\Exceptions\ScheduleGenerationException;
+use App\Models\Category;
 use DomainException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\RedirectResponse;
 use InvalidArgumentException;
 use PDOException;
@@ -15,6 +17,9 @@ trait HandlesScheduleMutationErrors
 
     protected function scheduleMutationError(Throwable $exception): RedirectResponse
     {
+        if ($exception instanceof ModelNotFoundException && $exception->getModel() === Category::class) {
+            throw $exception;
+        }
         // A database error, including one wrapped by a domain exception, is not
         // classified as an E6 rejection from an errno alone. Keep details server-side.
         for ($cause = $exception; $cause !== null; $cause = $cause->getPrevious()) {

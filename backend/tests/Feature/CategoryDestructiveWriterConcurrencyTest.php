@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\ScheduleGenerationException;
 use App\Models\Category;
 use App\Models\Player;
 use App\Services\GenerateCupService;
@@ -11,11 +12,13 @@ use App\Services\MatchResultService;
 use App\Services\Media\MediaObjectKeyGenerator;
 use App\Services\Media\MediaPurpose;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\ItemNotFoundException;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Process\Process;
 use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesOfficialCupFixture;
@@ -184,7 +187,18 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
             }
         } else {
             $this->assertSame('exception', $writer['status'], json_encode($writer));
+            if (in_array($operation, ['league', 'league-regenerate'], true)) {
+                $this->assertSame(ScheduleGenerationException::class, $writer['class']);
+                $this->assertNull($writer['missing_model']);
+                $this->assertSame([], $writer['missing_ids']);
+            } else {
+                $this->assertSame(ModelNotFoundException::class, $writer['class']);
+                $this->assertSame(Category::class, $writer['missing_model']);
+                $this->assertSame([$category->id], $writer['missing_ids']);
+            }
+            $this->assertNull($writer['errno']);
             $this->assertSame(0, $writer['commits']);
+            $this->assertSame(1, $writer['rollbacks']);
         }
         if ($deleted) {
             $this->assertNoPartialCascade($category->id, $before, $writer['committed_snapshots'], $monitor);
@@ -271,6 +285,7 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
             $this->assertSame('e6_connection', $delete['operational_diagnostics'][0]['databaseErrorSource']);
         } else {
             $this->assertSame('exception', $writer['status']);
+            $this->assertSame(QueryException::class, $writer['class']);
             $this->assertContains($writer['errno'], [1452, 1213]);
             $this->assertSame(0, $writer['commits']);
             $this->assertSame($http === 'api' ? 204 : 302, $delete['http']);
@@ -289,10 +304,8 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
         fwrite(STDERR, "\nC1.1-C FK final ".json_encode($this->snapshot($monitor), JSON_THROW_ON_ERROR)."\n");
     }
 
-    public function test_known_m1_missing_category_gap_in_competing_report_http_is_nondestructive(): void
+    public function test_report_http_after_committed_category_delete_is_typed_404_without_partial_work(): void
     {
-        // Diagnostic reproduction, NOT an accepted 500 contract. The common
-        // lock helper belongs to the separately authorized M-1 correction.
         $f = $this->writerFixture();
         [$deletion, $deleteDir, $blocker] = $this->start(['operation' => 'delete', 'http' => 'api',
             'category' => $f['category']->id, 'admin' => $f['admin']->id, 'hold' => true]);
@@ -307,13 +320,137 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
         $delete = $this->outcome($deletion, $deleteDir);
         $writer = $this->outcome($report, $reportDir);
         $this->assertSame(204, $delete['http']);
-        $this->assertSame(500, $writer['http'], 'Known M-1: required future behavior is 404, not this observed 500');
-        $this->assertSame(ItemNotFoundException::class, $writer['reported_exceptions'][0]['class']);
+        $this->assertSame(404, $writer['http']);
+        $this->assertSame(['message' => 'No query results for model ['.Category::class.'] '.$f['category']->id], $writer['json']);
+        $this->assertSame(Category::class, $writer['http_failure']['missing_model']);
+        $this->assertSame([$f['category']->id], $writer['http_failure']['missing_ids']);
         $this->assertSame(0, $writer['commits']);
         $this->assertSame(0, (int) $monitor->query('SELECT COUNT(*) FROM match_result_reports')->fetchColumn());
         $this->assertSame(0, (int) $monitor->query('SELECT COUNT(*) FROM game_match_result_revisions')->fetchColumn());
         $this->assertFalse($writer['physical_active_on_exit']);
-        fwrite(STDERR, "\nC1.1-C MEDIUM M-1 reproduced: real report HTTP=500 after committed category DELETE; required 404 remains gated.\n");
+        fwrite(STDERR, "\nE6-M1 real report HTTP=404 after committed category DELETE; Category identity verified, no partial work.\n");
+    }
+
+    public static function missingCategoryLifecycleOperations(): array
+    {
+        return array_map(fn ($operation) => [$operation], ['officialize', 'officialize-cup', 'reopen-league', 'reopen-cup']);
+    }
+
+    #[DataProvider('missingCategoryLifecycleOperations')]
+    public function test_official_lifecycle_waits_then_reports_the_missing_category(string $operation): void
+    {
+        // No historical official record is deleted to manufacture this race.
+        // The category is eligible; missing-category detection precedes readiness.
+        $f = $this->writerFixture();
+        $this->assertLosingWriter($f, ['operation' => $operation, 'category' => $f['category']->id, 'user' => $f['admin']->id]);
+    }
+
+    public static function missingCategoryHttpOperations(): array
+    {
+        $cases = [];
+        foreach (['report', 'admin', 'request', 'ensure', 'register', 'team', 'cup', 'officialize', 'officialize-cup'] as $operation) {
+            foreach (['application/json', 'text/html'] as $accept) {
+                $cases[$operation.'-'.$accept] = [$operation, $accept];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('missingCategoryHttpOperations')]
+    public function test_real_writer_routes_preserve_typed_404_and_response_negotiation(string $operation, string $accept): void
+    {
+        $f = $this->writerFixture($operation === 'team' ? 'doubles' : 'singles');
+        $category = $f['category']->id;
+        $match = $f['match']->id;
+        $user = in_array($operation, ['report', 'request'], true) ? $f['players'][0]->user_id : $f['admin']->id;
+        $data = [];
+        $method = 'POST';
+        $route = match ($operation) {
+            'report' => "/api/v1/matches/{$match}/submit-result",
+            'request' => "/api/v1/matches/{$match}/request-reschedule",
+            'admin' => "/admin/categories/{$category}/matches/{$match}",
+            'ensure' => "/api/v1/admin/categories/{$category}/entries",
+            'register' => "/admin/categories/{$category}/registrations",
+            'team' => "/admin/categories/{$category}/teams",
+            'cup' => "/admin/categories/{$category}/generate-cup",
+            'officialize' => "/admin/categories/{$category}/official-results/league/officialize",
+            'officialize-cup' => "/admin/categories/{$category}/official-results/cup/officialize",
+        };
+        if ($operation === 'report') {
+            $data = ['home_score' => 10, 'away_score' => 0];
+        } elseif ($operation === 'admin') {
+            $method = 'PATCH';
+            $data = ['write_precondition' => AdministrativeMatchPrecondition::for($f['match']),
+                'scheduled_date' => '2027-07-02', 'scheduled_time' => '17:00', 'venue_id' => $f['venue']->id,
+                'status' => 'validated', 'home_score' => 10, 'away_score' => 0];
+        } elseif ($operation === 'request') {
+            $data = ['scheduled_date' => '2027-07-03', 'scheduled_time' => '18:00', 'venue_id' => $f['venue']->id];
+        } elseif (in_array($operation, ['ensure', 'register'], true)) {
+            $player = $operation === 'ensure' ? $this->registeredPlayer($f['category']) : Player::factory()->create();
+            if ($operation === 'register') {
+                $this->withApprovedChampionshipRequest($f['category'], $player);
+            }
+            $data = ['entry_type' => 'player', 'player_id' => $player->id];
+        } elseif ($operation === 'team') {
+            $data = ['name' => 'Pareja sin persistencia parcial',
+                'front_player_id' => $this->registeredPlayer($f['category'])->id,
+                'back_player_id' => $this->registeredPlayer($f['category'])->id];
+        }
+        $this->assertLosingWriter($f, ['operation' => 'writer-http', 'route' => $route, 'method' => $method,
+            'data' => $data, 'accept' => $accept, 'user' => $user]);
+    }
+
+    private function assertLosingWriter(array $f, array $payload): void
+    {
+        $monitor = $this->monitor();
+        $before = $this->snapshot($monitor);
+        [$deletion, $deleteDir, $blocker] = $this->start(['operation' => 'delete', 'http' => 'api',
+            'category' => $f['category']->id, 'admin' => $f['admin']->id, 'hold' => true]);
+        $this->release($deleteDir, 'start');
+        $this->until(fn () => is_file($deleteDir.'/holding'), 'deletion mutex', $deleteDir);
+        [$process, $directory, $requester] = $this->start($payload);
+        $this->release($directory, 'start');
+        $this->waiting($monitor, $requester, $blocker, $directory);
+        $this->release($deleteDir, 'release');
+        $delete = $this->outcome($deletion, $deleteDir);
+        $writer = $this->outcome($process, $directory);
+        $this->assertSame(204, $delete['http']);
+        if ($payload['operation'] === 'writer-http') {
+            $this->assertSame('http', $writer['status']);
+            $this->assertSame(404, $writer['http']);
+            $this->assertSame(NotFoundHttpException::class, $writer['http_failure']['class']);
+            $this->assertSame(Category::class, $writer['http_failure']['missing_model']);
+            $this->assertSame([$f['category']->id], $writer['http_failure']['missing_ids']);
+            $this->assertFalse($writer['leaks_sql_or_exception_details']);
+            if ($payload['accept'] === 'application/json') {
+                $this->assertSame(['message' => 'No query results for model ['.Category::class.'] '.$f['category']->id], $writer['json']);
+            } else {
+                $this->assertStringContainsString('text/html', $writer['content_type']);
+                $this->assertNull($writer['json']);
+            }
+            $this->assertArrayNotHasKey('success', $writer['flash'] ?? []);
+        } else {
+            $this->assertSame('exception', $writer['status']);
+            $this->assertSame(ModelNotFoundException::class, $writer['class']);
+            $this->assertSame(Category::class, $writer['missing_model']);
+            $this->assertSame([$f['category']->id], $writer['missing_ids']);
+        }
+        $this->assertSame(0, $writer['commits']);
+        $this->assertSame(1, $writer['rollbacks']);
+        $this->assertSame([], $writer['committed_snapshots']);
+        $this->assertSame([], $writer['media_deletes']);
+        $this->assertFalse($writer['physical_active_on_exit']);
+        $this->assertSame(0, $writer['level_on_exit']);
+        $this->assertSame(0, $writer['pending_records']);
+        $this->assertSame(0, $writer['committed_records']);
+        $this->assertSame(0, (int) $monitor->query('SELECT COUNT(*) FROM categories WHERE id='.(int) $f['category']->id)->fetchColumn());
+        $this->assertNoPartialCascade($f['category']->id, $before, [], $monitor);
+        foreach (['match_result_reports', 'game_match_result_revisions', 'category_entry_withdrawals', 'match_reschedule_requests', 'category_official_results'] as $table) {
+            $this->assertSame([], $monitor->query("SELECT * FROM `{$table}` ORDER BY id")->fetchAll(PDO::FETCH_ASSOC), $table);
+        }
+        $this->assertSame(count($before['teams']), (int) $monitor->query('SELECT COUNT(*) FROM teams')->fetchColumn());
+        fwrite(STDERR, "\nE6-M1 independent final ".json_encode($this->snapshot($monitor), JSON_THROW_ON_ERROR)."\n");
     }
 
     private function assertNoPartialCascade(int $category, array $before, array $writerSnapshots, PDO $observer): void
@@ -333,6 +470,15 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
                 $this->assertNull($observer->query('SELECT category_id FROM teams WHERE id='.(int) $team['id'])->fetchColumn());
                 $this->assertSame(1, (int) $observer->query('SELECT COUNT(*) FROM teams WHERE id='.(int) $team['id'])->fetchColumn());
             }
+        }
+        // No additional team/member or historical row may survive a losing
+        // writer merely because it committed nothing through the tracked PDO.
+        foreach (['teams', 'team_members'] as $table) {
+            $this->assertSame(count($state[$table]), (int) $observer->query("SELECT COUNT(*) FROM `{$table}`")->fetchColumn(), $table);
+        }
+        foreach (['game_match_result_revisions', 'match_result_reports', 'match_reschedule_requests',
+            'category_entry_withdrawals', 'category_official_results'] as $table) {
+            $this->assertEquals($state[$table], $observer->query("SELECT * FROM `{$table}` ORDER BY id")->fetchAll(PDO::FETCH_ASSOC), $table);
         }
         foreach (['players', 'users'] as $table) {
             foreach ($state[$table] ?? [] as $row) {

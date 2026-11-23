@@ -6585,3 +6585,177 @@ despliegue. B-L1/B-L2 RESOLVED localmente; B-L3 grafo auditado sin nuevos modelo
 E6-C1.1 no se declara completo. El bloque termina en C1.1-C; HEAD/índice intactos,
 11 modificados/4 nuevos sin preparar, commit del usuario. DB/contenedores/red
 test retirados por el runner; sin Git de escritura ni operación remota.
+
+## G0.3 E6-M1 — Ausencia tipada tras DELETE concurrente
+
+Baseline real `develop @ a8dd1291b6e1a026da833437938b29401839262c` (C1.1-C
+commiteado), índice/árbol limpios al inicio del bloque original; ascendencia E6-A/B/C1.0/C1.1-A/B0/
+B0.1/C1.1-B verificada. Sólo M-1 y C-L1, LOCAL ONLY / NOT DEPLOYABLE.
+Finalización posterior a auditoría: mismo HEAD, índice vacío y los nueve cambios
+M-1 esperados al entrar; no se exigió un árbol limpio. Opción B autorizada:
+renderer retirado, ocho archivos finales con diff y bootstrap idéntico al baseline.
+Contrato y grafo auditado: [doc39 §25](39-competitive-history-deletion-guards.md#25-e6-m1--ausencia-tipada-después-de-delete-concurrente).
+
+### Inventario exacto y justificación
+
+| Archivo | Cambio |
+| --- | --- |
+| `backend/app/Services/OfficialResultLockService.php` | Única excepción protegida autorizada: ausencia del lock singular → ModelNotFoundException(Category::class, ID). Batch/orden de locks/transacción intactos. |
+| `backend/app/Http/Controllers/Concerns/HandlesScheduleMutationErrors.php` | Propaga exclusivamente esa ausencia de Category, para que el catch de calendario no la convierta en flash técnico. |
+| `backend/tests/Feature/CategoryDestructiveWriterConcurrencyTest.php` | Exige clase/modelo/ID de los 18 perdedores M-1, clase exacta para League/FK, 404 HTTP real; añade carreras lifecycle/HTTP y estado final independiente. |
+| `backend/tests/Support/CategoryDestructiveRaceWorker.php` | Captura identidad tipada/handler sin cambiar respuesta; usa rutas reales y servicios reopen, conserva barreras PDO/InnoDB. |
+| `backend/tests/Feature/OfficialResultTypedAbsenceTest.php` | Nuevo: ID/modelo ligado, batch, existencia sin oficiales, requisito transaccional, constraints oficiales, otro modelo ausente y respuesta JSON estándar. |
+| `docs/39-competitive-history-deletion-guards.md` | §25: semántica, consumidores, límites y evidencia. |
+| `docs/05-testing.md` | Esta verificación e inventario. |
+| `docs/CURRENT_STATE.md` | Punteros y estado local del bloque. |
+
+El único ajuste HTTP de producción que permanece es la propagación específica
+en HandlesScheduleMutationErrors. bootstrap/app.php se restaura quitando sólo
+el renderer/imports E6-M1, sin Git de escritura; no tiene diff final. N-M1-L1
+queda cerrado. No hay nuevo contrato ni renderer de reemplazo, ni modificación
+de docs/03-api-contract.md. No cambia ningún otro
+archivo de producción, rutas, migraciones, SQL protegido, generadores, rankings,
+digests ni ancestros.
+
+### Matriz y criterios
+
+- 72 carreras originales: 18 operaciones × dos órdenes × DELETE API/Blade.
+  Los nueve writers afectados producen 18 ausencias tipadas tras DELETE:
+  report/admin/withdraw/request/cup-preparatory/cup-regenerate-preparatory/
+  ensure/register/team. Exigen ModelNotFoundException **exacta**, Category::class,
+  ID pedido, cero commits, un rollback y errno null.
+- 12 carreras FK home/away/winner conservadas, con QueryException exacta en
+  perdedores y sin convertir SQL en ausencia/denegación deportiva.
+- Reproducción HTTP de reporte original: ahora 404 real, JSON exacto
+  `{message: "No query results for model [App\\Models\\Category] ID"}`
+  e identidad Category/ID comprobada por el test.
+- Cuatro carreras de servicios officialize/reopen League/Cup con categoría
+  elegible; no se elimina historia oficial para fabricar ausencia.
+- 18 carreras HTTP adicionales: report/admin/request/entries/registration/team/
+  Cup preparatoria/officialize League/Cup × Accept JSON/HTML. Verifican 404,
+  identidad tipada, negociación, no success, sin SQL expuesto y ausencia
+  de trabajo parcial. Reopen HTTP requiere un oficial real que E6 protege;
+  no se atribuye una carrera de DELETE exitoso a ese caso incompatible.
+- Contratos locales: Category existente sin oficiales sigue dando lock válido;
+  batch omite ID ausente; fuera de transacción sigue LogicException;
+  oficialización/reapertura conservan NotReady/NoCurrent; ausencia de GameMatch
+  sigue identificando GameMatch, no Category; respuesta estándar de Laravel con debug true/false.
+
+Sincronización original intacta: procesos PHP y conexiones MariaDB independientes,
+señales ready/start/release/finally, timeouts acotados y espera **real** acreditada
+en INNODB_LOCK_WAITS/INNODB_TRX con IDs, SQL, índice y modo. No sleeps como prueba
+del orden. Observer root separado y snapshots verifican cascadas/SET NULL,
+players/users/team_members conservados y ausencia de revisiones/reportes/
+retiradas/reprogramaciones/oficiales nuevos. Sin callbacks media del perdedor;
+cover real se limpia sólo en COMMIT del DELETE. Writer-first con historia
+confirma íntegramente y bloquea DELETE; DEFER_PRODUCT permanece nondestructivo.
+League sin categorías conserva ScheduleGenerationException, no Category 404.
+
+### Ejecuciones nuevas y evidencia persistente
+
+El informe previo declaró 1.144/16.237 (regresión), 118/5.150 (foco) y
+3.796/36.237 (suite). La auditoría del 23/11/2026 no pudo verificarlos porque
+`/tmp/galotxas-e6-m1/` desapareció tras un reinicio. **Esos logs no se han
+recuperado** ni acreditan las fuentes finales. Las siguientes ejecuciones son
+nuevas, posteriores a retirar el renderer.
+
+Directorio persistente fuera de Git:
+`/home/robert/galotxas-e6-audit/E6-M1-final/`. El registrador run.py guarda por
+etiqueta comando literal `.command`, stdout/stderr separados y combinados `.log`,
+`.exit`, `.result.json` con tiempos/conteos, y `.sources-before/after.json` con
+SHA-256 de todos los archivos de fuente rastreados y nuevos. Preflight e
+inventario inicial quedan en preflight.json y initial.diff; el informe completo
+leído se identifica mediante su ruta y hash. El manifest final enumera paths y
+hashes de evidencia y fuentes. Workers, esperas InnoDB y observaciones finales
+se conservan en logs crudos y JSON extraídos, sin depender de /tmp.
+
+Se ejecutan, sin overrides de memoria ni bootstrap diagnóstico:
+
+```bash
+bash backend/scripts/run-tests.sh --filter='OfficialResultTypedAbsenceTest|CategoryDestructiveWriterConcurrencyTest'
+bash /home/robert/galotxas-e6-audit/E6-M1-final/regression.command
+bash backend/scripts/run-tests.sh
+```
+
+El filtro completo reproducible está en regression.command; memoria original
+256 MB y MariaDB 11.4 desechable, sin conexión a staging/producción. Las fuentes
+PHP deben ser idénticas antes/después de cada ejecución exitosa y entre el foco,
+la regresión y la suite completa. Se registran también intentos fallidos, si los
+hay; ninguno se sustituye por un PASS posterior.
+
+| Nueva ejecución / check | Resultado | Evidencia persistente |
+| --- | --- | --- |
+| Foco M-1 y concurrencia, sin renderer | 118 PASS / 5.160 aserciones / 55,41 s / exit 0 | focused.command, focused.log, focused.result.json, focused.sources-before/after.json |
+| Regresión E6/Stage 2/oficiales/generación/HTTP | 1.144 PASS / 16.653 aserciones / 203,49 s / exit 0 | regression.* |
+| Backend completo plano | 3.796 PASS / 36.247 aserciones / 342,69 s / exit 0 | full.* |
+| PHP lint / versión / memoria | PASS, PHP 8.2.32 / 256M | php-lint.* |
+| Pint --test | PASS, seis PHP (incluido bootstrap restaurado) | pint-check.* |
+| MariaDB activa | 11.4.10-MariaDB-ubu2404, exit 0 | mariadb-version-retry.* |
+
+El primer comando de metadatos mariadb-version terminó exit 1 porque el runner
+del foco ya había desmontado test-db; se conserva completo, sin sobrescribirlo.
+La consulta posterior durante regresión confirma la versión real. No es un
+fallo de test ni se presenta como una ejecución SQL sobre otra base.
+
+focused-races/ conserva los 214 workers, 107 pares de espera y detalles de lock,
+y 106 snapshots finales; la reproducción de reporte conserva sus consultas
+independientes en el log. focused-race-summary.json verifica 22 ausencias
+Category de servicio (18 originales + cuatro lifecycle), 19 HTTP 404 y cero
+commits/un rollback/sin media cleanup en todos esos perdedores. La clasificación
+exacta de los otros perdedores se mantiene: cuatro ScheduleGenerationException
+League y seis QueryException FK, sin reinterpretarlos como ausencia deportiva.
+
+### Integridad y límites
+
+No se declara 51/51 sin cambios: OfficialResultLockService.php es la **única
+excepción protegida autorizada**. Todos los demás artefactos protegidos y
+ADR-062/063 se comparan contra a8dd129; la verificación exhaustiva abarca todo el
+árbol fuera del inventario anterior, incluidos writers/Stage 2, generadores,
+esquema, rankings, digests y ancestros. Se conservan SHA-256 antes/después.
+Se verifican **1.587 blobs sin cambios fuera del inventario** frente a a8dd129.
+El listado histórico de 51 archivos se perdió con /tmp y no se fabrica: la
+comparación exhaustiva del resto del árbol contra el commit cubre los otros
+artefactos protegidos, además de bootstrap y docs/03 intactos.
+
+La evidencia C1.1-C del 500 original permanece histórica. M-1/C-L1 permanecen resueltos y se someten a
+una auditoría diferencial final; no es autorización de despliegue ni de C1.2. A4 y LOW
+heredados permanecen visibles. Los follow-ups de fiabilidad advisory-lock y
+aserción amplia HTML 1451 siguen **abiertos**, con tests intactos aunque pasen
+este bloque. Bypasses de championship/season/Cup y gates futuros siguen
+pendientes. P1/P2/N-1 A y tri-state intactos, manifest protegido ADR-063,
+DE-1/DR-1/DE-2/DM-2/DM-3 PENDING. Sin Git de escritura, remoto ni despliegue.
+
+N-M1-L1 CLOSED al retirar el renderer global. N-M1-L2 LOW conserva como riesgo
+separado los mensajes estándar con modelo/ID (Category/GameMatch/Round/
+Championship); no se promete redacción uniforme. N-M1-L3 LOW conserva la menor
+observabilidad de ModelNotFoundException excluida por internalDontReport,
+especialmente mientras existen bypasses de ancestros. No se añade logging global.
+N-M1-L4 se atiende regenerando evidencia persistente nueva, sin afirmar que se
+recuperaron logs perdidos. Las tres ejecuciones de tests terminan exit 0; la
+única consulta auxiliar fallida es la de versión tras desmontaje, conservada y
+repetida con éxito durante la siguiente ejecución.
+
+Los tres runs ejecutan las mismas **1.546 fuentes/configuraciones fuera de docs/**,
+idénticas antes/después y a los archivos finales, incluidos tests y bootstrap
+restaurado. source-code-consistency.json conserva esa prueba; no se confunde
+la edición documental de resultados con cambios del código ejecutado. full-races/
+y regression-races/ reproducen la evidencia del foco: 214 workers, 107 esperas,
+22 ausencias Category de servicio y 19 HTTP 404 por run. Manifest final:
+`/home/robert/galotxas-e6-audit/E6-M1-final/manifest.json`, verificable con
+manifest.sha256; contiene paths absolutos, tamaños y hashes de logs, comandos,
+resultados, fuentes finales y auditoría de entrada. final-sources/ preserva
+copias de los ocho archivos E6-M1 y bootstrap restaurado.
+
+**M-1 RESOLVED / C-L1 RESOLVED / N-M1-L1 CLOSED localmente. GO WITH CONDITIONS
+para auditoría diferencial final**, manteniendo N-M1-L2/L3 y todos los gates
+operacionales anteriores. Pint --test, seis PHP lint, UTF-8/LF y git diff --check
+PASS; sin Git de escritura ni avance a C1.2.
+
+SHA-256 verificados en esta finalización:
+
+| Fuente | SHA-256 |
+| --- | --- |
+| Helper baseline | `24ef9827ca77d0610637193dcd9982b7fac2d9d384cd6ee909f156f4859a94a2` |
+| Helper final autorizado | `7dc9d4792d249631772d879a5721718a4b32840e3ceb1761da8de792939300a8` |
+| bootstrap baseline = final | `84f00f573ef9f044406ca492c3f16bb02eeda1c16d818f2bad69c0211f5f694b` |
+| doc07 íntegro (ADR-062/063) | `c2456dc8031b9a1cd97b2ba7ba480d77728c7ed873e49f2342c64d98d9a72953` |

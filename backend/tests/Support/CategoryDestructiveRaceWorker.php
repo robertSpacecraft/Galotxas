@@ -13,9 +13,13 @@ use App\Services\MatchResultService;
 use App\Services\OfficializeCupResultService;
 use App\Services\OfficializeLeagueResultService;
 use App\Services\OfficialResultProtectedDeletionService;
+use App\Services\ReopenCupResultService;
+use App\Services\ReopenLeagueResultService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -90,10 +94,35 @@ $pdo->afterStatement = static function ($sql) use ($payload, $signal, $wait, &$h
     }
 };
 $outcome = [];
+$httpFailure = null;
+// Observe the framework's final typed exception without changing its response.
+app(ExceptionHandler::class)->respondUsing(static function ($response, $exception) use (&$httpFailure) {
+    $missing = $exception instanceof ModelNotFoundException ? $exception : $exception->getPrevious();
+    $httpFailure = ['class' => $exception::class,
+        'missing_model' => $missing instanceof ModelNotFoundException ? $missing->getModel() : null,
+        'missing_ids' => $missing instanceof ModelNotFoundException ? $missing->getIds() : []];
+
+    return $response;
+});
 try {
     $signal('ready', ['connection' => $id]);
     $wait('start');
-    if ($payload['operation'] === 'report-http') {
+    if ($payload['operation'] === 'writer-http') {
+        config(['app.debug' => false]);
+        Auth::guard('web')->setUser(User::findOrFail($payload['user']));
+        $request = Request::create($payload['route'], $payload['method'] ?? 'POST', $payload['data'] ?? [],
+            server: ['HTTP_ACCEPT' => $payload['accept']]);
+        $kernel = app(HttpKernel::class);
+        $response = $kernel->handle($request);
+        $kernel->terminate($request, $response);
+        $outcome = ['status' => 'http', 'http' => $response->getStatusCode(),
+            'json' => json_decode($response->getContent(), true),
+            'content_type' => $response->headers->get('Content-Type'),
+            'leaks_sql_or_exception_details' => str_contains($response->getContent(), 'SQLSTATE')
+                || str_contains($response->getContent(), 'QueryException')
+                || str_contains($response->getContent(), 'ItemNotFoundException'),
+            'flash' => $request->hasSession() ? $request->session()->all() : null];
+    } elseif ($payload['operation'] === 'report-http') {
         config(['app.debug' => false]);
         Auth::guard('web')->setUser(User::findOrFail($payload['user']));
         $request = Request::create('/api/v1/matches/'.$payload['match'].'/submit-result', 'POST',
@@ -131,6 +160,9 @@ try {
         app(OfficializeLeagueResultService::class)->officialize($payload['category'], User::findOrFail($payload['user']));
     } elseif ($payload['operation'] === 'officialize-cup') {
         app(OfficializeCupResultService::class)->officialize($payload['category'], User::findOrFail($payload['user']));
+    } elseif (in_array($payload['operation'], ['reopen-league', 'reopen-cup'], true)) {
+        $service = $payload['operation'] === 'reopen-league' ? ReopenLeagueResultService::class : ReopenCupResultService::class;
+        app($service)->reopen($payload['category'], User::findOrFail($payload['user']), 'Reapertura solicitada por administración');
     } elseif ($payload['operation'] === 'cup-finals') {
         app(GenerateCupService::class)->generateFinals(Category::findOrFail($payload['category']));
     } elseif (in_array($payload['operation'], ['cup-regenerate', 'cup-preparatory', 'cup-regenerate-preparatory', 'league-regenerate'], true)) {
@@ -150,11 +182,14 @@ try {
         }
     }
     $outcome = ['status' => 'exception', 'class' => $exception::class, 'message' => $exception->getMessage(), 'errno' => $errno,
+        'missing_model' => $exception instanceof ModelNotFoundException ? $exception->getModel() : null,
+        'missing_ids' => $exception instanceof ModelNotFoundException ? $exception->getIds() : [],
         'decision' => $exception instanceof CategoryDeletionConflictException ? $exception->decision->value : null,
         'outcome' => $exception instanceof CompetitionTransactionFailureException ? $exception->outcome : null,
         'source' => $exception instanceof CompetitionTransactionFailureException ? $exception->databaseErrorSource : null];
 } finally {
     $outcome['connection'] = $id;
+    $outcome['http_failure'] = $httpFailure;
     $outcome['physical_active_on_exit'] = $pdo->inTransaction();
     $outcome['level_on_exit'] = DB::transactionLevel();
     $outcome['operational_diagnostics'] = $operationalDiagnostics;
