@@ -6878,3 +6878,301 @@ No se añaden ni ejecutan pruebas en este cierre. Permanecen la falta específic
 de cobertura LOW-5, los demás límites LOW y la cualificación C1.2-C obligatoria
 y pendiente. **LOCAL ONLY / NOT DEPLOYABLE**; políticas DE-1/DR-1/DE-2/DM-1/DM-2/DM-3
 PENDING. No hay corrección PHP, commit, remoto ni despliegue.
+
+## G0.3 E6-C1.2-C — Cualificación concurrente real de ancestros
+
+**LOCAL ONLY / NOT DEPLOYABLE. NO cerrado: C12C-H1 HIGH permanece reproducible.**
+Baseline real limpio: `develop @ 8ddc37404bb4c1bd9485ceaa6066778596b6be97`,
+commit `feat(competition): protect championship and season deletion with E6`.
+B, sus 31 archivos y el cierre documental independiente están commiteados.
+C sólo añade infraestructura/tests y estos registros; no modifica producción.
+
+### Cobertura y tipos de evidencia
+
+| Clase nueva | Casos configurados | Qué acredita |
+| --- | --- | --- |
+| `AncestorDestructiveConcurrencyTest` | 192 | 24 operaciones × Championship/Season × ambos órdenes × API/Blade. Report/admin/reset/validate/conflict/withdraw/request/confirm, oficialización y reapertura League/Cup, entradas/inscripción/equipo, generación y regeneración de League/Cup, finales y deleteCup. |
+| `AncestorMembershipConcurrencyTest` | 34 | Altas Category/Championship, mutaciones ancestrales, reasignaciones de Season hacia dentro/fuera y dos casos de navegación LOW-9 con binding previo. |
+| `AncestorPaymentConcurrencyTest` | 41 | 32 carreras de pago por controlador HTTP; cuatro INSERT/FK perdedores reales; cuatro controles seriales con solicitud ya commiteada; una prueba específica LOW-5 en Season mixta con Championship vacío y paid. |
+| `AncestorMediaConcurrencyTest` | 33 | 20 carreras de portada con archivos locales reales, cuatro claves compartidas, el HIGH activo, cuatro 1213 de writer real y cuatro carreras con ACK incierto inyectado. |
+| `AncestorCompetingDeletionTest` | 16 | DELETE del mismo Championship/Season, Championship/Season padre y Category/ancestro, con ambos órdenes significativos y ambos canales. |
+| `AncestorCrossSuggestionConcurrencyTest` | 9 | Ocho pares DELETE con seis solicitudes cruzadas pending/paid; una prueba física adicional de PRIMARY menor esperando y PRIMARY mayor libre, con pago real competidor. |
+| `AncestorPhysicalConcurrencyTest` | 40 | 32 carreras FK sintéticas home/away/winner/causalidad; cuatro timeouts 1205 contra report real y cuatro ciclos FK 1213 de transferencia SQL sin endpoint operacional. |
+| `AncestorGeneratorBoundaryConcurrencyTest` | 52 | 48 límites de generador/deleteCup frente a revisiones o manifest permanente y cuatro rutas Blade reales que pierden el Championship. |
+
+Total configurado: **417 casos**. No se suman indiscriminadamente como carreras
+operacionales: cinco son controles sin espera (cuatro seriales y LOW-5), cuatro
+combinan carrera real e inyección de ACK, y las FK/transferencias sintéticas se
+identifican por separado. El HIGH no se cuenta como cualificación satisfactoria.
+Los resultados y recuentos observados finales se conservan por identidad de caso.
+
+El harness registra cada worker, CONNECTION_ID/PID, comandos/payloads, SQL y
+bindings, estado PDO/Laravel, snapshots y callbacks. INNODB_LOCK_WAITS acredita
+cada espera antes del release. Las barreras son posteriores al statement real;
+se distingue Category X de poseer solamente Season/Championship. La captura
+definitiva incluye los aislamientos de INNODB_TRX y exige READ COMMITTED para E6.
+El observer separado comprueba el estado commiteado y los archivos locales.
+No se utiliza el mero sleep como prueba ni se simulan las mutaciones de negocio.
+
+### Fallos conservados y correcciones exclusivamente de test
+
+| Intento | Resultado / causa |
+| --- | --- |
+| `sporting-smoke-01` | 4 fallos / 26 aserciones, exit 1. El observer con polling 20 ms no refrescó la fotografía InnoDB y no acreditó esperas. |
+| `sporting-smoke-02` | 1 fallo / 6 aserciones, exit 1. Añadidos marcadores de ejecución y SQL actual para localizar los procesos. |
+| `sporting-smoke-03` | 1 fallo / 6 aserciones, exit 1. Se conservan PROCESSLIST, INNODB_TRX/LOCKS/WAITS: proceso esperando y fotografía antigua. |
+| `sporting-smoke-04` | 4 PASS / 338 aserciones, exit 0. Polling 150 ms; cuatro esperas reales acreditadas. |
+| `sporting-matrix-01` | 179 PASS / 13 fallos / 13.833 aserciones, exit 1. Fixtures de validate sin tanteo vivo, expectativa equivocada de ALLOW ante confirm submitted y archivo desaparecido durante el muestreo. |
+| `expanded-01` | 67 PASS / 22 fallos / 4.566 aserciones, exit 2. Defaults de Championship no releídos, colisión de pista al construir segundo fixture y expectativa de IDs en firstOrFail de solicitud. Se conserva su ausencia estándar, sin IDs inventados. |
+| `expanded-02` | 87 PASS / 11 fallos / 6.013 aserciones, exit 1. Los casos de portada Category-lock-first reprodujeron 1213 real con víctima writer; se separan del UPDATE realmente completado primero. Otra aserción comparaba partidos propios eliminables y ajenos protegidos sin distinguirlos. |
+| `media-membership-03` | 56 PASS / 1 fallo / 4.124 aserciones, exit 1. Único fallo: reproducción C12C-H1 de objeto compartido eliminado por el writer. Se mantiene la aserción. |
+| `physical-destructive-01` | 69 PASS / 4.996 aserciones, exit 0; 138 workers y 69 esperas reales, con 1213/1205 y víctimas verificadas. |
+| `generator-ack-navigation-01` | 56 PASS / 2 fallos / 1.946 aserciones, exit 1. Diferencia de host APP_URL frente al Request de worker en la expectativa LOW-9; se compara la ruta exacta y el ID de Season pertinente. |
+| `extract-01` | exit 1 del extractor auxiliar: un fallo de fixture no había iniciado workers. La versión original persiste; extract-v2 conserva también estos casos sin procesos. |
+| `extract-02` | exit 0, recuperación de la evidencia de todos esos intentos sin sobrescribirla. |
+| Resumen exploratorio | Lectura auxiliar fallida por tratar el flash PHP vacío `[]` como objeto JSON. Se conserva el stderr; `operations.py` distingue los dos tipos. No cambia tests, contratos ni resultados. |
+| `focused-final-01` | 416 PASS / 1 fallo / 27.155 aserciones / 311,71 s, exit 1. Sólo C12C-H1. Anterior a añadir comandos/payloads e aislamiento InnoDB a la evidencia definitiva. |
+| `focused-final-02` | 416 PASS / 1 fallo / 27.805 aserciones / 310,90 s, exit 1. Matriz definitiva con READ COMMITTED observado, comandos/payloads y el HIGH activo. |
+| `regression-final` | 1.758 PASS / 20.838 aserciones / 215,55 s, exit 0. Regresión previa E6/M1/B/Stage 2/media/HTTP. |
+| `full-final` | 4.386 PASS / 1 fallo / 65.125 aserciones / 672,91 s, exit 1. Comando oficial completo sin filtros; captura FK instalada en MariaDB desechable. Único fallo: C12C-H1. |
+
+Las expectativas se corrigen sólo donde el fixture o el contrato atribuido eran
+incorrectos; ningún test existente se debilita. No se cambia producción para
+forzar una carrera o corregir un resultado. La aserción de media compartida
+permanece activa y fallida, y la suite completa deberá mostrar ese defecto.
+
+### C12C-H1 y autorización posterior
+
+El writer de portada commitea la nueva referencia y elimina su antigua key sin
+comprobar una Season gestionada que la conserva. El DELETE ancestral posterior
+limpia la nueva key; la Season superviviente conserva una referencia a un objeto
+ya eliminado. Impacto observado: **pérdida irreversible de media gestionada,
+HIGH OPEN**. No se observó pérdida de historia deportiva en esa reproducción.
+El caso, SQL/locks, snapshots de ambas unidades y hashes/estado de archivos se
+preservan. Detalle y causa: [doc39 §27.4](39-competitive-history-deletion-guards.md#274-c12c-h1--pérdida-de-media-compartida-por-el-writer-competidor).
+
+El usuario autorizó reservar un bloque correctivo independiente posterior,
+con estudio de cleanup/propietarios/atomicidad/carreras y su propia verificación
+y auditoría. Reiteró que **no autoriza todavía cambios de producción** y exige
+seguir C manteniendo el fallo explícito. C1.2-C no se declara completamente
+cerrado ni apto para despliegue mientras exista la reproducción.
+
+### Evidencia persistente y límites
+
+Directorio: `/home/robert/galotxas-e6-audit/E6-C1.2-C/`. `run.py` conserva
+comandos exactos, stdout/stderr/log combinado, exits y hashes antes/después.
+Se ejecuta desde ese directorio persistente, no desde un wrapper perdido de /tmp.
+Los workers transmiten su evidencia íntegra antes de borrar temporales;
+`extract-v2.py` conserva JSON descomprimido, salida, señales, SQL y snapshots por
+intento/caso/worker. También conserva los intentos fallidos; no reconstruye B
+ni modifica sus manifests históricos.
+
+Los deadlocks/timeout reales, pruebas FK de SQL sintético, inyección ACK y
+controles seriales tienen clasificaciones distintas. No se atribuye a todas
+las reasignaciones un 1213 que no ocurrió ni se declara libertad universal de
+deadlocks. Los tamaños grandes, combinaciones no enumeradas, SQL privilegiado,
+referencias externas a ManagedMediaDomain y S3 siguen sin prueba específica.
+Los manifests son fixtures de esquema; no existe cobertura de un writer c3.
+
+No se cierra E6 de direct Cup deletion/regeneración/c3 ni ninguna política
+DE-1/DR-1/DE-2/DM-1/DM-2/DM-3. Se conservan 256M, runner oficial, ADR-062/063,
+historia/digests y servicios protegidos. **LOCAL ONLY / NOT DEPLOYABLE. NO-GO
+para cerrar C1.2-C mientras C12C-H1 HIGH siga abierto.**
+
+### Recuentos definitivos y verificación
+
+417 casos: **416 PASS y el HIGH fallido**, 833 workers con CONNECTION_ID distintos
+en esa ejecución, 412 esperas reales observadas. Las identidades completas están
+en `case-matrix.json` y los snapshots/SQL/comandos en `races/focused-final-02/`.
+La misma matriz se repite dentro de `full-final`; no se duplica su recuento para
+afirmar más escenarios distintos.
+
+- 372 carreras con operaciones de producción: 371 satisfactorias y la pérdida
+  de media reproducida. Incluyen fixtures permanentes sintéticos, sin atribuir
+  a esos fixtures un writer c3 inexistente.
+- 36 carreras físicas con SQL sintético: 32 aristas FK y cuatro ciclos de
+  transferencia no operacional. No se presentan como endpoints deportivos.
+- Cuatro carreras con pérdida de ACK inyectada; no equivalen a pérdida de red real.
+- Cinco controles sin espera: cuatro solicitudes ya commiteadas y el caso LOW-5.
+
+441 llamadas E6 DELETE con exactamente un BEGIN: 112 respuestas 204, diez 404,
+211 redirects 302, 93 conflictos 409 y quince 500 JSON. Los 302 incluyen éxitos
+y errores Blade; no se contabilizan todos como success. Treinta diagnósticos
+técnicos (API/Blade): 26 rolled_back y cuatro commit_uncertain inyectados,
+todos correlacionados con su incidente. Los otros outcomes siguen cubiertos
+por la regresión B de inyección; no se declaran reproducidos físicamente en C.
+El capture nativo de la matriz conserva los 30 incidentes, incluidos los 18
+ScopeIntegrityException de FK/reasignación. No hay retry destructivo.
+
+Los statements de workers registran 24 errores 1451, ocho 1213, 28 errores 1452
+y cuatro 1205. Se conservan los SHOW ENGINE INNODB STATUS y las identidades de
+víctimas; los 1213 se distinguen entre writer real y transferencia sintética.
+El 1205 mantiene activo el PDO al fallar el statement y termina con la unidad
+E6 completamente revertida. Los SQL/actores no se infieren de un simple errno.
+
+Runtime observado en workers: MariaDB 11.4.10-MariaDB-ubu2404, PHP 8.2.32,
+memory_limit 256M. Pint --test y lint de los doce PHP de tests PASS. Se contrasta
+SHA-256 de todas las fuentes fuera de docs antes/después de foco, regresión y
+suite completa con los archivos finales. Producción, tests previos, esquema,
+runner, configuración y ADR-062/063 se contrastan con el HEAD inicial.
+
+El cierre preserva `file-inventory.json`, `verification.json`, `race-summary.json`,
+`case-matrix.json`, `operations-summary.json`, `versions.json`, las FK observadas,
+el hallazgo `finding-C12C-H1.json`, los incidentes nativos correlacionados y copias
+de los quince archivos finales en `final-sources/`. El manifest con SHA-256
+incluye comandos, logs, exits e intentos fallidos. El histórico B de 220
+artefactos se verifica y no se reescribe para incorporar C.
+
+La evidencia HTTP concurrente de writers se concentra en pago y cuatro rutas de
+generación; los demás competidores usan sus servicios o métodos de controlador
+reales. Los DELETE sí recorren kernel API/Blade. No se atribuye cobertura HTTP
+concurrente a todas las rutas deportivas, SPA o CSRF; su regresión previa se
+mantiene. No se cualifica el destino posterior de un generador con Referer a un
+contenedor ya desaparecido. Otras intercalaciones, tamaños grandes, S3 y c3
+siguen sin acreditarse por estas ejecuciones.
+
+La suite completa **no pasa**: su único fallo activo reproduce C12C-H1 HIGH,
+igual que el foco. No se elimina, omite ni debilita. C1.2-C queda ejecutado
+localmente pero **NO cerrado, pendiente de auditoría independiente y NO-GO para
+su aprobación** hasta resolver el defecto mediante el bloque separado.
+
+## G0.3 E6-C1.2-C-M1 — Corrección de portadas compartidas
+
+**LOCAL ONLY / NOT DEPLOYABLE. Auditoría diferencial independiente superada:
+M1 GO; C1.2-C GO WITH CONDITIONS para cierre LOCAL. Pendiente un único commit
+local C1.2-C + M1, no ejecutado en este cierre documental.**
+Baseline `develop @ 8ddc37404bb4c1bd9485ceaa6066778596b6be97`, índice vacío.
+Los doce PHP C y sus tres documentos estaban pendientes al iniciar M1;
+coincidían byte a byte con el inventario final C. Auditoría independiente de
+Claude leída íntegramente; NO-GO previo por C12C-H1 HIGH. C-L1…C-L6 y la
+corrección acotada de ambos caminos están en doc39 §28.
+
+### Pruebas nuevas y preservadas
+
+- `ManagedCompetitionMediaOwnershipTest`: 81 casos secuenciales MariaDB con
+  filesystem local real y objetos responsive. 42 combinaciones de entidad
+  Season/Championship/Category × sustitución/retirada × siete supervivientes
+  (seis dominios, más News con soft delete). Comprueba preservación y warning
+  con huella sin clave en claro. Incluye claves exclusivas, último propietario,
+  DELETE directo Category compartido/exclusivo y exclusiones exactas.
+- Dieciocho casos de error SQL en esa clase: SIGNAL 1644/1213/1205 durante la
+  consulta de propietarios, en los tres writers y los tres DELETE protegidos.
+  No se presentan como deadlocks/timeouts físicos. Comprueban rollback,
+  compensación de la subida nueva, cero COMMIT, clave antigua y conjunto físico
+  intactos, y ausencia de reintento destructivo. Los writers conservan sus
+  reintentos no destructivos existentes para errores reconocidos de concurrencia.
+- Cinco casos Category DENY/DEFER, rollback, rollback no confirmado y ACK incierto,
+  con PDO real e inyección controlada. No se confunden con pérdida real de red.
+- `ManagedCompetitionMediaConcurrencyTest`: 24 carreras nuevas con clave legacy
+  compartida, subida real y DELETE API/Blade; ambos órdenes, los cinco pares
+  raíz/propietario ancestrales de C y DELETE directo Category. Dos procesos/PDO,
+  espera InnoDB observada, snapshot independiente y archivos reales. La Season
+  superviviente mantiene el objeto antiguo; una subida perdedora compensa su
+  conjunto nuevo y no publica éxito. Un DELETE ganador limpia sólo claves
+  elegibles tras COMMIT.
+- `AncestorMediaConcurrencyTest` original completo y C12C-H1 permanecen sin
+  modificaciones; se repiten también los borrados enfrentados y toda la matriz C,
+  incluidos 1213/1205 reales y deduplicación ancestral con propietarios externos.
+  El test H1 corregido no se elimina, omite ni debilita.
+
+Los casos secuenciales reutilizan sólo soporte de observación C, sin convertir
+su uso en prueba multiproceso. Los spies de filesystem delegan a almacenamiento
+local real y registran cada delete, estado físico PDO y nivel transaccional.
+Se guardan consultas, exclusiones, propietarios, warnings, estados RC/RR,
+commits/rollbacks, snapshots independientes y hashes de objetos. Las carreras
+conservan los logs y CONNECTION_ID de cada worker y los INNODB_LOCK_WAITS.
+
+### Evidencia e intentos
+
+Directorio propio `/home/robert/galotxas-e6-audit/E6-C1.2-C-M1/`.
+El histórico `/home/robert/galotxas-e6-audit/E6-C1.2-C/` y sus 43.886 artefactos
+no se reescriben. Manifest histórico SHA-256:
+`65659bca2d32ad8f71e069dbaab2835986e6692ab40af7b8dfd85fb524281004`.
+`run.py` M1 conserva comandos exactos, stdout/stderr, exit, UTC y hashes de
+fuentes antes/después. Los scripts ejecutados persisten fuera de /tmp.
+
+| Intento | Resultado y alcance |
+| --- | --- |
+| `h1-original-01` | Test C12C-H1 original corregido: 1 PASS / 59 aserciones, exit 0; reproducción y expectativas intactas. Utilizó una versión anterior de ManagedMediaOwners.php; no sustituye las ejecuciones finales con fuentes estables (M1-L2). |
+| `sequential-01` | 23 PASS / 58 fallos / 239 aserciones, exit 2. Error de fixtures nuevos: attributesToArray omite atributos ocultos y el modelo recién creado no había releído defaults. Se corrige el payload del test, sin cambiar expectativas ni producción para ocultarlo. |
+| `ownership-and-shared-races-02` | 102 PASS / 3 fallos / 2.551 aserciones, exit 1. Las 24 carreras compartidas pasan; la inyección 1205 usaba un texto no reconocido por el detector Laravel y no provocaba el retry esperado. Se usa el mensaje MariaDB real, manteniendo la aserción. El helper y el formato cambiaron durante este intento intermedio; no se usa como acreditación de fuentes finales (M1-L2). |
+| `focused-final-01` | 522 PASS / 30.402 aserciones / 335,89 s, exit 0. Los 417 casos C y 105 M1 pasan; H1 original conserva el objeto superviviente con ambos COMMIT confirmados. |
+| `regression-final-01` | 2.227 PASS / 25.729 aserciones / 273,58 s, exit 0. E6 B/C1.1-C/M1, participantes/retiradas, Stage 2, HTTP y multimedia, incluidos los 105 M1 repetidos. |
+| `full-final-01` | 4.492 PASS / 67.722 aserciones / 695,00 s, exit 0. Ejecución exacta interna `bash backend/scripts/run-tests.sh`, sin filtros ni cambios de configuración; wrapper persistente añade observación FK de sólo lectura. |
+
+El foco final materializa 881 workers/PDO distintos y 436 esperas InnoDB
+observadas. De ellos, los 24 casos nuevos aportan 48 workers y 24 esperas; los
+81 casos secuenciales no se cuentan como carreras. Hay además cinco controles
+seriales originales C. Se reproducen los ocho 1213, cuatro 1205, 24 errores
+1451 y 28 errores 1452 originales, con sus assertions de rollback intactas.
+Los 30 incidentes técnicos originales se correlacionan con el log del servidor.
+
+Se verifican 245 estados de lectura de propietarios sobre el CONNECTION_ID
+del llamador, sin FOR UPDATE. `read_states.isolation` y el agregado
+`ownership_read_isolations: REPEATABLE-READ` proceden de `@@tx_isolation`:
+informan del **aislamiento de sesión**, no necesariamente del aislamiento
+efectivo de la transacción. E6 establece READ COMMITTED para la siguiente
+transacción mediante SET TRANSACTION; INNODB_TRX confirma que la unidad E6
+utiliza realmente READ COMMITTED. M1-L1 identifica una etiqueta imprecisa de
+la evidencia, no un defecto transaccional. Se corrige la interpretación
+documental y se mantiene intacta la evidencia histórica.
+
+Foco, regresión y suite completa usan las mismas **1.575 fuentes fuera de docs**,
+contrastadas antes/después y con el árbol final. PHP de pruebas 8.2.32, MariaDB
+11.4.10-MariaDB-ubu2404 y memory_limit 256M. Host de lint PHP 8.3.6; no se
+confunde con el runtime del runner. Pint --test de los seis PHP M1, lint y
+git diff --check PASS, exit 0. Se verifican intactos los doce PHP C y los
+43.886 artefactos históricos. Inventario final: 21 archivos pendientes,
+seis modificados y quince nuevos; nueve afectados por M1, incluidos los tres
+documentos ya pendientes de C. Índice vacío y HEAD inicial sin cambios.
+
+El foco y la suite completa tienen las mismas 522 identidades de caso PASS;
+ambas conservan 881 workers y 436 esperas. La regresión repite los 81 casos
+secuenciales y las 24 carreras nuevas (48 workers, 24 esperas). H1 conserva
+su objeto antiguo con la referencia superviviente vigente y ambos COMMIT
+confirmados. **C12C-H1 corregido y validado por la auditoría diferencial
+independiente; no eliminado ni omitido.** No se altera el HIGH histórico de C. Los 30 incidentes
+de cada matriz completa se correlacionan con sus logs nativos; los warnings
+de retención usan huellas, sin clave en claro. Las herramientas ejecutadas
+persisten en M1, con hashes, timestamps y comandos; no dependen de /tmp.
+
+`file-inventory.json`, `final-sources.json`, copias `final-sources/`,
+`verification.json`, matrices por ejecución, diagnósticos, observaciones FK y
+`finding-C12C-H1.json` M1 apuntan a la evidencia histórica inalterada. El
+manifiesto M1 `manifest.json` y su `manifest.sha256` sellan también los fallos
+intermedios. **M1 GO; C1.2-C GO WITH CONDITIONS para cierre LOCAL**, según los
+dictámenes independientes comunicados por el usuario. No quedan BLOCKER, HIGH
+ni MEDIUM en este bloque ni correcciones obligatorias de código. La configuración oficial
+256M, runner, Stage 2, generadores, esquema, revisiones/digests, contratos HTTP,
+ADR-062/063 y lifecycle no se modifican. No se afirma protección de avatares,
+S3 ni alias creados por SQL privilegiado; no se cierran D07–D10, c3 ni políticas
+DE-1/DR-1/DE-2/DM-1/DM-2/DM-3. Permanecen DM-2 como prerrequisito de c3,
+despliegue previamente autorizado de c2/c2b, validación del almacenamiento
+de producción y los demás gates documentados. LOCAL ONLY / NOT DEPLOYABLE.
+
+### Cierre documental tras auditoría diferencial independiente
+
+La decisión es agrupar C1.2-C y M1 en **un único commit local**, por dependencia
+entre la reproducción C12C-H1 y su corrección; no se ejecuta Git de escritura.
+Se mantienen C-L1…C-L6 y los LOW heredados de B, con los seguimientos y límites
+descritos en doc39 §§26.7, 28.3 y 28.5. El cierre documental no es una nueva
+ejecución de pruebas ni amplía la matriz cualificada.
+
+Los cuatro LOW **M1-L1…M1-L4, no bloqueantes**, se detallan en
+[doc39 §28.5](39-competitive-history-deletion-guards.md#285-cierre-documental-c12-c--m1-tras-auditoría-diferencial).
+M1-L1 precisa la interpretación del aislamiento; M1-L2 conserva la trazabilidad
+del helper intermedio y M1-L3 distingue las ediciones documentales concurrentes
+de las fuentes ejecutables estables. Las ejecuciones finales revalidan la
+corrección completa, sin regresión identificada por esos hechos. M1-L4 conserva
+el contrato de claves nuevas, la retención conservadora de huérfanos y los
+límites de dominio/almacenamiento: leer los propietarios Avatar/News/Sponsor no
+incorpora esta comprobación a sus lifecycles. No se amplía la garantía a SQL
+privilegiado, referencias externas ni S3.
+
+Se contrastan por SHA-256 los **1.064 archivos PHP** con las fuentes selladas
+M1, incluyendo producción y pruebas; las fuentes auditadas permanecen idénticas.
+Los tres documentos se actualizan después del sellado: las copias y hashes
+documentales de los manifiestos describen su versión histórica y no se
+regeneran para incorporar este cierre. Se conservan intactos los **43.886
+artefactos C** y **22.983 artefactos M1**, incluidos manifiestos, logs, snapshots,
+fallos intermedios y fuentes. No se reescribe ninguna evidencia histórica.

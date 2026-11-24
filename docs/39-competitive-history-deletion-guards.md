@@ -2,8 +2,12 @@
 
 **Estado de implementación vigente:** los registros de §§16–25 describen las
 entregas locales previas. §26 registra C1.2-B: protección operacional local de
-ancestros, pendiente de auditoría independiente y commit; C1.2-C y los demás
-gates permanecen OPEN. Las etiquetas PROPOSED de los apartados iniciales
+ancestros, auditada y commiteada en `8ddc374`. §27 conserva la cualificación C
+y su NO-GO inicial por C12C-H1; §28 registra la corrección M1 y su auditoría
+diferencial superada: **M1 GO; C1.2-C GO WITH CONDITIONS para cierre LOCAL**.
+C12C-H1 está corregido y validado. Pendiente un único commit local C + M1;
+los gates de despliegue permanecen OPEN: **LOCAL ONLY / NOT DEPLOYABLE**.
+Las etiquetas PROPOSED de los apartados iniciales
 describen el diseño original y no sustituyen estos registros de implementación.
 
 ## 1. Estado, autoridad y resultado propuesto
@@ -3481,7 +3485,7 @@ NOT DEPLOYABLE**, sin Git de escritura, remoto, despliegue ni C1.2.
 ## 26. E6-C1.2-B — Borrado protegido de campeonato y temporada
 
 **AUDITORÍA INDEPENDIENTE SUPERADA; GO WITH CONDITIONS para commit LOCAL;
-todavía NO commiteado.
+commiteado posteriormente en `8ddc37404bb4c1bd9485ceaa6066778596b6be97`.
 LOCAL ONLY / NOT DEPLOYABLE.** Baseline real `develop @
 5e822940b87edf906bf12b04f8cb1af1c9458340`, índice y árbol inicialmente limpios,
 con E6-M1 commiteado. La auditoría completa de diseño de Claude del 23/11/2026
@@ -3663,3 +3667,365 @@ pendiente**; no se inicia ni se considera cualificado por esta auditoría.
 DE-1, DR-1, DE-2, DM-1, DM-2 y DM-3 siguen PENDING, sin política permanente
 nueva ni cambio en la contención temporal N-1 A. El commit permanece bajo
 control del usuario; no hay Git de escritura, remoto ni despliegue.
+
+## 27. E6-C1.2-C — Cualificación concurrente de ancestros
+
+**Registro histórico anterior a M1: NO-GO por C12C-H1 HIGH reproducible.
+Dictamen vigente tras corrección y auditoría diferencial: §28.5. LOCAL ONLY /
+NOT DEPLOYABLE.**
+Baseline verificado: `develop @ 8ddc37404bb4c1bd9485ceaa6066778596b6be97`,
+`feat(competition): protect championship and season deletion with E6`;
+árbol e índice inicialmente limpios. Los 31 archivos de B ya están commiteados.
+El alcance de C es exclusivamente tests, reproducibilidad, evidencia y documentación.
+No se modifica código de producción, fixtures históricos protegidos, Stage 2,
+coordinador, esquema, generadores, rankings, digests ni ADR-062/063.
+
+### 27.1 Harness y criterio de prueba
+
+Los nuevos tests reutilizan los fixtures de writers/oficialización/retirada y
+`CompetitionWriterActions`, con `AncestorRaceWorker`, `AncestorConcurrencyPdo`,
+`AncestorRaceState` y `AncestorRaceTestCase`. Cada worker arranca Laravel en un
+proceso PHP distinto y usa su propio PDO a MariaDB 11.4 desechable. Se registran
+PID, CONNECTION_ID, versiones, SQL y bindings, BEGIN/COMMIT/ROLLBACK, snapshots
+previos al COMMIT, callbacks de media y estado físico/Laravel al salir.
+
+Las barreras de tests se ejecutan después de sentencias PDO reales, sin listeners
+SQL de aplicación. El padre no libera al primer worker hasta acreditar en
+INNODB_LOCK_WAITS los IDs requester/blocker y SQL/tabla/índice/modos/clave.
+Readiness, polling o salida de un proceso no cuentan como prueba de espera.
+Un PDO independiente observa antes de release y después de terminar ambos.
+Los workers conservan los registros del manager vacíos y el PDO fuera de transacción.
+La instrumentación de cleanup usa el adaptador local real; no Storage fake ni S3.
+
+En escritores deportivos, DELETE-first se pausa después del SELECT FOR UPDATE
+de Categories, no sólo después del padre. Altas/FK, pagos y unión de solicitudes
+tienen su propia frontera relevante. Para la portada de Category, Category X
+primero no implica COMMIT primero: un UPDATE del índice con slug puede necesitar
+el lock FK S de Championship. Se distinguen la pausa después de ese UPDATE
+completado y la carrera inversa real que produce 1213.
+
+El polling inicial de 20 ms no refrescó la fotografía de metadatos de MariaDB:
+PROCESSLIST mostró al segundo worker esperando, pero el observer retenía una
+vista antigua de INNODB_TRX. Se conservan los intentos fallidos. El polling de
+150 ms permite acreditar la espera física; el intervalo no se usa como prueba.
+
+Los temporales de workers se serializan íntegramente antes de limpiarlos y se
+envían al registrador persistente como JSON comprimido/base64. Incluyen salida,
+errores, exit, señales, SQL, snapshots y archivos. Los extractores preservan
+las versiones y los intentos fallidos; no se reescribe evidencia B ni M-1.
+
+### 27.2 Matriz y separación de resultados
+
+La matriz C ejecuta 417 casos, con ambos ancestros, órdenes y canales donde
+son significativos; los resultados finales y su inventario están en testing C.
+Se distinguen expresamente:
+
+- Escritores reales de reportes, resultado administrativo, reset, validación,
+  resolución de conflicto, retirada, reprogramación enviada/confirmada,
+  oficialización/reapertura League/Cup, entradas, inscripciones y equipos.
+- Season con dos Championships y categoría protegida en el segundo. Un solo
+  descendiente protegido bloquea toda la unidad, con DENY > DEFER > ALLOW.
+  Reset, confirmación y reapertura no inventan un DELETE exitoso incompatible
+  con su historia inicial. Las excepciones de perdedores se exigen por tipo,
+  modelo/ID cuando su contrato los incorpora, errno y estado transaccional.
+- Altas reales de Category/Championship, mutación de ancestros, entrada/salida
+  de Championship entre Seasons y revalidación del conjunto tras esperar.
+- Pago por su controlador HTTP, Championship vacío, Season mixta con segundo
+  Championship vacío, valores crudos legacy/desconocidos y valor sin cambios.
+  LOW-5 tiene una prueba específica nueva; DE-2 continúa siendo N-1 A temporal.
+- Envío real de solicitudes: el INSERT que pierde conserva el 1452 físico.
+  `submit()` es autocommit; el control con envío ya commiteado antes de DELETE
+  se etiqueta **serial**, sin atribuirle una espera que no existe.
+- Dos DELETE del mismo ancestro, Championship/Season, Category/ancestro y dos
+  Championships con seis solicitudes cruzadas. La unión usa un único lote;
+  una prueba adicional observa la PRIMARY externa menor bloqueada y una
+  PRIMARY propia mayor todavía libre desde una tercera conexión con NOWAIT.
+- Generación/regeneración League/Cup, semifinales/finales y deleteCup reales.
+  P2 sin uso es eliminable; revisiones tras reset fuerzan RESTRICT 1451 y rollback
+  completo de la regeneración. Los manifests son fixtures SQL permanentes,
+  no writers c3: el ancestro los protege y sus filas permanecen intactas.
+- Home/away/winner y causalidad de retirada mediante SQL sintético etiquetado
+  como prueba física FK, sin atribuir esas aristas inválidas a un writer deportivo.
+- Portadas de Season/Championship/Category, claves compartidas dentro del scope
+  y con propietarios gestionados supervivientes, almacenamiento local real,
+  compensación de uploads perdedores y comprobación del callback después del ACK.
+- Cuatro carreras reales combinadas con pérdida de ACK **inyectada**. No se
+  presentan como fallo de red real; el resultado sigue commit_uncertain y no
+  hay cleanup del borrado aunque el observer vea el COMMIT físico.
+
+### 27.3 Deadlocks, timeouts y navegación
+
+Se reproduce 1213 entre el writer real de Category con slug legacy y el ancestro:
+Category X → UPDATE del índice/FK Championship S frente a Championship X →
+Category X. La víctima observada es el writer; el lifecycle aplica su reintento
+no destructivo existente y luego recibe ausencia tipada. C no modifica ese
+retry. El DELETE tiene una sola raíz y ningún replay. No hay persistencia parcial
+del upload ni pérdida de historia competitiva en esta carrera de disponibilidad.
+
+Otra prueba física crea un ciclo FK mediante transferencia SQL de ownership
+de una solicitud; no existe ese endpoint operacional. Conserva el grafo real y
+SHOW ENGINE INNODB STATUS, identifica a E6 como víctima 1213 y comprueba su rollback
+completo y el COMMIT del competidor. No acredita una transferencia de producción.
+
+El 1205 se reproduce con un reporte real reteniendo Category y el timeout local
+del DELETE limitado. En el error de statement el PDO sigue en transacción;
+E6 revierte la unidad completa, libera los locks ancestrales y devuelve diagnóstico
+rolled_back con errno 1205, sin limpieza, sin DENY deportivo y sin retry.
+
+La reasignación real verifica las esperas FK al entrar en Season y la revalidación
+al salir. No se declara imposible un ciclo Season/Championship porque esos casos
+concretos terminen sin 1213. Los tamaños grandes y otras intercalaciones no están
+acreditados por una ausencia de deadlock en esta matriz.
+
+**LOW-9 confirmado como navegación:** después de binding anterior a una
+reasignación, el DELETE Blade exitoso puede volver a la temporada anterior.
+Ambas Seasons siguen existiendo. El DELETE rechazado consulta la membresía
+actual y usa la temporada nueva. No se observó efecto de integridad ni outcome
+incorrecto, y no se cambia el controlador en C.
+
+### 27.4 C12C-H1 — Pérdida de media compartida por el writer competidor
+
+**HIGH OPEN, reproducible; impide declarar C completamente cerrado o desplegable.**
+`AncestorMediaConcurrencyTest::test_shared_old_key_survives_real_upload_that_commits_before_ancestor_delete`
+construye una Category y una Season superviviente que referencian la misma key
+gestionada. La actualización real de portada retiene Category y los locks FK
+necesarios después de su UPDATE; DELETE de Championship espera físicamente.
+Después del release, la actualización commitea su nueva key y el cleanup de
+la antigua elimina el objeto todavía referenciado por la Season superviviente.
+El DELETE posterior ve la nueva key, commitea y limpia únicamente esa nueva key.
+El observer confirma la referencia superviviente antigua y la ausencia del archivo.
+
+El origen es previo: `CompetitionImageService::saveWithImage` registra la key
+obsoleta sin comprobar otros propietarios y `ResponsiveMediaLifecycle` ejecuta
+su cleanup tras COMMIT. La consulta de supervivientes del DELETE ancestral no
+puede conservar un objeto que el otro writer ya eliminó. No se atribuye la
+pérdida al guard E6 ni a una destrucción de historia competitiva.
+
+Se conserva **la aserción fallida activa**, las condiciones, SQL, locks, snapshots
+y estado del almacenamiento. No se permite que un PASS de pruebas independientes
+o un cambio de expectativa oculte esta pérdida irreversible de media gestionada.
+El usuario reservó expresamente un bloque correctivo independiente posterior:
+estudiar el registro mínimo de cleanup, propietarios supervivientes, atomicidad
+y carreras. Exige verificación y auditoría propias; **todavía no autoriza cambios
+de código de producción**. C no toca CompetitionImageService ni el lifecycle.
+
+### 27.5 Límites y gates conservados
+
+Los resultados completos, intentos fallidos, hashes de fuentes y evidencia
+persistente están en testing C1.2-C. El runner oficial y 256M permanecen intactos.
+No se convierten controles seriales, inyecciones y pruebas FK sintéticas en
+cobertura de un writer operacional. S3, referencias fuera de ManagedMediaDomain,
+SQL privilegiado, c3 y combinaciones no enumeradas siguen sin cualificar.
+La cobertura específica de LOW-5 no decide DE-2; LOW-6 de B no se presenta como
+recuperado, y LOW-7/LOW-8 y los riesgos heredados siguen registrados.
+
+No se cierra la integración E6 de Cup deletion, regeneración ni c3. DE-1, DR-1,
+DE-2, DM-1, DM-2 y DM-3 continúan PENDING. No hay Git de escritura, remotos,
+staging, producción ni despliegue. **C1.2-C permanece abierto por C12C-H1 HIGH.**
+
+### 27.6 Resultados finales locales
+
+Foco definitivo: **416 PASS / 1 fallo / 27.805 aserciones**, 310,90 s, exit 1.
+Regresión previa E6/M1/B/Stage 2/media: **1.758 PASS / 20.838**, 215,55 s,
+exit 0. Suite oficial completa sin filtros: **4.386 PASS / 1 fallo / 65.125**,
+672,91 s, exit 1. El único fallo de foco y suite completa es C12C-H1, conservado
+activo; no se presenta ninguna de esas ejecuciones como PASS global.
+
+La matriz tiene 833 workers/PDO independientes y 412 esperas observadas. Cinco
+casos son controles sin espera; cuatro de las carreras añaden inyección ACK.
+Se separan 372 carreras operacionales (371 satisfactorias y el HIGH), 36 carreras
+FK con SQL sintético, cuatro carreras/inyecciones ACK y cinco controles.
+Se verifican 441 llamadas DELETE con un único BEGIN cada una, incluidas las
+llamadas Category de la matriz enfrentada. Se conservan 30 incidentes técnicos
+correlacionados; 18 contienen ScopeIntegrityException, cuatro 1205, cuatro 1213
+con víctima E6 y cuatro incertidumbres ACK inyectadas. Hay otros cuatro 1213
+en el writer real de Category, con rollback/reintento no destructivo y ausencia.
+
+PHP de pruebas 8.2.32, MariaDB 11.4.10 y 256M originales. Pint --test y lint
+de los doce PHP nuevos de test, UTF-8/LF y diff-check PASS. Hashes y copias de
+fuentes finales permiten contrastar las tres ejecuciones. El manifiesto B y
+sus 220 artefactos permanecen históricos e intactos. No hay corrección de
+producción ni cambio de artefactos protegidos para obtener resultados verdes.
+
+**NO-GO para aprobación/cierre de C1.2-C por C12C-H1 HIGH OPEN.** La revisión
+independiente puede examinar estos resultados y la reproducción; no se declara
+superada ni se autoriza despliegue. El bloque correctivo posterior exige su
+propia autorización de implementación, verificación y auditoría.
+
+## 28. E6-C1.2-C-M1 — Propietarios supervivientes de portadas
+
+**LOCAL ONLY / NOT DEPLOYABLE. Auditoría diferencial independiente superada:
+M1 GO; C1.2-C GO WITH CONDITIONS para cierre LOCAL. Sin commit; cierre documental
+de ambos bloques en §28.5.**
+Baseline `develop @ 8ddc37404bb4c1bd9485ceaa6066778596b6be97`; índice vacío,
+los doce PHP nuevos y tres documentos de C pendientes, coincidentes con su
+inventario sellado. La auditoría independiente completa de Claude está en
+`/home/robert/galotxas-e6-audit/galotxas_E6-C1.2-C_auditoria_independiente_20261124.md`.
+Su NO-GO confirmó C12C-H1 HIGH y no identificó otro defecto de integridad en
+la matriz ensayada. Los resultados rojos de §27 permanecen históricos.
+
+### 28.1 Causa y excepciones autorizadas
+
+`CompetitionImageService::saveWithImage` registraba incondicionalmente la clave
+antigua como obsoleta. El cleanup posterior al COMMIT podía destruir un objeto
+con otra referencia superviviente. La causa también existe secuencialmente,
+sin DELETE ancestral, y en `deleteCategory` directo. La atomicidad deportiva y
+el coordinador E6 no originan el defecto.
+
+Excepciones acotadas autorizadas: decisión de cleanup en `saveWithImage`, filtro
+de portada en `OfficialResultProtectedDeletionService::deleteCategory` y
+extracción de consultas desde `AncestorMediaCleanup`. Nuevo helper
+`app/Services/Media/ManagedMediaOwners.php`; no modifica la BD ni hidrata modelos.
+Se mantienen los seis dominios de ManagedMediaDomain: users/profile_photo_path,
+news_articles/image_key, sponsors/logo_key y seasons/championships/categories
+con image_path. Query Builder incluye News con soft delete y usa explícitamente
+el PDO de escritura de la conexión proporcionada. Las exclusiones son IDs por
+tabla de propietarios definitivamente eliminados; no son ámbitos deportivos.
+
+Tras persistir la nueva portada o NULL, el writer consulta dentro de su misma
+transacción si subsiste algún propietario de la clave antigua. Si existe,
+conserva el conjunto y registra warning con tipo/ID del propietario y SHA-256
+de la clave, sin clave en claro. Si no existe, mantiene el cleanup habitual
+tras COMMIT. El DELETE directo de Category excluye exclusivamente su propia
+fila; un propietario superviviente de cualquiera de los seis dominios impide
+el cleanup de su portada. La categoría sigue siendo eliminable si E6 permite
+su DELETE: conservar una portada compartida no cambia la evaluación histórica.
+
+`AncestorMediaCleanup` usa la misma consulta con sus exclusiones ya existentes,
+conservando deduplicación, warnings y comprobación de contexto activo antes de
+cada SELECT. No cambian callbacks, root exclusivo, ACK, outcomes, latch SQL,
+guard oficial, tri-state, evidencia ni contratos HTTP. Un error SQL no se
+convierte en ausencia de propietarios: propaga para abortar la unidad. En una
+subida fallida, el lifecycle existente compensa sólo el conjunto nuevo.
+
+### 28.2 Concurrencia y límites operacionales
+
+Los SELECT de propietarios no usan FOR UPDATE ni locks compartidos de filas.
+No añaden una arista X/S al orden de locks de los writers. E6 establece READ
+COMMITTED para la siguiente transacción sobre su PDO fijado; INNODB_TRX confirma
+el READ COMMITTED efectivo de esa transacción. `@@tx_isolation` informa del
+aislamiento de sesión y no demuestra por sí solo el aislamiento efectivo de la
+transacción E6 (M1-L1). Los writers habituales conservan su configuración RR.
+Las lecturas consistentes bajo RR pueden retener una referencia
+antigua que otro writer ya abandonó, dejando un huérfano conservador. Dos
+propietarios que abandonan simultáneamente una clave pueden retenerla ambos;
+no se promete limpieza exhaustiva de huérfanos.
+
+Hipótesis verificada en las rutas afectadas: los Form Requests admiten archivos
+y retirada, no asignación de image_path arbitrario; ResponsiveMediaStorage
+obtiene claves nuevas mediante MediaObjectKeyGenerator y rechaza colisiones.
+Los servicios de Season/Championship/Category asignan únicamente esa clave
+nueva o NULL bajo sus locks existentes. Ningún writer operacional crea un
+alias nuevo de la clave antigua. Esta restricción hace conservadora una
+lectura RR obsoleta; no cubre SQL privilegiado que reasigne claves antiguas,
+referencias fuera de ManagedMediaDomain ni almacenamiento S3 no ensayado.
+
+La consulta precede al registro del cleanup, sin borrado físico previo al ACK.
+1213/1205 no son DENY/DEFER: se propagan; E6 no reintenta, mientras la mutación
+multimedia conserva exclusivamente sus reintentos no destructivos existentes.
+Los ciclos heredados Category → FK Championship siguen sujetos al manejo ya
+ensayado; no se declara libertad universal de deadlocks. Los fallos inyectados
+con SIGNAL se distinguen de los 1213/1205 físicos de la matriz C repetida.
+
+### 28.3 Hallazgos LOW de la auditoría C
+
+| ID | Tratamiento y límite conservado |
+| --- | --- |
+| C-L1 | Inversión real Category → Championship al cambiar slug; contención acotada aceptada, rollback/compensación y reintento no destructivo existentes. No se modifica Stage 2 ni el orden de E6. |
+| C-L2 | El nombre de H1 no demuestra por sí solo dependencia de DELETE. Se añaden reproducciones secuenciales de sustitución y retirada en las tres entidades, sin borrar ancestros. El test original permanece idéntico. |
+| C-L3 | Los workers inyectan usuario en web y testing omite CSRF. La matriz concurrente no acredita autenticación/CSRF; permanece la regresión HTTP auditada de B. |
+| C-L4 | Writers deportivos de Stage 2 por servicio, no por todas sus rutas HTTP. Pago y generadores Blade sí recorren HTTP en C. |
+| C-L5 | D07–D10, Cup directo y regeneración siguen sin integración E6; 1451 por revisiones y sustitución con manifest sintético sólo caracterizan el límite. Gate de despliegue abierto. |
+| C-L6 | Creación de solicitud tras desaparición del campeonato puede devolver QueryException 1452 al participante. Sin normalización nueva a 404 ni refactor de inscripciones. |
+
+El DELETE directo Category con clave compartida deja de ser una combinación
+sin probar en M1; no se extiende la corrección a mutaciones de avatares.
+Persisten LOW-9 de navegación Blade, límites de tamaño/intercalación, víctima
+E6 del deadlock de slug no reproducida y pérdida real de red no ensayada.
+
+### 28.4 Verificación y gates
+
+Resultados definitivos y hashes se registran en testing M1 y en
+`/home/robert/galotxas-e6-audit/E6-C1.2-C-M1/`. Las evidencias C originales
+(43.886 artefactos, manifest y reproducción fallida) se conservan sin cambios.
+No se elimina ni cambia la expectativa de C12C-H1 para obtener PASS.
+
+Resultados definitivos con las mismas 1.575 fuentes fuera de docs: foco **522
+PASS / 30.402 aserciones**, regresión ampliada **2.227 PASS / 25.729**, suite
+oficial completa **4.492 PASS / 67.722**; todas exit 0. PHP 8.2.32, MariaDB
+11.4.10 y 256M originales. Pint --test, lint PHP y diff-check PASS. Los doce PHP
+C son idénticos. Se conservan todos los intentos intermedios fallidos en M1.
+
+El foco y la suite completa repiten 881 workers/PDO distintos y 436 esperas
+InnoDB cada uno: 396 carreras operacionales, 36 físicas sintéticas y cuatro con
+ACK inyectado; aparte, 81 casos secuenciales M1 y cinco controles seriales C.
+Las 24 carreras M1 compartidas se repiten también en la regresión. La clase
+AncestorMediaConcurrencyTest original completa pasa sin cambios, incluidos
+H1, deduplicación y ACK incierto. Los 1213/1205 reales heredados conservan sus
+assertions y atribución de víctima/rollback. C12C-H1 está **corregido y validado
+por la auditoría diferencial independiente**; no se reescribe el
+HIGH ni el NO-GO de su evidencia histórica.
+
+La auditoría diferencial requerida para el cierre LOCAL de C1.2-C está superada;
+sus condiciones y la decisión de commit conjunto se registran en §28.5.
+No se cierran D07–D10, c3 ni DE-1/DR-1/DE-2/DM-1/DM-2/DM-3. Este cierre no
+ejecuta commit, Git de escritura, remotos, staging/producción ni despliegues.
+
+### 28.5 Cierre documental C1.2-C + M1 tras auditoría diferencial
+
+Según los dictámenes independientes de Claude comunicados por el usuario:
+**E6-C1.2-C-M1 GO** y **E6-C1.2-C GO WITH CONDITIONS para cierre LOCAL**.
+No quedan BLOCKER, HIGH ni MEDIUM pendientes en este bloque ni correcciones
+adicionales de código obligatorias. **C12C-H1 corregido y validado** en los dos
+caminos autorizados: sustitución/retirada de portada y DELETE directo Category.
+La reproducción original permanece activa e idéntica. Se conservan el HIGH,
+el NO-GO y las ejecuciones rojas de las evidencias históricas, sin reescribirlas.
+
+La cualificación comprende **522 casos PASS, 881 workers/conexiones distintas
+y 436 esperas InnoDB** por matriz completa; no convierte los controles
+secuenciales ni las inyecciones en carreras operacionales. Suite completa
+oficial: **4.492 PASS, 67.722 aserciones, exit 0**, manteniendo 256M.
+Las excepciones acotadas autorizadas son las descritas en §28.1: helper
+compartido, decisión de cleanup antigua en CompetitionImageService, adopción
+en AncestorMediaCleanup y filtro exclusivo de media en deleteCategory. No se
+extienden al coordinador, evaluación histórica, lifecycle global ni Stage 2.
+
+Se conservan C-L1…C-L6 (§28.3) y los LOW heredados de B (§26.7). La cobertura
+específica LOW-5 de B quedó acreditada en C; no resuelve DE-2. C-L2 recibe la
+reproducción secuencial M1. LOW-6 de B sigue limitando la comprobación de sus
+wrappers desaparecidos; las herramientas persistentes C/M1 no reconstruyen
+aquella prueba histórica. Permanecen los límites de ManagedMediaDomain,
+los prerrequisitos internos de Laravel y la navegación Blade LOW-9.
+
+#### Hallazgos LOW de la auditoría diferencial M1
+
+Los cuatro hallazgos siguientes son **LOW y no bloqueantes** para el cierre
+LOCAL; no requieren correcciones adicionales de código. Se registran conforme
+al detalle de la auditoría independiente de Claude facilitado por el usuario.
+
+| ID | Hallazgo, alcance y límite conservado |
+| --- | --- |
+| M1-L1 | **Precisión del aislamiento.** `ownership_read_isolations: REPEATABLE-READ` mide `@@tx_isolation` de la sesión, no necesariamente el aislamiento efectivo de la transacción. E6 configura READ COMMITTED para la siguiente transacción e INNODB_TRX confirma el READ COMMITTED real de la unidad E6. Es una etiqueta imprecisa de la evidencia, no un defecto transaccional. Se precisa la documentación sin modificar la evidencia histórica. |
+| M1-L2 | **Trazabilidad intermedia.** ManagedMediaOwners.php se modificó durante un intento intermedio; `h1-original-01` utilizó una versión anterior del helper. Las ejecuciones finales emplearon fuentes estables y revalidaron la corrección completa. No queda una regresión identificada por este hecho; el intento temprano no sustituye la acreditación final. |
+| M1-L3 | **Documentación concurrente con las pruebas.** Durante las verificaciones finales se editaron exclusivamente documentos, sin modificar el PHP utilizado por esas pruebas. Los hashes finales de las fuentes ejecutables coinciden con las fuentes auditadas. La estabilidad acreditada de fuentes ejecutables no implica identidad de las versiones documentales durante esos runs. |
+| M1-L4 | **Garantía multimedia acotada.** Depende del contrato operacional de claves nuevas. Algunas intercalaciones pueden conservar huérfanos, aceptados como retención conservadora frente a eliminar archivos aún referenciados. Los lifecycles de Avatar, News y Sponsor no incorporan esta nueva comprobación: en esos dominios compartir una clave exige SQL externo o está impedido por índices únicos, según el dominio. No acredita seguridad frente a reasignaciones mediante SQL privilegiado, referencias externas ni S3. |
+
+Consultar propietarios en los seis ManagedMediaDomain, incluidas noticias con
+soft delete, no amplía los caminos de cleanup corregidos: siguen limitados a
+portadas de competición y a los DELETE autorizados. Los límites de M1-L4 se
+conservan junto con los de C-L1…C-L6 y B; no se convierten en nuevas garantías
+globales ni en políticas permanentes.
+
+**Decisión de integración: un único commit local C1.2-C + M1**, por dependencia
+entre la reproducción C12C-H1 y su corrección. Registrar sólo C dejaría activa
+la regresión fallida; el conjunto incluye reproducción, corrección y evidencia
+validada. No se ejecuta el commit en este cierre y Git sigue bajo control del
+usuario. Inventario conjunto: **21 archivos, seis modificados y quince nuevos**;
+índice vacío sobre `develop @ 8ddc37404bb4c1bd9485ceaa6066778596b6be97`.
+
+**Cierre LOCAL no equivale a aptitud de despliegue.** Siguen abiertos D07–D10
+(Cup directo y regeneración), DM-2 como prerrequisito de c3, c3, despliegue
+previamente autorizado de c2/c2b Stage 1, políticas permanentes
+DE-1/DR-1/DE-2/DM-1/DM-2/DM-3, validación del almacenamiento de producción
+(incluidas semánticas S3 no ensayadas) y los demás gates ya documentados.
+P1/P2 y la contención temporal N-1 A no cambian. **LOCAL ONLY / NOT DEPLOYABLE**.

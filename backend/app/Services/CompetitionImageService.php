@@ -8,6 +8,7 @@ use App\Models\Season;
 use App\Services\Media\Exceptions\InvalidMediaImage;
 use App\Services\Media\Exceptions\MediaStorageException;
 use App\Services\Media\ImagePreparationPolicy;
+use App\Services\Media\ManagedMediaOwners;
 use App\Services\Media\MediaObjectKeyGenerator;
 use App\Services\Media\MediaPurpose;
 use App\Services\Media\ResponsiveImagePreparer;
@@ -16,8 +17,10 @@ use App\Services\Media\ResponsiveMediaLifecycle;
 use App\Services\Media\ResponsiveMediaResolver;
 use App\Services\Media\ResponsiveMediaStorage;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
+use Throwable;
 
 class CompetitionImageService
 {
@@ -27,6 +30,7 @@ class CompetitionImageService
         private readonly MediaObjectKeyGenerator $keys,
         private readonly ResponsiveMediaLifecycle $lifecycle,
         private readonly ResponsiveMediaResolver $resolver,
+        private readonly ManagedMediaOwners $owners,
     ) {}
 
     /**
@@ -72,6 +76,21 @@ class CompetitionImageService
 
         if (! $entity->save()) {
             throw new RuntimeException('No se pudo guardar la entidad de competición.');
+        }
+
+        if ($this->isManaged($oldKey) && $oldKey !== $entity->image_path) {
+            $owner = $this->owners->firstSurvivingOwner($entity->getConnection(), $oldKey);
+            if ($owner !== null) {
+                $context = ['owner_type' => $entity->getTable(), 'owner_id' => $entity->id,
+                    'key_sha256' => hash('sha256', $oldKey), 'surviving_domain' => $owner['domain'], 'surviving_id' => $owner['id']];
+                try {
+                    Log::warning('Competition image mutation retained shared media.', $context);
+                } catch (Throwable) {
+                    error_log('Competition image mutation retained shared media: '.json_encode($context));
+                }
+
+                return;
+            }
         }
 
         $obsolete($oldKey, ResponsiveImageProfile::Banner);

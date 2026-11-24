@@ -336,8 +336,8 @@ Pint/lint/diff-check e integridad PASS; fuentes finales idénticas en los tres r
 Manifest persistente: E6-M1-final/manifest.json y manifest.sha256.
 **GO WITH CONDITIONS para auditoría diferencial final E6-M1 local.**
 
-**G0.3 E6-C1.2-B — auditoría independiente superada; GO WITH CONDITIONS para
-commit LOCAL; todavía NO commiteado.** Claude no identificó BLOCKER, HIGH ni
+**G0.3 E6-C1.2-B — auditoría independiente superada; commiteado localmente en
+`8ddc37404bb4c1bd9485ceaa6066778596b6be97` con GO WITH CONDITIONS.** Claude no identificó BLOCKER, HIGH ni
 MEDIUM ni requiere correcciones de código. Los nueve hallazgos LOW quedan
 registrados en doc39 §26.7; LOW-1 se acepta como excepción acotada: extracción
 de la serialización de excepciones desde CategoryDeletionResponse hacia
@@ -351,14 +351,38 @@ Stage 2, generadores, esquema y ADR-062/063 no cambian. Contrato y evidencia:
 [doc39 §26](39-competitive-history-deletion-guards.md#26-e6-c12-b--borrado-protegido-de-campeonato-y-temporada)
 y [testing C1.2-B](05-testing.md#g03-e6-c12-b--integración-local-de-borrado-ancestral).
 
-**LOCAL ONLY / NOT DEPLOYABLE. E6-C1.1 no se declara completo.** La cualificación
-destructiva concurrente C1.2-C es obligatoria y sigue pendiente. Cup
+**G0.3 E6-C1.2-C-M1 — GO tras auditoría diferencial independiente de Claude.
+E6-C1.2-C — GO WITH CONDITIONS para cierre LOCAL. C12C-H1 corregido y validado;
+sin BLOCKER, HIGH ni MEDIUM pendientes en este bloque ni correcciones adicionales
+de código obligatorias. Pendiente un único commit local C1.2-C + M1**, por la
+dependencia entre la reproducción H1 y su corrección; no ejecutado. El defecto previo
+de portadas compartidas afecta a sustitución/retirada y DELETE directo Category,
+sin depender del DELETE ancestral. M1 comprueba propietarios supervivientes en
+los seis ManagedMediaDomain mediante un helper compartido, preservando el
+coordinador E6, outcomes, historia deportiva y callbacks tras ACK. Excepciones
+acotadas autorizadas sobre deleteCategory y AncestorMediaCleanup. El test H1
+original permanece idéntico y pasa, con resolución auditada en ambos caminos.
+Foco 522/30.402, regresión 2.227/25.729 y
+suite completa oficial 4.492/67.722, exit 0 y 256M. Las evidencias rojas C siguen
+intactas; nueva evidencia en E6-C1.2-C-M1. Cualificación: 522 casos, 881
+workers/conexiones y 436 esperas InnoDB. M1-L1…M1-L4 son LOW no bloqueantes:
+precisión del aislamiento de sesión frente al efectivo E6, trazabilidad del
+helper intermedio, documentación concurrente con fuentes ejecutables estables
+y garantía multimedia acotada. Detalle y límites, junto con C-L1…C-L6 y los
+LOW heredados de B, en [doc39 §28.5](39-competitive-history-deletion-guards.md#285-cierre-documental-c12-c--m1-tras-auditoría-diferencial).
+Resultados y gates: [doc39 §28](39-competitive-history-deletion-guards.md#28-e6-c12-c-m1--propietarios-supervivientes-de-portadas)
+y [testing M1](05-testing.md#g03-e6-c12-c-m1--corrección-de-portadas-compartidas).
+
+**LOCAL ONLY / NOT DEPLOYABLE. E6-C1.1 no se declara completo.** C1.2-C está
+cualificado para cierre LOCAL con condiciones; su commit conjunto sigue pendiente. Cup
 deletion/regeneration, C1.1-D y c3 siguen
 OPEN como gates separados. A4, LC-2/3/5/6/8/9/N-L3 y los follow-ups de fiabilidad
 advisory-lock/HTML 1451 permanecen abiertos. P1/P2/N-1 A APPROVED; políticas
-finales DE-1/DR-1/DE-2/DM-1/DM-2/DM-3 PENDING y manifest protegido ADR-063. c2/c2b
+finales DE-1/DR-1/DE-2/DM-1/DM-2/DM-3 PENDING y manifest protegido ADR-063.
+DM-2 sigue siendo prerrequisito de c3; almacenamiento de producción y sus
+semánticas pendientes de validar. c2/c2b
 Stage 1 exigen despliegue previamente autorizado antes de E6 remoto. Este bloque
-termina en C1.2-B, sin Git de escritura, remotos ni despliegues. No es un
+termina en C1.2-C-M1, sin Git de escritura, remotos ni despliegues. No es un
 checkpoint de traspaso limpio y commiteado.
 
 Secuencia: c1 contrato → c2 esquema sólo de procedencia → c2b persistencia de

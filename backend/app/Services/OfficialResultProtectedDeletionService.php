@@ -22,7 +22,9 @@ use App\Services\CompetitionHistory\CompetitiveHistoryEvidenceReader;
 use App\Services\CompetitionHistory\CompetitiveHistoryOutcome;
 use App\Services\CompetitionHistory\CompetitiveHistoryProtection;
 use App\Services\CompetitionHistory\LockedAncestorDeletionScope;
+use App\Services\Media\ManagedMediaOwners;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\Log;
 use PDOException;
 use RuntimeException;
 use Throwable;
@@ -38,6 +40,7 @@ class OfficialResultProtectedDeletionService
         private readonly CategoryDeletionPrerequisites $categoryPrerequisites,
         private readonly AncestorDeletionPrerequisites $ancestorPrerequisites,
         private readonly AncestorMediaCleanup $ancestorMedia,
+        private readonly ManagedMediaOwners $mediaOwners,
     ) {}
 
     public function deleteCategory(Category $category): void
@@ -58,7 +61,23 @@ class OfficialResultProtectedDeletionService
                     throw new CategoryDeletionConflictException($evaluation->outcome);
                 }
                 $tx->assertEvidence($evidence, $scope);
-                $this->deleteAndCleanup($locked, [$locked->image_path]);
+                $keys = [$locked->image_path];
+                if ($this->covers->isManaged($locked->image_path)) {
+                    $owner = $this->mediaOwners->firstSurvivingOwner(
+                        $tx->connection, $locked->image_path, ['categories' => [(int) $locked->id]], $tx->assertActive(...),
+                    );
+                    if ($owner !== null) {
+                        $keys = [];
+                        $context = ['root_type' => 'categories', 'root_id' => $locked->id,
+                            'key_sha256' => hash('sha256', $locked->image_path), 'surviving_domain' => $owner['domain'], 'surviving_id' => $owner['id']];
+                        try {
+                            Log::warning('E6 category deletion retained shared media.', $context);
+                        } catch (Throwable) {
+                            error_log('E6 category deletion retained shared media: '.json_encode($context));
+                        }
+                    }
+                }
+                $this->deleteAndCleanup($locked, $keys);
             }, reportPreflightFailure: true);
         } catch (CategoryDeletionConflictException|OfficialResultMutationBlockedException|OfficialResultHistoryDeletionBlockedException|ModelNotFoundException|CompetitionTransactionFailureException $exception) {
             throw $exception;
