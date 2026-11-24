@@ -93,10 +93,9 @@ final class CompetitiveHistoryEvidenceReader
         $this->assertNoIncomingMatch($tx, $matches, $e);
         $this->assertNoIncomingEntry($tx, $entries, $t);
         $registrations = $this->rows($tx, 'category_registrations', 'category_id', $c);
-        $requests = $this->rows($tx, 'championship_registration_requests', 'championship_id',
-            $scope->isContainer() && $scope->kind !== 'category' ? $h : []);
-        // These survive category deletion via SET NULL. Locks do not follow their championship.
-        $suggestions = $this->rows($tx, 'championship_registration_requests', 'suggested_category_id', $scope->isContainer() ? $c : []);
+        [$requests, $suggestions] = $this->registrationRequests($tx,
+            $scope->isContainer() && $scope->kind !== 'category' ? $h : [],
+            $scope->isContainer() ? $c : []);
         $reports = $this->rows($tx, 'match_result_reports', 'game_match_id', $m);
         $reschedules = $this->rows($tx, 'match_reschedule_requests', 'game_match_id', $m);
         $withdrawals = $this->rows($tx, 'category_entry_withdrawals', 'category_entry_id', $entries->pluck('id')->all());
@@ -278,6 +277,29 @@ final class CompetitiveHistoryEvidenceReader
     private function requested(?object $row, string $model, int $id): object
     {
         return $row ?? throw (new ModelNotFoundException)->setModel($model, [$id]);
+    }
+
+    private function registrationRequests(CompetitionTransactionContext $tx, array $championships, array $categories): array
+    {
+        $tx->assertActive();
+        $table = 'championship_registration_requests';
+        // The locked Championship/Category FK parents freeze new incoming edges.
+        // Enumerate the complete union before taking ANY request-row lock.
+        $ids = $tx->connection->table($table)->where(fn (Builder $query) => $query
+            ->whereIn('championship_id', $championships)->orWhereIn('suggested_category_id', $categories))
+            ->pluck('id')->all();
+        $rows = $tx->connection->table($table)->forceIndex('PRIMARY')->whereIntegerInRaw('id', $ids)
+            ->orderBy('id')->lockForUpdate()->get(self::COLUMNS[$table]);
+        foreach ($rows as $row) {
+            if (! in_array((int) $row->championship_id, $championships, true)
+                && ($row->suggested_category_id === null || ! in_array((int) $row->suggested_category_id, $categories, true))) {
+                throw new CompetitionScopeIntegrityException;
+            }
+        }
+
+        // External suggestions survive through SET NULL; their payment is not DE-2.
+        return [$rows->filter(fn ($row) => in_array((int) $row->championship_id, $championships, true)),
+            $rows->filter(fn ($row) => $row->suggested_category_id !== null && in_array((int) $row->suggested_category_id, $categories, true))];
     }
 
     private function rows(CompetitionTransactionContext $tx, string $table, string $column, array $ids, array $order = ['id']): Collection

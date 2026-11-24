@@ -300,6 +300,49 @@ El mensaje de borrado histórico cambia para describir esa causa, pero conserva
 el mismo código y shape. No es un error de validación `422` ni existe bypass
 administrativo; la operación se revierte sin mutación parcial.
 
+**E6-C1.2-B, implementación local sin despliegue:** los DELETE administrativos
+de campeonato y temporada incorporan la evaluación E6 completa sobre todos sus
+descendientes y solicitudes propias, dentro de una raíz exclusiva READ COMMITTED.
+Un único descendiente protegido o con política temporal pendiente impide borrar
+todo el ancestro. El éxito conserva `204` sin cuerpo y sólo se emite después del
+COMMIT confirmado. Oficiales vigentes e históricos conservan precedencia y los
+mensajes anteriores.
+
+Los nuevos conflictos no oficiales conservan `409` y `{message, data: null}`:
+
+- Campeonato: «No se puede eliminar este campeonato porque conserva historial competitivo o procedencia protegida.»
+- Temporada: «No se puede eliminar esta temporada porque conserva historial competitivo o procedencia protegida.»
+- DEFER_PRODUCT: «Los datos existentes requieren revisión administrativa antes de eliminar este elemento».
+
+El rechazo DEFER_PRODUCT aplica la contención temporal N-1 A, no una política
+permanente ni una clasificación de historia deportiva. No expone detalles de
+pagos o inscripciones. Una solicitud externa que sólo pierde su sugerencia
+conserva sus datos y no produce DE-2 para el ancestro.
+
+Los errores técnicos JSON pertinentes añaden, sin retirar `message/data`,
+`error: {code, outcome, incident_id, retryable: false}`. `code` es exactamente
+`championship_deletion_failed` o `season_deletion_failed`, según la operación.
+`incident_id` es un UUID correlacionado con el diagnóstico de servidor. No se
+serializan SQL, SQLSTATE, excepciones ni trazas. Los cinco outcomes son:
+
+| outcome | Significado y mensaje controlado |
+| --- | --- |
+| `not_started` | «El borrado no se ha iniciado. No se han realizado cambios en esta operación.» Sólo preparación conocida anterior al establecimiento. |
+| `rolled_back` | «No se pudo eliminar el campeonato/la temporada. Los cambios de base de datos se han revertido.» El texto usa la entidad concreta. |
+| `rollback_unconfirmed` | «No se ha podido confirmar la reversión de la operación. Requiere revisión administrativa. No repitas el borrado.» |
+| `commit_uncertain` | «No se ha podido confirmar si se completó el borrado. Requiere revisión administrativa. No repitas el borrado.» |
+| `committed` | «El campeonato se ha eliminado» o «La temporada se ha eliminado», seguido de «, pero una tarea posterior ha fallado. Requiere revisión administrativa. No repitas el borrado.» |
+
+Estos fallos técnicos usan HTTP `500`; no se infiere rollback de ese status.
+Un fallo posterior al ACK conserva `committed`, incluso si falla el logger.
+Los clientes no deben repetir automáticamente el DELETE. La ausencia tipada
+genuina conserva el `404` estándar de Laravel. Un resultado incierto nunca se
+convierte en conflicto de dominio o ausencia. La negociación usa el
+`expectsJson` efectivo: modo SPA seleccionado mantiene su negociación existente;
+fuera de él, la API sin Accept puede recibir redirect con error visible.
+No hay renderer global nuevo ni cambio en el contrato de Category DELETE.
+La cualificación concurrente completa de ancestros C1.2-C permanece OPEN.
+
 Los tanteos validados y rankings que ya publica la API continúan representando
 el estado deportivo vivo; no deben confundirse con la historia oficial
 versionada ni se convierten automáticamente en ella. Las operaciones de

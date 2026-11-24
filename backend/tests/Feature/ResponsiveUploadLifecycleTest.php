@@ -287,11 +287,11 @@ class ResponsiveUploadLifecycleTest extends TestCase
             $current = $this->update($stale, $this->image());
         }
         $objects = $this->objects($this->key($current));
-        if ($domain === 'category') {
+        if (in_array($domain, ['category', 'championship', 'season'], true)) {
             DB::beginTransaction();
             try {
                 $this->deleteEntity($stale);
-                $this->fail('Category deletion must reject an ambient transaction.');
+                $this->fail('Competition container deletion must reject an ambient transaction.');
             } catch (CompetitionTransactionFailureException $exception) {
                 $this->assertSame('not_started', $exception->outcome);
                 $this->assertObjects($objects, true);
@@ -366,7 +366,7 @@ class ResponsiveUploadLifecycleTest extends TestCase
                     $operation === 'replace' ? $this->update($entity, $this->image()) : $this->deleteEntity($entity);
                     $this->fail('A model veto must fail the media mutation.');
                 } catch (RuntimeException $exception) {
-                    if ($domain === 'category' && $operation === 'delete') {
+                    if (in_array($domain, ['category', 'championship', 'season'], true) && $operation === 'delete') {
                         $this->assertInstanceOf(CompetitionTransactionFailureException::class, $exception);
                         $this->assertSame('not_started', $exception->outcome);
                     } else {
@@ -467,11 +467,11 @@ class ResponsiveUploadLifecycleTest extends TestCase
         foreach ([$season, $championship, $category] as $row) {
             $objects[$row->getTable()] = $this->objects($this->key($row));
         }
-        if ($domain === 'category') {
+        if (in_array($domain, ['category', 'championship', 'season'], true)) {
             DB::beginTransaction();
             try {
                 $this->deleteEntity($entity);
-                $this->fail('Category deletion must reject an ambient transaction.');
+                $this->fail('Competition container deletion must reject an ambient transaction.');
             } catch (CompetitionTransactionFailureException $exception) {
                 $this->assertSame('not_started', $exception->outcome);
                 foreach ($objects as $set) {
@@ -482,9 +482,9 @@ class ResponsiveUploadLifecycleTest extends TestCase
             }
             $this->deleteEntity($entity);
             $this->assertModelMissing($entity);
-            $this->assertObjects($objects['categories'], false);
-            $this->assertObjects($objects['championships'], true);
-            $this->assertObjects($objects['seasons'], true);
+            foreach ([$season, $championship, $category] as $row) {
+                $this->assertObjects($objects[$row->getTable()], $row->fresh() !== null);
+            }
 
             return;
         }

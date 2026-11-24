@@ -6759,3 +6759,122 @@ SHA-256 verificados en esta finalización:
 | Helper final autorizado | `7dc9d4792d249631772d879a5721718a4b32840e3ceb1761da8de792939300a8` |
 | bootstrap baseline = final | `84f00f573ef9f044406ca492c3f16bb02eeda1c16d818f2bad69c0211f5f694b` |
 | doc07 íntegro (ADR-062/063) | `c2456dc8031b9a1cd97b2ba7ba480d77728c7ed873e49f2342c64d98d9a72953` |
+
+## G0.3 E6-C1.2-B — Integración local de borrado ancestral
+
+Baseline real: `develop @ 5e822940b87edf906bf12b04f8cb1af1c9458340`, índice y
+árbol inicialmente limpios, E6-M1 commiteado. Implementación LOCAL ONLY / NOT
+DEPLOYABLE. Auditoría independiente superada: GO WITH CONDITIONS para commit
+LOCAL, todavía pendiente. C1.2-C es obligatorio y permanece OPEN.
+
+### Cobertura nueva
+
+- `AncestorProtectedDeletionTest`: DELETE real de Championship/Season con varias
+  categorías/campeonatos, una raíz/DELETE/COMMIT, RC observado por dos lecturas
+  consistentes alrededor de un commit externo, CASCADE/SET NULL, equipos/miembros
+  supervivientes, genesis/P2, manifest sin fixtures, retirada sin partidos,
+  catálogo histórico, writers Stage 2 reales y precedencia DENY/DEFER/oficial.
+- DE-2 de siete strings crudos, con Championship sin categorías y Season con
+  Championship vacío; sugerencia externa `paid` conservada sin DEFER.
+  Falta el caso específico de Season mixta con Championship vacío y pago
+  `paid` (LOW-5); no se atribuye cobertura a esa combinación.
+- Comparación de conjuntos de Championship y Category, con cambio imposible
+  inyectado en el mismo PDO entre materialización y lector; rollback observado
+  independientemente, ningún DELETE. Relaciones HTTP obsoletas no son autoridad.
+- `AncestorDeletionBoundaryTest`: cinco outcomes, ambient conservado, fallos
+  antes/después de BEGIN/DELETE, rollback fallido, ACK perdido y fallo de cleanup
+  post-ACK; sin replay. Eventos y callbacks de boot rechazados antes de ejecutar;
+  claves compartidas en seis dominios, News soft-deleted, deduplicación post-ACK
+  y SQL real SIGNAL inyectado en ownership que aborta por el latch.
+- `AncestorProtectedDeletionHttpTest`: cuatro endpoints reales con autorización,
+  éxito/ausencia, desaparición tras binding inyectada antes del primer lock,
+  conflictos oficiales y no oficiales, los cinco diagnósticos, logger fallido,
+  Accept ausente/HTML/JSON y SPA seleccionada con CSRF, error Blade renderizado
+  y fallback cuando desaparece el padre. Sin renderer nuevo.
+- `ChampionshipRegistrationPaymentRecheckTest`: fila ligada obsoleta → ausencia
+  tipada sin success, propiedad por campeonato, validación/permisos conservados
+  y actualización repetida del mismo valor/instante sin 404 falso.
+- `AncestorRequestUnionLockTest`: dos pruebas de lector. Una prueba acotada con
+  proceso separado acredita espera real en PRIMARY menor, PRIMARY mayor libre
+  mediante NOWAIT desde tercera conexión y EXPLAIN PRIMARY sin filesort. La otra
+  inyecta pérdida del predicado unión para verificar revalidación y rollback.
+
+**No son nuevas carreras destructivas C1.2-C:** la mayoría son integración de
+un proceso o inyección controlada; la prueba multiproceso nueva sólo evalúa el
+lector. Las carreras Category heredadas se ejecutan como regresión y no se
+atribuyen a ancestros. Las comprobaciones de media usan `media_local` y
+`Storage::fake`/spies del callback; no validan un object-store remoto ni su
+concurrencia. No se extrapolan sus semánticas de fallo a S3.
+
+### Evidencia e intentos de desarrollo
+
+Directorio persistente:
+`/home/robert/galotxas-e6-audit/E6-C1.2-B/`. El registrador `run.py` conserva por
+intento `.command`, stdout/stderr y log combinado, `.exit`, `.result.json`,
+timestamps y hashes de todas las fuentes antes/después. No se sobrescriben
+intentos. El manifest final incorpora los hashes de evidencia y fuentes finales.
+
+| Intento | Resultado / explicación |
+| --- | --- |
+| `focused-first` | 58 fallos / 5 aserciones, exit 2. Prerrequisito inicialmente demasiado restrictivo para callbacks de boot del framework. |
+| `focused-diagnostic` | 2 fallos, exit 2. Identificada la closure retenida por Laravel `HasEvents::bootHasEvents`; se permite sólo su sitio de origen exacto y se rechazan callbacks de aplicación. |
+| `focused-boundary-first` | 87 PASS / 6 fallos / 447 aserciones, exit 2. Fixtures corregidas: retirada con entrada de jugador, metadata reopened, fuente oficial de jugador y prueba de aislamiento empírica en lugar de columna I_S inexistente. |
+| `focused-integration-http` | 162 PASS / 1 fallo / 1.097 aserciones, exit 2. El request artificial del test de pago recibió SessionManager en vez de Store; corregido a `session()->driver()`. |
+| `focused-union-http` | 174 PASS / 1.159 aserciones / 10,72 s, exit 0. Incluye prueba acotada del orden físico de requests. |
+| `regression-first` | 1.710 PASS / 10 fallos / 20.413 aserciones, exit 2. Expectativas antiguas de media para Championship/Season bajo transacción ambiente o listener: adaptadas a rechazo E6 antes de BEGIN. No se cambia el lifecycle. |
+| `focused-final` | 396 PASS / 5.047 aserciones / 82,13 s, exit 0; anterior a adaptar el aislamiento de dos clases administrativas antiguas. |
+| `regression-final` | 1.720 PASS / 20.539 aserciones / 217,88 s, exit 0; anterior a esa adaptación de tests. |
+| `fk-observation` | exit 1: consulta auxiliar solicitada después del desmontaje del contenedor. Repetida durante la suite con éxito, sin ocultar el intento. |
+| `full-final` | 3.968 PASS / 2 fallos / 37.318 aserciones / 357,90 s, exit 1. Los dos DELETE de AdminChampionshipTest/AdminSeasonTest usaban RefreshDatabase y, por tanto, transacción ambiente incompatible con la raíz exclusiva. Ambas clases pasan a DatabaseTruncation + CleansTruncatedDatabase, igual que AdminCategoryTest, conservando sus aserciones. |
+| `focused-final-rerun` | 434 PASS / 5.346 aserciones / 83,34 s, exit 0, con todas las fuentes PHP finales. |
+| `regression-final-rerun` | 1.758 PASS / 20.838 aserciones / 220,85 s, exit 0, incluidas las dos clases administrativas adaptadas. |
+| `full-final-rerun` | 3.970 PASS / 37.320 aserciones / 356,96 s, exit 0. Suite oficial completa, sin filtros, con captura FK instalada durante su ejecución. |
+
+**Verificación final PASS:** foco 434 / 5.346; regresión 1.758 / 20.838; suite
+completa 3.970 / 37.320. Todos exit 0. Las tres ejecuciones usan las mismas
+fuentes PHP finales, idénticas antes/después; la edición posterior sólo completa
+los registros documentales. Pint --test y lint de los 26 PHP cambiados PASS.
+El lint local usa PHP 8.3.6; el runtime de tests es PHP 8.2.32, 256M. MariaDB
+observada: 11.4.10-MariaDB-ubu2404. No se altera `backend/scripts/run-tests.sh`,
+Compose aislado ni `memory_limit=256M`. No se ejecutan pruebas sobre desarrollo, staging
+o producción. Las inyecciones PDO son de tests; no se registran listeners de
+fallo en producción ni se debilitan FK/CHECK para preparar los casos.
+
+El cierre conserva `file-inventory.json`, `verification.json`,
+`installed-fk-observation.tsv`, `request-union-physical-proof.json` y
+`controlled-failure-outcomes.json` (14 observaciones reales de inyección).
+`verification.json` compara exhaustivamente todos los archivos del baseline
+fuera del inventario autorizado, conserva íntegro doc07 (ADR-062/063), verifica
+los cuerpos originales de deleteCategory/deleteAndCleanup/guard oficial y de
+los otros workflows de pago, y contrasta los hashes PHP de los tres runs con
+las fuentes finales. No reconstruye el manifest histórico perdido de 51 archivos.
+`final-sources/` copia los 31 archivos cambiados; `manifest.json` y
+`manifest.sha256` sellan la evidencia, incluidos todos los intentos fallidos.
+Git diff --check y UTF-8/LF/sin espacios finales PASS. No hay cambios preparados,
+commit, Git de escritura, remoto ni despliegue. **Auditoría independiente
+C1.2-B superada: GO WITH CONDITIONS para commit LOCAL**, todavía pendiente.
+C1.2-C es obligatorio y, junto con los gates operacionales, permanece OPEN;
+este resultado no lo cualifica.
+
+### Cierre documental tras auditoría independiente — 24/11/2026
+
+Claude comunicó GO WITH CONDITIONS para commit LOCAL, sin BLOCKER, HIGH ni
+MEDIUM y sin necesidad de corregir código. Evidencia auditada: 31 archivos
+(17 modificados / 14 nuevos), foco 434 / 5.346, regresión 1.758 / 20.838,
+suite completa 3.970 / 37.320 y 220 artefactos persistentes verificados. No se
+identificaron defectos de integridad ni resultados transaccionales incorrectos.
+Los nueve LOW están registrados en [doc39 §26.7](39-competitive-history-deletion-guards.md#267-cierre-documental-tras-auditoría-independiente).
+LOW-1 se acepta como excepción acotada de extracción de la serialización de
+excepciones hacia `DeletionFailureDiagnostics`, sin cambiar el contrato
+observable de `CategoryDeletionResponse`.
+
+Los wrappers originales de `/tmp` desaparecieron (LOW-6). Persisten sus copias
+y hashes, pero no es posible comprobar directamente la identidad de los bytes
+ejecutados. Esa limitación no se confunde con los hashes de las fuentes PHP y
+pruebas auditadas. El manifiesto histórico y sus 220 artefactos no se reescriben
+ni se eliminan; preservan el estado anterior a estas ediciones documentales.
+
+No se añaden ni ejecutan pruebas en este cierre. Permanecen la falta específica
+de cobertura LOW-5, los demás límites LOW y la cualificación C1.2-C obligatoria
+y pendiente. **LOCAL ONLY / NOT DEPLOYABLE**; políticas DE-1/DR-1/DE-2/DM-1/DM-2/DM-3
+PENDING. No hay corrección PHP, commit, remoto ni despliegue.

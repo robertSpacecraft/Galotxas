@@ -7,13 +7,15 @@ use App\Models\Championship;
 use App\Models\Season;
 use App\Models\User;
 use App\Services\SeasonService;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\TestCase;
 
 class AdminSeasonTest extends TestCase
 {
-    use RefreshDatabase;
+    use CleansTruncatedDatabase;
+    use DatabaseTruncation;
 
     public function test_active_admin_can_open_the_creation_form_with_real_statuses_and_date_fields(): void
     {

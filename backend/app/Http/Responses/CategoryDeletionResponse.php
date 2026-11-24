@@ -3,7 +3,6 @@
 namespace App\Http\Responses;
 
 use App\Exceptions\CategoryDeletionConflictException;
-use App\Exceptions\CompetitionCleanupFailureException;
 use App\Exceptions\CompetitionTransactionFailureException;
 use App\Exceptions\OfficialResultHistoryDeletionBlockedException;
 use App\Exceptions\OfficialResultMutationBlockedException;
@@ -95,25 +94,7 @@ final class CategoryDeletionResponse
 
     private function diagnosticValue(mixed $value, SplObjectStorage $seen): mixed
     {
-        if ($value instanceof Throwable) {
-            if ($seen->contains($value)) {
-                return ['exception_ref' => $seen[$value]];
-            }
-            $seen[$value] = count($seen) + 1;
-            $diagnostic = ['exception_id' => $seen[$value], 'type' => $value::class,
-                'message' => $value->getMessage(), 'trace' => $value->getTraceAsString(),
-                'previous' => $this->diagnosticValue($value->getPrevious(), $seen)];
-            if ($value instanceof CompetitionCleanupFailureException) {
-                $diagnostic['failures'] = $this->diagnosticValue($value->failures, $seen);
-            }
-
-            return $diagnostic;
-        }
-        if (is_array($value)) {
-            return array_map(fn ($item) => $this->diagnosticValue($item, $seen), $value);
-        }
-
-        return $value;
+        return DeletionFailureDiagnostics::value($value, $seen);
     }
 
     private function failure(Request $request, Category $category, string $message, int $status, ?array $operational = null): Response

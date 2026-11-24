@@ -2,11 +2,12 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\ChampionshipRegistrationPaymentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Championship;
 use App\Models\ChampionshipRegistrationRequest;
+use App\Services\ChampionshipRegistrationPaymentService;
 use App\Services\ChampionshipRegistrationRequestService;
-use App\Enums\ChampionshipRegistrationPaymentStatus;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -73,7 +74,8 @@ class ChampionshipRegistrationController extends Controller
     public function updatePaymentStatus(
         Request $request,
         Championship $championship,
-        ChampionshipRegistrationRequest $registrationRequest
+        ChampionshipRegistrationRequest $registrationRequest,
+        ChampionshipRegistrationPaymentService $payments,
     ) {
         if ((int) $registrationRequest->championship_id !== (int) $championship->id) {
             abort(404);
@@ -90,9 +92,7 @@ class ChampionshipRegistrationController extends Controller
             ],
         ]);
 
-        $registrationRequest->update([
-            'payment_status' => $validated['payment_status'],
-        ]);
+        $payments->update((int) $registrationRequest->id, (int) $championship->id, $validated['payment_status']);
 
         return back()->with('success', 'Estado de pago actualizado correctamente.');
     }

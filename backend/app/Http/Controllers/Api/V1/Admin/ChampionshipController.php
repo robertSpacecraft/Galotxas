@@ -7,11 +7,13 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreChampionshipRequest;
 use App\Http\Requests\Admin\UpdateChampionshipRequest;
 use App\Http\Resources\AdminChampionshipResource;
+use App\Http\Responses\AncestorDeletionResponse;
 use App\Models\Championship;
 use App\Services\ChampionshipMutationService;
 use App\Services\OfficialResultProtectedDeletionService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Response;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 class ChampionshipController extends Controller
 {
@@ -64,10 +66,14 @@ class ChampionshipController extends Controller
     }
 
     public function destroy(
+        Request $request,
         Championship $championship,
         OfficialResultProtectedDeletionService $deletions,
+        AncestorDeletionResponse $response,
     ): Response {
-        $deletions->deleteChampionship($championship);
+        if ($failure = $response->delete($request, $championship, $deletions)) {
+            return $failure;
+        }
 
         return response()->noContent();
     }

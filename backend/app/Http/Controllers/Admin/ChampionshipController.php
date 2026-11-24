@@ -9,6 +9,7 @@ use App\Http\Controllers\Concerns\HandlesScheduleMutationErrors;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreChampionshipRequest;
 use App\Http\Requests\Admin\UpdateChampionshipRequest;
+use App\Http\Responses\AncestorDeletionResponse;
 use App\Models\Championship;
 use App\Models\ChampionshipRegistrationRequest;
 use App\Models\Season;
@@ -16,6 +17,7 @@ use App\Services\ChampionshipMutationService;
 use App\Services\GenerateLeagueScheduleService;
 use App\Services\OfficialResultProtectedDeletionService;
 use App\Services\Ranking\BuildChampionshipRankingService;
+use Illuminate\Http\Request;
 
 class ChampionshipController extends Controller
 {
@@ -122,12 +124,15 @@ class ChampionshipController extends Controller
     }
 
     public function destroy(
+        Request $request,
         Championship $championship,
         OfficialResultProtectedDeletionService $deletions,
+        AncestorDeletionResponse $response,
     ) {
-        $season = $championship->season;
-
-        $deletions->deleteChampionship($championship);
+        $season = $championship->season_id;
+        if ($failure = $response->delete($request, $championship, $deletions)) {
+            return $failure;
+        }
 
         return redirect()
             ->route('admin.seasons.championships', $season)

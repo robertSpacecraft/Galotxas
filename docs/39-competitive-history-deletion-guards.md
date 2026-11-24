@@ -1,5 +1,11 @@
 # E6 — Protección de historia competitiva en borrados y regeneración
 
+**Estado de implementación vigente:** los registros de §§16–25 describen las
+entregas locales previas. §26 registra C1.2-B: protección operacional local de
+ancestros, pendiente de auditoría independiente y commit; C1.2-C y los demás
+gates permanecen OPEN. Las etiquetas PROPOSED de los apartados iniciales
+describen el diseño original y no sustituyen estos registros de implementación.
+
 ## 1. Estado, autoridad y resultado propuesto
 
 **PROPOSED / NOT IMPLEMENTED — E6-A, revisión 2026-11-21 del diseño de 2026-11-16.** Baseline inspeccionado:
@@ -3471,3 +3477,189 @@ si todos los comandos auxiliares hubieran pasado a la primera.
 diferencial final local**, con N-M1-L2/L3 LOW y gates anteriores abiertos.
 No se observó pérdida de historia ni persistencia parcial. **LOCAL ONLY /
 NOT DEPLOYABLE**, sin Git de escritura, remoto, despliegue ni C1.2.
+
+## 26. E6-C1.2-B — Borrado protegido de campeonato y temporada
+
+**AUDITORÍA INDEPENDIENTE SUPERADA; GO WITH CONDITIONS para commit LOCAL;
+todavía NO commiteado.
+LOCAL ONLY / NOT DEPLOYABLE.** Baseline real `develop @
+5e822940b87edf906bf12b04f8cb1af1c9458340`, índice y árbol inicialmente limpios,
+con E6-M1 commiteado. La auditoría completa de diseño de Claude del 23/11/2026
+dio GO WITH CONDITIONS. El usuario autorizó expresamente sus condiciones y los
+contratos descritos aquí. La auditoría independiente de implementación de
+Claude está superada, sin BLOCKER, HIGH ni MEDIUM y sin correcciones de código
+requeridas; dictamen y nueve LOW en §26.7. C1.2-C es obligatorio y sigue pendiente.
+
+### 26.1 Raíz única y conjuntos autoritativos
+
+`OfficialResultProtectedDeletionService::deleteChampionship/deleteSeason`
+delegan en su implementación ancestral dedicada, sin modificar `deleteCategory`.
+Reutilizan `CompetitionDestructiveTransaction` sin cambios: raíz exclusiva,
+READ COMMITTED real, mismo PDO, sin ambient, reconnect ni retry destructivo.
+
+`LockedAncestorDeletionScope` relee la raíz con Eloquent y materializa hijos con
+Query Builder: Season X → Championships X por ID → Categories X por ID global;
+Championship DELETE comienza en Championship X. Bajo los padres ya bloqueados,
+enumera candidatos y bloquea exclusivamente sus PRIMARY en orden ascendente,
+revalidando la pertenencia de las filas devueltas. Una categoría que ya fue
+eliminada no se reconstruye desde relaciones HTTP precargadas.
+
+El guard oficial recibe IDs de **las filas efectivamente bloqueadas**, no del
+pluck de candidatos. Mantiene la precedencia vigente → cualquier histórico,
+incluido reopened. Después, el lector E6 emite un único scope de ancestro. Sus
+conjuntos `affected.championships/categories` deben coincidir exactamente con
+los bloqueados: discrepancia → `CompetitionScopeIntegrityException`, rollback
+y ningún DELETE. La comparación es independiente del orden y conserva IDs
+normalizados; no se acepta un subconjunto ni se salta la comprobación por ALLOW.
+
+El evaluador completo conserva DENY_PROTECTED > DEFER_PRODUCT > ALLOW_CORE.
+Sólo ALLOW permite un único `delete()` Eloquent de la raíz y sus cascadas dentro
+de esa misma unidad. No hay llamadas destructivas a hijos ni persistencia parcial
+de hermanos. Revisiones tras reset, reportes, autoría, retiradas incluso sin
+fixtures, causalidad, observaciones, oficiales, fuentes por valor y manifests
+permanecen protegidos. P1/P2 permiten preparación y calendarios intactos sin otra
+evidencia; genesis sola no bloquea. No cambian ADR-062/063, DM-2 ni DM-3.
+
+### 26.2 Unión de solicitudes y DE-2
+
+La excepción acotada del lector sustituye los dos lotes de requests por un helper
+de unión. Enumera sin locks parciales todos los IDs con
+`championship_id IN H OR suggested_category_id IN C`. Una sola sentencia
+`FORCE INDEX (PRIMARY) ... WHERE id IN (...) ORDER BY id FOR UPDATE` adquiere los
+locks. Cada fila se revalida contra el predicado unión antes de particionarla.
+No se persigue ni bloquea el campeonato de una sugerencia externa.
+
+DE-2 sólo usa las filas cuyo `championship_id` bloqueado pertenece a H, incluso
+cuando C está vacío. `pending/not_required` conocidos mantienen tratamiento
+preparatorio; `paid/refunded/failed` y valores desconocidos, incluidos `PAID` y
+`legacy_unknown`, producen DEFER_PRODUCT. Se leen strings crudos, sin cast enum.
+Las solicitudes externas sobreviven con sugerencia NULL y no activan DE-2.
+Category-only conserva su semántica anterior.
+
+La prueba acotada `AncestorRequestUnionLockTest` usa el lector de producción en
+otro proceso: retiene la PRIMARY menor de una sugerencia externa y observa su
+espera en INNODB_LOCK_WAITS; una tercera conexión acredita que la request propia
+de PRIMARY mayor todavía está libre mediante FOR UPDATE NOWAIT. Guarda SQL y
+EXPLAIN PRIMARY sin filesort. No deduce el orden sólo de ORDER BY. Es prueba del
+recorrido del lector, **no cualificación destructiva concurrente C1.2-C**.
+
+### 26.3 Prerrequisitos y pago
+
+`AncestorDeletionPrerequisites` conserva los checks Category/CategoryOfficialResult
+y de conexión, audita retrieved/deleting/deleted/booting/booted para los cuatro
+modelos de este grafo y prepara sus boots antes de E6. Rechaza callbacks no
+revisados, global scopes, eventos personalizados, atributos/métodos de boot y
+traits adicionales. La única closure de boot permitida es el sitio exacto de
+`HasEvents::bootHasEvents` del framework, que registra su descubrimiento de
+observers; los atributos de modelo no revisados se rechazan. Se comprueban de
+nuevo los prerrequisitos después de preparar los modelos. No se eliminan eventos
+globales ni se altera el coordinador.
+
+`ChampionshipRegistrationPaymentService` relee por ID y Championship esperado
+bajo FOR UPDATE en una transacción corta sin retry, y sólo entonces actualiza.
+La fila ausente conserva ModelNotFoundException; un valor sin cambios sigue
+siendo éxito, sin inferir ausencia por affected_rows. Validación y autorización
+del controlador permanecen. `approve/reject/markAsPending` conservan el patrón
+obsoleto previo: seguimiento LOW separado, sin refactor en este bloque.
+
+### 26.4 Media con propietarios supervivientes
+
+Después de ALLOW, `AncestorMediaCleanup` recoge claves gestionadas de filas
+bloqueadas, deduplica y consulta mediante Query Builder todas las referencias
+de ManagedMediaDomain, incluidas News eliminadas lógicamente. Sólo excluye
+Season/Championship/Category definitivamente incluidos en la destrucción. Un
+propietario superviviente conserva el objeto y genera warning con tipo/ID de
+raíz, dominio/ID superviviente y hash de clave; no expone la key.
+
+No hay nuevos locks externos: los writers operacionales asignan claves recién
+generadas y no copian referencias existentes. La modificación concurrente de
+referencias mediante SQL privilegiado está fuera de ese contrato. Una consulta
+de ownership fallida no concede permiso: el error SQL se propaga al latch E6 y
+aborta toda la unidad. Si ownership no se puede establecer, no hay cleanup.
+
+Sólo se registran callbacks de claves elegibles; se ejecutan después del ACK.
+No hay cleanup ante DENY, DEFER, rollback ni COMMIT incierto. Un fallo escapado
+post-ACK mantiene `committed`; un fallo ordinario de storage conserva el contrato
+best-effort/warning vigente. No se modifica el lifecycle/storage global ni la
+media del DELETE directo de Category. No se crea outbox, replay ni reconciliación.
+
+### 26.5 Adaptador local HTTP y compatibilidad
+
+Los cuatro destroy usan `AncestorDeletionResponse`. Conservan 204 vacío en API
+y redirects/success anteriores en Blade sólo después de éxito confirmado. Los
+conflictos oficiales preservan mensajes y precedencia. Los otros DENY usan los
+textos de campeonato/temporada aprobados en `03-api-contract.md`; DEFER mantiene
+el texto N-1 A genérico, sin datos de inscripción/pago.
+
+JSON de dominio: 409 `{message,data:null}`. Fallo técnico: 500 con extensión
+aditiva `error` (`championship_deletion_failed` o `season_deletion_failed`, uno
+solo; outcome, incident_id UUID, retryable=false). Se preservan not_started,
+rolled_back, rollback_unconfirmed, commit_uncertain y committed. El log conserva
+procedencia DB, fallos de operación, compensación, rollback y restauración por
+separado; si falla el logger usa el fallback acotado del patrón Category. La
+serialización del grafo de excepciones es el único helper extraído para ambos
+adaptadores, sin cambiar el contrato de Category.
+
+Sólo una reversión confirmada sin otros fallos permite desenvolver una ausencia
+o conflicto tipado; no se convierte incertidumbre en 404/409. HTTP mantiene el
+404 estándar y la negociación efectiva SPA/Accept. No hay renderer global.
+Blade Championship va al listado de su Season cuando verificable; Season y el
+fallback seguro van al listado de Seasons. Ambos muestran error; nunca se usa
+el listado global de Championships, que no lo muestra. Flash diagnóstico
+`ancestor_deletion_diagnostic` y headers X-Galotxas permiten correlación sin
+success falso. La lectura de navegación no puede reclasificar el outcome.
+
+### 26.6 Verificación y límites
+
+Matriz, comandos exactos, intentos fallidos y resultados finales en `05-testing.md`,
+apartado C1.2-B. Evidencia persistente fuera de Git y /tmp en
+`/home/robert/galotxas-e6-audit/E6-C1.2-B/`; hashes iniciales/finales y manifest.
+La suite completa y la regresión usan el runner oficial intacto y 256M originales.
+Resultado final: foco 434 / 5.346, regresión 1.758 / 20.838 y suite completa
+3.970 / 37.320, todos exit 0. Pint, lint e integridad PASS. Auditoría independiente
+C1.2-B superada: GO WITH CONDITIONS para commit LOCAL; no es un cierre operacional.
+
+Quedan OPEN: C1.2-C, carreras destructivas de ancestros con Stage 2/generadores,
+altas/reasignación de Championship/Category, pago real en competición, portadas,
+dos DELETE con sugerencias cruzadas, 1213/1205 ancestrales reales y sus locks
+implícitos. La prueba acotada de lector no cierra esa matriz. No se modifica
+OfficialResultLockService, MatchParticipantTransaction, Stage 2, generadores,
+HandlesScheduleMutationErrors, bootstrap ni esquema/migraciones/rankings/digests.
+El mensaje genérico del generador con Championship ausente sigue como LOW.
+DM-2 continúa hard prerequisite de activar c3; políticas DE-1/DR-1/DE-2/DM-1/DM-2/DM-3
+PENDING, contención temporal N-1 A vigente. Sin remoto, despliegue ni Git de escritura.
+
+### 26.7 Cierre documental tras auditoría independiente
+
+Cierre documental del 24/11/2026, según el dictamen de Claude comunicado por el
+usuario: **auditoría independiente superada, GO WITH CONDITIONS para commit
+LOCAL**. Sin BLOCKER, HIGH ni MEDIUM; no se requieren correcciones de código.
+No se identificaron defectos de integridad ni resultados transaccionales
+incorrectos. Los nueve hallazgos LOW quedan registrados así:
+
+| Hallazgo | Observación y límite conservado |
+| --- | --- |
+| LOW-1 | Extracción interna de la serialización de excepciones desde `CategoryDeletionResponse` hacia `DeletionFailureDiagnostics`. **Excepción acotada aceptada para este bloque**, sin alteración del contrato observable de Category DELETE. |
+| LOW-2 | `begin-before` conserva `rollback_unconfirmed`: clasificación conservadora ya existente, sin modificarla en este cierre. |
+| LOW-3 | Hay lecturas de navegación Blade tras un rollback incierto; no modifican el outcome transaccional. |
+| LOW-4 | El adaptador elimina un flash `success` previo al gestionar errores. |
+| LOW-5 | Falta la prueba específica de DE-2 en una Season mixta que incluya un Championship vacío con pago `paid`. La cobertura existente no acredita ese caso exacto. |
+| LOW-6 | Los wrappers ejecutados desde `/tmp` desaparecieron. Sus copias y hashes persisten, pero ya no puede comprobarse directamente la identidad de los bytes ejecutados. |
+| LOW-7 | La comprobación multimedia se limita a `ManagedMediaDomain`; las referencias externas/legacy ajenas a esos dominios quedan fuera de la cobertura. |
+| LOW-8 | Los prerrequisitos ancestrales dependen de detalles internos de Laravel y requieren reauditoría al actualizar el framework. |
+| LOW-9 | Tras una reasignación concurrente, Blade podría redirigir hacia la temporada anterior. |
+
+La evidencia auditada comprende 31 archivos (17 modificados y 14 nuevos), foco
+434 pruebas / 5.346 aserciones, regresión 1.758 / 20.838 y suite completa
+3.970 / 37.320, con 220 artefactos persistentes verificados. LOW-6 limita la
+comprobación directa de los wrappers desaparecidos; no se presenta como prueba
+recuperada ni se altera el manifiesto histórico, sus hashes, logs o fuentes.
+El manifiesto sigue describiendo la evidencia anterior a este cierre documental.
+
+Este cierre sólo actualiza documentación: no modifica PHP ni pruebas, no ejecuta
+nuevas pruebas o implementaciones y no resuelve los LOW mediante cambios de
+código. **LOCAL ONLY / NOT DEPLOYABLE** se mantiene. C1.2-C es **obligatorio y
+pendiente**; no se inicia ni se considera cualificado por esta auditoría.
+DE-1, DR-1, DE-2, DM-1, DM-2 y DM-3 siguen PENDING, sin política permanente
+nueva ni cambio en la contención temporal N-1 A. El commit permanece bajo
+control del usuario; no hay Git de escritura, remoto ni despliegue.

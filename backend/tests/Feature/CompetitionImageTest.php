@@ -450,7 +450,7 @@ class CompetitionImageTest extends TestCase
                     }
                     $this->fail('Expected a failed mutation.');
                 } catch (RuntimeException $exception) {
-                    if ($table === 'categories' && $operation === 'delete') {
+                    if ($operation === 'delete') {
                         $this->assertInstanceOf(CompetitionTransactionFailureException::class, $exception);
                         $this->assertSame('not_started', $exception->outcome); // Unreviewed deleting listener rejected before E6.
                     } else {
@@ -560,7 +560,7 @@ class CompetitionImageTest extends TestCase
                     }
                     $this->fail('A model event veto must not report success.');
                 } catch (RuntimeException $exception) {
-                    if ($table === 'categories' && $operation === 'delete') {
+                    if ($operation === 'delete') {
                         $this->assertInstanceOf(CompetitionTransactionFailureException::class, $exception);
                         $this->assertSame('not_started', $exception->outcome);
                     } else {

@@ -6,10 +6,12 @@ use App\Enums\SeasonStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreSeasonRequest;
 use App\Http\Requests\Admin\UpdateSeasonRequest;
+use App\Http\Responses\AncestorDeletionResponse;
 use App\Models\Season;
 use App\Services\OfficialResultProtectedDeletionService;
 use App\Services\Ranking\BuildSeasonRankingService;
 use App\Services\SeasonService;
+use Illuminate\Http\Request;
 
 class SeasonController extends Controller
 {
@@ -72,10 +74,14 @@ class SeasonController extends Controller
     }
 
     public function destroy(
+        Request $request,
         Season $season,
         OfficialResultProtectedDeletionService $deletions,
+        AncestorDeletionResponse $response,
     ) {
-        $deletions->deleteSeason($season);
+        if ($failure = $response->delete($request, $season, $deletions)) {
+            return $failure;
+        }
 
         return redirect()
             ->route('admin.seasons.index')

@@ -207,6 +207,23 @@ La ruta `/admin/seasons` centraliza el CRUD Blade de temporadas.
 
 Las rutas `/admin/championships` y `/admin/seasons/{season}/championships/create` centralizan el CRUD Blade de campeonatos.
 
+**Borrado de campeonato/temporada — E6-C1.2-B local, no desplegado:** el servicio
+común rechaza toda la operación si cualquier descendiente conserva historia o
+procedencia protegida, o si aplica la contención temporal N-1 A. No borra
+hermanos, no limpia portadas en un rechazo y conserva el guard oficial previo.
+El conflicto de campeonato se redirige al listado de campeonatos de su temporada;
+el de temporada, al listado de temporadas. Ambos destinos muestran el error.
+Si el padre ya no existe o no puede verificarse para navegar, se usa el listado
+de temporadas. No se añade flash global al resto del panel.
+
+Los éxitos conservan las redirecciones y mensajes anteriores. Los fallos técnicos
+no publican success: conservan los cinco outcomes E6 y, mediante
+`ancestor_deletion_diagnostic`, el código de operación, UUID y `retryable=false`.
+Las cabeceras `X-Galotxas-Deletion-Outcome` y `X-Galotxas-Incident-Id` permiten
+correlación. Un COMMIT confirmado con fallo posterior o un resultado incierto
+exigen revisión; no se debe repetir el borrado. Contrato exacto en
+`03-api-contract.md` y doc39 §26. No cambia Category DELETE.
+
 - El formulario gestiona los campos reales `season_id`, `name`, `description`, `type`, `status`, `is_public`, `start_date`, `end_date`, `registration_status`, `registration_starts_at` y `registration_ends_at`.
 - La temporada se elige entre registros existentes. Nombre, tipo, estado del campeonato y estado de inscripciones son obligatorios; los valores se validan contra los casos admitidos por el dominio actual.
 - Descripción, fechas del campeonato y fechas de inscripción son opcionales. Cada fecha final debe ser igual o posterior a la fecha inicial de su mismo intervalo cuando ambas se informan.
@@ -268,6 +285,21 @@ mutación compensa el objeto recién almacenado. La retirada y el borrado de la
 entidad siguen el mismo criterio post-commit. Las referencias legadas inválidas
 no se sirven ni se borran como objetos gestionados, pero pueden sustituirse o
 limpiarse desde el formulario.
+
+En el borrado ancestral C1.2-B, una clave compartida con cualquier propietario
+gestionado superviviente se conserva y genera un warning de servidor. Las
+consultas incluyen las referencias de otros dominios multimedia y noticias
+eliminadas lógicamente. Los errores SQL de ownership abortan la unidad E6; no
+se ocultan para continuar el COMMIT. No hay cleanup con rollback o COMMIT
+incierto. Esta protección no cambia el comportamiento de media del DELETE
+directo de Category ni el lifecycle global; la reasignación concurrente de
+referencias mediante SQL privilegiado queda fuera del contrato operacional.
+
+La actualización manual de pago relee y bloquea la solicitud por ID y campeonato
+en una transacción corta. Si desapareció devuelve ausencia estándar; repetir el
+mismo valor válido sigue siendo éxito. No cambia validación ni política de pago.
+`approve`, `reject` y `markAsPending` conservan su patrón previo de modelo
+enlazado; su manejo de desaparición concurrente es un seguimiento LOW separado.
 
 ### Inventario de pantallas implementadas
 

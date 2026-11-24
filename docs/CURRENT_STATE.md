@@ -315,9 +315,10 @@ Contrato/evidencia histórica: [doc39 §23](39-competitive-history-deletion-guar
 para commit LOCAL ONLY comunicado por el usuario. Contrato/evidencia histórica:
 [doc39 §24](39-competitive-history-deletion-guards.md#24-e6-c11-c--concurrencia-destructiva-directa-y-diagnóstico-operacional).
 
-**G0.3 E6-M1 — finalización local tras auditoría independiente del 23/11/2026;
-verificado con evidencia nueva, pendiente de auditoría diferencial final y
-commit del usuario.** M-1/C-L1 siguen
+**G0.3 E6-M1 — corrección commiteada en
+`5e822940b87edf906bf12b04f8cb1af1c9458340`, tras la finalización local del
+23/11/2026.** El commit no sustituye la evidencia ni los límites de auditoría
+descritos abajo. M-1/C-L1 siguen
 resueltos por ausencia Category tipada y aserciones exactas. Opción B aprobada:
 renderer global retirado, bootstrap/app.php idéntico a a8dd129, 404 estándar de
 Laravel conservado y propagación de calendario específica intacta. N-M1-L1
@@ -335,13 +336,30 @@ Pint/lint/diff-check e integridad PASS; fuentes finales idénticas en los tres r
 Manifest persistente: E6-M1-final/manifest.json y manifest.sha256.
 **GO WITH CONDITIONS para auditoría diferencial final E6-M1 local.**
 
-**LOCAL ONLY / NOT DEPLOYABLE. E6-C1.1 no se declara completo.** Bypasses de
-deleteChampionship/deleteSeason y Cup deletion/regeneration, C1.1-D/C1.2 y c3
-siguen gates separados. A4, LC-2/3/5/6/8/9/N-L3 y los follow-ups de fiabilidad
+**G0.3 E6-C1.2-B — auditoría independiente superada; GO WITH CONDITIONS para
+commit LOCAL; todavía NO commiteado.** Claude no identificó BLOCKER, HIGH ni
+MEDIUM ni requiere correcciones de código. Los nueve hallazgos LOW quedan
+registrados en doc39 §26.7; LOW-1 se acepta como excepción acotada: extracción
+de la serialización de excepciones desde CategoryDeletionResponse hacia
+DeletionFailureDiagnostics sin alterar el contrato observable.
+Championship/Season DELETE comparten una raíz E6 exclusiva,
+con conjuntos descendientes bloqueados y comparados con la evidencia, guard
+oficial previo y tri-state completo. Incluye unión PRIMARY de solicitudes,
+recheck de pago, prerrequisitos ancestrales, conservación de portadas compartidas
+y adaptador HTTP local. Category DELETE conserva su flujo y contrato; M1,
+Stage 2, generadores, esquema y ADR-062/063 no cambian. Contrato y evidencia:
+[doc39 §26](39-competitive-history-deletion-guards.md#26-e6-c12-b--borrado-protegido-de-campeonato-y-temporada)
+y [testing C1.2-B](05-testing.md#g03-e6-c12-b--integración-local-de-borrado-ancestral).
+
+**LOCAL ONLY / NOT DEPLOYABLE. E6-C1.1 no se declara completo.** La cualificación
+destructiva concurrente C1.2-C es obligatoria y sigue pendiente. Cup
+deletion/regeneration, C1.1-D y c3 siguen
+OPEN como gates separados. A4, LC-2/3/5/6/8/9/N-L3 y los follow-ups de fiabilidad
 advisory-lock/HTML 1451 permanecen abiertos. P1/P2/N-1 A APPROVED; políticas
-finales DE-1/DR-1/DE-2/DM-2/DM-3 PENDING y manifest protegido ADR-063. c2/c2b
+finales DE-1/DR-1/DE-2/DM-1/DM-2/DM-3 PENDING y manifest protegido ADR-063. c2/c2b
 Stage 1 exigen despliegue previamente autorizado antes de E6 remoto. Este bloque
-termina en E6-M1, sin Git de escritura, remotos ni despliegues.
+termina en C1.2-B, sin Git de escritura, remotos ni despliegues. No es un
+checkpoint de traspaso limpio y commiteado.
 
 Secuencia: c1 contrato → c2 esquema sólo de procedencia → c2b persistencia de
 revisiones/writer/protección de regeneración → c3 genesis/generación/
