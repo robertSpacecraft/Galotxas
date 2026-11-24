@@ -876,6 +876,34 @@ pruebas locales y ejecuciones de G4 en ambos entornos: `05-testing.md`.
 
 #### G0.3-B2.c — Procedencia y evidencia: esquema local c2
 
+**Actualización local E6 D07–D10-B0, 2026-11-24:** baseline
+`develop @ 596a5aa2e49314206d62343352ae5cd288bac3a0`; C1.2-B y C1.2-C + M1
+commiteados, D01–D06 integrados localmente. Los estados de entrega anteriores
+citados más abajo conservan su contexto histórico. El contrato documental
+de calendario está en
+[doc39 §29](39-competitive-history-deletion-guards.md#29-e6-d07-d10-b0--contrato-documental-y-decisiones-ratificadas).
+**DP-1…DP-8 APROBADAS PARA IMPLEMENTACIÓN LOCAL (2026-11-24), sin implementar;
+A-H1 OPEN. LOCAL ONLY / NOT DEPLOYABLE.**
+
+| Subbloque D07–D10 | Alcance propuesto / estado |
+| --- | --- |
+| B0 | Consolidación documental de análisis/auditoría, matriz, decisiones, pruebas y allowlists. Sin implementación ni tests/SQL. Decisiones DP-1…DP-8 ratificadas por el usuario; listo para commit documental local. |
+| B1 | Prerrequisitos específicos, excepciones y adaptador Blade no conectado; pruebas con raíz real. Decisiones aprobadas; NO-GO hasta su autorización de implementación separada con allowlist concreta. No tocar generadores/controladores/concern en este bloque. |
+| B2 — Copa | D08/D09/D10 en la frontera común de GenerateCupService, con aceptación separada y procedencia de Liga ajena sin veto. Requiere B1 verificado/auditado, resolver las observaciones de allowlist de doc39 §29.9 y autorización propia. |
+| B3 — Liga | D07 por campeonato, gate temporal sobre preparatory.geneses incluso para generación inicial, sin cambiar núcleo E6. Requiere decisiones/allowlist y autorización propia. |
+| B4 — cualificación | Carreras cruzadas, ancestros, writers, pistas y 1213/1205 reales con harness C1.2-C; no extrapolar fixtures sintéticos a c3. |
+| B5 — cierre local | Regresión oficial 256M, integridad y auditoría diferencial; ningún despliegue implícito. |
+
+Esta numeración B0–B5 es interna a D07–D10: no renombra c2/c2b/c3 ni los
+B3/B4 funcionales de G0.3. Copa y Liga no se mezclan con c3. Los rechazos
+actuales de estados/requests se mantienen sin extender N-1 A de D01–D06;
+DE-2 no aplica a calendarios. DP-1 no hace permanentemente indeleble una
+genesis ni cambia P1/P2 de contenedores. E3 y las políticas finales
+DE-1/DR-1/DE-2/DM-1/DM-2/DM-3 siguen PENDING. DM-2 conserva su HARD
+PREREQUISITE: lifecycle autorizado, implementado y verificado antes de
+activar writers c3. Remotos mantienen sus gates independientes de c2/c2b.
+Inventario de hallazgos A-H1/A-M0…A-M6/A-L1…A-L5 y condiciones: doc39 §29.
+
 B2.c1 fue revisado independientemente y commiteado en `a2af5d9`. Contrato:
 [36-league-provenance-and-official-evidence.md](36-league-provenance-and-official-evidence.md):
 genesis, manifests, observaciones de retirada, revisiones append-only y fuente

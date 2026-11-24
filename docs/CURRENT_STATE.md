@@ -354,8 +354,9 @@ y [testing C1.2-B](05-testing.md#g03-e6-c12-b--integración-local-de-borrado-anc
 **G0.3 E6-C1.2-C-M1 — GO tras auditoría diferencial independiente de Claude.
 E6-C1.2-C — GO WITH CONDITIONS para cierre LOCAL. C12C-H1 corregido y validado;
 sin BLOCKER, HIGH ni MEDIUM pendientes en este bloque ni correcciones adicionales
-de código obligatorias. Pendiente un único commit local C1.2-C + M1**, por la
-dependencia entre la reproducción H1 y su corrección; no ejecutado. El defecto previo
+de código obligatorias. C1.2-C + M1 commiteados conjuntamente en
+`596a5aa2e49314206d62343352ae5cd288bac3a0`**, por la dependencia entre la
+reproducción H1 y su corrección. El defecto previo
 de portadas compartidas afecta a sustitución/retirada y DELETE directo Category,
 sin depender del DELETE ancestral. M1 comprueba propietarios supervivientes en
 los seis ManagedMediaDomain mediante un helper compartido, preservando el
@@ -374,7 +375,7 @@ Resultados y gates: [doc39 §28](39-competitive-history-deletion-guards.md#28-e6
 y [testing M1](05-testing.md#g03-e6-c12-c-m1--corrección-de-portadas-compartidas).
 
 **LOCAL ONLY / NOT DEPLOYABLE. E6-C1.1 no se declara completo.** C1.2-C está
-cualificado para cierre LOCAL con condiciones; su commit conjunto sigue pendiente. Cup
+cualificado para cierre LOCAL con condiciones y commiteado con M1. Cup
 deletion/regeneration, C1.1-D y c3 siguen
 OPEN como gates separados. A4, LC-2/3/5/6/8/9/N-L3 y los follow-ups de fiabilidad
 advisory-lock/HTML 1451 permanecen abiertos. P1/P2/N-1 A APPROVED; políticas
@@ -382,8 +383,20 @@ finales DE-1/DR-1/DE-2/DM-1/DM-2/DM-3 PENDING y manifest protegido ADR-063.
 DM-2 sigue siendo prerrequisito de c3; almacenamiento de producción y sus
 semánticas pendientes de validar. c2/c2b
 Stage 1 exigen despliegue previamente autorizado antes de E6 remoto. Este bloque
-termina en C1.2-C-M1, sin Git de escritura, remotos ni despliegues. No es un
-checkpoint de traspaso limpio y commiteado.
+se cerró localmente en C1.2-C-M1, sin remotos ni despliegues.
+
+**E6 D07–D10-B0 — consolidación exclusivamente documental sobre `596a5aa`.**
+Contrato, informes externos con SHA-256, hallazgos y allowlists propuestas:
+[doc39 §29](39-competitive-history-deletion-guards.md#29-e6-d07-d10-b0--contrato-documental-y-decisiones-ratificadas).
+**DP-1…DP-8 APROBADAS PARA IMPLEMENTACIÓN LOCAL (2026-11-24); NO-GO para
+implementar B1–B5 sin autorización propia por bloque. A-H1 sigue OPEN.**
+Decisiones: gate genesis temporal sólo D07; procedencia de Liga ajena no bloquea Copa;
+lectura histórica previa con mensajes deportivos conservados; 404 tipado,
+outcomes Blade/1062 y prerrequisitos propios sin cambiar núcleo E6.
+Antes de B1: autorización de implementación con allowlist concreta. Antes de
+B2: resolver las observaciones de allowlist de doc39 §29.9. No se ejecutaron tests/SQL ni se modificó aplicación
+en B0. DM-2 sigue siendo requisito previo de c3. B0 no está commiteado ni
+constituye un checkpoint de traspaso limpio; Git permanece bajo control del usuario.
 
 Secuencia: c1 contrato → c2 esquema sólo de procedencia → c2b persistencia de
 revisiones/writer/protección de regeneración → c3 genesis/generación/

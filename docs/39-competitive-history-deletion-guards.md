@@ -5,8 +5,12 @@ entregas locales previas. §26 registra C1.2-B: protección operacional local de
 ancestros, auditada y commiteada en `8ddc374`. §27 conserva la cualificación C
 y su NO-GO inicial por C12C-H1; §28 registra la corrección M1 y su auditoría
 diferencial superada: **M1 GO; C1.2-C GO WITH CONDITIONS para cierre LOCAL**.
-C12C-H1 está corregido y validado. Pendiente un único commit local C + M1;
-los gates de despliegue permanecen OPEN: **LOCAL ONLY / NOT DEPLOYABLE**.
+C12C-H1 está corregido y validado. C + M1 están commiteados conjuntamente en
+`596a5aa2e49314206d62343352ae5cd288bac3a0`; los gates de despliegue permanecen
+OPEN: **LOCAL ONLY / NOT DEPLOYABLE**. §29 consolida D07–D10-B0 exclusivamente
+documental: DP-1…DP-8 están **APROBADAS PARA IMPLEMENTACIÓN LOCAL** con las
+delimitaciones de §29.9, sin autorización todavía de B1–B5. A-H1 sigue OPEN.
+Los registros anteriores conservan sus estados históricos.
 Las etiquetas PROPOSED de los apartados iniciales
 describen el diseño original y no sustituyen estos registros de implementación.
 
@@ -806,9 +810,10 @@ incluido Accept efectivo de SpaSessionMode. No crean un cambio global de formato
 para peticiones sin Accept. La respuesta temporal aprobada pertenece al adaptador
 E6-C1; el evaluador E6-B no conecta DEFER_PRODUCT con HTTP/controladores.
 
-El renderer global deberá reconocer explícitamente la nueva excepción y
-coordinarse con `HandlesScheduleMutationErrors` para que D07–D10 no pierdan su
-semántica en un catch genérico. Preservar N-1: políticas/asignador emiten
+Para D07–D10 la propuesta vigente de §29.4 concreta un adaptador local,
+coordinado con `HandlesScheduleMutationErrors`, sin modificar el renderer
+global. Sustituye esa parte de la propuesta inicial de E6-A, no un contrato
+ejecutable ya instalado. Preservar N-1: políticas/asignador emiten
 ScheduleGenerationException sólo para validaciones conocidas; fallos técnicos
 siguen genéricos y una causa PDO envuelta conserva precedencia.
 
@@ -1032,9 +1037,13 @@ Extender con cuidado:
   para permisos y presentación reales. Añadir explícitamente `AdminCompetitionApiTest`,
   `CompetitionImageTest` y `CategoryOfficialResultPersistenceTest`, como exige
   `05-testing.md` §E6, incluidas las expectativas de media y fuentes oficiales.
-- `GenerateLeagueScheduleServiceTest`, `GenerateCupServiceTest`,
-  `VenueOccupancyConcurrencyTest`: intactos permitidos, ámbito preciso, rollback
-  y slots. Mantener los textos de rechazo legítimos corregidos en N-1.
+- `GenerateLeagueScheduleServiceTest`, `GenerateCupServiceTest`: conservar los
+  casos permitidos de fixtures intactas, ámbito preciso, rollback y slots,
+  además de los textos de rechazo legítimos corregidos en N-1.
+  `VenueOccupancyConcurrencyTest` requiere adaptar los casos de generación y
+  `VenueOccupancyRaceWorker`: actualmente envuelven el generador en una raíz
+  ambiental. No son compatibles sin cambios con la raíz exclusiva E6; la
+  adaptación propuesta, todavía no autorizada, se concreta en §29.7.
 - `ResultRevisionRegenerationFailureTest`: convertir la expectativa primaria
   de FK técnica por revisión en rechazo E6 **anterior al primer DELETE**;
   conservar casos de FK inesperada/fault injection como defensa final.
@@ -1060,10 +1069,13 @@ Proponer nuevos workers aislados `CompetitiveHistoryDeletionRaceWorker` y
 `CompetitionDestructiveFaultWorker` (nombres aún no existentes): ejecutar los
 servicios comunes y publicar connection ID, adquisición de prefijo/mutex,
 preflight completo, resultado y excepción. No introducir hooks HTTP productivos
-de test; usar observers/listeners de consulta y barreras sólo en harness.
+de test. Para la integración D07–D10, usar instrumentación PDO del harness y
+barreras posteriores al statement real: `DB::listen` instala un listener
+QueryExecuted incompatible con los prerrequisitos. No introducir excepciones
+de testing en el preflight; conservar la observación de DELETE reales (§29.7).
 
-Usar `DatabaseTruncation` + limpieza oficial en tests de raíz. La auditoría
-menciona cuatro archivos; el contraste actual encuentra **cinco** con
+Usar `DatabaseTruncation` + limpieza oficial en tests de raíz. En el baseline
+histórico de E6-A la auditoría mencionaba cuatro archivos; el contraste encontró **cinco** con
 RefreshDatabase que alcanzan D01–D10: `AdminChampionshipTest`, `AdminSeasonTest`,
 `CategoryEntryWithdrawalPersistenceTest`, `AdminCompetitionApiTest` y
 `CompetitionImageTest`. Migrar o separar sus casos E6 a clases sin transacción
@@ -4029,3 +4041,438 @@ previamente autorizado de c2/c2b Stage 1, políticas permanentes
 DE-1/DR-1/DE-2/DM-1/DM-2/DM-3, validación del almacenamiento de producción
 (incluidas semánticas S3 no ensayadas) y los demás gates ya documentados.
 P1/P2 y la contención temporal N-1 A no cambian. **LOCAL ONLY / NOT DEPLOYABLE**.
+
+## 29. E6 D07-D10-B0 — Contrato documental y decisiones ratificadas
+
+### 29.1 Estado, fuentes e integridad
+
+**B0 DOCUMENTAL, 2026-11-24. LOCAL ONLY / NOT DEPLOYABLE.** Baseline verificado:
+`develop @ 596a5aa2e49314206d62343352ae5cd288bac3a0`, índice y árbol limpios
+antes de editar. C1.2-B y C1.2-C + M1 ya están commiteados. Este registro
+consolida el análisis y su auditoría; no implementa ni autoriza B1–B5.
+**DP-1…DP-8: APROBADAS PARA IMPLEMENTACIÓN LOCAL** por ratificación expresa
+del usuario el 2026-11-24, con las delimitaciones de §29.9. Las secciones
+§§29.2–29.8 conservan su redacción de diseño; donde dicen «propuesto» describen
+ahora el contrato aprobado, todavía **NO IMPLEMENTADO**. La aprobación no
+autoriza B1–B5 ni resuelve políticas permanentes pendientes.
+No se crean ADR ni se modifican ADR-062/063. Para D07–D10 este apartado
+concreta las propuestas iniciales de §§7–12; las aprobaciones previas no se
+amplían y el comportamiento ejecutable sigue siendo el anterior a B1–B5.
+
+Informes leídos íntegramente, persistidos fuera de Git y /tmp en el paquete
+`/home/robert/galotxas-e6-audit/galotxas_D07-D10_handoff_arquitectura_20261124/`:
+
+| Informe | SHA-256 verificado contra SHA256SUMS del paquete |
+| --- | --- |
+| [D07-D10-analisis-codex.md](/home/robert/galotxas-e6-audit/galotxas_D07-D10_handoff_arquitectura_20261124/D07-D10-analisis-codex.md) | `6e5253fddcd540abd9e2867ec962f3d19d45136873de88412ef4584d73a1f71b` |
+| [D07-D10-auditoria-claude.md](/home/robert/galotxas-e6-audit/galotxas_D07-D10_handoff_arquitectura_20261124/D07-D10-auditoria-claude.md) | `4576e6133186a210d68843ad66309aeac6a841ab7525d898e0bc42b25278f73f` |
+
+La ruta sin subdirectorio citada en la auditoría era inexistente; el usuario
+identificó después este paquete. Ambos archivos existen y `sha256sum -c
+SHA256SUMS` da OK. A-M0 queda acreditado únicamente en su requisito de
+persistencia e integridad; no se usa el historial privado como fuente canónica.
+Los informes son antecedentes auditables; este contrato en el repositorio
+registra las propuestas actuales sin reescribir los informes históricos.
+
+La auditoría concluye **GO WITH CONDITIONS para B0**, sin BLOCKER, con A-H1 HIGH,
+A-M0…A-M6 MEDIUM y A-L1…A-L5 LOW. **NO-GO para B1–B5 hasta fijar el contrato**.
+Las propuestas de este apartado no equivalen a remediación ejecutable ni a una
+nueva auditoría independiente. No se ejecutan tests ni SQL en B0.
+
+Etiquetas de autoridad: **HECHO** = código/esquema o evidencia previa concreta;
+**REGLA APROBADA** = ADR-062/063, P1/P2, D1/D2 y N-1 A en su alcance D01–D06;
+**DP APROBADA** = decisión DP-1…DP-8 ratificada para desarrollo local, sin
+implementación; **PROPUESTA** = elemento de diseño no cubierto por una DP
+aprobada; **HIPÓTESIS** = garantía que exige pruebas nuevas;
+**LÍMITE** = alcance no cubierto. No convertir una hipótesis en evidencia.
+
+### 29.2 Hechos existentes y matriz por operación
+
+**HECHOS.** D07–D10 son cuatro rutas Blade administrativas (§2.1), con sesión,
+CSRF, autenticación y administrador activo. Los únicos callers operacionales
+encontrados son sus dos controladores; los métodos públicos de los servicios
+siguen siendo entradas internas y deberán protegerse allí. No hay borrado
+individual de partido/ronda, borrado puro de Liga ni regeneración parcial
+arbitraria. D10 es el reemplazo parcial fijo existente.
+
+Actualmente los generadores usan `DB::transaction`, admiten ambient y eligen RC
+sólo en raíz Laravel. El evaluador E6 expresa la historia de sus scopes de
+reemplazo, pero no deniega por procedencia: `generation_manifests` sólo se cuenta
+como protegido en contenedores; `geneses` y `retained_manifests` aparecen en
+`preparatory`, ignorado por el evaluador. Integrar sólo `evaluate` dejaría A-H1.
+
+En la matriz, C son categorías bloqueadas; R las rondas eliminadas; M los
+partidos por `round_id IN R`; E es vacío en las cuatro operaciones. El alcance
+del lector coincide con el borrador actual. Los resultados futuros son
+**PROPUESTOS, NO IMPLEMENTADOS**. Se conservan los guards actuales, sin usar
+`protected_category` como veto de categoría completa para fixtures retenidas.
+
+| Operación y scope | R/M exactos | Evidencia protegida y datos conservados | Reglas deportivas existentes | Procedencia propuesta | Resultado permitido y error esperado | Pruebas que deberán adaptarse |
+| --- | --- | --- | --- | --- | --- | --- |
+| D07 `generate`; `league(championship_id)` / `league_replace` | C = todas las categorías del Championship; R = type=league en C; M por esas rondas. Una unidad por campeonato. | No perder señales deportivas, actores, reportes, requests, revisiones, causas ni fuentes oficiales de R/M. Conservar entradas, equipos, inscripciones y toda procedencia; cualquier protegido en M bloquea el lote. | Oficiales vigentes de Liga/Copa y cualquier histórico; rechazar Copa/estructura dependiente, estados no scheduled, reportes/requests; 2–10 aprobados por categoría, retirados excluidos según guard vigente, clasificación, ventana y ocupación. | DP-1: rechazar con cualquier genesis en C, incluso generación inicial. No interpretar payloads ni crear manifests. | Crear/reemplazar Liga intacta sin genesis si todos los guards permiten. Error deportivo existente primero cuando proceda; después rechazo histórico o de procedencia; ausencia tipada/errores según §29.4. | ResultRevisionRegenerationFailureTest (Liga); 8 revisiones y 8 manifests de Liga en AncestorGeneratorBoundaryConcurrencyTest; desaparición; workers Venue/Withdrawal. |
+| D08 `generateSemifinals`; `cup(category_id)` / `cup_replace` | R = todas type=cup de Category, incluidas Final/tercer puesto previos; M por R. | Proteger evidencia afectada en toda Copa; conservar Liga y su historia, participantes y procedencia de Liga. | Guard oficial/histórico de Copa; veto de generación con retiradas, ranking top 4 (1–4 y 2–3), clasificación, ventana y capacidad; sustituibilidad de toda Copa. | DP-2: genesis/manifests de Liga ajenos no bloquean. No existe procedencia de Copa. | Dos semifinales si guards y E6 permiten; rechazo existente o E6 de sustitución; sin destrucción parcial. | ResultRevisionRegenerationFailureTest (cup); casos cup-regenerate-preparatory con revisión; preservar éxito con manifest de Liga; desaparición y workers. |
+| D09 `deleteCup`; `cup(category_id)` / `cup_replace` | Mismo R/M que D08, sin INSERT de reposición. | Conservar Liga, Category, participantes y procedencia de Liga; no borrar evidencia de los partidos retirados. | Guard oficial/histórico de Copa y assertReplaceable; no exige Liga ni llama a assertCupGenerationAllowed. No importar el veto global de retirada de D08/D10. | DP-2: procedencia de Liga ajena no bloquea; no inventar lifecycle de Copa ni DM-1 para esta procedencia ajena. | Eliminar Copa intacta; con R vacío puede ser no-op exitoso con raíz viva. Rechazo E6 con texto de eliminación de Copa, sin success. | ResultRevisionRegenerationFailureTest (delete-cup); casos cup-delete con revisión; preservar éxito con manifest de Liga; nuevas ausencias y carreras D09. |
+| D10 `generateFinals`; `finals(category_id)` / `finals_replace` | R = type=cup AND phase=cup AND stage IN(final,third_place); M por R. | Proteger sólo evidencia de R/M sustituidos; retener semifinales validadas con reportes/revisiones y conservar Liga/participantes/procedencia. | Guard oficial/histórico de Copa; dos partidos en la semifinal seleccionada, validados, tanteos completos sin empate; ganadores/perdedores, guard de retiradas, clasificación y pistas específicas. | DP-2: procedencia de Liga ajena no bloquea. No hay semifinales manifestadas de Copa en este esquema. | Final y tercer puesto atómicos si el conjunto sustituido es intacto. No denegar por historia coherente retenida en semifinales; sí por integridad discordante (§29.6). | ResultRevisionRegenerationFailureTest (finals); nuevas pruebas de semifinales retenidas, ausencia y carreras; VenueOccupancyRaceWorker (finals). |
+
+Los 24 casos de revisión de AncestorGeneratorBoundaryConcurrencyTest se
+distribuyen 8 Liga y 16 Copa; los 24 de manifest se distribuyen igual. D10
+requiere cobertura propia, no está en esa parametrización de 48 casos.
+
+### 29.3 DP-1, DP-2 y DP-3 — Procedencia y precedencia aprobadas
+
+**DP-1 — APROBADA PARA IMPLEMENTACIÓN LOCAL; TEMPORAL.** Gate temporal fail-closed de Liga en el
+llamador D07: tras leer/evaluar en la raíz E6, denegar si
+`evidence.preparatory['geneses'] > 0` en cualquiera de C. Ausencia o valor
+ilegible de esa evidencia es fallo técnico cerrado, nunca cero implícito.
+No cambiar lector, evaluador ni coordinador. Manifests y observaciones exigen
+genesis NOT NULL y sus FK activas; el criterio cubre también procedencia
+incompleta/desconocida y manifest sin fixtures, sin analizar JSON.
+
+**Coste funcional explícito:** puede impedir una primera generación con sólo
+genesis y sin partidos. No se afirma que los datos locales/remotos estén vacíos:
+que no exista writer operacional no prueba ausencia de filas. Es contención
+del comando D07 hasta workflow autorizado, no reclasificación de genesis como
+historia permanente. No altera el permiso aprobado de borrar un contenedor
+con genesis aislada. Retener el manifest sin continuidad verificable no basta;
+la futura generación instrumentada exige plan, fixtures y nueva secuencia
+atómicos mediante c3. DP-1 no activa ese writer ni depende de interpretar
+manifests sintéticos. No se implementa el gate en B0: A-H1 sigue OPEN.
+
+**DP-2 — APROBADA PARA IMPLEMENTACIÓN LOCAL.** La procedencia estructurada actual es de
+Liga: para D08/D09/D10 es ajena a sus fixtures de Copa y no añade veto por
+genesis/manifests de la misma Category. Conservar la historia afectada y los
+guards propios de cada operación; D08 y D09 difieren por negocio, no por una
+procedencia de Copa inexistente. D10 no elimina semifinales. Cualquier futura
+procedencia de Copa exige diseño/autorización específicos; no inferirla de
+IDs en JSON. Esto concreta ADR-063 sin modificarla.
+
+**DP-3 — APROBADA PARA IMPLEMENTACIÓN LOCAL.** Orden lógico dentro de la raíz:
+
+1. Prefijo y guard oficial aplicable, vigente e histórico pertinente.
+2. `read` histórico y `evaluate` E6 sin DML destructivo. Retener el resultado:
+   evaluarlo antes no obliga a lanzar antes su mensaje. Un fallo de integridad
+   del lector sí aborta inmediatamente, sin perseguir referencias discordantes.
+3. Guards/validaciones existentes del generador ejecutables sin destrucción,
+   en su orden y con sus mensajes: estado, resultados, requests, retirada,
+   elegibilidad, estructura, clasificación y condiciones de planificación.
+4. Denegar si E6 no autoriza. DENY_PROTECTED > DEFER_PRODUCT > ALLOW_CORE se
+   mantiene en la evaluación, sin que siempre sustituya al mensaje deportivo.
+5. Gate de procedencia DP-1 exclusivamente en D07.
+6. Comparar categorías (D07), R y M de la evidencia con los IDs exactos del
+   borrador; revalidar identidad/pertenencia y `assertEvidence` del mismo
+   contexto. Preparar comprobaciones de persistencia; ningún permiso por
+   relaciones precargadas o por un SELECT externo anterior.
+7. Sólo entonces operación destructiva, asignación/persistencia y COMMIT
+   únicos; verificar DELETE/altas como exige §29.6.
+
+Venues se bloquean en el lote ordenado posterior a competición/evidencia,
+sin nuevos locks de competición después. Las comprobaciones dependientes de
+Venue conservan sus textos; las que requieren quitar la ocupación propia y
+calcular slots tras DELETE sólo se ejecutan después de ALLOW y los gates.
+Su fallo revierte el reemplazo completo. No adelantar un DELETE para dar
+precedencia al mensaje de capacidad ni prometer que todo error de asignación
+puede calcularse antes de autorizar. No cambiar las reglas de ocupación.
+
+DE-1 y DR-1 ya son rechazados por los generadores. DE-2 no aplica porque no
+destruyen solicitudes/pagos. No extender N-1 A (D01–D06) a calendarios ni
+aprobar políticas finales. Si sobrevive un DEFER conocido, mantener su rechazo
+existente; un motivo inesperado requiere diagnóstico técnico cerrado. En
+ningún caso DEFER concede permiso. Textos E6 propuestos, distintos entre sí:
+
+- D07/D08/D10: «No se puede sustituir este calendario porque alguno de sus
+  partidos conserva historia protegida».
+- D09: «No se puede eliminar la Copa porque alguno de sus partidos conserva
+  historia protegida».
+- Gate D07: «No se puede generar o regenerar la Liga: la procedencia existente
+  requiere un workflow de generación compatible que todavía no está disponible».
+
+### 29.4 DP-4, DP-5 y DP-6 — Ausencia, ocupación y diagnósticos Blade
+
+Las tres decisiones siguientes están **APROBADAS PARA IMPLEMENTACIÓN LOCAL**. No se
+introducen API/envelope nuevos, renderer global ni cambios de autorización.
+Conservar los redirects/flashes de éxito de las cuatro rutas tras éxito
+confirmado. El adaptador específico comprobará primero el outcome autoritativo,
+antes de desenvolver dominio, ausencia o conflicto de ocupación.
+
+**DP-4.** Ausencia tipada de Championship en D07 y de Category o su Championship
+en D08–D10, con modelo/ID y HTTP estándar 404 si desaparecen tras binding o
+espera y no se puede continuar. Hoy el concern sólo propaga Category ausente;
+Championship ausente puede dar 302 genérico. El cambio observable requiere
+pruebas nuevas. D07 con Championship vivo reenumera las categorías restantes;
+no exige 404 si puede continuar ni confunde conjunto vacío con raíz ausente.
+Un fallo de integridad o una finalización incierta no se convierte en ausencia.
+
+**DP-5.** Preservar VenueOccupancyConflictException y su mensaje cuando el
+1062 real corresponde al índice `game_matches_venue_occupancy_unique`.
+El latch E6 conserva el fallo SQL y puede envolver la traducción de dominio;
+no basta el catch actual ni el errno aislado. Sólo con `rolled_back`
+confirmado, causa única identificada de ocupación y sin fallos adicionales
+de rollback, compensación/restauración, se recupera el mensaje específico.
+El preflight de ocupación sin error SQL mantiene igualmente su mensaje tras
+rollback normal confirmado. B1 debe verificar cómo conservar la identificación
+tipada de la causa real sin cambiar el coordinador ni el latch; un 1062 de
+otro índice nunca se traduce por analogía. 1213/1205 son concurrencia y
+1451/1452 inesperados son técnicos, no ocupación ni DENY histórico.
+
+**DP-6.** Adaptador local con diagnósticos saneados e incidente correlacionable;
+mensajes propuestos aplicables a generar, reemplazar o eliminar Copa:
+
+| Outcome autoritativo | Mensaje Blade propuesto / tratamiento |
+| --- | --- |
+| `not_started` | «El cambio de calendario no se ha iniciado. No se han realizado cambios en esta operación». No afirmar rollback ejecutado. |
+| `rolled_back` | «No se pudo completar el cambio de calendario. Los cambios de base de datos se han revertido». Sólo aquí puede prevalecer una causa conocida y segura de dominio, ocupación o ausencia; 1213/1205 llevan conflicto de concurrencia, sin reintento automático. |
+| `rollback_unconfirmed` | «No se ha podido confirmar la reversión del cambio de calendario. Requiere revisión administrativa. No repitas la operación». |
+| `commit_uncertain` | «No se ha podido confirmar si se completó el cambio de calendario. Requiere revisión administrativa. No repitas la operación». Sin afirmar éxito ni rollback. |
+| `committed` con fallo posterior | «El cambio de calendario se ha confirmado, pero una tarea posterior ha fallado. Requiere revisión administrativa. No repitas la operación». No intentar deshacer ni repetir lo confirmado. |
+
+Un rechazo ordinario de dominio/ausencia puede propagarse sin wrapper cuando
+la raíz ya confirmó rollback; eso no autoriza a deducirlo de un Throwable
+arbitrario. La clasificación se apoya en el contrato de la raíz y sus
+diagnósticos, conservando las colecciones de fallos. Un logger fallido no
+puede sustituir el outcome. Sin SQL/constraints/paths/datos personales en el
+feedback; redirect a página administrativa superviviente si falta el Referer.
+No recomendar retry destructivo por un mensaje genérico heredado. No se
+inventan tareas post-COMMIT: cubrir esa frontera mediante inyección sin
+afirmar que existe hoy un callback deportivo en los generadores.
+
+### 29.5 DP-8 — Prerrequisitos Eloquent y raíz exclusiva
+
+**APROBADA PARA IMPLEMENTACIÓN LOCAL.** Crear en B1 una clase específica, nombre propuesto
+`ScheduleGenerationPrerequisites`, en vez de extraer/refactorizar
+AncestorDeletionPrerequisites. Inventario de comportamientos que deberá
+verificarse explícitamente, antes y después del boot fuera de la raíz:
+
+| Grafo | Comportamientos propuestos permitidos dentro de E6 |
+| --- | --- |
+| Championship, Category, CategoryOfficialResult | Lectura/relectura y locks; casts/enums y relaciones actuales auditadas. No mutación de metadatos ni oficiales. |
+| Round, GameMatch | Lectura/locks; INSERT de fixtures de reemplazo; DELETE del conjunto autorizado. Eloquent Round::delete dispara eventos; DELETE por builder/cascada no dispara callbacks de cada hijo. |
+| CategoryEntry, Team, Venue | Lectura/locks y composición/planificación actuales; sin alta, baja, cambio de estado ni reasignación de participantes/pistas. |
+| Ranking D08: Player, User, PublicIdentityAuthorization y relaciones Team.players/team_members | Lecturas de entradas aprobadas, resultados de Liga, identidades y pivote de equipo del ranking actual. No cambiar perfiles/autorizaciones, emitir tokens, notificar ni escribir pivotes. Las relaciones existentes no autorizan recorrer otras no utilizadas. |
+
+Cubrir `retrieved` en todo el grafo; `creating/created/saving/saved` en las
+altas de Round/GameMatch; `deleting/deleted` en Round y cualquier ampliación
+del borrador. Inventariar también eventos de actualización, boot callbacks,
+observers, atributos, scopes, casts/accessors ejecutables, hooks de conexión
+y callbacks de transacción, rechazando extensiones desconocidas. No copiar
+una lista genérica de traits: User hereda Authenticatable y usa HasFactory,
+HasApiTokens y Notifiable. Deben revisarse y permitirse sólo los comportamientos
+concretos utilizados en este grafo; su presencia no autoriza emitir tokens o
+notificaciones ni añade modelos de esas relaciones al recorrido deportivo.
+El pivote framework de team_members requiere revisión de su hidratación.
+
+Sólo comportamientos framework de boot identificados por origen exacto, como
+el descubrimiento de observers ya auditado, podrán exceptuarse; no admitir
+listeners de aplicación/comodines nuevos por considerarlos «sólo lectura» sin
+revisión. DB::listen no recibe bypass de test. Preparar servicios framework
+que puedan retener Connection y verificar lifetime conforme a LC-8/LC-9.
+Builders/relaciones se construyen dentro de la raíz en la conexión E6; el
+modelo recibido transporta identidad, no evidencia precargada.
+
+Una única llamada `run(..., reportPreflightFailure: true)`, nivel 1, un scope,
+PDO fijado y RC de la raíz. Al integrar cada generador se sustituirán su
+`DB::transaction` y SET TRANSACTION propios: no envolverlos en otra raíz ni
+dejar el lector en nivel 2. Rechazar ambient RC/RR/PDO antes de mutar sin
+revertir trabajo externo por el mero rechazo de entrada. Sin reconexión,
+replay, DDL, raw PDO ni supresión de errores. No se toca ahora el núcleo E6.
+
+### 29.6 Hallazgos de auditoría y obligaciones abiertas
+
+Las correcciones de formulación se registran aquí; **los defectos de diseño
+pendientes no se declaran RESOLVED** por escribir una propuesta. A-H1 y las
+remediaciones ejecutables requieren aprobación, implementación, pruebas y
+auditoría de sus bloques. A-M0 acredita persistencia; A-M6 corrige además una
+contradicción documental efectiva de §11.3, no su harness todavía intacto.
+
+| ID | Hallazgo y tratamiento documental B0 | Estado / dependencia |
+| --- | --- | --- |
+| A-H1 HIGH | ALLOW_CORE de D07 no expresa procedencia. DP-1 añade gate del llamador sobre preparatory.geneses, sin cambiar lector/evaluador. | OPEN — corrección ejecutable pendiente. DP-1 aprobada como diseño; el gate no existe hasta implementarlo y verificarlo en B3. |
+| A-M0 MEDIUM | Informes ausentes de su ruta inicial y dependencia de historial privado. Paquete persistente leído y SHA256SUMS verificado (§29.1). | Persistencia/integridad acreditadas en B0; no equivale a aprobar el diseño. |
+| A-M1 MEDIUM | Manifest solo no cubre frontera genesis/observación. DP-1 usa genesis y registra el coste de bloquear primera generación. | OPEN; DP-1 aprobada, implementación y pruebas B3 pendientes. |
+| A-M2 MEDIUM | Sobreextensión a Copa. DP-2 limita procedencia a Liga y mantiene los 16 éxitos sintéticos de Copa. | OPEN; DP-2/DP-7 aprobadas, pruebas B2 pendientes. |
+| A-M3 MEDIUM | Precedencia de mensajes no fijada. DP-3 separa lectura/evaluación de lanzamiento y no extiende N-1 A ni DE-2. | OPEN; DP-3 aprobada, pruebas de coexistencia de motivos pendientes. |
+| A-M4 MEDIUM | El latch convierte 1062 de ocupación en fallo E6; el handler genérico pierde su texto. DP-5/DP-6 exigen outcome primero y causa identificada. | OPEN; DP-5/DP-6 aprobadas, adaptador B1 e integración B2/B3 pendientes. |
+| A-M5 MEDIUM | Ranking alcanza User con traits adicionales; no copiar prerrequisitos ancestrales. DP-8 enumera grafo y conductas. | OPEN; DP-8 aprobada, preflight y pruebas B1 pendientes. |
+| A-M6 MEDIUM | Workers ambient y DB::listen incompatibles. §11.3 corregido; §29.7 conserva las aserciones y propone adaptación acotada. | Contradicción documental corregida; DP-7 aprobada; harness OPEN en B2–B4. |
+| A-L1 LOW | Championship ausente ya tenía diseño previo; mutate lo bloquea antes de Category y hoy puede ocultar ambas ausencias con genérico. | DP-4 aprobada; 404 tras espera no implementado ni ejecutado. |
+| A-L2 LOW | assertLocalReferences valida todos los partidos de la categoría, incluidos los retenidos: Liga discordante puede bloquear D08/D10. | Sobreprotección conservadora admitida por el diseño propuesto, explícita y sin estrechar el lector protegido. No equiparar a historia eliminada. |
+| A-L3 LOW | Se ignora retorno de Round::delete y conteos de DELETE. | OPEN; exigir retorno verdadero y conteos \|R\|/\|M\| en integración; alta no persistida también aborta. |
+| A-L4 LOW | generateFinals selecciona first() si hay varias rondas de semifinales. | Preexistente, fuera de E6; no afirmar unicidad global ni corregirlo silenciosamente. |
+| A-L5 LOW | Writers actuales no cambian Category.championship_id: CategoryMutationService no lo rellena. | Revalidación defensiva, no carrera operacional de reparenting; SQL sintético se etiqueta aparte. |
+
+**PROPUESTA de persistencia (A-L3):** comparar categorías/R/M bloqueados con la
+evidencia antes del DML; exigir que DELETE de partidos afecte exactamente |M|
+y que los de rondas afecten |R|. En Copa agregar conteos por ronda y exigir
+Round::delete() verdadero; un veto o una diferencia es fallo técnico con
+rollback, no no-op ni ALLOW nuevo. Los conteos son de DELETE explícitos, no
+sumas de cascadas. Exigir altas efectivamente persistidas con identidad y
+pertenencia previstas; nada de success por un modelo no insertado. Las
+comprobaciones pos-DML siguen dentro de la misma raíz y preceden al COMMIT.
+
+**EVIDENCIA PREVIA:** C1.2-C observó 1451 y rollback con revisiones tras reset;
+con manifest sintético observó sustitución por generador no instrumentado.
+Esto caracteriza el límite, no acredita c3 ni justifica conservar el éxito de
+Liga bajo DP-1. La inversión real Category X → Championship S (slug) frente a
+Championship X → Category X está demostrada en C; víctima observada allí:
+writer de Category. No se demuestra aquí la víctima del futuro generador E6.
+
+**HIPÓTESIS pendientes:** estabilidad R/M frente a todos los writers, interacción
+de FK/índices, eventos dentro de raíz, recuperación del texto 1062, ausencia
+tras esperar, fallos entre DELETE/INSERT y víctimas de 1213/1205. El generador
+no añade lock de Season; eso no prueba libertad universal de ciclos en la
+jerarquía. No hay carreras nuevas, muestras remotas ni pruebas S3 en B0.
+
+### 29.7 DP-7 — Adaptaciones de pruebas aprobadas, todavía no realizadas
+
+**APROBADA PARA IMPLEMENTACIÓN LOCAL, acotada a las adaptaciones de esta tabla.**
+No se ha modificado ninguna prueba en B0. Preservar datos, integridad y evidencia histórica;
+no eliminar pruebas, suavizar aserciones, crear bypass ambient ni tolerar
+1451 como protección funcional. Detalle de aceptación en
+[testing B0](05-testing.md#e6-d07-d10-b0--plan-de-pruebas-aprobado-no-ejecutado).
+
+| Archivo / casos exactos identificados | Cambio futuro acotado y aserciones conservadas |
+| --- | --- |
+| ResultRevisionRegenerationFailureTest, test_fk_rejection… (4 operaciones) | Rechazo E6 antes de cualquier DELETE; no QueryException 1451 reportada; snapshot idéntico, dos revisiones y spare intacto; semifinales conservadas en finals. Mantener fallo 1451 ajeno como técnico. Sustituir DB::listen por captura PDO sin listener de aplicación, contando DELETE intentados/ejecutados. |
+| AncestorGeneratorBoundaryConcurrencyTest, revision (24) | Rechazo histórico E6 con rollback confirmado observado, cero COMMIT/DELETE y before==after. No exigir wrapper SQL 1451; conservar espera y ausencia de filas parciales. |
+| Misma clase, manifest (24) | Cambiar sólo 8 league a rechazo DP-1. Conservar los 16 cup-regenerate-preparatory/cup-delete exitosos con procedencia de Liga ajena, manifests intactos y DELETE ancestral denegado. |
+| Misma clase, after_ancestor_disappearance (4) | Cambiar 302 genérico a 404 si se aprueba DP-4; cero altas parciales/success. Añadir cobertura propia D09/D10 y Category ausente; no atribuirla a los cuatro casos existentes. |
+| VenueOccupancyConcurrencyTest y Support/VenueOccupancyRaceWorker.php | Casos generate_league/generate_cup/generate_cup_finals ejecutados como raíz, sin DB::transaction envolvente/SET externo. Barrera PDO dentro de la raíz antes de COMMIT; conservar slots, espera, rollback y conflictos. |
+| CompetitionWithdrawalWriterConcurrencyTest y Support/CompetitionWithdrawalWriterRaceWorker.php | Ramas league/cup en procesos raíz sin beginTransaction/RR previo; barreras PDO. Conservar Liga sin retirado (3 partidos del fixture), Copa rechazada por retirada y preview caducado tras generación primero. No alterar ambient de otros writers soportados. |
+
+### 29.8 Secuencia, allowlists propuestas y gates
+
+Estos B0–B5 son subbloques **D07–D10**, no renumeran c2/c2b/c3 ni los B3/B4
+de oficialización/retiradas de G0.3. Su mera enumeración no autoriza cambios.
+
+| Bloque | Alcance y allowlist propuesta | Cierre exigido |
+| --- | --- | --- |
+| B0 | Sólo docs/39, 01, 04, 05, 06 y CURRENT_STATE. Informes externos preservados; docs/07 intacto. | Contrato trazable, diff-check y revisión del usuario; sin tests/SQL ni aprobación DP implícita. |
+| B1 | Tres clases nuevas, dos tests y soporte PDO enumerados abajo; actualizaciones de estos seis docs. | Prerrequisitos, mensajes/outcomes y ocupación verificados con raíz real y fallos inyectados; auditoría independiente. Sin cambiar controladores/generadores/concern, sin wiring operacional. |
+| B2 — Copa | GenerateCupService, CategoryController, excepción acotada del concern compartido y pruebas/soporte enumerados abajo; estos seis docs. | D08/D09/D10 con criterios separados, filas afectadas/altas verificadas, errores sin regresión y carreras propias reales; auditoría independiente. La rama D07 del concern conserva su comportamiento hasta B3. |
+| B3 — Liga | GenerateLeagueScheduleService, ChampionshipController y ramas Liga de adaptador/concern/tests, gate DP-1. Requiere allowlist detallada al autorizarlo. | Campeonato completo atómico, gate genesis inicial/regeneración y ocho manifests afectados; pruebas/carreras y auditoría propias. |
+| B4 — cualificación | Cruces entre operaciones/ancestros/writers; harness C1.2-C con procesos PHP/PDO distintos y observer. | INNODB_LOCK_WAITS real, 1213/1205 con víctima/rollback, alcance y ausencia de parciales; auditoría independiente. |
+| B5 — cierre local | Regresión oficial a 256M, integridad protegida, evidencias y docs. | PASS y auditoría diferencial, sin aptitud de despliegue implícita. |
+
+Allowlist **propuesta, no autorizada todavía como permiso de implementación**, rutas relativas a `backend/`; los nombres nuevos son
+de diseño y no existen por este registro. No es permiso abierto para crear
+otros soportes o modificar harnesses previos:
+
+- B1, nuevos: `app/Services/CompetitionHistory/ScheduleGenerationPrerequisites.php`,
+  `app/Http/Responses/ScheduleMutationResponse.php`,
+  `app/Exceptions/ScheduleMutationConflictException.php`,
+  `tests/Feature/ScheduleGenerationPrerequisitesTest.php`,
+  `tests/Feature/ScheduleMutationResponseTest.php`,
+  `tests/Support/ScheduleMutationFaultPdo.php`.
+- B2, existentes: `app/Services/GenerateCupService.php`,
+  `app/Http/Controllers/Admin/CategoryController.php` (sólo delegación),
+  `app/Http/Controllers/Concerns/HandlesScheduleMutationErrors.php` (excepción
+  compartida acotada), `tests/Feature/GenerateCupServiceTest.php`,
+  `tests/Feature/ResultRevisionRegenerationFailureTest.php`,
+  `tests/Feature/AncestorGeneratorBoundaryConcurrencyTest.php`,
+  `tests/Feature/VenueOccupancyConcurrencyTest.php`,
+  `tests/Feature/CompetitionWithdrawalWriterConcurrencyTest.php`,
+  `tests/Support/VenueOccupancyRaceWorker.php`,
+  `tests/Support/CompetitionWithdrawalWriterRaceWorker.php`. Cambios de ramas
+  Copa y observación común imprescindible; no cambiar expectativas Liga antes
+  de B3. Las clases B1 sólo admiten ajustes de integración dentro de su contrato.
+- B2, nuevos: `tests/Feature/CupProtectedMutationTest.php`,
+  `tests/Feature/CupProtectedMutationHttpTest.php`,
+  `tests/Feature/CupProtectedMutationConcurrencyTest.php`,
+  `tests/Support/ScheduleMutationRaceWorker.php`,
+  `tests/Support/ScheduleMutationConcurrencyPdo.php`,
+  `tests/Support/ScheduleMutationRaceTestCase.php`.
+
+Ambos bloques pueden actualizar los mismos seis documentos de B0, sin tocar
+docs/07. Cualquier ruta adicional requiere justificar/autorizar la ampliación.
+La elección de nombres no permite ampliar responsabilidades. B1 prueba por
+invocación directa componentes no conectados; B2 conecta sólo Copa y mantiene
+protección interna para llamadas sin controlador. La excepción sobre el concern compartido
+se autoriza aparte al conectar, no anticipadamente en B1. No extraer código de
+AncestorDeletionPrerequisites salvo necesidad técnica demostrada y autorización
+excepcional. Ningún bloque modifica coordinador/contexto/conexión/managers,
+lector/evaluador/scopes, OfficialResultLockService, writers Stage 2, modelos,
+SQL/migraciones, digests, ADR, bootstrap/renderer, rutas, media, runner o 256M.
+Si se necesita salir de esa frontera, presentar excepción concreta antes.
+
+Carreras obligatorias: D07–D10 frente a resultado/reset/validación, reporte,
+request/confirmación, retirada, oficializar/reabrir, DELETE Category/Championship/
+Season, slug, alta de entrada/inscripción/equipo y ocupación entre campeonatos;
+D07 contra D07 y D08 contra D08/D09/D10, además de D09/D10 concurrentes cuando
+sean significativos. Ambos órdenes alcanzables, PID/CONNECTION_ID distintos,
+espera física antes de liberar barrera, aislamiento efectivo en INNODB_TRX y
+snapshot externo durante/después. Dos éxitos serializados pueden ser válidos;
+no exigir conflicto universal ni idempotencia nueva. Un writer de partido
+reemplazado pierde por ausencia sin recrearlo. Tamaños grandes/grafos cruzados
+son complementarios; writer c3 inexistente, reapertura sin oficial y retirada
+prohibida por Copa no se simulan como carreras operacionales exitosas.
+
+**Antes de B1:** DP-1…DP-8 ya están aprobadas para implementación local
+(§29.9). Falta la autorización de implementación separada de cada bloque, con
+su allowlist concreta; aprobar decisiones no concede por sí solo permiso para
+PHP ni pruebas. Antes de autorizar B2 deben resolverse las observaciones de
+coherencia de allowlist de §29.9, sin ampliarla implícitamente.
+
+DE-1/DR-1/DE-2 finales, DM-1/DM-2/DM-3 y E3 siguen PENDING, sin bloquear por
+sí solos el núcleo propuesto con rechazos existentes y gate DP-1. **DM-2 sí
+es HARD PREREQUISITE de activar c3:** decisión, lifecycle no destructivo
+autorizado, implementado y verificado antes del primer manifest operacional.
+No adelantar c3, no aprobar procedencia de Copa ni ocultar historia mediante
+is_public. Remotos mantienen los gates de c2/c2b y autorización propia.
+
+**Dictamen B0:** decisiones DP-1…DP-8 ratificadas; contrato documental listo
+para commit local. NO-GO para B1–B5 sin su autorización de implementación
+propia. La
+auditoría de entrada sigue siendo GO WITH CONDITIONS; no se atribuye una
+auditoría diferencial nueva a este trabajo documental.
+
+### 29.9 Ratificación del usuario y coherencia de allowlist
+
+**2026-11-24 — DP-1…DP-8 APROBADAS PARA IMPLEMENTACIÓN LOCAL** por
+instrucción expresa del usuario, con estas delimitaciones vinculantes:
+
+| DP | Condición aprobada |
+| --- | --- |
+| DP-1 | Gate **temporal** de D07 ante cualquier genesis de Liga en las categorías afectadas, incluso para generación inicial. No interpretar JSON ni extenderlo a Copa. Vigente hasta que exista un workflow de generación instrumentada (c3) autorizado; su retirada exige decisión explícita. |
+| DP-2 | La procedencia actual de Liga es ajena a D08–D10. |
+| DP-3 | Respetar la precedencia oficial y los mensajes deportivos existentes. La evaluación E6 puede adelantarse a los guards, pero nunca se ejecuta un DELETE o INSERT de reemplazo antes de ALLOW y de todas las verificaciones obligatorias. Las comprobaciones de planificación que necesitan liberar la ocupación propia siguen el orden de §29.3: sólo tras ALLOW y los gates, en la misma raíz y con rollback completo. |
+| DP-4 | Ausencia tipada 404 cuando la raíz o el padre requerido haya desaparecido realmente. No ocultar outcomes inciertos. |
+| DP-5 | Conservar el conflicto de pista específico sólo si el rollback está confirmado y la causa de ocupación está identificada. |
+| DP-6 | Adaptador Blade específico que distinga los cinco outcomes E6, sin sugerir reintentos destructivos inseguros. |
+| DP-7 | Autorización acotada a las adaptaciones de pruebas de §29.7. No eliminar aserciones ni modificar evidencias históricas. |
+| DP-8 | Clase específica de prerrequisitos Eloquent de generación, con allowlist explícita y revisión particular del grafo de User. Sin modificar AncestorDeletionPrerequisites ni el coordinador E6. |
+
+Estas decisiones **no autorizan implementar B1–B5** ni resuelven DE-1, DR-1,
+DE-2, DM-1, DM-2, DM-3 ni E3. A-H1 permanece **OPEN** hasta que el gate DP-1
+esté implementado, probado y auditado en B3: aprobar el diseño no equivale a
+corregirlo. Los hallazgos A-M1…A-M6 y A-L1…A-L5 conservan sus estados de §29.6.
+**LOCAL ONLY / NOT DEPLOYABLE**; todos los gates de despliegue siguen OPEN.
+
+**Coherencia de la allowlist de §29.8 con las decisiones aprobadas.** B1 es
+coherente con DP-5, DP-6 y DP-8: clases nuevas, no conectadas y sin tocar el
+núcleo. La identificación de DP-5 parece alcanzable sin cambiar el coordinador
+(outcome, `databaseError` 1062, `databaseErrorSource` y `operationFailures`
+de la excepción de la raíz); es **HIPÓTESIS** que B1 debe verificar con un 1062
+real. Observaciones abiertas, registradas **sin ampliar la allowlist**:
+
+1. **Regresión de Copa fuera de la allowlist B2.** También ejecutan D08–D10:
+   `AncestorDestructiveConcurrencyTest` + `tests/Support/AncestorRaceWorker.php`
+   (cup-*), `CategoryDestructiveWriterConcurrencyTest` +
+   `tests/Support/CategoryDestructiveRaceWorker.php` (cup-*),
+   `CompetitionWithdrawalWritersTest` (deleteCup/generateSemifinals/
+   generateFinals esperan el mensaje de retirada) y
+   `OfficialResultMutationGuardTest`. Sus expectativas actuales parecen
+   compatibles con DP-3/DP-4 si B2 conserva el orden Championship X → Category X
+   (el perdedor por borrado ancestral sigue siendo ModelNotFoundException de
+   Championship; por borrado de Category, de Category). Deben declararse
+   regresión obligatoria **sin cambios** en B2. Si necesitan adaptación
+   (orden de locks, barreras o precedencia de integridad del lector frente al
+   mensaje de retirada), requieren ampliación expresa antes de tocarlas.
+2. **DP-4 y el concern compartido.** `HandlesScheduleMutationErrors` también
+   sirve a D07. El 404 de Championship ausente en D08–D10 debe implementarse
+   en B2 sin cambiar el comportamiento de D07 antes de B3 (por ejemplo,
+   resolviéndolo en el adaptador de `CategoryController`). §29.8 lo exige;
+   la frontera exacta debe fijarse al autorizar B2.
+3. **Reparto de los cuatro casos de desaparición.** De los cuatro casos de
+   `AncestorGeneratorBoundaryConcurrencyTest::…after_ancestor_disappearance`,
+   sólo los dos de Copa cambian en B2; los dos de Liga, en B3.
+4. **B3 sin allowlist concreta.** Debe enumerarse al autorizar B3, incluidos
+   los casos Liga de los archivos compartidos con B2.

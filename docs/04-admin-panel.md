@@ -481,6 +481,33 @@ El equipo, sus dos miembros (delantero y zaguero) y su `CategoryEntry` `approved
 
 El administrador puede generar:
 
+**Estado local E6 D07–D10-B0 (2026-11-24):** sólo consolidación documental,
+sin cambios de aplicación. DP-1…DP-8 están **APROBADAS PARA IMPLEMENTACIÓN
+LOCAL**, sin implementar, en
+[doc39 §29](39-competitive-history-deletion-guards.md#29-e6-d07-d10-b0--contrato-documental-y-decisiones-ratificadas).
+Las cuatro acciones existentes son Blade: generar Liga por campeonato,
+generar semifinales, eliminar Copa y generar Final/tercer puesto por categoría.
+Se mantienen autenticación, administrador activo, CSRF, rutas y flashes de
+éxito. No hay API nueva ni renderer global propuestos.
+
+El contrato aprobado conserva primero los mensajes de oficiales y las
+validaciones deportivas existentes cuando correspondan; la lectura histórica
+se adelanta por seguridad sin desplazar automáticamente esos mensajes. E6
+distinguirá sustitución de calendario de eliminación de Copa. Sólo D07 tendría
+la contención de procedencia por genesis, incluso sin partidos previos;
+genesis/manifests de Liga ajenos no bloquearían D08–D10. La eliminación D09
+no adquiere el veto global de retirada de D08/D10 y D10 retiene semifinales.
+
+También están aprobados, sin implementar, el 404 estándar tras desaparición de Category o
+Championship y el adaptador Blade con estados `not_started`, `rolled_back`,
+`rollback_unconfirmed`, `commit_uncertain` y `committed` con fallo posterior.
+El último informa de cambio confirmado; los inciertos no sugieren repetirlo.
+El mensaje específico de pista sólo se recuperaría tras rollback confirmado
+y causa de ocupación identificada, nunca por cualquier 1062. Textos exactos y
+condiciones: doc39 §29.4. Hoy el concern sigue mostrando error genérico para
+Championship ausente y no presenta aún esos diagnósticos E6 de calendario.
+**LOCAL ONLY / NOT DEPLOYABLE; B1–B5 no autorizados.**
+
 ## Liga
 
 Fase base de la competición.
@@ -490,7 +517,8 @@ Fase base de la competición.
 Fase eliminatoria generada a partir de la clasificación de liga.
 
 El flujo esperado para la gestión administrativa de la Copa es:
-1. Generar manualmente las semifinales (1.º vs 4.º y 2.º vs 3.º) tras finalizar la Liga, y fijar fechas manualmente.
+
+1. Generar manualmente las semifinales (1.º vs 4.º y 2.º vs 3.º) tras finalizar la Liga. Desde 5.7-F5 se asignan fecha y pista durante la generación.
 2. Tras la validación de resultados de ambas semifinales, generar manualmente la Final (con los ganadores) y el tercer/cuarto puesto (con los perdedores).
 
 La caracterización posterior descartó el supuesto defecto general de
@@ -503,12 +531,13 @@ Las rondas generadas registran `phase=cup` y el `stage` explícito de
 semifinal, final o tercer puesto. Final y tercer puesto sólo se generan cuando
 hay exactamente dos semifinales validadas, con tanteos completos y sin empate;
 la operación conserva los emparejamientos ganador/ganador y perdedor/perdedor y
-es idempotente respecto a finales previas.
+reemplaza finales previas sólo si son sustituibles, dentro de la misma
+transacción. Puede cambiar los IDs; no constituye idempotencia por identidad.
 
 Fecha, hora y pista continúan siendo obligatorias al guardar desde Blade. Los
-partidos recién generados permanecen sin programar hasta que el administrador
-complete esos campos. Si se envían tanteos con un estado que no admite
-resultado, el Form Request muestra un error comprensible; ya no se borran
+partidos recién generados tienen estado `scheduled`, fecha y pista reales,
+según las políticas de ventana y ocupación de 5.7-F. Si se envían tanteos con
+un estado que no admite resultado, el Form Request muestra un error comprensible; ya no se borran
 silenciosamente. Esta regla común no introduce estados, automatismos ni un
 workflow exclusivo de Copa.
 

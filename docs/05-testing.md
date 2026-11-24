@@ -7176,3 +7176,103 @@ documentales de los manifiestos describen su versión histórica y no se
 regeneran para incorporar este cierre. Se conservan intactos los **43.886
 artefactos C** y **22.983 artefactos M1**, incluidos manifiestos, logs, snapshots,
 fallos intermedios y fuentes. No se reescribe ninguna evidencia histórica.
+
+## E6 D07-D10-B0 — Plan de pruebas aprobado, no ejecutado
+
+**2026-11-24. FASE EXCLUSIVAMENTE DOCUMENTAL. LOCAL ONLY / NOT DEPLOYABLE.**
+Baseline `develop @ 596a5aa2e49314206d62343352ae5cd288bac3a0`, limpio antes
+de editar. Contrato, fuentes externas verificadas y hallazgos:
+[doc39 §29](39-competitive-history-deletion-guards.md#29-e6-d07-d10-b0--contrato-documental-y-decisiones-ratificadas).
+DP-1…DP-8 están **APROBADAS PARA IMPLEMENTACIÓN LOCAL** (2026-11-24). DP-7
+autoriza sólo las adaptaciones acotadas de la tabla siguiente, sin eliminar
+aserciones ni modificar evidencias históricas. Las pruebas siguientes no se han
+adaptado ni ejecutado en B0; no hay PASS nuevo ni auditoría de implementación.
+Las evidencias C1.2-C/M1 conservan sus fuentes, resultados y límites históricos.
+
+### DP-7: inventario de adaptaciones aprobadas
+
+| Prueba / soporte | Casos identificados y aceptación futura |
+| --- | --- |
+| ResultRevisionRegenerationFailureTest::test_fk_rejection_is_not_disclosed_and_rolls_back_regeneration_or_deletion | Cuatro operaciones: league, cup, delete-cup y finals. Pasar del 1451 funcional al rechazo E6 anterior al primer DELETE. Exigir cero DELETE intentados/ejecutados, snapshot idéntico, dos revisiones, spare intacto y ausencia de success/SQL visible. Conservar semifinales validadas en finals. Mantener la prueba de 1451 ajeno y sus expectativas técnicas. |
+| Su DB::listen | Reemplazar sólo la instrumentación incompatible con QueryExecuted por captura PDO del harness, sin listener de aplicación. No perder el conteo de DELETE reales ni confundir rechazo de prerrequisito por listener con rechazo histórico. Acreditar que se alcanzó el preflight E6 esperado. |
+| AncestorGeneratorBoundaryConcurrencyTest, revision | 24 casos: 8 Liga y 16 Copa. Sustituir QueryException 1451 por rechazo histórico tipado tras rollback confirmado, cero COMMIT/DELETE y before==after. La raíz puede propagar dominio sin wrapper SQL; observar rollback físico, no inventar un tipo nuevo del coordinador. |
+| Misma clase, manifest | 24 casos: **sólo 8 Liga** pasan de ok a rechazo de procedencia DP-1. **Conservar los 16 éxitos Copa** (cup-regenerate-preparatory y cup-delete), con manifest de Liga ajeno intacto y ancestro denegado. No hay writer c3 ni procedencia de Copa en estos fixtures. |
+| Misma clase, after_ancestor_disappearance | Cuatro casos existentes League/Cup × Championship/Season, de 302 genérico a 404 estándar si se aprueba DP-4. Mantener cero COMMIT, rollback y ausencia de filas parciales/success. Añadir cobertura específica de Category ausente, D09 y D10; no atribuirla a esos cuatro casos. |
+| VenueOccupancyConcurrencyTest + tests/Support/VenueOccupancyRaceWorker.php | generate_league/generate_cup/generate_cup_finals no pueden ejecutarse en la DB::transaction envolvente ni con SET previo del worker. Procesos raíz y barrera PDO interna antes del COMMIT; conservar disputa de pista, slots, bloqueo real y rollback. No alterar ramas de otros writers por comodidad. |
+| CompetitionWithdrawalWriterConcurrencyTest + tests/Support/CompetitionWithdrawalWriterRaceWorker.php | Las ramas league/cup no admiten beginTransaction/RR previo del padre/worker. Ejecutar generación como raíz independiente y pausar dentro mediante PDO. Conservar: Liga excluye retirado y genera los 3 partidos del fixture; Copa rechaza la retirada; generación primero caduca preview. El resto de writers conserva ambient donde su contrato lo permite. |
+
+§11.3 de doc39 ya no declara VenueOccupancyConcurrencyTest «intacto»: se
+conservan sus garantías, pero se propone adaptar expresamente el harness.
+Aprobar DP-7 no ejecuta ninguna adaptación: cada una se realiza en su bloque
+autorizado (B2 Copa, B3 Liga). Pruebas que también ejecutan D08–D10 y no
+figuran en la tabla (doc39 §29.9) son regresión sin cambios; adaptarlas exige
+ampliación expresa. No eliminar pruebas,
+no suavizar integridad, no bypass ambient ni excepción para DB::listen.
+
+### Pruebas funcionales futuras por decisión
+
+- DP-1: D07 sin genesis, con sólo genesis, manifest con/sin fixtures y
+  observación con genesis; generación inicial/regeneración, categoría afectada
+  al final del lote y genesis de categoría fuera del campeonato. Denegación
+  del lote con cero DML destructivo; fixtures/procedencia intactos. Lectura
+  `preparatory` obtenida en la raíz, sin JSON ni cambios de lector/evaluador.
+- DP-2: D08/D09 con manifest de Liga y Liga jugada retenidas; D10 con
+  semifinales validadas y revisadas retenidas. Mantener D09 sin veto global de
+  retirada y el veto de generación D08/D10. Integridad discordante en Liga
+  retenida sigue rechazándose conservadoramente, sin llamarla historia borrada.
+- DP-3: motivos coexistentes (oficial + historia; error existente + revisión;
+  error existente + genesis). Oficial primero, lectura histórica antes de
+  helpers peligrosos y mensajes existentes antes de denegación E6/procedencia
+  cuando puedan evaluarse sin destruir. Capacidad posterior al DELETE sólo
+  tras ALLOW/gates, con rollback completo y texto existente; no invertir locks.
+- DP-4: ausencia tras binding/espera y modelo/ID correctos, sin genérico,
+  success ni recreación. D07 con Championship vivo puede generar las restantes
+  categorías o fallar por falta de categorías, sin 404 falso.
+- DP-5/DP-6: 1062 real del índice de ocupación con rollback confirmado y texto
+  específico; 1062 de otro índice, 1213/1205, 1451/1452 inesperados, fallos de
+  rollback/compensación/restauración, logger fallido y los cinco outcomes.
+  Ningún conflicto de dominio oculta incertidumbre ni COMMIT confirmado con
+  fallo posterior. Sin nuevo contrato API ni renderer global.
+- DP-8: preparar y verificar todo el grafo, User con HasApiTokens/Notifiable,
+  relaciones/pivote del ranking, boot antes/después, eventos de lectura,
+  creación/guardado/eliminación y hooks desconocidos. Veto Round::delete,
+  diferencia |M|/|R| y alta no persistida abortan; E6 siempre raíz exclusiva.
+  Esos fallos se inyectan como pruebas negativas: no se autorizan callbacks
+  operacionales que los prerrequisitos deban rechazar.
+
+### Carreras reales y límites de aceptación futuros
+
+Reutilizar la disciplina de AncestorRaceTestCase/AncestorConcurrencyPdo de
+C1.2-C, sin editar sus fuentes históricas salvo allowlist expresa del bloque.
+Procesos PHP independientes con Laravel arrancado por worker; PDO/PID/
+CONNECTION_ID distintos y observer independiente. Barrera posterior al
+statement real; antes del release exigir INNODB_LOCK_WAITS con requester,
+blocker, tabla, índice, modos y clave, más aislamiento efectivo INNODB_TRX.
+Un sleep, readiness o @@tx_isolation de sesión no prueba la carrera ni RC.
+
+Obligatorias: D07–D10 contra resultados/validación/reset, reportes, propuesta
+y confirmación de reprogramación, retirada, oficializar/reabrir, DELETE
+Category/Championship/Season, cambio de slug, altas de entrada/inscripción/
+equipo y pistas entre campeonatos; D07/D07 y combinaciones D08/D09/D10.
+Ambos órdenes alcanzables; no imponer conflicto si dos operaciones pueden
+serializar éxitos ni inventar 404 de Category viva en un segundo D09 vacío.
+La inversión Category → Championship de slug está demostrada previamente,
+pero sus víctimas frente a los generadores integrados deben observarse de
+nuevo. Exigir deadlock 1213 y timeout 1205 reales, aborto completo, sin retry.
+
+Observer registra estado antes, durante y después; SQL, alcance autorizado,
+BEGIN/COMMIT/ROLLBACK, registros del manager y estado físico/Laravel al salir.
+Fallo entre primer/último DELETE e INSERT debe conservar el conjunto completo
+si rollback es confirmado. Las pérdidas de ACK inyectadas se etiquetan como
+tales, nunca como corte real de red. No hay callback deportivo post-COMMIT
+operacional ni writer c3 que pueda darse por ensayado mediante estos fixtures.
+Grandes volúmenes, grafos cruzados e índices secundarios son complementarios.
+Reapertura sin oficial, retirada prohibida por Copa, reparenting operacional
+inexistente de Category y cálculos read-only no son carreras exitosas reales.
+
+Cada bloque futuro conserva evidencia persistente fuera de Git y /tmp:
+comandos, versiones, hashes de fuentes antes/después, stdout/stderr, exits,
+intentos fallidos, snapshots, SQL y esperas por identidad de caso; auditoría
+independiente y condición de cierre propias. Runner Docker/MariaDB aislado y
+256M permanecen. B0 sólo comprueba integridad de informes, alcance del diff,
+coherencia y git diff --check; no ejecuta ese runner, tests, migraciones ni SQL.

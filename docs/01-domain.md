@@ -1149,6 +1149,35 @@ acciones FK previas y quedan fuera de esta garantía.
 
 ## Borrado de categoría y ancestros — E6 aprobada, pendiente de implementar
 
+**Actualización local D07–D10-B0 (2026-11-24):** D01–D06 ya están integrados
+con E6 en el baseline `596a5aa`; los párrafos siguientes sobre `a2af5d9`
+conservan el diagnóstico histórico, no el estado ejecutable local. D07–D10
+siguen sin integrar E6. El contrato y sus decisiones **DP-1…DP-8, APROBADAS
+PARA IMPLEMENTACIÓN LOCAL** el 2026-11-24 con las delimitaciones de doc39
+§29.9, se consolidan en
+[doc39 §29](39-competitive-history-deletion-guards.md#29-e6-d07-d10-b0--contrato-documental-y-decisiones-ratificadas).
+No hay autorización de implementación de B1–B5 ni nueva ejecución de pruebas;
+A-H1 sigue OPEN hasta implementar y verificar el gate de D07.
+
+La decisión aprobada limita a D07 un gate temporal sobre cualquier genesis de Liga
+de sus categorías, usando `preparatory` bajo raíz E6: puede bloquear incluso
+una generación inicial. No convierte genesis en historia permanente ni cambia
+el borrado aprobado de contenedores con sólo genesis. La procedencia actual es
+exclusivamente de Liga; no añade veto a D08–D10 sobre Copa ajena. D08 reemplaza
+toda Copa; D09 elimina ese conjunto sin heredar el veto global de retirada de
+la generación; D10 sustituye sólo Final/tercer puesto y conserva semifinales,
+reportes y revisiones. El lector mantiene además su validación conservadora
+de integridad sobre la categoría completa, incluso fixtures retenidas.
+
+Están aprobadas también, sin implementar, la precedencia oficial → lectura/evaluación histórica
+→ validaciones existentes → denegación E6 → gate D07 → comprobaciones finales
+→ destrucción autorizada, el 404 tipado, la recuperación acotada del conflicto
+de pista y los diagnósticos Blade según outcome. No se extiende N-1 A fuera
+de D01–D06 ni se importa DE-2 a calendarios. No se modifica ADR-062/063,
+scoring, seeding, rankings, elegibilidad ni reglas actuales de ocupación.
+DM-2 conserva su requisito previo a c3; B0 no lo implementa ni activa c3.
+**LOCAL ONLY / NOT DEPLOYABLE.**
+
 **Estado actualizado E6-A (2026-11-21): P1/P2 APPROVED; E6 PROPOSED / NOT
 IMPLEMENTED.** [Registro canónico](07-decisions.md#g03-e6--p1p2-aprobadas-y-condiciones-de-diseño-e6-a)
 y [diseño corregido](39-competitive-history-deletion-guards.md). Una categoría
