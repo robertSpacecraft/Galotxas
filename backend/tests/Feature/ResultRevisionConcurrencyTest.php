@@ -271,12 +271,6 @@ class ResultRevisionConcurrencyTest extends TestCase
         $worker->setTimeout(20);
         $worker->start();
         $this->workers[] = $worker;
-        try {
-            fwrite(STDERR, "\nH2-REVISION-WORKER ".json_encode(['pid' => $worker->getPid(),
-                'command' => $worker->getCommandLine()], JSON_THROW_ON_ERROR)."\n");
-        } catch (\Throwable $diagnostic) {
-            $this->recorderFailure($diagnostic);
-        }
 
         return [$worker, $directory];
     }
@@ -296,7 +290,7 @@ class ResultRevisionConcurrencyTest extends TestCase
         // Observational evidence after the original COUNT predicate succeeds.
         // These rows never determine whether the harness may proceed.
         try {
-            $query = $monitor->prepare('SELECT r.trx_mysql_thread_id requester,b.trx_mysql_thread_id blocker,r.trx_isolation_level requester_isolation,b.trx_isolation_level blocker_isolation,r.trx_query,l.lock_table,l.lock_index,l.lock_mode,l.lock_data FROM information_schema.INNODB_LOCK_WAITS w JOIN information_schema.INNODB_TRX r ON r.trx_id=w.requesting_trx_id JOIN information_schema.INNODB_TRX b ON b.trx_id=w.blocking_trx_id JOIN information_schema.INNODB_LOCKS l ON l.lock_id=w.requested_lock_id WHERE r.trx_mysql_thread_id=?');
+            $query = $monitor->prepare('SELECT r.trx_mysql_thread_id requester,b.trx_mysql_thread_id blocker,r.trx_isolation_level requester_isolation,b.trx_isolation_level blocker_isolation,l.lock_table,l.lock_index,l.lock_mode FROM information_schema.INNODB_LOCK_WAITS w JOIN information_schema.INNODB_TRX r ON r.trx_id=w.requesting_trx_id JOIN information_schema.INNODB_TRX b ON b.trx_id=w.blocking_trx_id JOIN information_schema.INNODB_LOCKS l ON l.lock_id=w.requested_lock_id WHERE r.trx_mysql_thread_id=?');
             $query->execute([$id]);
             fwrite(STDERR, "\nH2-INNODB ".json_encode(['requester' => $id,
                 'observer' => (int) $monitor->query('SELECT CONNECTION_ID()')->fetchColumn(),
@@ -328,7 +322,7 @@ class ResultRevisionConcurrencyTest extends TestCase
         try {
             $elapsed = $deadline->elapsedSeconds();
             $timing = $deadline->snapshot();
-            fwrite(STDERR, "\nH2-WAIT ".json_encode(['description' => $description, 'pid' => getmypid(),
+            fwrite(STDERR, "\nH2-WAIT ".json_encode(['description' => explode('; outcome ', $description, 2)[0], 'pid' => getmypid(),
                 'clock' => $timing], JSON_THROW_ON_ERROR)."\n");
 
             return '; monotonic='.$elapsed.'s; wall='.$timing['wall_elapsed_seconds'].'s';
