@@ -54,10 +54,8 @@ abstract class AncestorRaceTestCase extends TestCase
                 }
             }
             foreach ($this->workers as [$process, $directory]) {
-                $deadline = microtime(true) + 2;
-                while ($process->isRunning() && microtime(true) < $deadline) {
-                    usleep(10000);
-                }
+                self::pollUntil(fn () => ! $process->isRunning(), 'worker cleanup '.basename($directory), 2, 10000,
+                    fn (array $timing) => $this->recordTiming($timing));
                 if ($process->isRunning()) {
                     $process->stop(1);
                 }
@@ -152,26 +150,97 @@ abstract class AncestorRaceTestCase extends TestCase
 
     protected function until(callable $predicate, string $description, string $directory, float $seconds = 8): void
     {
-        $deadline = microtime(true) + $seconds;
-        do {
-            if ($predicate()) {
-                return;
-            }
-            if (is_file($directory.'/outcome')) {
-                $outcome = json_decode(file_get_contents($directory.'/outcome'), true);
-                unset($outcome['snapshots'], $outcome['sql'], $outcome['body']);
-                $this->fail($description.': premature result '.json_encode($outcome));
-            }
-            // Allow MariaDB's INFORMATION_SCHEMA transaction cache to refresh;
-            // observing it continuously at 20ms can keep an older snapshot.
-            usleep(150000);
-        } while (microtime(true) < $deadline);
+        $timing = [];
+        $satisfied = self::pollUntil($predicate, $description, $seconds, 150000,
+            function (array $measurement) use (&$timing): void {
+                $timing = $measurement;
+                $this->recordTiming($measurement);
+            }, function () use ($directory, $description): void {
+                if (is_file($directory.'/outcome')) {
+                    $outcome = json_decode(file_get_contents($directory.'/outcome'), true);
+                    unset($outcome['snapshots'], $outcome['sql'], $outcome['body']);
+                    $this->fail($description.': premature result '.json_encode($outcome));
+                }
+            });
+        if ($satisfied) {
+            return;
+        }
         $diagnostic = $this->observer();
         foreach (['SHOW FULL PROCESSLIST', 'SELECT * FROM information_schema.INNODB_TRX',
             'SELECT * FROM information_schema.INNODB_LOCK_WAITS', 'SELECT * FROM information_schema.INNODB_LOCKS'] as $sql) {
             $this->evidence['timeout_diagnostics'][$sql] = $diagnostic->query($sql)->fetchAll(PDO::FETCH_ASSOC);
         }
-        $this->fail('Bounded wait expired: '.$description);
+        $this->fail('Bounded wait expired: '.$description.'; monotonic='
+            .$timing['monotonic_elapsed_seconds'].'s; wall='.$timing['wall_elapsed_seconds'].'s');
+    }
+
+    protected function recordTiming(array $timing): void
+    {
+        $this->evidence['timings'][] = $timing;
+    }
+
+    /**
+     * Shared only by this harness and its worker. Clock injection is local to
+     * one invocation: no global clock, Carbon state or framework timer changes.
+     * Wall time is evidence only; every expiration decision uses nanoseconds.
+     */
+    public static function pollUntil(callable $predicate, string $description, float $seconds, int $pollMicroseconds,
+        callable $record, ?callable $afterMiss = null, ?callable $monotonic = null, ?callable $wall = null, ?callable $sleep = null): bool
+    {
+        $monotonic ??= static fn (): int => hrtime(true);
+        $wall ??= static fn (): float => microtime(true);
+        $sleep ??= static fn (int $microseconds) => usleep($microseconds);
+        $startMonotonic = $monotonic();
+        $startWall = $wall();
+        $deadline = $startMonotonic + (int) round($seconds * 1_000_000_000);
+        $polls = 0;
+        $last = null;
+        $result = 'interrupted';
+        $endMonotonic = $startMonotonic;
+        $endWall = $startWall;
+        $maxDelta = 0.0;
+        $sampleClocks = static function () use ($monotonic, $wall, $startMonotonic, $startWall, &$endMonotonic, &$endWall, &$maxDelta): int {
+            $endMonotonic = $monotonic();
+            $endWall = $wall();
+            $delta = ($endWall - $startWall) - ($endMonotonic - $startMonotonic) / 1_000_000_000;
+            if (abs($delta) > abs($maxDelta)) {
+                $maxDelta = $delta;
+            }
+
+            return $endMonotonic;
+        };
+        try {
+            do {
+                $polls++;
+                $last = (bool) $predicate();
+                if ($last) {
+                    $result = 'satisfied';
+
+                    return true;
+                }
+                if ($afterMiss !== null) {
+                    $afterMiss();
+                }
+                // Preserve the observer's 150ms cache-refresh interval and
+                // the worker/cleanup 10ms polling intervals supplied by callers.
+                $sleep($pollMicroseconds);
+            } while ($sampleClocks() < $deadline);
+            $result = 'timed_out';
+
+            return false;
+        } finally {
+            $sampleClocks();
+            $elapsed = ($endMonotonic - $startMonotonic) / 1_000_000_000;
+            $wallElapsed = $endWall - $startWall;
+            $delta = $wallElapsed - $elapsed;
+            $record(['description' => $description, 'timeout_seconds' => $seconds,
+                'monotonic_start_ns' => $startMonotonic, 'monotonic_end_ns' => $endMonotonic,
+                'monotonic_elapsed_seconds' => $elapsed, 'wall_start_seconds' => $startWall,
+                'wall_end_seconds' => $endWall, 'wall_elapsed_seconds' => $wallElapsed,
+                'polls' => $polls, 'last_predicate_result' => $last, 'result' => $result,
+                'clock_delta_seconds' => $delta, 'max_clock_delta_seconds' => $maxDelta,
+                'clock_discontinuity' => abs($maxDelta) > 1]);
+        }
     }
 
     protected function held(string $directory, int $number = 0): array

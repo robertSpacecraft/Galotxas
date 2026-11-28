@@ -37,6 +37,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\AncestorConcurrencyPdo;
 use Tests\Support\AncestorRaceState;
+use Tests\Support\AncestorRaceTestCase;
 use Tests\Support\CompetitionWriterActions;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
@@ -49,16 +50,24 @@ if (! app()->environment('testing') || config('database.connections.mariadb.host
 $payload = json_decode($_SERVER['argv'][1], true, flags: JSON_THROW_ON_ERROR);
 $directory = $payload['directory'];
 $signal = static function (string $name, mixed $value) use ($directory): void {
+    if (is_array($value)) {
+        $value['signal_clock'] = ['monotonic_ns' => hrtime(true), 'wall_seconds' => microtime(true)];
+    }
     file_put_contents($directory.'/'.$name.'.tmp', json_encode($value, JSON_THROW_ON_ERROR), LOCK_EX);
     rename($directory.'/'.$name.'.tmp', $directory.'/'.$name);
 };
-$wait = static function (string $name) use ($directory): void {
-    $deadline = microtime(true) + 18;
-    while (! is_file($directory.'/'.$name)) {
-        if (microtime(true) > $deadline) {
-            throw new RuntimeException('Bounded worker wait expired: '.$name);
-        }
-        usleep(10000);
+$waitTimings = [];
+$wait = static function (string $name) use ($directory, $signal, &$waitTimings): void {
+    $timing = [];
+    $satisfied = AncestorRaceTestCase::pollUntil(fn () => is_file($directory.'/'.$name), 'worker signal '.$name, 18, 10000,
+        static function (array $measurement) use ($signal, &$waitTimings, &$timing): void {
+            $timing = $measurement;
+            $waitTimings[] = $measurement;
+            $signal('wait_timings', ['waits' => $waitTimings]);
+        });
+    if (! $satisfied) {
+        throw new RuntimeException('Bounded worker wait expired: '.$name.'; monotonic='
+            .$timing['monotonic_elapsed_seconds'].'s; wall='.$timing['wall_elapsed_seconds'].'s');
     }
 };
 $pdo = new AncestorConcurrencyPdo;
