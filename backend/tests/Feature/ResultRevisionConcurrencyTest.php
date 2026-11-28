@@ -21,6 +21,7 @@ use Symfony\Component\Process\Process;
 use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesWithdrawalWriterFixtures;
 use Tests\Support\AdministrativeMatchPrecondition;
+use Tests\Support\MonotonicDeadline;
 use Tests\TestCase;
 
 class ResultRevisionConcurrencyTest extends TestCase
@@ -270,6 +271,12 @@ class ResultRevisionConcurrencyTest extends TestCase
         $worker->setTimeout(20);
         $worker->start();
         $this->workers[] = $worker;
+        try {
+            fwrite(STDERR, "\nH2-REVISION-WORKER ".json_encode(['pid' => $worker->getPid(),
+                'command' => $worker->getCommandLine()], JSON_THROW_ON_ERROR)."\n");
+        } catch (\Throwable $diagnostic) {
+            $this->recorderFailure($diagnostic);
+        }
 
         return [$worker, $directory];
     }
@@ -286,20 +293,58 @@ class ResultRevisionConcurrencyTest extends TestCase
 
             return (int) $query->fetchColumn() > 0;
         }, 'actual InnoDB category lock wait; outcome '.(is_file($directory.'/outcome') ? file_get_contents($directory.'/outcome') : 'pending'));
+        // Observational evidence after the original COUNT predicate succeeds.
+        // These rows never determine whether the harness may proceed.
+        try {
+            $query = $monitor->prepare('SELECT r.trx_mysql_thread_id requester,b.trx_mysql_thread_id blocker,r.trx_isolation_level requester_isolation,b.trx_isolation_level blocker_isolation,r.trx_query,l.lock_table,l.lock_index,l.lock_mode,l.lock_data FROM information_schema.INNODB_LOCK_WAITS w JOIN information_schema.INNODB_TRX r ON r.trx_id=w.requesting_trx_id JOIN information_schema.INNODB_TRX b ON b.trx_id=w.blocking_trx_id JOIN information_schema.INNODB_LOCKS l ON l.lock_id=w.requested_lock_id WHERE r.trx_mysql_thread_id=?');
+            $query->execute([$id]);
+            fwrite(STDERR, "\nH2-INNODB ".json_encode(['requester' => $id,
+                'observer' => (int) $monitor->query('SELECT CONNECTION_ID()')->fetchColumn(),
+                'rows' => $query->fetchAll(PDO::FETCH_ASSOC)], JSON_THROW_ON_ERROR)."\n");
+        } catch (\Throwable $diagnostic) {
+            $this->recorderFailure($diagnostic);
+        }
         $this->addToAssertionCount(1);
     }
 
     private function until(callable $condition, string $description): void
     {
-        $deadline = microtime(true) + 10;
+        $deadline = MonotonicDeadline::start(10);
         do {
             if ($condition()) {
+                $this->deadlineTiming($deadline, $description);
+
                 return;
             }
             // InnoDB information_schema snapshots are cached briefly. Give the
             // monitor time to refresh; success still requires the actual lock row.
             usleep(150000);
-        } while (microtime(true) < $deadline);
-        $this->fail('Timeout: '.$description);
+        } while ($deadline->isBefore());
+        $this->fail('Timeout: '.$description.$this->deadlineTiming($deadline, $description));
+    }
+
+    private function deadlineTiming(MonotonicDeadline $deadline, string $description): string
+    {
+        try {
+            $elapsed = $deadline->elapsedSeconds();
+            $timing = $deadline->snapshot();
+            fwrite(STDERR, "\nH2-WAIT ".json_encode(['description' => $description, 'pid' => getmypid(),
+                'clock' => $timing], JSON_THROW_ON_ERROR)."\n");
+
+            return '; monotonic='.$elapsed.'s; wall='.$timing['wall_elapsed_seconds'].'s';
+        } catch (\Throwable $diagnostic) {
+            $this->recorderFailure($diagnostic);
+
+            return '';
+        }
+    }
+
+    private function recorderFailure(\Throwable $diagnostic): void
+    {
+        try {
+            @fwrite(STDERR, "\nH2-RECORDER-FAILURE ".$diagnostic::class."\n");
+        } catch (\Throwable) {
+            // Diagnostics cannot hide an assertion or change its result.
+        }
     }
 }

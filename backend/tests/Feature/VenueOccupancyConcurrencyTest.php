@@ -19,12 +19,15 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
 use Tests\Concerns\CreatesMatchResultWorkflow;
+use Tests\Support\MonotonicDeadline;
 use Tests\TestCase;
 
 class VenueOccupancyConcurrencyTest extends TestCase
 {
     use CreatesMatchResultWorkflow;
     use DatabaseTruncation;
+
+    private array $waitObservations = [];
 
     protected function tearDown(): void
     {
@@ -523,13 +526,16 @@ class VenueOccupancyConcurrencyTest extends TestCase
     private function waitUntilBlocked(string $needle): void
     {
         $ownConnection = (int) DB::selectOne('SELECT CONNECTION_ID() AS id')->id;
-        $deadline = microtime(true) + 15;
+        $this->waitObservations = [];
+        $deadline = MonotonicDeadline::start(15);
 
-        while (microtime(true) < $deadline) {
+        while ($deadline->isBefore()) {
             if ($this->hasStatement($needle, $ownConnection)) {
                 usleep(400_000);
 
                 if ($this->hasStatement($needle, $ownConnection)) {
+                    $this->deadlineTiming($deadline, 'double PROCESSLIST', ['observations' => $this->waitObservations]);
+
                     return;
                 }
             }
@@ -537,15 +543,19 @@ class VenueOccupancyConcurrencyTest extends TestCase
             usleep(50_000);
         }
 
+        $timing = $this->deadlineTiming($deadline, 'PROCESSLIST timeout', ['observations' => $this->waitObservations]);
         $this->fail('El segundo proceso no llegó a bloquearse esperando la pista del primero. Consultas activas: '.json_encode(
             collect(DB::select('SHOW FULL PROCESSLIST'))->pluck('Info')->filter()->values()->all()
-        ));
+        ).$timing);
     }
 
     private function hasStatement(string $needle, int $ownConnection): bool
     {
         foreach (DB::select('SHOW FULL PROCESSLIST') as $row) {
             if ((int) $row->Id !== $ownConnection && str_contains(strtolower((string) $row->Info), $needle)) {
+                $this->waitObservations[] = ['connection' => (int) $row->Id, 'observer' => $ownConnection,
+                    'sql' => (string) $row->Info, 'monotonic_ns' => hrtime(true)];
+
                 return true;
             }
         }
@@ -555,14 +565,35 @@ class VenueOccupancyConcurrencyTest extends TestCase
 
     private function waitForMarker(string $path): void
     {
-        $deadline = microtime(true) + 20;
+        $deadline = MonotonicDeadline::start(20);
 
         while (! is_file($path)) {
-            if (microtime(true) >= $deadline) {
-                $this->fail('Timeout esperando la barrera '.$path);
+            if ($deadline->isAtOrAfter()) {
+                $this->fail('Timeout esperando la barrera '.$path.$this->deadlineTiming($deadline, 'marker timeout '.$path));
             }
 
             usleep(10_000);
+        }
+        $this->deadlineTiming($deadline, 'marker '.$path);
+    }
+
+    private function deadlineTiming(MonotonicDeadline $deadline, string $description, array $context = []): string
+    {
+        try {
+            $elapsed = $deadline->elapsedSeconds();
+            $timing = $deadline->snapshot();
+            fwrite(STDERR, "\nH2-WAIT ".json_encode(['description' => $description, 'pid' => getmypid(),
+                'clock' => $timing, ...$context], JSON_THROW_ON_ERROR)."\n");
+
+            return '; monotonic='.$elapsed.'s; wall='.$timing['wall_elapsed_seconds'].'s';
+        } catch (\Throwable $diagnostic) {
+            try {
+                @fwrite(STDERR, "\nH2-RECORDER-FAILURE ".$diagnostic::class."\n");
+            } catch (\Throwable) {
+                // A diagnostic must never replace the primary harness result.
+            }
+
+            return '';
         }
     }
 
@@ -571,6 +602,16 @@ class VenueOccupancyConcurrencyTest extends TestCase
     {
         $outcome = json_decode(trim($process->getOutput()), true, flags: JSON_THROW_ON_ERROR);
         $this->assertNotSame('harness_error', $outcome['status'] ?? null, $process->getOutput());
+        try {
+            fwrite(STDERR, "\nH2-WORKER ".json_encode(['command' => $process->getCommandLine(),
+                'stderr' => $process->getErrorOutput()], JSON_THROW_ON_ERROR)."\n");
+        } catch (\Throwable $diagnostic) {
+            try {
+                @fwrite(STDERR, "\nH2-RECORDER-FAILURE ".$diagnostic::class."\n");
+            } catch (\Throwable) {
+                // Preserve the outcome even when evidence cannot be emitted.
+            }
+        }
 
         return $outcome;
     }

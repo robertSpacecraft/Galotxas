@@ -17,6 +17,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AdministrativeMatchPrecondition;
+use Tests\Support\MonotonicDeadline;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 
@@ -35,15 +36,34 @@ $signal = static function (string $name) use ($marker): void {
 };
 
 $wait = static function (string $name) use ($marker): void {
-    $deadline = microtime(true) + 20;
+    $deadline = MonotonicDeadline::start(20);
+    $diagnostic = static function (string $status) use ($deadline, $name): string {
+        try {
+            $elapsed = $deadline->elapsedSeconds();
+            $timing = $deadline->snapshot();
+            fwrite(STDERR, "\nH2-WAIT ".json_encode(['signal' => $name, 'status' => $status, 'pid' => getmypid(),
+                'php' => PHP_VERSION, 'memory_limit' => ini_get('memory_limit'), 'clock' => $timing], JSON_THROW_ON_ERROR)."\n");
+
+            return '; monotonic='.$elapsed.'s; wall='.$timing['wall_elapsed_seconds'].'s';
+        } catch (Throwable $failure) {
+            try {
+                @fwrite(STDERR, "\nH2-RECORDER-FAILURE ".$failure::class."\n");
+            } catch (Throwable) {
+                // Keep the original timeout visible if STDERR is unavailable.
+            }
+
+            return '';
+        }
+    };
 
     while (! is_file($marker($name))) {
-        if (microtime(true) >= $deadline) {
-            throw new RuntimeException("Timeout esperando la barrera {$name}.");
+        if ($deadline->isAtOrAfter()) {
+            throw new RuntimeException("Timeout esperando la barrera {$name}.".$diagnostic('timed_out'));
         }
 
         usleep(10_000);
     }
+    $diagnostic('released');
 };
 
 $outcome = null;
