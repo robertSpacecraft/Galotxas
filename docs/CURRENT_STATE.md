@@ -385,18 +385,33 @@ semánticas pendientes de validar. c2/c2b
 Stage 1 exigen despliegue previamente autorizado antes de E6 remoto. Este bloque
 se cerró localmente en C1.2-C-M1, sin remotos ni despliegues.
 
-**E6 D07–D10-B0 — consolidación exclusivamente documental sobre `596a5aa`.**
-Contrato, informes externos con SHA-256, hallazgos y allowlists propuestas:
+**E6 D07–D10-B1 — cierre documental M-A corregido; GO para commit local
+exclusivamente de B1.** Baseline `develop @ b324d008654048b0183416c8a7ee73d34075b7a3`,
+índice vacío. **H-1 reloj monotónico cerrado** en ese commit, auditado GO,
+con sólo sus tres rutas de tests; **M1 corregido y validado GO independiente**.
+**M3 corregido para el harness ancestral**, con plazos monotónicos 8/2/18 s.
+Los ocho PHP B1 y las tres rutas H-1 coinciden con los hashes auditados.
+Suite **conjunta B1+H-1** validada: **4.637 PASS / 68.506 aserciones /
+exit 0 / 256M**, 21 pruebas H-1 y 522 casos ancestrales superados,
+436 esperas InnoDB y 22 mediciones con discontinuidad tolerada (no
+necesariamente 22 saltos independientes). Pruebas e incidencia de arranque
+MariaDB previa a PHPUnit, de causa desconocida, conservadas en doc05.
+Auditorías, SHA completos, integridad y límites:
+[doc39 §30.9](39-competitive-history-deletion-guards.md#309-b1--cierre-documental-tras-h-1-monotónico).
+M2 sigue OPEN (MariaDB 11.4.10/ER_DUP_ENTRY y `lc_messages=en_US`), R1 LOW
+(índices anómalos), N2/N3 y L1–L6/L8 permanecen abiertos; no hay L7.
+**N1 separado de M3:** otros 24 archivos de harness conservan plazos de pared;
+H-2 pendiente, con revisión antes de B4 y límites para futuras cualificaciones.
+**A-H1 OPEN para B3; D07–D10 aún sin integración E6. B2–B5 no implementados
+ni autorizados.** B1 conserva 14 archivos pendientes de commit; esta fase
+sólo actualiza doc39/doc05/CURRENT_STATE. Docs 01/04/06 conservan sus registros
+anteriores. **LOCAL ONLY / NOT DEPLOYABLE.** El usuario hará el commit B1;
+todavía no es un checkpoint limpio de traspaso.
+
+**Antecedente B0:** contrato DP-1…DP-8 ratificado y commiteado en `f72f437`;
+fuentes, decisiones, allowlists y observaciones pendientes de B2 en
 [doc39 §29](39-competitive-history-deletion-guards.md#29-e6-d07-d10-b0--contrato-documental-y-decisiones-ratificadas).
-**DP-1…DP-8 APROBADAS PARA IMPLEMENTACIÓN LOCAL (2026-11-24); NO-GO para
-implementar B1–B5 sin autorización propia por bloque. A-H1 sigue OPEN.**
-Decisiones: gate genesis temporal sólo D07; procedencia de Liga ajena no bloquea Copa;
-lectura histórica previa con mensajes deportivos conservados; 404 tipado,
-outcomes Blade/1062 y prerrequisitos propios sin cambiar núcleo E6.
-Antes de B1: autorización de implementación con allowlist concreta. Antes de
-B2: resolver las observaciones de allowlist de doc39 §29.9. No se ejecutaron tests/SQL ni se modificó aplicación
-en B0. DM-2 sigue siendo requisito previo de c3. B0 no está commiteado ni
-constituye un checkpoint de traspaso limpio; Git permanece bajo control del usuario.
+DM-2 conserva su requisito previo a c3; Git permanece bajo control del usuario.
 
 Secuencia: c1 contrato → c2 esquema sólo de procedencia → c2b persistencia de
 revisiones/writer/protección de regeneración → c3 genesis/generación/

@@ -7276,3 +7276,399 @@ intentos fallidos, snapshots, SQL y esperas por identidad de caso; auditoría
 independiente y condición de cierre propias. Runner Docker/MariaDB aislado y
 256M permanecen. B0 sólo comprueba integridad de informes, alcance del diff,
 coherencia y git diff --check; no ejecuta ese runner, tests, migraciones ni SQL.
+
+## E6 D07–D10-B1 — Componentes locales no conectados
+
+**Registro histórico del B1 inicial.** El bloqueo DP-5 y la auditoría pendiente
+de este apartado quedaron superados por la corrección DP-5 y el dictamen
+GO WITH CONDITIONS; el estado actual y sus condiciones están en el apartado
+«Auditoría independiente y corrección M1» al final y en doc39 §30.8.
+
+**2026-11-26. LOCAL ONLY / NOT DEPLOYABLE.** Baseline completo
+`develop @ f72f43753c5b60531adb3a3595c99d5d53f775bd`, índice y árbol inicialmente
+limpios. Autorización expresa limitada a los seis nuevos PHP de doc39 §29.8
+y a sus seis documentos de seguimiento. Implementación y auditoría del grafo:
+[doc39 §30](39-competitive-history-deletion-guards.md#30-e6-d07d10-b1--prerrequisitos-y-respuestas-sin-conexión-operacional).
+**B1 parcial: DP-5 BLOQUEADO / NO-GO de cierre.** Auditoría independiente
+pendiente; D07–D10 no están conectados con E6.
+
+### Matriz ejecutada y naturaleza de las pruebas
+
+| Casos | Evidencia / límite |
+| --- | --- |
+| A–C | Preflight positivo de Liga con locks reales de Championship/Category/Round/GameMatch/entradas/Venue; Copa con ranking real de individuales/equipos, User, autorizaciones y Pivot. HasApiTokens/Notifiable presentes, cero tokens/notificaciones y conexiones E6 verificadas. CategoryEntryWithdrawal participa al construir la subconsulta de elegibilidad. |
+| D–G | 55 combinaciones de eventos (retrieved/booting/booted en 13 clases y creación/guardado/actualización/baja en Round/GameMatch), observer after-commit, wildcard, boot callback, scope, relación dinámica, macro, hook de SQL, StatementPrepared y resolver extranjero rechazados antes de BEGIN; dispatcher original restaurado. |
+| H–I | Ambient Laravel y PDO conservan su trabajo y transacción; el preflight no consume callbacks staged ni se ejecuta dentro de E6. RateLimiter con cache database preparado sobre la Connection original fuera de E6. |
+| J/R | Raíz E6 real y PDO con inyecciones tras DELETE, antes de rollback y tras COMMIT; callback afterCommit fallido inyectado para committed. not_started conserva ambient. El estado físico/Laravel se registra antes del cleanup del test. No fue un corte de red ni un callback deportivo existente. |
+| K–M | Lookups exactos con lock y ausencia real de Championship/Category; causa tipada e identidad requerida producen ModelNotFoundException y renderer estándar 404. Una relación genérica, causa de integridad, ID ajeno o incertidumbre no producen 404. Wrappers aislados cubren recuperación/rechazo del tipo. |
+| N | Contrato aislado del mensaje seleccionado por el caller: oficial, deportivo, histórico de sustitución/eliminación y procedencia diferenciados. No ejecuta todavía el orden DP-3 completo ni casos de coexistencia desde generadores. Catálogo de mensajes constantes y parámetros numéricos revisado; mensaje privado o SQL previo recibe técnico. |
+| O | Dos 1062 físicos sobre game_matches_venue_occupancy_unique: QueryException original y traducción existente dentro de E6. Ambos rolled_back/e6_connection y causa única, pero sólo el original conserva prueba del índice; la traducción recibe ahora texto técnico por falta de prueba. BEGIN=1, COMMIT=0, rollback ACK=1, PDO=false/nivel=0 al salir y observer independiente sin alta parcial. Un tercer caso físico con rollback fallido inyectado conserva rollback_unconfirmed. |
+| P | 1062 físico de unicidad de categories con nombre del índice de ocupación dentro del slug, sin y con traducción: ambos quedan técnicos en el adaptador final. La traducción produce el mismo tipo sin previous que el conflicto legítimo y bloquea DP-5. No se usa SQL interpolado para identificar el índice. |
+| Q | SIGNAL controlado 1213/1205/1451/1452 en raíz real y clasificación tras rollback. **No son carreras físicas B1.** La regresión E6 ejecuta además sus escenarios InnoDB físicos existentes. Origen no atribuido no se presenta como ocupación ni causa histórica. |
+| R–S | Wrappers aislados con compensación, restauración, rollback adicional y múltiples causas impiden recuperación de dominio. Fallo real inyectado del logger conserva outcome e incidente, colecciones saneadas en fallback y cero SQL/paths privados. |
+| Persistencia | Contratos directos para retorno vetado de Round::delete, rowCount PDO real en baja correcta, conteos discordantes, altas Round/GameMatch vetadas/no persistidas y rollback real tras DELETE parcial. No simulan generadores ya instrumentados. |
+| T | Fuentes de controladores/generadores/concern y todos los demás PHP previos idénticos a HEAD; suites actuales ejecutadas sin adaptar expectativas. Las carreras de generadores existentes conservan su contrato previo, no acreditan integración E6 futura. |
+
+Las pruebas nuevas son ScheduleGenerationPrerequisitesTest y
+ScheduleMutationResponseTest; sólo usan ScheduleMutationFaultPdo como soporte
+nuevo. No hay endpoint temporal, bypass de preflight ni cambios del runner.
+No se desactivan eventos globalmente. Las inyecciones tardías de eventos que
+vetan escrituras son pruebas negativas separadas de las extensiones que el
+preflight rechaza operacionalmente.
+
+### Ejecuciones, correcciones y fuentes
+
+| Ejecución / artefacto externo | Resultado |
+| --- | --- |
+| focused-initial | 21 PASS / 1 fallo / 118 aserciones, exit 1. Expectativa equivocada del test: el fallo inyectado desde PDOStatement tras DELETE se envuelve por Laravel y E6. Corregida la aserción, sin tocar el coordinador. |
+| focused-02 | 92 PASS / 351 aserciones / 3,44 s / exit 0. Intermedia. |
+| focused-03 | 107 PASS / 382 aserciones / 3,96 s / exit 0. Intermedia. |
+| focused-final-01 | 108 PASS / 384 aserciones / 3,80 s / exit 0. Aún anterior a la ampliación final de fallback/lifetime. |
+| focused-final-02 | 109 PASS / 396 aserciones / 3,79 s / exit 0. Anterior al hallazgo físico de ambigüedad; no es evidencia de cumplimiento DP-5. |
+| regression-final | **2 fallos / 2.847 PASS / 54.166 aserciones / 598,21 s / exit 1**. Timeout de production lock boundary en dos datasets previos de AncestorDestructiveConcurrencyTest; fuentes intactas. Anterior al cierre conservador DP-5. |
+| physical-ambiguity-probe | **1 fallo / 3 aserciones / 0,70 s / exit 1**: 1062 físico ajeno traducido indebidamente a ocupación. Conservado como impedimento DP-5. |
+| focused-safe-final | **112 PASS / 404 aserciones / 4,18 s / exit 0**. Adaptador conservador; cumplimiento DP-5 no acreditado. |
+| regression-safe-final | **904 PASS / 6.972 aserciones / 72,80 s / exit 0**. Fuentes conservadoras; E6/oficiales/Stage 2/generadores y repetición PASS de los dos datasets fallidos, sin cambios de expectativas. |
+| full-final | **4.604 PASS / 68.127 aserciones / 719,80 s / exit 0**. Suite oficial completa con fuentes conservadoras, MariaDB aislada y 256M originales. |
+| quality-safe-final | Pint sobre los seis PHP, php -l y git diff --check: exit 0. |
+
+Comandos completos en cada `.command`; stdout, stderr, exit y tiempo en archivos
+separados. Las ejecuciones de tests usan `bash backend/scripts/run-tests.sh`,
+MariaDB Docker aislada y la configuración **original 256M**. Entorno de tests:
+PHP **8.2.32**, MariaDB **11.4.10-MariaDB-ubu2404**; Laravel **12.69.0**, Sanctum
+**4.3.1**. Lint/Pint local con PHP 8.3.6. No se ejecuta RefreshDatabase sobre
+desarrollo ni se modifica esquema/migraciones/runner.
+
+Los logs B1 registran errorInfo y SQL del 1062 físico, causa y source E6,
+BEGIN/COMMIT/rollback, estado PDO/Laravel y resultados de preflight. En
+rollback_unconfirmed el test limpia después la transacción física que E6 no
+pudo confirmar: esa limpieza **no se atribuye** a un rollback exitoso de E6.
+commit_uncertain de ACK perdido está inyectado después de un COMMIT físico
+exitoso; el observer confirma la persistencia sin que el adaptador afirme éxito.
+
+Evidencia persistente propia:
+`/home/robert/galotxas-e6-audit/D07-D10-B1/`. Los informes Codex/Claude del
+paquete original conservan sus SHA-256 aprobados. `snapshot-safe.py` comprueba
+allowlist, HEAD/rama/índice y byte a byte todos los archivos previos fuera de
+los seis docs; registra hashes de **2.643 PHP** (repositorio y fuentes
+Laravel/Sanctum), comparados antes y después de las pruebas finales.
+El primer soporte externo usó un nombre de snapshot que colisionaba con el
+metadato temporal del registrador; se conserva el intento y las versiones
+corregidas, cuyos inventarios usan `.sources.json` separado. Ninguna evidencia
+de otro bloque fue sobrescrita. El manifiesto SHA-256 final y copias revisables
+permiten verificar el paquete fuera de Git y de /tmp.
+
+**Límites:** sólo componentes B1. Sin carreras nuevas de generadores integrados,
+DP-1, wiring de ausencias, integración de conteos reales, adaptación DP-7,
+B2–B5, c3 o despliegue. El preflight depende de los detalles internos y fuentes
+selladas enumerados en doc39 §30.2; actualizar Laravel/Sanctum/PHP exige nueva
+auditoría. A-H1 sigue OPEN/PENDING de implementación B3.
+
+El parche externo `DP5-proposed-v3-NOT-APPLIED.patch` es una propuesta textual
+no aplicada: dos archivos existentes fuera de allowlist para preservar la
+QueryException en una propiedad tipada y reconocer el índice del driver, más
+el ajuste del adaptador y sus tests B1 ya permitidos. Sólo supera dry-run; requiere autorización y pruebas
+propias. No se usa como evidencia de corrección implementada. La versión v1
+con previous es obsoleta por su impacto potencial en handlers legacy.
+
+La primera regresión amplia conserva dos fallos de barrera en
+`request-championship-delete-api` y `league-regenerate-season-writer-api`
+de AncestorDestructiveConcurrencyTest: `Bounded wait expired: production lock
+boundary`, sin segundo worker ni espera acreditada. Sus 522 casos se extrajeron
+a `races-regression-final/` con 434 esperas y dos fallos. La repetición focal
+de ambos datasets en regression-safe-final pasó; no se atribuye por ello una
+corrección al harness intacto ni se borra la ejecución fallida.
+
+La versión intermedia del adaptador que confiaba en el tipo traducido se
+conserva en `intermediate-before-ambiguity/ScheduleMutationResponse.php`,
+reconstruida byte a byte y contrastada con el sello anterior al hallazgo:
+SHA-256 `dcb38ea711c67290019d103783c06d7f3dafe5a08a285484225f0618ec02aa44`.
+Es evidencia histórica refutada, no fuente ejecutada por la validación final.
+
+La suite completa final supera también los 522 casos de evidencia ancestral
+sin fallos; las dos incidencias de barrera de la primera regresión no se
+reprodujeron. Este PASS no resuelve DP-5: la expectativa del camino traducido
+en los tests finales acredita el fallback técnico conservador, no la
+recuperación del mensaje de ocupación exigida por el contrato completo.
+
+### E6 D07–D10-B1 — Corrección DP-5 autorizada
+
+**2026-11-27. LOCAL ONLY / NOT DEPLOYABLE.** Allowlist ampliada por el usuario
+a `VenueOccupancyService` y `VenueOccupancyConflictException`, más ajustes del
+adaptador y de `ScheduleMutationResponseTest`. Solución y límites en
+[doc39 §30.7](39-competitive-history-deletion-guards.md#307-dp-5--corrección-autorizada-con-ampliación-de-allowlist).
+Los párrafos B1 anteriores que declaran DP-5 bloqueado conservan su contexto
+histórico.
+
+| Caso verificado (MariaDB física salvo indicación) | Resultado |
+| --- | --- |
+| 1062 real de ocupación, crudo y traducido dentro de E6 | rolled_back/e6_connection; la traducción conserva `databaseCause` con su PDOException y errorInfo idéntico al del driver, `getPrevious()` nulo; mensaje de pista; clasificación `occupancy_confirmed`; BEGIN=1/COMMIT=0/rollback=1, PDO y nivel Laravel a 0; observer sin alta parcial. |
+| 1062 de `categories` con el nombre del índice o un sufijo `for key '…'` falso en el slug, crudo y traducido | `conflictFrom()` nulo; la traducción relanza la QueryException original; texto genérico de rollback; `other_constraint`. |
+| UNIQUE homónima en otra tabla (texto del driver idéntico) | El traductor legacy, sólo con prueba del driver, sigue tipándolo (límite documentado); el adaptador lo rechaza por `schema_mismatch`. |
+| Esquema instalado | El nombre designa sólo la UNIQUE de `game_matches` sobre las tres columnas, en orden. |
+| Transacción ambiental o fallo de la consulta de esquema | `schema_unverified`, texto genérico, sin filtrar el mensaje inyectado. |
+| Información de driver insuficiente o incoherente (sin PDOException, sin errorInfo, otro SQLSTATE/errno, prefijo de otra tabla, texto añadido o no analizable) | Nunca ocupación. Una causa tipada fuera de la rama 1062 atribuida tampoco. |
+| Causa física genuina bajo not_started/rollback_unconfirmed/commit_uncertain/committed (wrapper aislado; no alcanzables físicamente con un 1062) | Prevalece el mensaje del outcome; sólo rolled_back limpio recupera la pista. El caso físico de rollback fallido inyectado sigue en rollback_unconfirmed. |
+| Consumidor `HandlesScheduleMutationErrors` con la causa traducida real | Conserva el mensaje de pista. |
+| Filtración | Sesión, flash y cabeceras sin SQL, `Duplicate entry`, índices, tablas, rutas, trazas ni la clasificación interna. |
+
+| Ejecución | Resultado |
+| --- | --- |
+| focused-red-before-fix | **13 fallos / 36 PASS / 221 aserciones / 3,20 s / exit 2**. Pruebas nuevas contra el código previo: reproduce la traducción indebida del 1062 ajeno y la ausencia de causa/esquema. Fase roja conservada. |
+| focused-01 / focused-02 | 49 PASS / 398 y 406 aserciones / exit 0 (02 añade las aserciones de clasificación). |
+| quality-01 | Pint, php -l, git diff --check, sin espacios finales; UTF-8: exit 0. |
+| regression-01 | **1.088 PASS / 8.429 aserciones / 77,80 s / exit 0**: B1, E6, oficiales, generadores, ocupación, reprogramación, resultados y conflictos. |
+| full-01 | **1 fallo / 4.614 PASS / 68.339 aserciones / 705,51 s / exit 1**. `Bounded wait expired: InnoDB wait 1490 -> 1489` en AncestorDestructiveConcurrencyTest `cup-delete-history-championship-delete-api`. El volcado muestra la espera esperada ya presente (1490 bloqueado por 1489 en la PK de championships) y el escenario termina en 409 de dominio sin error SQL: no atraviesa el código modificado. Conservado. |
+| race-repeat-01 | 16 PASS / 1.236 aserciones / exit 0: los 16 datasets cup-delete del test, incluido el fallido, con espera acreditada. |
+| full-02 | **4.615 PASS / 68.368 aserciones / 756,52 s / exit 0**, 256M originales; 522 casos ancestrales sin fallos. |
+| focused-b1-final | **123 PASS / 645 aserciones / 4,16 s / exit 0** (ambos tests B1). |
+
+Entorno: PHP 8.2.32, MariaDB 11.4.10-MariaDB-ubu2404, Laravel 12.69.0, runner
+Docker aislado. Evidencia propia, sin sobrescribir B1:
+`/home/robert/galotxas-e6-audit/D07-D10-B1/DP5-correction/` (comandos,
+stdout/stderr, exits, tiempos, hashes de árbol antes/después, carreras
+extraídas y manifiesto). El sello de árbol confirma que sólo cambian los
+cuatro archivos autorizados además de la documentación.
+
+### E6 D07–D10-B1 — Auditoría independiente y corrección M1
+
+**Registro histórico de M1, anterior a H-1. Estado vigente: cierre conjunto
+B1+H-1 al final de esta sección y doc39 §30.9.**
+
+**2026-11-27. GO WITH CONDITIONS para commit LOCAL**, según la auditoría
+independiente de Claude, leída íntegramente antes de modificar fuentes:
+`galotxas_D07-D10_B1_auditoria_independiente_20261127.md`, SHA-256
+`6a5215f84d902cba72d55827390f8d4b48adab47292ba7f1cbcf797388df4bab`.
+Ese dictamen inicial no auditaba las fuentes M1 posteriores. La auditoría
+diferencial posterior validó **M1: GO** y diagnosticó M3; la auditoría H-1
+validó su corrección ancestral. Fuentes y hashes completos en doc39 §30.9.
+Registro de condiciones M1–M3 y
+L1–L8 en [doc39 §30.8](39-competitive-history-deletion-guards.md#308-b1--auditoría-independiente-corrección-m1-y-condiciones-de-cierre).
+**LOCAL ONLY / NOT DEPLOYABLE.** Sin commit, wiring de generadores ni B2–B5.
+
+M1 modifica una sola línea de `VenueOccupancyService::isOccupancyViolation`:
+retira `(?:game_matches\.)?`. Permanece el formato ER_DUP_ENTRY completo
+anclado y no prefijado, PDOException original/errorInfo idéntico, SQLSTATE y
+errno estrictos; conserva databaseCause, esquema instalado, cinco outcomes,
+compatibilidad legacy y fallo cerrado. No se modifica el adaptador ni E6.
+
+**Pruebas nuevas y reforzadas, sin eliminar aserciones previas:**
+
+- Contraprueba física con una UNIQUE literalmente llamada
+  `game_matches.game_matches_venue_occupancy_unique` en otra tabla de fixture.
+  Antes de M1 producía VenueOccupancyConflictException aunque la comprobación
+  del nombre exacto en el esquema original seguía positiva; después produce
+  QueryException/PDOException intactas y `other_constraint`, sin datos técnicos
+  en sesión, flash o cabeceras. Sólo DDL aislado de fixture, con DROP en finally;
+  no hay migración ni cambio de esquema versionado.
+- Caso sintético del mismo prefijo con SQLSTATE/errno equivalentes: rechazo.
+- Los dos casos de conflicto físico real, crudo y traducido, añaden aserciones
+  de la clave final exacta **sin prefijo** y de `@@lc_messages = en_US`.
+  errorInfo, lenguaje, versión, conexión y estado transaccional se conservan
+  en el log. Se mantienen los homónimos sin prefijo, bindings/sufijos falsos,
+  errores ajenos, causa original, compatibilidad legacy y outcomes existentes.
+
+| Ejecución diferencial M1 | Resultado |
+| --- | --- |
+| red-m1 | **2 fallos / 9 aserciones / 0,86 s / exit 1**, físico y sintético. Se ejecutan contra la regex auditada anterior a M1. Fuente exacta previamente copiada y sellada. |
+| focused-b1 | **124 PASS / 674 aserciones / 4,30 s / exit 0**. Ambos tests B1 completos; se conservan todas las pruebas anteriores. |
+| regression | **1.089 PASS / 8.458 aserciones / 76,18 s / exit 0**. Ocupación física/consumidores, E6, resultados oficiales, Stage 2 y generadores anteriores, sin adaptar sus expectativas. |
+| full | **2 fallos / 4.614 PASS / 68.337 aserciones / 695,71 s / exit 1**, en dos barreras del harness antiguo detalladas abajo. Runner oficial completo con 256M originales. |
+| repeat-boundary | **1 PASS / 33 aserciones / 1,53 s / exit 0**. Una repetición del dataset `cup-regenerate-preparatory-manifest-season-writer-api`, con una espera InnoDB acreditada. |
+| repeat-ready | **1 PASS / 34 aserciones / 1,47 s / exit 0**. Una repetición de `test_real_blade_generator_after_ancestor_disappearance_has_no_partial_rows_or_false_success#0`, con una espera InnoDB acreditada. |
+| full-02 | **2 fallos / 4.614 PASS / 68.338 aserciones / 686,45 s / exit 1**. Expiran `InnoDB wait 898 -> 897` y `InnoDB wait 1661 -> 1660`; ambas esperas constan en sus volcados. Mismas fuentes PHP y memoria 256M. No hubo tercera suite en aquella tanda; la cualificación conjunta posterior B1+H-1 figura abajo. |
+| quality-pre-tests | Pint de los dos PHP M1, lint PHP y git diff --check: exit 0; Pint no introduce cambios adicionales. |
+| quality-final | Pint --test y lint de los ocho PHP B1, git diff --check y UTF-8/LF/sin espacios finales de los 14 archivos: exit 0. No altera las fuentes selladas. |
+
+**M2 OPEN.** Formato ER_DUP_ENTRY en inglés con `lc_messages=en_US`,
+verificado únicamente en MariaDB **11.4.10-MariaDB-ubu2404**. No se acreditan
+otros idiomas ni versiones, no se cambia la configuración del servidor ni se
+amplía el parser. La regresión de experiencia ante otro formato es un riesgo
+conocido que falla en cerrado; documentarlo no lo resuelve. PHP de ejecución
+8.2.32 y memoria 256M registrados; lint/Pint local con PHP 8.3.6.
+
+**M3 — diagnóstico histórico, corregido en el harness ancestral por H-1.** En la
+primera suite DP5-correction se declaró expirado el plazo **configurado de 8 segundos**
+`InnoDB wait 1490 -> 1489` del dataset
+`cup-delete-history-championship-delete-api`. El diagnóstico sí mostró la
+espera física: 1490 pidiendo X en la PK de championships, id=1, bloqueado por
+1489 detenido en la barrera posterior al lock de categories. worker-0 terminó
+con 409 y rollback; worker-1 hizo COMMIT. No hubo efectos parciales indebidos.
+El diagnóstico inicial no determinó el mecanismo. La auditoría diferencial
+M1/M3 lo demostró después: los deadlines usaban `microtime(true)` y el reloj
+de pared discontinuo del host WSL2 causaba falsas expiraciones. Las cinco
+expiraciones reconstruidas duraron **0,41–0,76 s monotónicos**, no ocho.
+No se demuestra el origen específico de los saltos, incluida la hipótesis
+Hyper-V. H-1 conserva los plazos y corrige el reloj de decisión; su cierre
+auditado y commit se registran abajo. N1/H-2 sigue separado para otros archivos.
+
+Los **16 datasets** de DP5-correction/race-repeat-01 se ejecutaron **una vez
+cada uno**. **No son 16 repeticiones del caso fallido**: ese dataset participó
+una vez en aquella tanda. Aquel PASS sin corrección no cerraba M3. Lo cierra
+la corrección ancestral H-1 y su auditoría; los logs fallidos siguen conservados.
+
+**Cuatro expiraciones de M1, de la misma familia M3 que el caso histórico DP-5.**
+`AncestorGeneratorBoundaryConcurrencyTest` agotó `production lock boundary`
+en `cup-regenerate-preparatory-manifest-season-writer-api` y `worker ready`
+en `test_real_blade_generator_after_ancestor_disappearance_has_no_partial_rows_or_false_success#0`.
+En ambos volcados no consta espera InnoDB. En el primero sólo llegó a lanzarse
+worker-0, que terminó con COMMIT, sin error SQL registrado ni transacción abierta. En el
+segundo, worker-0 terminó con HTTP 204/COMMIT y worker-1 con HTTP 302/rollback,
+ambos sin error SQL registrado ni transacción abierta. Estas observaciones no acreditan
+las aserciones finales de carrera, que no se alcanzaron en esas ejecuciones.
+La auditoría diferencial posterior demostró el mecanismo M3 común; se
+preservan los fallos y no se clasifican automáticamente como ruido.
+Las repeticiones dirigidas se registran por separado, una por dataset; una
+suite posterior correcta no borra estas incidencias. El cierre depende de
+H-1 corregido y auditado, no de repetir la suite sin corregir el reloj.
+
+M1/full-02 registra además fallos en
+`AncestorDestructiveConcurrencyTest::test_production_writer_and_ancestor_http_delete`
+(`confirm-season-writer-blade`) y en
+`AncestorGeneratorBoundaryConcurrencyTest::test_regeneration_and_direct_cup_boundary_preserve_revisions_or_permanent_manifest`
+(`cup-regenerate-preparatory-manifest-season-delete-api`). En sus dos volcados
+sí aparece una espera InnoDB; expiran respectivamente `898 -> 897` y
+`1661 -> 1660`. La auditoría posterior acredita también aquí una falsa
+expiración del plazo de 8 s por el mecanismo de reloj de pared.
+Los workers del primero terminan en COMMIT y HTTP 302/rollback; los del
+segundo en HTTP 409/rollback y COMMIT, sin transacciones abiertas en ninguno.
+Las aserciones finales de carrera no se alcanzan y los resultados posteriores
+no permiten declararlas acreditadas en aquellas ejecuciones. Los registros
+se conservan individualmente, con mecanismo común M3. La cualificación vigente
+procede del árbol combinado B1+H-1 corregido, con todos esos escenarios PASS.
+
+El verificador auxiliar `review-differential` falló inicialmente al buscar los
+diagnósticos físicos sólo en stderr del runner: Docker los había canalizado
+a stdout. Se conservan su código, exit 1 y traceback; `review-differential-02`
+lee ambos flujos y pasa sin cambiar PHP de aplicación ni pruebas. No es un
+fallo de una prueba funcional ni se elimina del paquete de evidencias.
+
+**LOW conservados, sin cierre implícito por documentación:** L1, correlación
+sin identidad de objeto entre databaseCause y latch E6; L2, lectura posterior
+information_schema sin timeout de sentencia (MDL es riesgo inferido, no
+reproducido); L3, fallo de esa lectura no registrado y límites de Monolog al
+normalizar databaseCause; L4, estados actuales corregidos al dictamen, sujetos
+a comprobación diferencial; L5, fuente exacta de la fase roja DP-5 no sellada
+(sólo acotada por tree-before/tree-mid); L6, diagnóstico de integridad no
+diferenciado; L8, outcome comunicado dependiente de la frontera correcta.
+El informe no enumera L7 y no se inventa resolución para él. La nueva fase
+roja M1 sí se sella antes de ejecutar, pero no subsana retrospectivamente L5.
+Los CRLF preexistentes de docs/00 y docs/08 quedan intactos, fuera de alcance.
+
+Evidencia diferencial propia, sin sobrescribir originales:
+`/home/robert/galotxas-e6-audit/D07-D10-B1/M1-20261127/`. Incluye la copia de
+la auditoría y su hash, inventario de entrada, copias y hashes de fuentes de
+entrada/rojo/final, comandos, stdout/stderr, exits, versiones, diff exacto y
+manifiesto. Se exige identidad de todos los PHP con el sello anterior a las
+validaciones finales y se verifica el alcance diferencial (dos PHP y seis
+docs). Los demás PHP B1, los componentes protegidos y el harness permanecen
+idénticos al árbol auditado de entrada.
+
+Resultado histórico al terminar M1: **GO WITH CONDITIONS para comprobación
+diferencial**, con aquellas suites sin validar. La auditoría diferencial
+posterior dio **M1: GO**. La reparación ancestral H-1 se autorizó, implementó,
+auditó y commiteó; su suite conjunta aceptada figura en el cierre siguiente.
+Los manifiestos originales se verifican también al cierre: 1.260 entradas B1
+y 1.135 de DP5-correction, exit 0. El sello final contrasta los **2.643 PHP**
+con el sello previo a las pruebas; inventario y manifiesto en la carpeta M1.
+
+### E6 D07-D10-B1 — H-1 reloj monotónico y cierre documental conjunto
+
+**2026-11-28. H-1 CERRADO; M-A corregido documentalmente. GO para commit
+local exclusivamente de B1. LOCAL ONLY / NOT DEPLOYABLE.** Estado canónico,
+límites e informes independientes con sus SHA-256 completos en
+[doc39 §30.9](39-competitive-history-deletion-guards.md#309-b1--cierre-documental-tras-h-1-monotónico).
+H-1 reloj monotónico no es el gate de dominio A-H1 ni los hallazgos H-1 de
+bloques anteriores de este documento.
+
+Baseline verificado: `develop @ b324d008654048b0183416c8a7ee73d34075b7a3`,
+`test(competition): use monotonic deadlines in E6 ancestor race harness`;
+índice vacío. Ese commit contiene exclusivamente los dos archivos Support
+AncestorRaceTestCase/AncestorRaceWorker y el nuevo Unit/AncestorRaceClockTest.
+Sus tres hashes coinciden con los auditados y con el árbol vivo. El commit
+H-1 ya existe; el commit B1 de 14 rutas lo realizará el usuario.
+
+**Fuentes de evidencia contrastadas, sin tests ni SQL en esta fase.**
+En `/home/robert/galotxas-e6-audit/D07-D10-B1/` existen:
+
+- `galotxas_D07-D10_B1_auditoria_independiente_20261127.md`, SHA-256
+  `6a5215f84d902cba72d55827390f8d4b48adab47292ba7f1cbcf797388df4bab`:
+  GO WITH CONDITIONS inicial B1/DP-5.
+- `galotxas_D07-D10_B1_auditoria_M1_M3_20261127.md`, SHA-256
+  `aedb6a22fa6c54be7614ecfe34d0f569cbacd555152e7a9496e65fbffad60e02`:
+  M1 corregido y validado GO; mecanismo M3 demostrado para los cinco fallos.
+- `galotxas_D07-D10_H1_auditoria_independiente_20261128.md`, SHA-256
+  `84971b44d99666d1225e796487121ce3704c513bb3cc58178338977dcbace177`:
+  GO para commit local H-1; acepta esta cualificación conjunta y exige M-A.
+
+Los directorios originales B1, `DP5-correction/`, `M1-20261127/` y
+`/home/robert/galotxas-e6-audit/H-1-monotonic-clock/` permanecen íntegros:
+SHA256SUMS verifica 1.260, 1.135, 1.267 y 1.503 entradas, respectivamente.
+El manifiesto H-1 tiene SHA-256
+`74e918df93730969a67577df79fb2d43d05442f7fa68024128a89b54e790892f`.
+Se contrastan `verification-results.json`, `tested-source-identity.json`,
+`full.stdout`, `full.exit`, `timings-full.json`, `H-1-source-hashes.json` y
+los hashes B1 de `M1-20261127/source-hashes.json`.
+
+| Verificación sobre fuentes finales B1+H-1 | Resultado conservado |
+| --- | --- |
+| H-1 determinista | **21 PASS / 109 aserciones / 0,47 s / exit 0**: +12 s no expira prematuramente; −12 s no alarga; 8,08 s monotónicos expiran; éxito sólo con predicado cumplido; estado de relojes aislado por llamada. |
+| Cinco escenarios históricos | **15 ejecuciones PASS**, tres reales por cada escenario, con una espera InnoDB cada una. Hubo 16 intentos de runner por el fallo de arranque previo a PHPUnit. |
+| Regresión del harness ancestral | **417 + 105 = 522 PASS / 30.402 aserciones**, con **436 esperas físicas**. Incluye las 10 clases Ancestor*/ManagedCompetitionMedia* y 81 casos secuenciales de ownership. |
+| Foco B1 | **124 PASS / 674 aserciones / 3,99 s / exit 0**. |
+| Regresión ampliada B1/E6 | **1.089 PASS / 8.458 aserciones / 75,73 s / exit 0**; consumidores, oficiales/Stage 2 y generadores anteriores sin nuevas expectativas. |
+| Suite oficial conjunta | **4.637 PASS / 68.506 aserciones / 688,45 s / exit 0**, runner oficial y **256M originales**. Una sola ejecución completa tras H-1; 522 casos ancestrales correctos y 436 esperas InnoDB. |
+| Calidad H-1 ya ejecutada | Pint, lint PHP y diff --check: PASS. |
+
+El PASS de 4.637 corresponde al **árbol combinado B1+H-1**, aceptado por la
+auditoría independiente. No acredita una ejecución independiente de B1 ni
+del estado intermedio sin B1. Se verificó la identidad de 2.644 PHP antes/después
+de 21 ejecuciones finales; el código B1 y H-1 actual conserva esos bytes.
+Por ello esta fase documental no repite la suite ni ejecuta SQL/migraciones.
+
+**M3 ancestral corregido.** `hrtime(true)` decide los deadlines de 8/2/18 s,
+con los sondeos de 150/10 ms originales. Se mantienen consultas de observación,
+requisito de espera física, CONNECTION_ID/procesos, locks, aislamiento,
+lock_wait_timeout, rollback/COMMIT y aserciones. Pared sólo diagnostica.
+La suite tiene **3.959 mediciones**, todas `satisfied` con predicado verdadero;
+**22 mediciones** registran `clock_discontinuity`. Un salto puede aparecer en
+varias mediciones y otros saltos transitorios pueden omitirse si no hay una
+muestra intermedia. El conteo no es exhaustivo ni significa 22 saltos
+independientes. No se demuestra el origen Hyper-V ni cuál reloj es exacto.
+
+Se conservan la fase roja inicial y `red-legacy-sealed`: reproducción aislada
+equivalente del helper anterior, con programa y copia sellados antes/después
+en la segunda. No es el nuevo test ejecutado contra la API vieja. Las pruebas
+2/18 s ejercitan el mecanismo; los valores reales de los callers se acreditan
+por código y mediciones. La escritura `wait_timings` en finally puede producir
+un fallo de E/S visible; el acoplamiento del worker al testcase queda como
+LOW. No se declaran subsanados estos límites por documentarlos.
+
+**Incidencia LOW de infraestructura:** `historical-F3-03` salió con 1 al
+arrancar MariaDB, antes de que existiera el contenedor test/ejecutara PHPUnit.
+Los eventos Docker y el intento fallido permanecen conservados; el runner
+eliminó el contenedor y faltó su log interno. Causa desconocida; no se atribuye
+al reloj ni a N3. Se retomaron sólo cuatro ejecuciones pendientes, todas PASS;
+son 15 ejecuciones históricas correctas en 16 intentos. No hubo repetición
+indiscriminada de la suite completa.
+
+**Riesgos abiertos:** M2 (formato ER_DUP_ENTRY de MariaDB 11.4.10 con
+`lc_messages=en_US`), R1 LOW (índices deliberadamente anómalos), N1
+(**otros 24 archivos**, 16 tests y 8 workers, con plazos de pared; H-2 pendiente
+antes de B4 y límite de futuras cualificaciones globales), N2 (Symfony
+Process/stop dependen de pared) y N3 (timeout InnoDB ante saltos sin
+caracterizar). N1 es separado de M3 ancestral ya corregido. L1–L6 y L8 se
+conservan en doc39 §30.8, sin inventar L7. A-H1 sigue OPEN para B3.
+**D07–D10 todavía sin integración E6; B2–B5 no implementados ni autorizados.**
+
+**Comprobación documental y de inventario.** Permanecen las 14 rutas B1:
+ocho PHP (cinco de producción y tres de tests) y seis docs. Antes de editar,
+14/14 coincidían con los hashes M1. Tras esta fase, los ocho PHP B1 conservan
+esos hashes y las tres rutas H-1 coinciden con sus hashes auditados/commit.
+Sólo se modifican doc39, doc05 y CURRENT_STATE; docs 01/04/06 conservan sus
+hashes y registros anteriores. El estado vigente se centraliza en estos tres
+documentos autorizados. Se comprueban `git status -sb`, índice vacío,
+inventario exacto, diff --check, referencias existentes, hashes, UTF-8 y LF.
+No hay cambio de PHP, tests, harnesses, E6, esquema ni comportamiento funcional.
+El árbol B1 continúa sin commit; el usuario hará el commit y la decisión de
+traspaso tras dejarlo limpio. LOCAL ONLY / NOT DEPLOYABLE.

@@ -479,6 +479,32 @@ El equipo, sus dos miembros (delantero y zaguero) y su `CategoryEntry` `approved
 
 # 9. Calendario y fases
 
+**Estado local B1 (2026-11-26):** existe un adaptador Blade específico de
+fallos de calendario, probado por invocación directa y todavía **sin llamadores
+operacionales**. Distingue los cinco outcomes E6 antes de inspeccionar causas;
+preserva textos deportivos revisados, conflicto de pista sólo acreditado y
+rollback limpio, y 404 estándar sólo por ausencia tipada de raíz requerida.
+Mantiene diagnóstico correlacionado, error flash y navegación administrativa
+segura sin SQL/paths/datos privados; committed con fallo no crea success.
+No se han modificado rutas, controladores, generadores, concern compartido,
+autenticación, rol, CSRF, sesión ni flashes de éxito actuales. Las acciones
+D07–D10 siguen con su comportamiento anterior. Contrato y evidencia:
+[doc39 §30](39-competitive-history-deletion-guards.md#30-e6-d07d10-b1--prerrequisitos-y-respuestas-sin-conexión-operacional).
+Corrección DP-5 (2026-11-27): el texto «La pista seleccionada ya está ocupada…»
+sólo se muestra con rollback confirmado y causa acreditada por driver y
+esquema instalado; en otro caso, texto genérico de rollback o de outcome, sin
+SQL ni índices. Las pantallas actuales conservan el mismo mensaje para el
+conflicto real (doc39 §30.7). Auditoría independiente B1: **GO WITH CONDITIONS
+para commit LOCAL**. M1 rechaza el nombre de índice prefijado sin ampliar
+formatos; sólo está acreditado el ER_DUP_ENTRY no prefijado de MariaDB 11.4.10
+en inglés (`lc_messages=en_US`). M2 y los LOW siguen abiertos; el adaptador
+requiere su frontera E6 correcta (L8). M3 queda pendiente de corrección de
+fiabilidad separada antes de B4, sin causa demostrada del timeout de 8 s.
+Estado y límites: doc39 §30.8; comprobación diferencial M1 pendiente. A-H1
+sigue OPEN de implementación B3.
+Los párrafos de B0 conservan su contexto histórico; B2–B5 no autorizados.
+**LOCAL ONLY / NOT DEPLOYABLE.**
+
 El administrador puede generar:
 
 **Estado local E6 D07–D10-B0 (2026-11-24):** sólo consolidación documental,
@@ -506,7 +532,9 @@ El mensaje específico de pista sólo se recuperaría tras rollback confirmado
 y causa de ocupación identificada, nunca por cualquier 1062. Textos exactos y
 condiciones: doc39 §29.4. Hoy el concern sigue mostrando error genérico para
 Championship ausente y no presenta aún esos diagnósticos E6 de calendario.
-**LOCAL ONLY / NOT DEPLOYABLE; B1–B5 no autorizados.**
+**Estado histórico B0: LOCAL ONLY / NOT DEPLOYABLE; B1–B5 aún no estaban
+autorizados.** B1 se autorizó y ejecutó posteriormente, según el registro
+vigente al inicio de esta sección; B2–B5 siguen sin autorizar.
 
 ## Liga
 

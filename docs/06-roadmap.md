@@ -876,6 +876,29 @@ pruebas locales y ejecuciones de G4 en ambos entornos: `05-testing.md`.
 
 #### G0.3-B2.c — Procedencia y evidencia: esquema local c2
 
+**Actualización B1 local, 2026-11-26:** sobre
+`develop @ f72f43753c5b60531adb3a3595c99d5d53f775bd`, implementados los seis
+archivos permitidos de prerrequisitos Eloquent, excepción/adaptador y pruebas
+con soporte PDO, **sin conexión operacional**. El foco conservador inicial
+registró 112 tests / 404 aserciones PASS; resultados posteriores DP-5/M1 y
+fallos de sincronización de las suites completas, en doc05. El bloqueo DP-5 (pérdida de acreditación del
+índice al traducir 1062) se corrigió el 2026-11-27 con autorización expresa
+que amplía la allowlist a VenueOccupancyService y
+VenueOccupancyConflictException (doc39 §30.7); no se cambió el núcleo E6. Regresión y suite oficial: registro de B1 en doc05.
+Auditoría independiente B1: **GO WITH CONDITIONS para commit LOCAL**, con M1
+aplicado (regex y contraprueba física; comprobación diferencial final pendiente).
+M2 mantiene la dependencia de formato/idioma, verificada sólo para MariaDB
+11.4.10 e inglés. M3 sigue siendo incidencia abierta de fiabilidad del harness:
+corrección separada obligatoria antes de cualificación B4; no se demuestra su
+causa ni se equiparan 16 datasets a 16 repeticiones del caso fallido. Los LOW
+no se cierran por documentación; registro canónico en doc39 §30.8.
+B2–B5 conservan autorización separada;
+no se conectó Copa/Liga ni se implementó DP-1. A-H1 **OPEN / PENDING de
+implementación B3**. Detalle, límites y garantías de reauditoría Laravel:
+[doc39 §30](39-competitive-history-deletion-guards.md#30-e6-d07d10-b1--prerrequisitos-y-respuestas-sin-conexión-operacional).
+El inventario B0 siguiente conserva su estado histórico, anterior a esta
+autorización y ejecución B1. **LOCAL ONLY / NOT DEPLOYABLE.**
+
 **Actualización local E6 D07–D10-B0, 2026-11-24:** baseline
 `develop @ 596a5aa2e49314206d62343352ae5cd288bac3a0`; C1.2-B y C1.2-C + M1
 commiteados, D01–D06 integrados localmente. Los estados de entrega anteriores
@@ -888,7 +911,7 @@ A-H1 OPEN. LOCAL ONLY / NOT DEPLOYABLE.**
 | Subbloque D07–D10 | Alcance propuesto / estado |
 | --- | --- |
 | B0 | Consolidación documental de análisis/auditoría, matriz, decisiones, pruebas y allowlists. Sin implementación ni tests/SQL. Decisiones DP-1…DP-8 ratificadas por el usuario; listo para commit documental local. |
-| B1 | Prerrequisitos específicos, excepciones y adaptador Blade no conectado; pruebas con raíz real. Decisiones aprobadas; NO-GO hasta su autorización de implementación separada con allowlist concreta. No tocar generadores/controladores/concern en este bloque. |
+| B1 | Estado histórico B0: prerrequisitos específicos, excepciones y adaptador Blade no conectado; pendiente entonces de autorización separada. Estado vigente: implementado localmente, auditoría GO WITH CONDITIONS y M1 aplicado; comprobación diferencial final pendiente (§30.8). Sin cambios de generadores/controladores/concern. |
 | B2 — Copa | D08/D09/D10 en la frontera común de GenerateCupService, con aceptación separada y procedencia de Liga ajena sin veto. Requiere B1 verificado/auditado, resolver las observaciones de allowlist de doc39 §29.9 y autorización propia. |
 | B3 — Liga | D07 por campeonato, gate temporal sobre preparatory.geneses incluso para generación inicial, sin cambiar núcleo E6. Requiere decisiones/allowlist y autorización propia. |
 | B4 — cualificación | Carreras cruzadas, ancestros, writers, pistas y 1213/1205 reales con harness C1.2-C; no extrapolar fixtures sintéticos a c3. |

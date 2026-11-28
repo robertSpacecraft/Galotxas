@@ -1149,6 +1149,33 @@ acciones FK previas y quedan fuera de esta garantía.
 
 ## Borrado de categoría y ancestros — E6 aprobada, pendiente de implementar
 
+**Actualización local D07–D10-B1 (2026-11-26):** implementados prerrequisitos
+Eloquent específicos, vocabulario tipado de conflictos/ausencias y adaptador
+Blade, sin conectar generadores ni controladores. El preflight prepara el grafo
+real, incluido User y sus traits pasivos, autorizaciones, la relación de retirada
+del ranking y Pivot; rechaza extensiones antes de BEGIN. Los contratos locales
+verifican persistencia, cinco outcomes y 404 sólo por ausencia tipada confirmada.
+**Corrección DP-5 (2026-11-27, allowlist ampliada por autorización expresa):**
+la traducción de ocupación conserva la QueryException original en una
+propiedad tipada y sólo reconoce el índice por SQLSTATE/errno/texto anclado del
+driver; un 1062 de otro índice deja de convertirse en conflicto de pista
+aunque su nombre aparezca en un binding. El adaptador exige además rollback
+confirmado limpio y verificación del esquema instalado, y falla en cerrado.
+La regla deportiva de ocupación no cambia. Fuente y límites:
+[doc39 §30](39-competitive-history-deletion-guards.md#30-e6-d07d10-b1--prerrequisitos-y-respuestas-sin-conexión-operacional)
+y §30.7.
+**D07–D10 siguen sin integrar E6; A-H1 PENDING de implementación B3.**
+Auditoría independiente B1: **GO WITH CONDITIONS para commit LOCAL**. M1
+retira el prefijo no acreditado de la regex y añade contraprueba física;
+comprobación diferencial final pendiente. M2 mantiene la dependencia de
+ER_DUP_ENTRY en inglés (`lc_messages=en_US`), verificada sólo para MariaDB
+11.4.10; no se declara corregida por documentarla. M3 y los LOW permanecen
+con los límites de [doc39 §30.8](39-competitive-history-deletion-guards.md#308-b1--auditoría-independiente-corrección-m1-y-condiciones-de-cierre).
+M3 requiere corrección de fiabilidad separada antes de B4; B2–B5 necesitan
+autorización propia.
+El estado de B0 descrito debajo es histórico. Sin cambio de reglas deportivas,
+procedencia, N-1 A, DE-2, frontend o knowledge. LOCAL ONLY / NOT DEPLOYABLE.
+
 **Actualización local D07–D10-B0 (2026-11-24):** D01–D06 ya están integrados
 con E6 en el baseline `596a5aa`; los párrafos siguientes sobre `a2af5d9`
 conservan el diagnóstico histórico, no el estado ejecutable local. D07–D10
@@ -1156,8 +1183,9 @@ siguen sin integrar E6. El contrato y sus decisiones **DP-1…DP-8, APROBADAS
 PARA IMPLEMENTACIÓN LOCAL** el 2026-11-24 con las delimitaciones de doc39
 §29.9, se consolidan en
 [doc39 §29](39-competitive-history-deletion-guards.md#29-e6-d07-d10-b0--contrato-documental-y-decisiones-ratificadas).
-No hay autorización de implementación de B1–B5 ni nueva ejecución de pruebas;
-A-H1 sigue OPEN hasta implementar y verificar el gate de D07.
+En aquel bloque B0 no había autorización de implementación de B1–B5 ni nueva
+ejecución de pruebas; B1 se autorizó y ejecutó posteriormente como se registra
+arriba. A-H1 sigue OPEN hasta implementar y verificar el gate de D07.
 
 La decisión aprobada limita a D07 un gate temporal sobre cualquier genesis de Liga
 de sus categorías, usando `preparatory` bajo raíz E6: puede bloquear incluso
