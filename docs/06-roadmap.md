@@ -876,6 +876,20 @@ pruebas locales y ejecuciones de G4 en ambos entornos: `05-testing.md`.
 
 #### G0.3-B2.c — Procedencia y evidencia: esquema local c2
 
+**Gate local P-1, 2026-11-29:** política de privacidad de evidencias adoptada
+tras H2-1a, sobre `bf0a9ec0f8f4ce57b07e4991d5e1a710d563f4b0`.
+**P-1C auditado:** C-1/C-2/C-3 resueltos documentalmente; GO WITH CONDITIONS
+para commit local P-1 y C-4 cumplida. Cierre documental aceptado; pendiente
+exclusivamente del commit local del usuario (referencia y SHA en doc39 §31.1).
+**W2 BLOQUEADO**: falta autorizar, corregir y cualificar captura/extracción
+conforme a [doc39 §31](39-competitive-history-deletion-guards.md#31-p-1--privacidad-de-evidencias-y-control-previo-a-w2)
+y acreditar custodia/acceso de todo el perímetro histórico; procedimiento en doc05.
+**P-2 es el siguiente gate técnico**, no iniciado ni autorizado: incluye
+M-2/M-4 y requiere validación y GO independiente antes de W2.
+N1, N2 y N3 siguen OPEN;
+W2–W6 y B2–B5 no se autorizan. **LOCAL ONLY / NOT DEPLOYABLE.**
+Los registros B1/H-1 siguientes conservan su contexto histórico.
+
 **Actualización B1 local, 2026-11-26:** sobre
 `develop @ f72f43753c5b60531adb3a3595c99d5d53f775bd`, implementados los seis
 archivos permitidos de prerrequisitos Eloquent, excepción/adaptador y pruebas

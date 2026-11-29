@@ -7672,3 +7672,173 @@ inventario exacto, diff --check, referencias existentes, hashes, UTF-8 y LF.
 No hay cambio de PHP, tests, harnesses, E6, esquema ni comportamiento funcional.
 El árbol B1 continúa sin commit; el usuario hará el commit y la decisión de
 traspaso tras dejarlo limpio. LOCAL ONLY / NOT DEPLOYABLE.
+
+## P-1 — Custodia y generación de evidencias derivadas
+
+**2026-11-29. LOCAL ONLY / NOT DEPLOYABLE. W2 BLOQUEADO.** La política,
+clasificación, inventario contrastado y propuesta de corrección P-2 se
+centralizan en [doc39 §31](39-competitive-history-deletion-guards.md#31-p-1--privacidad-de-evidencias-y-control-previo-a-w2).
+Este procedimiento no certifica el extractor actual: no cumple la política.
+Los cierres de H-1/B1 y las auditorías H2-1/H2-1a conservan sus conclusiones.
+
+**P-1C, 2026-11-29:** C-1/C-2/C-3 corregidos documentalmente conforme a la
+auditoría independiente P-1 referenciada con su SHA-256 en doc39 §31.1.
+Revisión independiente diferencial P-1C completada y cierre documental aceptado;
+dictamen GO WITH CONDITIONS y C-4 cumplida mediante esta actualización, con
+referencia y SHA-256 en doc39 §31.1. P-1 sólo espera el commit local del usuario;
+P-2 no iniciado ni autorizado, con M-2/M-4 como condiciones técnicas pendientes.
+
+### Conservación de originales
+
+1. Identificar custodio, finalidad, revisores autorizados y ubicación externa
+   privada antes de capturar. Verificar permisos efectivos de toda la ruta,
+   grupo/ACL y montajes; para destinos nuevos usar 0700/0600 o protección
+   equivalente. No basta con comprobar que la ruta está fuera de Git.
+   Aplicar a cada conjunto C-1 de doc39: E6-C1.2-B, E6-M1-final, E6-C1.2-C,
+   E6-C1.2-C-M1, D07-D10-B1, H-1/H2 y material de traspaso D07–D10, incluidos
+   derivados históricos no conformes como nivel 1. Registrar el ZIP no
+   accesible y las copias desconocidas; no dar por acreditada custodia completa.
+2. Conservar bytes originales de stdout/stderr, códigos de salida, tiempos,
+   identidad de fuentes y manifiestos. Registrar la invocación mediante
+   metadatos permitidos, sin argv completo. La captura heredada puede contener
+   fixtures sensibles: se admite únicamente en este nivel 1 restringido para
+   ejecuciones expresamente autorizadas. No imprimir tails crudos en consola.
+3. Sellar con SHA-256, tamaño y procedencia; verificar antes/después de cada
+   lectura analítica. El sello de fuentes de ejecución y el hash del log
+   cumplen funciones distintas: ninguno sustituye al otro. No ejecutar ni
+   importar los scripts históricos para revisar sus resultados.
+4. No editar, sanear, sobrescribir ni borrar originales o derivados históricos.
+   No redistribuirlos sin autorización ni adjuntar logs/blobs a informes
+   públicos. Toda nueva derivación aplica minimización. El auditor autorizado consulta
+   el original sólo cuando sea necesario contrastar una omisión del derivado.
+5. Registrar revisión de acceso/retención al cierre de P-1, cada ola y H-2/B4,
+   con custodio y siguiente hito. Mantener originales mientras soporten la
+   auditoría/cualificación pendiente. No hay purga automática; eliminación,
+   traslado o cambios de permisos históricos requieren autorización separada.
+   Considerar privilegios y la posible vía Windows con el mismo UID señalada
+   por la auditoría, sin comprobación directa de su habilitación o uso;
+   0700/0600 no elimina el riesgo de procesos privilegiados o del propio UID.
+
+### Generación y aceptación de derivados
+
+1. Comprobar autorización del bloque y herramienta cualificada/sellada. Los
+   `extract-physical.py` H2 y `extract-final.py` H-1 actuales no sirven para
+   generar derivados conformes: copian objetos completos. P-2 es una propuesta,
+   no una herramienta disponible ni una autorización para ejecutar W2.
+2. Leer originales sin modificarlos; decodificar sólo en memoria y escribir
+   en destino nuevo. Aplicar listas de campos permitidos por formato a todas
+   las capas, incluidas strings JSON, SQL, errores y archivos embebidos.
+   No escribir una copia cruda intermedia. **M-2:** registro desconocido,
+   incompatible, malformado o error de parseo aborta el derivado completo con
+   salida no cero, sin publicar evidencia parcial como válida. No descartar y
+   continuar. Validar en temporal privado y publicar sólo mediante operación
+   atómica final, sin sobrescritura; eliminar el temporal nuevo al abortar.
+3. Excluir tokens de autenticación/sesión, CSRF, cookies, contraseñas/hashes,
+   identidad, argv, streams y
+   payloads/outcomes completos. Proyectar SQL sin literales y sólo parámetros
+   imprescindibles; conservar orden, error real y estado transaccional.
+   Versionar la proyección deportiva antes de calcular su digest. Un hash
+   ordinario de un secreto o de un snapshot completo no lo anonimiza.
+   **C-2:** `gmrs1` es evidencia técnica de integridad, distinta de esas
+   credenciales. Conservar su literal si es necesario para cotejar aportado
+   antes de la carrera frente a vigente bajo lock; preservar formato, algoritmo
+   y correlación entre procesos, y la igualdad/desigualdad exacta. No aplicar
+   redacciones que destruyan esa prueba. Un alias sólo cabe bajo las condiciones
+   de doc39 §31.3; no garantiza anonimato. Valorar otras huellas caso por caso,
+   sin extender una autorización general de publicación.
+4. Mantener run/scenario, roles requester/blocker/observer, conexión del worker,
+   transacciones y relaciones. Si se usan alias, mantener mapa por ejecución y
+   tipo en nivel 1; todos los enlaces repetidos usan el mismo alias. No
+   seudonimizar credenciales o tokens de autenticación/sesión: excluirlos.
+   Distinguirlos de `gmrs1` según C-2. No sustituir orden significativo por orden
+   de aliases. Incluir versión de esquema/política, hash y localizador de la
+   fuente, campos omitidos y hash del extractor.
+5. Cotejar P0/P1/P2/P3/P4 por separado según doc39: mismo predicado, cadencia,
+   orden y hechos. Conservar 1205/1213 reales, víctima, rollback/COMMIT/ACK y
+   resultado desconocido cuando corresponda. Comparar hechos, relaciones y
+   estados antes/después, además de conteos; no degradar una carrera física a
+   un resumen inverificable ni confundirla con un probe.
+   Conservar/cotejar exit code original, resumen PHPUnit (tests, assertions,
+   failures, errors, skipped), estado del run y `phpunit_status` por escenario.
+   Un extractor correcto no convierte un run fallido en PASS ni un estado
+   desconocido en éxito. Cuadrar por prefijo líneas originales = registros
+   proyectados + rechazados; exigir cero rechazados para aceptar (M-2).
+6. Comprobar ausencia de secretos en todos los artefactos nuevos mediante
+   análisis estructural y patrones, con centinelas sintéticos en la futura
+   cualificación del extractor. No depender sólo de una búsqueda textual:
+   gzip/base64, escapes JSON y SQL interpolado pueden ocultar valores.
+   Si falta un dato esencial, declarar evidencia insuficiente y restringir su
+   contraste al original; no inventar ni publicar el valor para completar el
+   informe. Fallo de minimización o suficiencia mantiene W2 bloqueado.
+   **C-3:** probar con centinelas sintéticos la vía actual argv Sanctum →
+   timeout de Symfony Process (40 s) → mensaje de excepción → stdout del
+   runner → cola de 16 líneas de `record.py`; también stderr y otras
+   excepciones con comando. La auditoría no observó Bearer en 112 colas de
+   ejecuciones correctas; no significa mitigación. P-2 debe impedir propagación
+   en capturas, excepciones y consola, con diagnósticos mínimos sin volcado de
+   mensajes/variables secretas. No reproducir un timeout real para demostrarlo.
+7. Verificar identidad de originales/fuentes y sellar derivados/manifiesto sin
+   circularidad. Compartir sólo los derivados revisados y para destinatario y
+   finalidad autorizados; los informes usan categorías/recuentos, nunca valores
+   sensibles. Preservar la distinción entre integridad y confidencialidad.
+
+### Inventario M-4 para evaluación P-2
+
+Rutas comprobadas por lectura estática bajo
+`/home/robert/galotxas-e6-audit/`, además de extractores y recorders de doc39:
+
+| Ubicación real | Función y observación para evaluar en P-2 |
+| --- | --- |
+| `H-1-monotonic-clock/evidence-final.py` | Sella fuentes, graba runs y empaqueta informes/manifiestos; escribe streams y puede imprimir sus colas. |
+| `H-1-monotonic-clock/monitor-final.py` | Lanza el recorder y sondea Docker; actualiza copias de logs de MariaDB y estados. |
+| `H-1-monotonic-clock/historical-final.py` | Orquesta casos históricos con monitorización, decodifica en memoria para resumir y actualiza progreso/logs. |
+| `H-2-monotonic-clock/H2-1/finalize.py` | Verifica fuentes/resultados y escribe informe, integridad y manifiesto; hay escrituras sin guard de existencia. |
+| `H-2-monotonic-clock/H2-1a/finalize.py` | Consume runs/derivados, genera `p2-triples.json`, cualificación e informe; sobrescribe salidas sin comprobar existencia. |
+| `H-2-monotonic-clock/H2-1a/review-privacy.py` | Inspecciona registros y derivados; escribe rutas/recuentos en `privacy-inventory.json`, sobrescribiéndolo si se reejecuta. |
+| `H-2-monotonic-clock/H2-1/run-probes.py`, `run-probes-v2.py` en la misma carpeta | Ejecutan matrices de probes, guardan invocaciones/streams/resultados y pueden imprimir stderr íntegro ante error de parseo. |
+| `H-2-monotonic-clock/H2-1a/run-probes.py`, `run-probes-final.py` en la misma carpeta | Variantes de matrices/driver sellado, con el mismo riesgo de stderr completo ante fallo. |
+
+Diez archivos comprobados; hashes y funciones registrados en P-1C. No se han
+ejecutado, importado ni modificado. P-2 evaluará cada herramienta/consumidor:
+una escritura observada no implica que todas deban corregirse o reejecutarse.
+Nunca regenerar artefactos históricos en el sitio. Los sucesores requieren
+destino exclusivo, ausencia de sobrescritura, permisos explícitos y pruebas de
+segunda invocación sin cambios; sellar código/intérprete/versión externos.
+
+La auditoría P-1C señala como limitaciones pendientes para P-2 la emisión
+histórica de fixtures, la vía Bearer por excepciones/colas y los grabadores
+que imprimen fragmentos extensos de stdout/stderr (H-1, D07 y E6). También
+señala que falta el grabador original `/tmp/galotxas-h1-evidence.py`: no se
+presume que una copia conservada acredite su identidad. P-2 deberá fijar
+consumidores, herramientas y versiones, minimizar con fallo cerrado y preservar
+resultados reales y evidencia física (M-2/M-4). Las herramientas históricas y
+versiones superadas siguen bajo prohibición de reejecución; si P-2 incorpora
+otros formatos, deberá inventariarlas antes. Ningún control técnico se resuelve aquí.
+
+### Verificación documental P-1
+
+Baseline: `develop @ bf0a9ec0f8f4ce57b07e4991d5e1a710d563f4b0`, índice
+vacío y árbol limpio al inicio. Se revisan fuentes/logs en lectura, se
+decodifican blobs en memoria y se persisten sólo agregados en el directorio
+externo P-1 de doc39. Se verifican hashes de las auditorías, manifiestos
+H-1/H2-1/H2-1a (1.503/1.960/2.244 entradas sin discrepancias), tres PHP H-1
+y ocho PHP B1 frente a sus sellos auditados. El hash `74e918df…` del registro
+histórico H-1 corresponde a `manifest.json`; `SHA256SUMS` es otro archivo.
+
+El cierre comprueba SHA/estado Git, índice vacío, inventario limitado a los
+cuatro docs autorizados, `git diff --check`, UTF-8/LF/sin espacios finales,
+rutas/enlaces, coherencia de gates y ausencia de valores sensibles en el
+texto nuevo. Se recalculan identidades de fuentes protegidas y evidencias
+históricas; no se alteran sus bytes ni permisos. Resultados detallados y
+hashes en `P-1/P-1-informe.md`, `verification.json` y `SHA256SUMS` externos.
+No se ejecutan tests, SQL, migraciones, Docker ni operaciones remotas.
+Esta verificación documental no sustituye la cualificación pendiente de P-2.
+
+**Verificación correctiva P-1C:** preservar ese informe/manifiesto P-1;
+guardar exclusivamente en `P-1/P-1C/` el baseline con cuatro docs ya
+modificados, diff diferencial, informe, SHA-256 de los cuatro docs finales y
+del informe, y verificaciones no sensibles. El inventario/sellos ampliados
+se distinguen de los 5.822 archivos comprobados originalmente por P-1.
+No se copian logs/payloads ni se ejecutan extractores, tests o SQL. Comprobar
+explícitamente C-1/C-2/C-3, condiciones M-2/M-4, índice vacío, fuentes y
+evidencias protegidas, referencias, privacidad del texto y UTF-8/LF.

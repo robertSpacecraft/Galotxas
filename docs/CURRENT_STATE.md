@@ -16,6 +16,23 @@ No debe contener secretos, credenciales, identificadores de infraestructura, rut
 
 ## Línea de trabajo actual
 
+**P-1C — revisión independiente diferencial completada (2026-11-29).**
+GO WITH CONDITIONS para commit local P-1; C-1/C-2/C-3 resueltos documentalmente
+y C-4 cumplida mediante esta actualización. Cierre documental aceptado;
+P-1 pendiente exclusivamente del commit local del usuario, todavía no realizado.
+Baseline `develop @ bf0a9ec0f8f4ce57b07e4991d5e1a710d563f4b0`, tras H2-1a.
+Hallazgos C-1/C-2/C-3 corregidos documentalmente: custodia histórica ampliada,
+`gmrs1` como evidencia de integridad y vía Bearer actual por timeout.
+**W2 BLOQUEADO** hasta autorizar/cualificar una captura y extracción mínima
+en P-2 (no iniciado ni autorizado), con M-2/M-4 y GO independiente, y acreditar
+custodia/acceso de todo el perímetro histórico. Controles técnicos pendientes;
+W2 no autorizado.
+Política, auditorías y controles en
+[doc39 §31](39-competitive-history-deletion-guards.md#31-p-1--privacidad-de-evidencias-y-control-previo-a-w2);
+procedimiento en [doc05](05-testing.md#p-1--custodia-y-generación-de-evidencias-derivadas).
+N1, N2 y N3 siguen OPEN. Sin autorización de W2–W6/B2–B5 ni despliegue.
+**LOCAL ONLY / NOT DEPLOYABLE.** Los cierres históricos siguientes se conservan.
+
 P1.D — backfill de masters legacy — está completado y cerrado canónicamente.
 P1.D.2 quedó cerrado hasta producción y P1.D.3 fue completado y aceptado
 mediante un canary APPLY real, estrictamente acotado a una referencia de
