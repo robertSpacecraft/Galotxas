@@ -16,12 +16,44 @@ No debe contener secretos, credenciales, identificadores de infraestructura, rut
 
 ## Línea de trabajo actual
 
+**A0-RG-O1-C — CIERRE SINTÉTICO AUDITADO CON CONDICIONES (2026-12-04).**
+Auditoría independiente en la raíz externa relativa P-2:
+`qualification/A0-RG-O1-C-review/A0-RG-O1-C-auditoria-independiente-20261204.md`;
+SHA-256 `0a2307bd4eb7369c40dce8090596b4dbcc66df687cb67e403d30ebd9e4abfc25`.
+Dictámenes A (B-1 y H-1–H-4), B (cierre sintético), C (commit del usuario) y
+D (recomendación de smoke futuro): GO WITH CONDITIONS; E (matriz completa):
+NO-GO. A0-RG-O1-C-F aplica el cierre documental y verifica las fuentes
+auditadas sin cambiarlas ni repetir pruebas. Commit local pendiente del
+usuario; sin checkpoint limpio de traspaso ni cualificación operacional.
+
+Código final: 80/80 PASS sintéticos en namespace privado, orden normal e
+inverso exacto. Suite final del host: **73 PASS, 5 errores y 2 fallos, exit 1**;
+no está en PASS. Siete casos se detienen en preflight por atribución `/proc`
+incompleta, antes de crear recursos. `exclusion` pasa también en el host.
+O1C-M1 conserva sin acreditar en host las propiedades de los siete casos,
+incluido el acoplamiento de `test_13/56/57` a `inheritance`. O1C-M2 exige
+acreditar el camino positivo real de namespace con un `--preflight-only`
+autorizado en el host antes de autorizar el smoke; `test_73` no discrimina
+la causa del 78. Control operacional sin cambios; Docker real NOT_RUN.
+Resultados, alcance de ambos MEDIUM y condiciones en
+[testing O1-C](05-testing.md#a0-rg-o1-c--corrección-del-controlador);
+frontera y recuperación en [doc13 §25](13-docker-environment-isolation.md#25-a0-rg-o1-c--controlador-y-candidato-a-smoke-exclusion).
+Solo `exclusion`/`docker` es candidato al primer smoke, con autorización
+expresa de escritura persistente real. `inheritance`, `supervisor-kill`,
+`survivors`, `tty` y `recovery` siguen sin autorización operacional; la
+atribución completa del host permanece pendiente. Docker activo continúa
+prohibido. A0-R detenido y HIGH-1 abierto: reanudar exige las cualificaciones
+pendientes y los contratos A0-R2/A0-RG-Q, que no se inician. P2-1a,
+P2-2–P2-4, W2–W6 y B2–B5 siguen bloqueados según sus dependencias.
+**LOCAL ONLY / NOT DEPLOYABLE.**
+
 **A0-RG y A0-RG-C — CIERRE SINTÉTICO AUDITADO (2026-12-03).** Las auditorías
 independientes de implementación y diferencial acreditan RGA-H1 a H4 y el
 cierre de RGI-M1/M2/M3 en su alcance sintético. A0-RG-F incorpora las cuatro
-notas documentales de RGC-L5; no cambia código ni repite pruebas. GO para
-commit local por el usuario, todavía pendiente; sin despliegue ni checkpoint
-commiteado de traspaso.
+notas documentales de RGC-L5; no cambia código ni repite pruebas. El gate
+está incorporado al baseline `8e95e3e` del 2026-12-04, sin despliegue. Los
+cambios posteriores del controlador O1-C no están commiteados ni constituyen
+un checkpoint limpio de traspaso.
 
 Recibos auditados: 54 casos únicos ejecutados en orden normal e inverso,
 ambos con exit 0, sin fallos, errores ni omisiones; 19 comprobaciones del

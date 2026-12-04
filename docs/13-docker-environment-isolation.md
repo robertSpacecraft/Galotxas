@@ -274,8 +274,8 @@ La revalidación del 30 de julio de 2026 cumplió estos criterios. Una red centi
 
 ## 24. A0-RG — Control local del stack de tests
 
-**2026-12-03. A0-RG y A0-RG-C: cierre sintético auditado; commit local por el
-usuario pendiente, sin despliegue. LOCAL ONLY / NOT DEPLOYABLE.** Las
+**A0-RG y A0-RG-C: cierre sintético auditado (2026-12-03), incorporado al
+baseline `8e95e3e` (2026-12-04), sin despliegue. LOCAL ONLY / NOT DEPLOYABLE.** Las
 auditorías independientes de implementación y diferencial, referenciadas con
 SHA-256 en [testing](05-testing.md#auditorías-del-cierre-sintético), acreditan
 el alcance sintético. A0-RG-F incorpora sus cuatro notas documentales, sin
@@ -438,5 +438,187 @@ Son 54 casos únicos ejecutados dos veces, no 108 casos distintos; no se repiten
 en A0-RG-F. RGC-L1 a RGC-L4 permanecen como limitaciones aceptadas del alcance
 sintético, sin corrección, detalladas en [testing](05-testing.md#limitaciones-conocidas-aceptadas-del-cierre-sintético).
 RGC-L5 queda atendido mediante las cuatro notas de registro anteriores. El
-checkpoint commiteado y limpio depende todavía del usuario; el cierre no
-habilita producción, despliegues ni las fases bloqueadas.
+controlador posterior tiene su propio estado de implementación y revisión (§25).
+El cierre del gate no habilita producción, despliegues ni las fases bloqueadas.
+
+## 25. A0-RG-O1-C — Controlador y candidato a smoke `exclusion`
+
+**2026-12-04. Implementación sintética auditada y cerrada con condiciones;
+cualificación operacional pendiente. Docker activo continúa prohibido.
+LOCAL ONLY / NOT DEPLOYABLE.** La auditoría independiente O1-C, referenciada
+con ruta relativa y SHA completo en [testing](05-testing.md#auditoría-independiente-o1-c-y-cierre-documental-o1-c-f),
+acepta B-1 y H-1 a H-4 dentro de su frontera declarada. Condiciona el positivo
+real de H-4 a O1C-M2; no acredita la matriz Docker. O1-C-F actualiza solo
+documentación e integridad y conserva íntegros los dos Python auditados.
+El controlador
+`backend/docker/qualify-test-stack-gate.py` prepara seis contratos cerrados:
+`exclusion`, `inheritance`, `supervisor-kill`, `survivors`, `tty` y `recovery`.
+Solo `exclusion` con cliente `docker` puede superar la política operacional
+de esta versión; los otros casos devuelven `2/SCENARIO_NOT_QUALIFIED` cuando
+sus comprobaciones anteriores son concluyentes. No hay flag para habilitarlos.
+La costura Python de fixtures permite probarlos sintéticamente; no autoriza
+su uso operacional. Resultados y limitaciones en
+[testing O1-C](05-testing.md#a0-rg-o1-c--corrección-del-controlador).
+
+El controlador carga el gate original por ruta y SHA. Reutiliza `main` con
+`repository=fixture` para el cuerpo inocuo, `verify`, `phase`, `finish`,
+`inventory`, `inspect`, `reconcile`, identidad PID y `Control.acquire`.
+No modifica el gate ni invoca runner/helper/guard ordinarios. No implementa
+otro flock ni otra máquina de estados. El baseline TTY usa `Control.acquire`
+fuera de `main` y sigue pendiente de cualificación real.
+
+### Frontera de procesos y preflight por escenario
+
+Antes de operaciones del gate/daemon, la CLI compara los namespaces PID y
+usuario, boot, distribución y mapa UID locales con una referencia obtenida
+por el servicio Windows WSL: ejecutable fijo
+`/mnt/c/Windows/System32/wsl.exe`, distribución fija `Ubuntu`, programa fijo
+de solo lectura. Esa referencia se obtiene fuera del namespace evaluado;
+no se deduce de PID1 local ni de la longitud de NSpid. Referencia inaccesible,
+desajuste o fallo produce `78/OPERATIONAL_NAMESPACE_UNVERIFIED`. No hay
+override operacional por argumentos o entorno. La confianza se limita al
+WSL/Windows instalado y su distribución Ubuntu; no protege frente al mismo
+UID modificando código o un administrador Windows hostil. Otra distribución
+requiere una decisión de código y revisión separadas. Tampoco cubre la
+evasión deliberada por el mismo UID mediante montajes `bind` de un lanzador
+falso o datos falsos sobre `/proc` (O1C-L3). La protección frente a entrar
+accidentalmente en un namespace privado no es una frontera contra ese actor.
+
+Para `inheritance`, `supervisor-kill` y `recovery`, el preflight adquiere con
+`Control` original un lock privado nuevo fuera del repositorio y del control
+operacional. Ejecuta `holders` original y valida la OFD/fdinfo y generación
+propia. Una atribución parcial, permiso denegado o lectura inconcluyente
+produce `2/PROC_ATTRIBUTION_INCOMPLETE` antes de preparar cuerpos o crear
+contenedores. Se registra la observación técnica, sin argumentos ni entorno
+de procesos. La inspección de un gate libre no acredita esta capacidad.
+La sonda privada se cierra y retira; no cambia estado operacional.
+
+`exclusion` comprueba gate terminal, lock libre al admitir, namespace Docker
+vacío y ventana cooperativa. No necesita atribuir todos los fd del host:
+durante la contención la información incompleta se conserva como observación,
+sin convertirla en ausencia de titulares. TTY y supervivientes tampoco se
+habilitan operacionalmente por carecer de este requisito adicional.
+
+Limitaciones conocidas de la auditoría:
+
+- **O1C-M1:** en el host, `test_13/56/57` no llegan a verificar exclusividad
+  de identificadores/sobrescritura, fallo de limpieza ni fallo parcial porque
+  el rig usa `inheritance` por defecto. Son propiedades independientes de la
+  atribución global, pero quedan sin acreditar aquí. Junto a los cuatro
+  casos que sí requieren `/proc` completo mantienen el resultado de host en
+  **73 PASS, 2 FAIL, 5 ERROR, exit 1**, sin reclasificar los siete. No bloquea
+  el commit ni el candidato `exclusion`; no habilita casos con contenedores.
+- **O1C-M2:** falta evidencia positiva de `operational_namespace()` real
+  completando la comparación local en el host. `test_73` no discrimina entre
+  desajuste detectado e interop/referencia inaccesible: ambos devuelven 78 y
+  fallan cerrado. El positivo es condición previa al smoke, no una garantía
+  ya acreditada. Un dato de referencia aislado no sustituye esa comparación.
+
+Además, `SCENARIO_NOT_QUALIFIED` se evalúa al final del preflight (O1C-L2),
+después de lecturas del daemon, `image save`, inspección real del gate y la
+sonda privada para los casos PROC. El rechazo no demuestra ausencia de
+efectos previos. Los cinco casos no autorizados no deben invocarse para
+comprobar su rechazo contra el entorno operacional.
+
+La selección Docker ambiental (`DOCKER_HOST`, `DOCKER_CONTEXT`, configuración
+o TLS alternativos) se rechaza como ambigua. El contexto activo y su endpoint
+se consultan sin `--host` ni `DOCKER_HOST`; después se conecta explícitamente
+al endpoint autorizado y se coteja el ID real de Engine/Linux. Un contexto
+con otro nombre sobre el mismo daemon no aporta aislamiento.
+
+Cada ejecución repite autorización vigente, fuentes, herramientas, gate,
+inventario original, censo de IDs, colisiones y prueba estática de imagen.
+La guarda de creación repite las condiciones relevantes. Los recursos propios
+requieren ID ausente del baseline, recibo CID o barrera adjunta, nonce, caso,
+nombre exacto, imagen y daemon. El timestamp del daemon se conserva inmutable
+en el recibo; no se compara con el reloj del host para autorizar retirada.
+
+### Retirada, interrupción y terminal
+
+El cuerpo es el único propietario de la limpieza normal. Registra inicio y
+resultado. El observador envía TERM solo a generaciones propias, espera el
+fin del cuerpo y comprueba ausencia de supervisor y OFD retenida antes de
+asumir una retirada no iniciada. No repite una limpieza fallida o incierta;
+solo puede verificar ausencia por inventario. Los casos con omisión deliberada
+o supervisor muerto usan una única tentativa del observador, registrada.
+Si quedan clientes o recursos, falla cerrado y conserva evidencia pendiente.
+No hay limpieza global, `down` ni eliminación por coincidencia de nombre.
+
+Los supervisores no TTY tienen sesión/grupo separados del observador. El
+controlador atiende INT/TERM y registra las señales recibidas durante la
+recuperación sin abandonar su recibo. SIGKILL no admite cleanup automático:
+la recuperación futura exige generaciones/IDs propios y hechos verificables.
+Un fallo original no se convierte en éxito por una retirada posterior.
+
+En TTY se capturan atributos en la pty antes del fork. Tras la operación se
+comparan antes de restaurar, se restaura y se comprueba por separado la
+restauración. Una alteración intencionada produce
+`1/TERMINAL_CHANGED_BY_CLIENT` incluso si la restauración tiene éxito.
+La pty conserva sesión, grupo foreground y los tres descriptores del cuerpo;
+esto sigue siendo evidencia local con cliente doble, no TTY Docker real.
+
+### Condiciones de una autorización posterior
+
+El smoke propuesto no crea contenedores: admisiones inocuas, contendientes
+runner/helper `75/75` sin lanzamientos y admisiones posteriores `0/0`.
+Sí usa el estado real del gate: crearía o sustituiría `state.json` mediante
+las transiciones originales y lo dejaría COMPLETED de la última sesión
+`helper`. Cambiarían los tiempos del directorio de control. Ese resultado no
+se borra ni equivale a una ejecución ordinaria de PHPUnit (O1C-L7).
+Requiere cumplir las condiciones de la auditoría, checkpoint del usuario
+limpio y autorización corta ligada a HEAD/fuentes/contexto/daemon/raíz e
+imagen, con `cases=["exclusion"]`. La escritura persistente real requiere
+aceptación expresa; el GO de cierre sintético o commit no la autoriza.
+
+Antes de autorizar el smoke, deberá superar **en el host, fuera de un
+namespace privado**, un `--preflight-only` específico para `exclusion` y
+cliente `docker`, autorizado separadamente. No se lo considera no destructivo
+solo por el nombre del argumento. Primero deben revisarse la ruta efectiva
+del código auditado, sus hashes, argumentos, destinos y efectos previstos.
+La lectura estática distingue estas operaciones:
+
+- `main` valida namespace, autorización y repositorio; `Probe` repite las
+  comprobaciones de entorno. La rama `--preflight-only` crea un journal y
+  llama a `Probe.preflight`; no llama a `execute` ni a las admisiones.
+- El preflight consulta contexto/endpoint/daemon, inventario/censo e imagen
+  (`image inspect/save`, con consumo de memoria); activa subreaper en su
+  proceso. Escribe recibos en una raíz nueva y privada de artefactos.
+- `inspect` del gate abre el control existente y puede retener temporalmente
+  su flock durante el inventario, causando 75 a otro cooperante. Esa ruta
+  no llama a `enter`, `phase`, `finish` o `reconcile`, ni crea el control o
+  escribe `state.json`. Para `exclusion` tampoco ejecuta la sonda PROC.
+
+Esta lectura estática no acredita por sí sola el camino positivo o los
+efectos observados en el host. La comprobación futura debe conservar
+metadatos de control antes/después, journal y resultado, verificar que no
+hubo escrituras persistentes inesperadas y demostrar la comparación positiva
+completa de la referencia WSL con los hechos locales. Debe obtener exit 0,
+con identidad de daemon/contexto/endpoint e imagen aprobadas, gate compatible
+sin `.next`, censo inicial conservado y frontera externa verificable. Un 78
+o cualquier otra salida no cero es NO-GO; no se reintenta automáticamente.
+
+El stack habitual deberá estar parado y no habrá otra actividad Docker
+durante la ventana; este bloque no lo detiene ni modifica para lograrlo.
+Tras revisar la evidencia del preflight, solo una autorización expresa
+posterior permitirá el smoke y sus escrituras reales. `--execute` repetirá
+el preflight completo; un resultado anterior no autoriza hechos nuevos.
+La recuperación de su sesión propia solo puede usar `inspect/reconcile`
+originales con permiso explícito, sin borrar archivos de estado. El estado
+incierto de una admisión posterior puede terminar en RECOVERY_PENDING y
+requerir revisión manual (O1C-L5). Ninguna de estas operaciones se ejecuta en
+O1-C-F. La matriz completa mantiene **NO-GO** y los cinco escenarios restantes
+siguen sin autorización operacional.
+
+La receta restante está preparada: imagen local por ID y prueba de archivos,
+sin pull/build, mounts, puertos, credenciales, backend o DB; red `none`,
+usuario sin privilegios, rootfs RO y límites de memoria/CPU/PID. La duración
+de 20 s no está acreditada para latencias reales de inventario/terminación;
+el arranque aislado mínimo y formatos/auxiliares reales siguen pendientes.
+Esos riesgos mantienen todos los casos con contenedores en NO-GO.
+
+flock solo excluye cooperantes del mismo control WSL. El censo es un centinela
+de IDs, no exclusión de Windows, otras WSL/API o cambios en datos ajenos.
+Una frontera externa no verificable, un recurso desconocido nuevo o cualquier
+cambio de censo obliga a parar; si se necesita exclusividad del daemon debe
+usarse uno separado. A0-R permanece detenido, HIGH-1 abierto, y no se autorizan
+A0-R2, A0-RG-Q, P2-1a, P2-2–P2-4, W2–W6 ni B2–B5.

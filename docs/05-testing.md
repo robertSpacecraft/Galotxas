@@ -7850,8 +7850,8 @@ evidencias protegidas, referencias, privacidad del texto y UTF-8/LF.
 
 ## A0-RG — Protección local del runner
 
-**2026-12-03. A0-RG y A0-RG-C: cierre como implementación sintética auditada;
-commit local por el usuario pendiente, sin despliegue. LOCAL ONLY / NOT
+**A0-RG y A0-RG-C: cierre como implementación sintética auditada (2026-12-03),
+incorporado al baseline `8e95e3e` (2026-12-04), sin despliegue. LOCAL ONLY / NOT
 DEPLOYABLE.** A0-R permanece detenido. A0-RG-Q y el contrato A0-R2 siguen
 pendientes; HIGH-1 permanece abierto y P2-2, W2–W6 y B2–B5 bloqueados.
 
@@ -7871,8 +7871,9 @@ y preservación de RGA-H1 a H4. Su GO WITH CONDITIONS permite el cierre
 sintético y un commit local posterior por el usuario: A0-RG-F aplica las
 cuatro notas de A0-RG-review §14.B.4, recogidas por la diferencial en §9 y
 §13.B.1 (RGC-L5). No se repiten pruebas en este cierre documental. El
-checkpoint limpio y commiteado continúa pendiente del usuario; no hay GO
-operacional ni autorización para reanudar A0-R.
+gate está incorporado al baseline citado. El controlador posterior mantiene
+su propio ciclo de revisión y checkpoint; no hay GO operacional ni autorización
+para reanudar A0-R.
 
 El runner requiere `/usr/bin/python3` con biblioteca estándar y **`/usr/bin/bash`**:
 el gate hace exec de esa ruta absoluta, no del primer bash de PATH. La
@@ -8040,3 +8041,167 @@ compartan Docker Desktop. 0700/0600 no restringe root/Docker. Deben cualificarse
 aún el CLI real (herencia de FD y auxiliares), TTY Docker y regresión ordinaria
 antes de depender operacionalmente de esta implementación. No hay GO de
 A0-R, cierre de HIGH-1 ni evidencia física de carreras por estas pruebas.
+
+## A0-RG-O1-C — Corrección del controlador
+
+**2026-12-04. LOCAL ONLY / NOT DEPLOYABLE. Sin Docker activo autorizado.**
+Los archivos `backend/docker/qualify-test-stack-gate.py` y
+`backend/docker/test-qualify-test-stack-gate.py` conservan seis contratos y
+la integración con el gate real. Son herramientas locales de cualificación;
+no sustituyen al runner ni acreditan ejecución Docker, Compose o PHPUnit.
+La receta y frontera se detallan en [doc13 §25](13-docker-environment-isolation.md#25-a0-rg-o1-c--controlador-y-candidato-a-smoke-exclusion).
+
+La auditoría independiente O1-I-r2 de 2026-12-04, SHA-256
+`08dcc4eba60a6a5e09d0d441359cda57b5df92f6dfa532d998d31e329ac639cf`,
+detectó atribución tardía de procesos (B-1), doble limpieza (H-1), comparación
+TTY después de restaurar (H-2), test dependiente de HEAD fijo (H-3) y ausencia
+de frontera de namespace (H-4). El diseño O1-D sigue siendo diseño, con los
+seis escenarios Docker NOT_RUN.
+
+Correcciones locales:
+
+- B-1: sonda privada con `Control.acquire`, `holders` y fdinfo originales
+  antes de cualquier creación Docker en herencia, supervisor-kill y recovery.
+  Atribución incompleta produce `2/PROC_ATTRIBUTION_INCOMPLETE`. `exclusion`
+  no exige esa capacidad global; conserva las observaciones incompletas.
+- H-1: el cuerpo posee la limpieza normal. El observador espera cuerpo y
+  liberación de OFD antes de cualquier transferencia; no reintenta una
+  tentativa fallida. ID completo y recibo siguen siendo obligatorios.
+- H-2: captura de termios antes del fork, comparación antes de restaurar y
+  comprobación independiente después. La mutación deliberada se detecta.
+- H-3: `test_58` aplica la política a un snapshot deliberadamente sucio con
+  HEAD obtenido en ese momento; también comprueba fuente por digest. No
+  depende de que el checkout real siga sin commit. Las pruebas de Git/HOME
+  ejercitan sus fronteras específicas, sin atribuirles rechazos de namespace.
+- H-4: referencia externa fija del servicio Windows WSL para Ubuntu; fallo o
+  desajuste devuelve 78. Los fixtures privados solo se inyectan por API de
+  pruebas; la CLI operacional carece de bypass de namespace, home o daemon.
+- Contexto consultado sin override de host y Engine cotejado por ID/endpoint;
+  selección Docker ambiental ambigua rechazada. La retirada no depende de
+  comparar relojes host/daemon. INT/TERM del observador tienen recuperación
+  acotada y los cuerpos no TTY usan sesión separada.
+
+Las pruebas usan `/usr/bin/python3 -I -B`, stdlib, gate original y primitivas
+kernel/pty reales en fixtures nuevos. Solo Docker/daemon se sustituyen. La
+preparación de datos de los tests de política no es un preflight ni permiso
+de admisión; `Probe.execute` siempre repite el preflight. Se conservan los
+63 identificadores originales y se añaden 17 comprobaciones. Los negativos
+exigen categoría, fase y código propios; un rechazo anterior por otra causa
+no cuenta como PASS del negativo pretendido.
+
+Antecedente O1-I-r2: el primer intento sobre host tuvo cuatro errores de
+atribución con 46 casos. La fuente final anterior de 63 casos solo se probó
+en namespace privado en ambos órdenes; no se presentó una repetición host
+final válida. Ese antecedente no es el resultado de O1-C.
+
+Único candidato a primera autorización posterior: `exclusion`, cliente
+`docker`, sin contenedores. El resto de escenarios permanece bloqueado por
+política operacional, incluso si su modelo sintético pasa. Herencia,
+supervisor-kill y recovery requieren además completar la atribución real
+del host. Duración real de 20 s, arranque mínimo, CLI/plugins/auxiliares,
+formatos Compose y baseline TTY fuera de `main` siguen pendientes.
+
+Las ejecuciones sintéticas no abren/adquieren el lock operacional ni usan
+su estado: comparan sus metadatos antes/después, sin restaurarlo. No se
+realiza inventario Docker real en este bloque. A0-R continúa detenido,
+HIGH-1 abierto, A0-R2 y A0-RG-Q sin iniciar; P2-1a, P2-2–P2-4, W2–W6 y
+B2–B5 siguen sin autorización. El cierre sintético auditado permite el commit
+local por el usuario tras verificar fuentes y documentación; no autoriza
+smoke, cualificación operacional ni despliegue.
+
+### Auditoría independiente O1-C y cierre documental O1-C-F
+
+Informe de 2026-12-04 en la raíz externa relativa P-2:
+`qualification/A0-RG-O1-C-review/A0-RG-O1-C-auditoria-independiente-20261204.md`;
+SHA-256 `0a2307bd4eb7369c40dce8090596b4dbcc66df687cb67e403d30ebd9e4abfc25`.
+Sin BLOCKER ni HIGH nuevos. Dictámenes de su §13:
+
+| Dictamen | Alcance | Resultado |
+| --- | --- | --- |
+| A | B-1 y H-1 a H-4 | GO WITH CONDITIONS; corregidos en la frontera declarada, positivo real de H-4 pendiente |
+| B | Cierre de implementación sintética | GO WITH CONDITIONS; se admite el host en exit 1 sin reclasificar casos |
+| C | Commit local del usuario | GO WITH CONDITIONS; fuentes idénticas a las auditadas y actualización documental mínima |
+| D | Smoke futuro `exclusion`/`docker` | GO WITH CONDITIONS como recomendación; requiere autorización posterior del usuario |
+| E | Matriz completa de seis escenarios | NO-GO |
+
+O1-C queda cerrado como implementación sintética auditada con condiciones.
+O1-C-F cumple el registro documental y verifica integridad, sin modificar los
+dos Python ni ejecutar pruebas adicionales. Los recibos siguientes pertenecen
+a O1-C; no son nuevas ejecuciones de O1-C-F. Docker real sigue **NOT_RUN**.
+
+Limitaciones MEDIUM conocidas, aceptadas para el cierre sintético y el commit,
+sin atribuirles corrección de código:
+
+- **O1C-M1:** `test_13`, `test_56` y `test_57` acoplan propiedades que no
+  requieren atribución global al caso por defecto `inheritance` del rig. En
+  este host se rechazan antes por `/proc`, por lo que la suite no termina con
+  exit 0 y esas propiedades no quedan acreditadas aquí. Los otros cuatro
+  casos rechazados sí requieren esa capacidad. No bloquea el commit ni el
+  candidato `exclusion`; mantiene el NO-GO de los casos con contenedores.
+- **O1C-M2:** el camino positivo real de `operational_namespace()` no está
+  acreditado por una prueba o recibo que complete la comparación local en el
+  host. `test_73` obtiene 78 tanto ante desajuste como ante una referencia
+  inaccesible; no discrimina su causa. La referencia externa es válida frente
+  al namespace privado accidental en la configuración WSL declarada, pero
+  la viabilidad positiva debe verificarse mediante un `--preflight-only`
+  autorizado y exitoso en el host antes de autorizar `exclusion`.
+
+La evaluación de `SCENARIO_NOT_QUALIFIED` es tardía (O1C-L2): ocurre después
+de consultas reales al daemon, `image save`, inspección del gate y, para los
+casos PROC, la sonda privada. Un caso prohibido no equivale a una invocación
+sin efectos. Tampoco se presupone que `--preflight-only` sea no destructivo
+por su nombre: deben revisarse primero ruta efectiva, hashes, destino y
+efectos previstos, y comprobarse después los efectos reales con autorización
+específica. Procedimiento y frontera en doc13 §25. No se ejecuta en O1-C-F.
+
+### Resultados O1-C sobre código final
+
+| Vista y orden | Casos | PASS | Fallos | Errores | Omitidos | Exit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Namespace privado, normal | 80 | 80 | 0 | 0 | 0 | 0 |
+| Namespace privado, inverso exacto | 80 | 80 | 0 | 0 | 0 | 0 |
+| Procesos del host, normal | 80 | 73 | 2 | 5 | 0 | 1 |
+
+Las tres ejecuciones usan los mismos hashes finales del controlador y suite,
+conservados en sus recibos. **La suite del host no está en PASS.** Sus errores
+son `test_13`, `test_39`, `test_40`, `test_41` y `test_44`; los fallos son
+`test_56` y `test_57`. Los siete se detienen por
+`2/PROC_ATTRIBUTION_INCOMPLETE` en PREFLIGHT, sin preparar recursos ni ejecutar
+la creación. Los dos últimos pretendían comprobar otros errores de limpieza:
+al no llegar a su causa exacta siguen FAIL, sin alterar sus expectativas.
+`test_64` registra aparte el NO-GO nativo anterior a crear; no sustituye esos
+siete resultados. `exclusion` pasa en ambas vistas. Los escenarios Docker
+siguen NOT_RUN y la atribución global del host no está acreditada.
+
+Propiedades no acreditadas por esas pruebas en la vista host:
+
+| Prueba | Propiedad que no llega a comprobar |
+| --- | --- |
+| `test_13_unique_identifiers_and_no_overwrite` | Nonces exclusivos y rechazo de sobrescritura de artefactos |
+| `test_39_gate_real_inheritance_docker` | Herencia y cierre del cliente Docker doble bajo el gate real |
+| `test_40_gate_real_inheritance_compose` | Herencia del cliente Compose doble bajo el gate real |
+| `test_41_gate_real_sigkill_and_surviving_container` | Terminación abrupta, cliente reteniendo OFD y supervivencia del recurso modelado |
+| `test_44_gate_real_reconcile_safety` | Inspección y reconciliación seguras de la sesión del escenario |
+| `test_56_cleanup_failure_keeps_incomplete` | Fallo de retirada que conserva INCOMPLETE y RECOVERY_PENDING |
+| `test_57_partial_cleanup_does_not_convert_failure_to_success` | Retirada parcial que conserva el fallo original |
+
+Las mismas fuentes sí pasan estas propiedades en el namespace privado, con
+daemon doble. Ese resultado no reemplaza la evidencia host ausente ni
+acredita Docker real. La atribución completa del host sigue siendo requisito
+para `inheritance`, `supervisor-kill` y `recovery`; no para `exclusion`.
+
+La pasada de desarrollo previa tuvo 77 casos y un fallo en `test_67`: una
+pty ya cerrada ocasionaba RECOVERY_PENDING y ocultaba el diagnóstico de
+mutación. Se corrigió la espera de un hijo ya cerrado; una repetición dirigida
+pasó cuatro casos y después se hicieron las tres suites anteriores. Ese
+fallo de desarrollo permanece registrado; no es una pasada de cualificación.
+
+Evidencias independientes y nuevas en la raíz externa relativa P-2
+`qualification/A0-RG-O1-C/`: inventario previo, baseline, recibos
+`private-normal`, `private-reverse`, `host`, matriz con los intentos de
+desarrollo, hashes de fuentes, integridad, informe y manifiesto. No se
+sobrescriben los bundles O1-I-r2 ni su auditoría. Los metadatos del control
+operacional permanecen idénticos en las tres vistas; no se infiere de ello
+quiescencia Docker ni exclusión Windows/otras WSL. La auditoría independiente
+citada admite el cierre sintético con estos siete resultados sin PASS y las
+condiciones O1C-M1/M2. No se declara cierre operacional ni se autoriza el smoke.
