@@ -270,3 +270,173 @@ DOCKER-ENVIRONMENT-ISOLATION-1 queda aceptado cuando:
 - no quedan recursos o informes temporales.
 
 La revalidación del 30 de julio de 2026 cumplió estos criterios. Una red centinela temporal sin volumen ni datos permaneció presente después del cleanup E2E y se eliminó después de verificar la no destrucción.
+
+
+## 24. A0-RG — Control local del stack de tests
+
+**2026-12-03. A0-RG y A0-RG-C: cierre sintético auditado; commit local por el
+usuario pendiente, sin despliegue. LOCAL ONLY / NOT DEPLOYABLE.** Las
+auditorías independientes de implementación y diferencial, referenciadas con
+SHA-256 en [testing](05-testing.md#auditorías-del-cierre-sintético), acreditan
+el alcance sintético. A0-RG-F incorpora sus cuatro notas documentales, sin
+cambios funcionales ni nuevas pruebas. No hay cualificación operacional:
+Docker real y PHPUnit siguen NOT_RUN para este bloque. A0-R sigue detenido,
+A0-RG-Q y el contrato A0-R2 pendientes; HIGH-1 abierto y P2-2, W2–W6 y
+B2–B5 bloqueados.
+
+El protocolo añade exclusión a los puntos de entrada de §4 y §15. Antes de
+registrar traps destructivos o llamar Compose, run-tests.sh entra en
+`test-stack-gate.py` mediante `/usr/bin/python3 -I -B`. El gate abre
+`$HOME/.local/state/galotxas-test-stack-control/stack.lock` sin truncarlo y
+adquiere flock exclusivo no bloqueante. HOME se contrasta con passwd para
+el UID efectivo; no se acepta otro HOME ni XDG_STATE_HOME como sustitución.
+La ruta debe ser canónica, privada y local Linux; se rechazan symlinks,
+ancestros modificables por terceros, enlaces múltiples y archivos/modos
+incompatibles. Se usa openat encadenado y se coteja pathname/FD tras adquirir.
+
+**Nota RGI-L5 — remedio de configuración:** si `$HOME/.local` o
+`$HOME/.local/state` permiten escritura de grupo (por ejemplo con umask 002),
+se rechazan con 73/DIRECTORY_UNSAFE aunque el grupo sea privado. El propietario
+debe revisar modos, titularidad y ACL y obtener autorización para retirar la
+escritura de terceros en los ancestros; el directorio de control exige 0700
+y sus archivos 0600. El gate no hace chmod/chown correctivos. Si un componente
+del home es symlink, la cadena tampoco está admitida: hay que acordar con el
+administrador un home canónico registrado en passwd y una cadena sin enlaces,
+o dejar la integración bloqueada. Cambiar solo HOME/XDG, seguir los enlaces
+o relajar el guard no es un remedio. A0-RG-F no cambia permisos ni home alguno.
+
+**Nota RGI-L6 — intérprete:** se requiere `/usr/bin/bash`, ruta absoluta del
+exec del gate. Tener bash en otra ruta de PATH no satisface esa dependencia.
+El alcance auditado es Linux/WSL con `/usr/bin/python3` y `/usr/bin/bash`
+disponibles; otros sistemas o layouts requieren provisión/cualificación
+separada, sin fallback ni garantía de portabilidad adicional.
+
+El estado mutable (`state.json`, temporal `state.json.next`) vive junto al
+lock, fuera del repositorio y de la custodia P-2. Escritura bajo lock con
+reemplazo atómico y fsync de archivo/directorio; esquema y vocabulario cerrados.
+Los archivos nuevos usan 0600 y el directorio 0700. No se modifica la propiedad
+ni los permisos de archivos existentes; el lock nunca se elimina/reemplaza.
+
+El proceso admitido hace exec de Bash: conserva PID/starttime, pgid, sid y los
+tres descriptores estándar. No hay setsid/setpgid, transferencia de terminal
+ni supervisor que duplique Ctrl-C. Bash es el supervisor persistido y su
+cliente foreground conserva la OFD de bloqueo, incluso si muere Bash por
+SIGKILL. Los clientes de inspección internos también reciben el FD mediante
+pass_fds explícito. No se llama LOCK_UN; se cierra cada copia al terminar.
+La terminación del cliente no acredita la desaparición de contenedores.
+
+A0-RG-C (RGI-M1) restaura inmediatamente antes de exec las disposiciones
+SIG_DFL de SIGPIPE/SIGXFSZ y SIGXFZ si está definida: CPython las ignora al
+arrancar y execve no las restaura por sí solo. No cambia SIGINT/SIGTERM ni las
+disposiciones en las rutas inspect/reconcile/verify. Se observa SigIgn después
+del exec, además de conservar las regresiones de TTY, grupos y bloqueo.
+
+safe-compose-down.sh valida sus tres argumentos antes del gate (64 si faltan).
+Solo su rama exacta `test` adquiere/reutiliza el lock: e2e mantiene la política
+anterior. La invocación anidada necesita FD de archivo regular 0600, dev/inode
+correctos, registro kernel FLOCK WRITE de esa OFD en fdinfo, sesión activa y
+supervisor vivo de la misma generación. No llama flock sobre el heredado ni
+acepta un booleano de entorno. Reapertura, FD cerrado, otro inodo o sesión
+falsa rechazan. No se añade un subcomando down desprotegido.
+
+**Nota RGI-L7 — tabla frente a código:** la tabla siguiente describe el flujo
+ordinario esperado y la persistencia bajo lock, no una lista exhaustiva de
+predecesores impuesta por el código. `phase` admite cualquier origen ACTIVE
+(ACQUIRED/RUNNING/CLEANING), incluidas repeticiones RUNNING → RUNNING o
+CLEANING → CLEANING; no exige la adyacencia estricta sugerida por las filas.
+Mantiene la validación de capacidad y el requisito de titular runner para
+RUNNING. Además, pasar a ORPHANED sustituye el motivo previo por OWNER_LOST:
+result/cleanup se conservan, pero puede perderse el diagnóstico anterior.
+Ambas limitaciones siguen presentes; esta nota no es una corrección de código.
+
+Flujo ordinario esperado:
+
+| Origen | Condición / operación autorizada | Destino y retorno |
+| --- | --- | --- |
+| Ausente / IDLE / COMPLETED | Lock adquirido, propietario previo terminado, inventario conocido sin cualificados ni ordinarios activos | ACQUIRED antes de ejecutar el cuerpo |
+| ACQUIRED | Guard ordinario válido, antes del down inicial | CLEANING |
+| CLEANING | Cleanup inicial correcto y runner titular | RUNNING antes del run original |
+| RUNNING | Entrada al cleanup final con capacidad válida | CLEANING |
+| ACQUIRED / RUNNING / CLEANING | Cleanup cero e inventario independiente vacío, incluso con resultado de interrupción | COMPLETED, conservando el resultado del cuerpo; INTERRUPTED para 129/130/143 |
+| Cualquier sesión activa | Cleanup fallido o recursos restantes, con independencia del resultado del cuerpo | INCOMPLETE; no aceptación implícita |
+| Activo / INCOMPLETE / ERROR | Nueva admisión observa supervisor perdido | ORPHANED y 76; sin cleanup |
+| Sesión activa | No puede observarse el estado de recursos al finalizar | ERROR y fallo no cero |
+| No terminal ordinario / ausencia / COMPLETED | reconcile exclusivo, sin supervisor, atribución suficiente y sin recursos activos/cualificados | IDLE; solo reconciliación de estado |
+| Desconocido/incompatible | Validación de esquema, capacidad o rutas falla | Rechazo 73/78, sin sobrescribirlo |
+
+Un fallo de guard previo a cualquier limpieza termina con su código y sin
+down. Un down inicial parcialmente fallido deja INCOMPLETE y no se repite
+por EXIT. Cleanup final fallido convierte 0 a 1 y conserva r si ya era no
+cero; los campos result/cleanup/reason distinguen procedencia. Un cierre que
+no pueda comprobarse después de r=0 no se presenta como PASS.
+
+RGI-M2 separa resultado del cuerpo, cleanup, inventario y estado persistente:
+un COMPLETED con result=130 y reason=INTERRUPTED no es PHPUnit PASS. Permite
+la siguiente admisión ordinaria sin reconcile cuando ya se acreditó cierre
+seguro; la nueva admisión inventaría otra vez. Un exit cero del cleanup no
+basta. Inventario desconocido produce ERROR, recursos restantes o cleanup
+fallido producen INCOMPLETE y siguen requiriendo recuperación verificada.
+El helper directo que comunica un cleanup no cero mantiene su política
+conservadora (RGI-L3); no se amplía recuperación cualificada ni inspect/reconcile.
+
+La admisión inventaría contenedores, redes y volúmenes mediante propiedades
+permitidas; no lee logs, env, credenciales ni cmdline. Los recursos deben
+atribuirse por proyecto y nombres coherentes. Recurso ordinario vivo,
+cualificado (incluso detenido) o identidad dudosa rechazan con 76. Un modo o
+proyecto desconocido en el JSON persistente se rechaza con 78. El namespace
+cualificado reservado solo se detecta para bloquear; no existe launcher ni
+contrato del override/preflight implementado.
+
+`inspect` y `reconcile`, comandos y códigos están descritos en
+[testing A0-RG](05-testing.md#a0-rg--protección-local-del-runner).
+inspect es no mutante sobre archivos/estado/Docker: sondea una OFD independiente
+y, si está libre, conserva el lock durante la observación para evitar una
+instantánea IDLE incoherente; si está ocupado no espera. No es la verificación
+de una capacidad heredada. Su listado de titulares mediante /proc puede ser parcial
+por permisos y lo declara con holder_attribution_complete. PID+starttime+boot
+identifican al supervisor; comm sirve solo para identificar posibles clientes
+Docker, no prueba ausencia de otros. La salida es una instantánea temporal,
+no una garantía global ni autorización para limpiar.
+
+**Nota RGI-L8 — efecto sobre otras admisiones:** cuando el lock estaba libre,
+inspect lo retiene durante hasta tres inventarios de 20 s cada uno (hasta
+60 s). Puede causar 75/LOCK_BUSY en un runner concurrente aunque no haya una
+suite activa. Con un titular que está persistiendo, puede observar un
+ATOMIC_PENDING transitorio bajo lock ocupado; no equivale por sí solo a
+corrupción permanente. No se debe borrar estado/lock para evitar ese rechazo.
+El comportamiento se registra y no se modifica.
+
+La recuperación ordinaria segura consiste en inspeccionar, resolver fuera del
+gate cualquier recurso pendiente mediante intervención expresamente autorizada
+por ID y volver a reconcile. Este comando no detiene ni elimina recursos:
+los ordinarios detenidos atribuidos pueden dejarse para el siguiente cleanup
+normal, tras pasar a IDLE; cualquier resto cualificado bloquea. Un `.next`
+residual se trata bajo lock y con hechos de propietario/recursos completos;
+un estado desconocido sin predecesor verificable no se reconstruye por intuición.
+Nunca se propone rm de lock/estado ni recuperación por antigüedad.
+
+La comprobación de exclusión no puede proteger entradas no cooperativas.
+Antes de cada sesión cualificada se deberá acreditar quiescencia de main,
+otros checkouts sin gate, otros UID, Docker manual/API, Windows y otras WSL
+que compartan daemon. No es un lock global de Docker Desktop ni una barrera
+contra root o el mismo UID. Su éxito sintético no cualifica el montaje real,
+el cierre normal de productores ni P4. El cierre sintético ya auditado no
+sustituye la cualificación del CLI real ni la regresión del runner autorizado
+antes del uso operacional. El guard cualificado pertenece a A0-RG-Q, condicionado
+al contrato posterior A0-R2; compose-isolation-guard.sh permanece intacto.
+
+A0-RG-C corrige además RGI-M3: RG08/RG27 conservan sus casos, pero usan homes
+y estados temporales privados, incluidos ausente, válido, INCOMPLETE y corrupto.
+La validación de ruta/permisos y la primitiva kernel son las productivas; la
+inyección de passwd/home queda en el shim de pruebas, sin nuevos overrides
+CLI/env. La suite se repite en secuencias distintas y no modifica el estado
+operacional del usuario. A0-RG-C cuenta con auditoría diferencial favorable
+para ese alcance sintético; Docker real continúa NOT_RUN y A0-R permanece detenido.
+La regresión correctiva pasa 54 casos en orden normal y 54 en inverso, sin
+omisiones; las 19 comprobaciones del guard se repiten con su doble de Compose.
+Son 54 casos únicos ejecutados dos veces, no 108 casos distintos; no se repiten
+en A0-RG-F. RGC-L1 a RGC-L4 permanecen como limitaciones aceptadas del alcance
+sintético, sin corrección, detalladas en [testing](05-testing.md#limitaciones-conocidas-aceptadas-del-cierre-sintético).
+RGC-L5 queda atendido mediante las cuatro notas de registro anteriores. El
+checkpoint commiteado y limpio depende todavía del usuario; el cierre no
+habilita producción, despliegues ni las fases bloqueadas.

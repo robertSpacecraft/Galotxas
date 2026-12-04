@@ -1182,7 +1182,11 @@ La validación inicial de 6C terminó con un incidente operativo: un `docker com
 
 Tests backend y E2E usan redes propias, base propia y `tmpfs`, sin volumen Docker. Ninguna configuración conserva `container_name`. `compose-isolation-guard.sh` valida la configuración resuelta y los recursos etiquetados; `safe-compose-down.sh` es la única ruta automática de limpieza; los runners pasan siempre proyecto y archivo explícitos.
 
-La regresión automática de guardas completa 11 comprobaciones:
+La versión de baseline anterior a A0-RG contiene **17 comprobaciones**
+(2 positivas, 13 negativas y 2 estáticas). A0-RG conserva esas 17, exige código
+y diagnóstico exactos en las negativas y añade dos negativas del modo `test`
+ya existente: **19 comprobaciones** en la versión actual. No se implementa
+un modo cualificado del guard. La regresión:
 
 - acepta las configuraciones resueltas de backend test y E2E;
 - rechaza el proyecto `galotxas` durante E2E;
@@ -7842,3 +7846,197 @@ se distinguen de los 5.822 archivos comprobados originalmente por P-1.
 No se copian logs/payloads ni se ejecutan extractores, tests o SQL. Comprobar
 explícitamente C-1/C-2/C-3, condiciones M-2/M-4, índice vacío, fuentes y
 evidencias protegidas, referencias, privacidad del texto y UTF-8/LF.
+
+
+## A0-RG — Protección local del runner
+
+**2026-12-03. A0-RG y A0-RG-C: cierre como implementación sintética auditada;
+commit local por el usuario pendiente, sin despliegue. LOCAL ONLY / NOT
+DEPLOYABLE.** A0-R permanece detenido. A0-RG-Q y el contrato A0-R2 siguen
+pendientes; HIGH-1 permanece abierto y P2-2, W2–W6 y B2–B5 bloqueados.
+
+### Auditorías del cierre sintético
+
+Referencias en la raíz externa P-2, sin copiar ni modificar los informes:
+
+- Auditoría independiente de implementación A0-RG:
+  `qualification/A0-RG-review/A0-RG-auditoria-independiente-20261203.md`;
+  SHA-256 `68db81761204d35dc9bfae5770fded8aa58a36ae32dfc2c6d4d2449edf54e4d6`.
+- Auditoría independiente diferencial A0-RG-C:
+  `qualification/A0-RG-C-review/A0-RG-C-auditoria-independiente-20261203.md`;
+  SHA-256 `4e10edd66290bdad7e34d48fe740847b533e51b63957b61a8de5774ffae7c3e8`.
+
+La diferencial confirma RGI-M1/M2/M3 resueltos, sin BLOCKER/HIGH/MEDIUM nuevos,
+y preservación de RGA-H1 a H4. Su GO WITH CONDITIONS permite el cierre
+sintético y un commit local posterior por el usuario: A0-RG-F aplica las
+cuatro notas de A0-RG-review §14.B.4, recogidas por la diferencial en §9 y
+§13.B.1 (RGC-L5). No se repiten pruebas en este cierre documental. El
+checkpoint limpio y commiteado continúa pendiente del usuario; no hay GO
+operacional ni autorización para reanudar A0-R.
+
+El runner requiere `/usr/bin/python3` con biblioteca estándar y **`/usr/bin/bash`**:
+el gate hace exec de esa ruta absoluta, no del primer bash de PATH. La
+portabilidad acreditada se limita al entorno Linux/WSL auditado con esos
+intérpretes y primitivas; no se garantiza otro layout o sistema operativo.
+Si falta `/usr/bin/bash` o no es ejecutable, el cuerpo no arranca; se requiere
+provisión y cualificación del entorno, no un fallback implícito (RGI-L6).
+También requiere Linux con
+`flock(2)` y `fdinfo` verificable. Toda invocación usa `-I -B`; no se consulta
+PYTHONPATH/sitecustomize ni se genera bytecode. La ruta de control es
+`$HOME/.local/state/galotxas-test-stack-control/`: HOME debe coincidir con
+`getpwuid(geteuid()).pw_dir`, ser absoluto/canónico y pertenecer al usuario.
+XDG_STATE_HOME no la cambia. Apertura por descriptores de directorio,
+O_NOFOLLOW, modos privados y comprobación dev/inode tras adquirir el lock;
+no se reparan permisos preexistentes ni se borra `stack.lock`.
+
+`bash backend/scripts/run-tests.sh [argumentos]` conserva argumentos, stdio,
+TTY, selección, build y protocolos deportivos. El gate adquiere antes del
+trap y de cualquier Compose; exec conserva PID y grupo de primer plano.
+Los clientes Docker heredan la descripción bloqueada. El helper `test`
+independiente adquiere el mismo lock; el anidado verifica su OFD en
+`/proc/self/fdinfo`, sesión vigente y generación del supervisor, sin llamar
+flock sobre el FD heredado. Variables de entorno solo transportan punteros,
+no autorización. La rama e2e del helper y compose-isolation-guard.sh conservan
+su política y comportamiento.
+
+A0-RG-C corrige RGI-M1: inmediatamente antes de exec se restaura SIG_DFL para
+SIGPIPE y SIGXFSZ (también SIGXFZ si existe), que CPython ignora al arrancar.
+No se cambian SIGINT/SIGTERM, traps, grupo, terminal ni FD heredado. Las otras
+operaciones del gate no cambian sus disposiciones; los inventarios lanzados
+con subprocess ya usan su restauración predeterminada. Se comprueba SigIgn
+real después del exec en Bash y en el cliente doble previo a arrancar Python.
+
+El bloqueo del cliente no prueba el cierre del contenedor. Antes de admitir
+se observan contenedores, redes y volúmenes mediante proyecciones sin logs,
+credenciales, entorno ni argv. Un recurso cualificado, una atribución dudosa,
+un ordinario activo o un estado no terminal impiden comenzar. Los residuos
+ordinarios detenidos y correctamente atribuidos pueden reconciliarse sin
+borrarlos; el siguiente cleanup ordinario sigue pasando por el guard.
+`reconcile` nunca ejecuta down/stop/rm ni recupera automáticamente cualificados.
+
+Operaciones desde la raíz, solo cuando esté autorizado inspeccionar el Docker
+local que utiliza el operador:
+
+```bash
+/usr/bin/python3 -I -B backend/docker/test-stack-gate.py inspect
+/usr/bin/python3 -I -B backend/docker/test-stack-gate.py reconcile
+```
+
+`inspect` no crea directorios/archivos ni modifica estado o recursos Docker.
+Sondea el lock sobre una OFD independiente: si está libre lo conserva durante
+la observación para obtener una instantánea coherente, y lo cierra al terminar;
+si está ocupado no espera. No altera archivos ni recursos Docker. La lista de titulares es orientativa si
+/proc restringe procesos del mismo UID: `holder_attribution_complete=false`
+impide interpretar cero clientes identificados como ausencia de clientes.
+El hecho kernel de lock ocupado sigue siendo independiente de esa lista.
+La salida es una observación temporal, no autorización de limpieza.
+**Nota RGI-L8:** si inspect encuentra el lock libre, lo retiene durante hasta
+tres consultas de inventario de 20 s cada una (hasta 60 s). Una admisión
+concurrente puede devolver 75/LOCK_BUSY aunque no haya runner ejecutándose.
+Con un titular que persiste estado, inspect puede observar ATOMIC_PENDING
+transitorio mientras el lock está ocupado; no prueba corrupción permanente
+ni autoriza borrar estado/lock. Este comportamiento no se modifica en A0-RG-F.
+
+`reconcile` adquiere exclusivamente el lock, verifica esquema, supervisor con
+PID/starttime/boot y recursos. Solo pasa a IDLE con hechos suficientes; puede
+retirar un `.next` propio no comprometido tras las comprobaciones pertinentes.
+Estado incompatible o atribución insuficiente permanecen rechazados. No se
+recupera borrando estado/lock: identificar el problema con inspect, obtener
+intervención autorizada por IDs si subsisten recursos, y repetir reconcile
+cuando hayan cesado los productores. Un estado corrupto sin predecesor
+verificable requiere revisión y autorización específica, no una eliminación
+manual propuesta como atajo.
+
+Códigos del gate: 64 uso; 70 error interno acotado; 73 ruta/archivo/control no
+conforme; 75 LOCK_BUSY antes de cualquier llamada Docker; 76 observación
+incompleta o recuperación necesaria; 78 capacidad/esquema/transición inválida.
+Se imprime categoría y fase, sin traceback. El mismo número devuelto por el
+hijo conserva su procedencia en el estado (`result`, `cleanup`, `reason`).
+Daemon inaccesible produce 76; antes el fallo aparecía desde el guard.
+
+Se preserva r no cero del cuerpo aunque falle cleanup; cleanup fallido con
+r=0 produce 1. Un fallo de protección después de un r=0 impide PASS. El
+cleanup inicial fallido no se reintenta automáticamente desde EXIT: queda
+INCOMPLETE y requiere reconcile. El guard rechazado antes de limpiar no
+provoca down. Un BACKEND_TEST_COMPOSE_PROJECT_NAME explícitamente vacío se
+rechaza con 1/PROJECT_INVALID; ausente conserva galotxas-test. INT/TERM/HUP
+conservan 130/143/129. Desde A0-RG-C (RGI-M2), el resultado del cuerpo no decide
+por sí solo el cierre: cleanup cero e inventario independiente vacío permiten
+COMPLETED con result original y reason=INTERRUPTED. La siguiente admisión
+ordinaria vuelve a observar recursos, sin exigir reconcile por esa interrupción.
+Cleanup fallido o recursos presentes mantienen INCOMPLETE; observación no
+verificable mantiene ERROR. Cleanup cero solo no acredita ausencia. Esto no
+convierte una cancelación en éxito de PHPUnit ni recupera estados cualificados.
+El helper directo que no acredita un cleanup cero permanece cerrado (RGI-L3,
+fuera de estas correcciones). Bash espera al cliente foreground antes de
+ejecutar su trap, sin reenviar por duplicado señales del terminal.
+SIGKILL deja estado no terminal y el cliente conserva el lock mientras viva.
+
+Pruebas del gate (no invocan Docker real ni PHPUnit):
+
+```text
+/usr/bin/python3 -I -B backend/docker/test-test-stack-gate.py --work-root <directorio-efímero-privado-autorizado>
+```
+
+La prueba exige un destino autorizado ya existente. Genera copias/dobles y
+fixtures exclusivamente efímeros y los retira al terminar. Las rutas alternativas
+son inyección interna de la API de pruebas; la CLI productiva no ofrece flags
+ni variables para cambiar o desactivar el lock. Los dobles comprueban orden y
+causa exacta, OFD heredada y rechazo cruzado, incluyendo dos runners normales,
+helpers directos/anidados y titulares cualificados simulados. Las pruebas pty
+incluyen tcsetattr, stdin/stdout/stderr, TOSTOP, Ctrl-C y comparación sintética
+con el flujo baseline. SIGKILL conserva el lock del cliente sobreviviente;
+la reconciliación exige nuevas observaciones.
+
+Resultados de implementación: matriz sintética y kernel/pty local, con causas
+exactas y controles positivos. A0-RG-C conserva los 48 métodos originales y
+añade pruebas M1/M2. RGI-M3 cambia RG08/RG27 a fixtures privados independientes
+con estado ausente, válido, INCOMPLETE y corrupto: ejercitan effective_home,
+openat, permisos y flock/fdinfo reales mediante inyección de dependencias solo
+de pruebas. No abren ni adquieren el lock operacional del usuario, y no borran
+ni restauran su state.json. La suite se ejecuta en orden normal e inverso;
+los identificadores históricos de los dos métodos se conservan. La CLI del
+gate sigue sin permitir otra ruta o desactivar el bloqueo.
+La verificación A0-RG-C completa 54 pruebas en cada orden (normal e inverso),
+con exit 0, cero fallos/errores/omisiones y estado operacional sin cambios.
+Las 17 comprobaciones originales del guard más dos nuevas se prueban con un
+doble de Compose (19); no equivalen a su ejecución con el cliente real.
+RG11/RG26 (contrato cualificado), RG20 (matriz A0-R2), RG28/RG30 (Docker real)
+y RG29 (regresión PHPUnit) permanecen NOT_RUN en sus alcances completos.
+Las entregas externas A0-RG y A0-RG-C son independientes y conservan sus propios
+inventarios; A0-RG-C registra el delta, resultados y retornos de ambas secuencias.
+La auditoría diferencial ya acredita esas correcciones en alcance sintético;
+no valida operación real. Docker real y PHPUnit siguen NOT_RUN para esta
+cualificación; los resultados históricos de otras suites no los sustituyen.
+
+### Limitaciones conocidas aceptadas del cierre sintético
+
+RGC-L1 a RGC-L4 permanecen sin corrección funcional:
+
+- **RGC-L1:** la restauración incondicional a SIG_DFL diverge del baseline si
+  el invocador ya ignoraba SIGPIPE; CPython no permite reconstruir esa
+  disposición previa. Se acepta esta desviación en el alcance auditado.
+- **RGC-L2:** antes de armar el cleanup, el campo cleanup=0 puede significar
+  «no ejecutado», no «ejecutado correctamente». En esa ruta la readmisión
+  depende de los inventarios final y de admisión; no hay prueba nueva de esa
+  interrupción temprana. No se presenta el campo cero como prueba suficiente.
+- **RGC-L3:** con interrupción y recursos restantes, INCOMPLETE puede conservar
+  reason=INTERRUPTED, ocultando RESOURCES_REMAIN. Estado y rechazo 76 son
+  correctos, pero esa precedencia diagnóstica y su aserción siguen pendientes.
+- **RGC-L4:** RG08/RG27 validan fixtures, no la cadena del home operacional
+  real; esta se comprobará en RG29 autorizado. Los nombres históricos
+  RG08_real_HOME, RG27_real_control_location y RG06_then_record_incomplete se
+  conservan y no describen literalmente todos los alcances/estados actuales.
+
+RGC-L5 se atiende documentalmente en A0-RG-F: remedio de permisos/symlinks y
+tabla frente a código en [doc13 §24](13-docker-environment-isolation.md#24-a0-rg--control-local-del-stack-de-tests),
+dependencia de Bash y efecto de inspect en esta sección y doc13. No implica
+corregir funcionalmente RGI-L7/L8 ni los demás LOW pendientes de integración.
+
+La protección es cooperativa y local al usuario, máquina y distribución.
+Antes de cada uso cualificado habrá que excluir runners de otras ramas o
+checkouts aún sin gate, Compose manual, otros UID, Windows y otras WSL que
+compartan Docker Desktop. 0700/0600 no restringe root/Docker. Deben cualificarse
+aún el CLI real (herencia de FD y auxiliares), TTY Docker y regresión ordinaria
+antes de depender operacionalmente de esta implementación. No hay GO de
+A0-R, cierre de HIGH-1 ni evidencia física de carreras por estas pruebas.

@@ -16,6 +16,31 @@ No debe contener secretos, credenciales, identificadores de infraestructura, rut
 
 ## Línea de trabajo actual
 
+**A0-RG y A0-RG-C — CIERRE SINTÉTICO AUDITADO (2026-12-03).** Las auditorías
+independientes de implementación y diferencial acreditan RGA-H1 a H4 y el
+cierre de RGI-M1/M2/M3 en su alcance sintético. A0-RG-F incorpora las cuatro
+notas documentales de RGC-L5; no cambia código ni repite pruebas. GO para
+commit local por el usuario, todavía pendiente; sin despliegue ni checkpoint
+commiteado de traspaso.
+
+Recibos auditados: 54 casos únicos ejecutados en orden normal e inverso,
+ambos con exit 0, sin fallos, errores ni omisiones; 19 comprobaciones del
+guard con doble de Compose. Son pruebas sintéticas y de kernel/pty local:
+Docker real y PHPUnit permanecen NOT_RUN para esta cualificación.
+RGC-L1 a L4 se aceptan como limitaciones conocidas del cierre sintético y
+siguen pendientes; no se presentan como corregidos. Auditorías con sus SHA,
+notas de permisos/symlinks, dependencia `/usr/bin/bash`, tabla frente a código
+y retención de lock por inspect, en
+[testing A0-RG](05-testing.md#auditorías-del-cierre-sintético).
+Contrato, códigos y recuperación:
+[doc13 §24](13-docker-environment-isolation.md#24-a0-rg--control-local-del-stack-de-tests)
+El guard Compose sigue intacto. NO-GO operacional: A0-R continúa detenido;
+A0-RG-Q y el contrato A0-R2 siguen pendientes y requieren encargos propios.
+HIGH-1 permanece abierto; P2-2–P2-4, W2–W6 y B2–B5 siguen bloqueados.
+P2-1a no se inicia. El cierre sintético no sustituye las verificaciones con
+Docker autorizado ni habilita fases posteriores.
+**LOCAL ONLY / NOT DEPLOYABLE.**
+
 **P-1C — revisión independiente diferencial completada (2026-11-29).**
 GO WITH CONDITIONS para commit local P-1; C-1/C-2/C-3 resueltos documentalmente
 y C-4 cumplida mediante esta actualización. Cierre documental aceptado;

@@ -12,11 +12,44 @@ if [[ -z "${MODE}" || -z "${PROJECT_NAME}" || -z "${COMPOSE_FILE}" ]]; then
   exit 64
 fi
 
+if [[ "${MODE}" == "test" ]]; then
+  GATE="${SCRIPT_DIR}/test-stack-gate.py"
+  if [[ ! ${GALOTXAS_TEST_STACK_FD+x} ]]; then
+    exec /usr/bin/python3 -I -B "${GATE}" enter helper -- "$@"
+  fi
+  gate_role="$(/usr/bin/python3 -I -B "${GATE}" verify helper)"
+
+  finish_direct_helper() {
+    local status=$?
+    local gate_status=0
+    trap - EXIT
+    if [[ "${gate_role}" == "OWNER" ]]; then
+      if /usr/bin/python3 -I -B "${GATE}" finish "${status}" "${status}"; then
+        :
+      else
+        gate_status=$?
+        if [[ ${status} -eq 0 ]]; then
+          status=${gate_status}
+        fi
+      fi
+    fi
+    exit "${status}"
+  }
+  trap finish_direct_helper EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  trap 'exit 129' HUP
+fi
+
 "${SCRIPT_DIR}/compose-isolation-guard.sh" \
   verify \
   "${MODE}" \
   "${PROJECT_NAME}" \
   "${COMPOSE_FILE}"
+
+if [[ "${MODE}" == "test" ]]; then
+  /usr/bin/python3 -I -B "${GATE}" phase CLEANING
+fi
 
 docker compose \
   --project-name "${PROJECT_NAME}" \
