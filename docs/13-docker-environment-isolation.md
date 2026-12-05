@@ -443,13 +443,15 @@ El cierre del gate no habilita producción, despliegues ni las fases bloqueadas.
 
 ## 25. A0-RG-O1-C — Controlador y candidato a smoke `exclusion`
 
-**2026-12-04. Implementación sintética auditada y cerrada con condiciones;
-cualificación operacional pendiente. Docker activo continúa prohibido.
+**2026-12-04. Estado histórico: implementación sintética auditada y cerrada
+con condiciones; cualificación operacional pendiente. Docker activo continúa prohibido.
 LOCAL ONLY / NOT DEPLOYABLE.** La auditoría independiente O1-C, referenciada
 con ruta relativa y SHA completo en [testing](05-testing.md#auditoría-independiente-o1-c-y-cierre-documental-o1-c-f),
 acepta B-1 y H-1 a H-4 dentro de su frontera declarada. Condiciona el positivo
 real de H-4 a O1C-M2; no acredita la matriz Docker. O1-C-F actualiza solo
 documentación e integridad y conserva íntegros los dos Python auditados.
+El cierre operacional posterior, limitado a `exclusion/docker` con fuentes
+S1, se registra en §26 y no amplía las garantías de este cierre sintético.
 El controlador
 `backend/docker/qualify-test-stack-gate.py` prepara seis contratos cerrados:
 `exclusion`, `inheritance`, `supervisor-kill`, `survivors`, `tty` y `recovery`.
@@ -628,10 +630,11 @@ A0-R2, A0-RG-Q, P2-1a, P2-2–P2-4, W2–W6 ni B2–B5.
 **2026-12-05. S1-C + M1 implementados y auditados favorablemente.
 LOCAL ONLY / NOT DEPLOYABLE.** H1–H3 y S1CR-M1 resueltos según las auditorías
 referenciadas en [testing](05-testing.md#auditorías-independientes-y-cierre-s1-f).
-S1-F atiende documentalmente S1M1R-D1. Commit local pendiente del usuario;
-cualificación operacional pendiente. El smoke `exclusion` sigue **NOT_RUN** y
-la matriz completa **NO-GO**. A0-R permanece detenido y HIGH-1 abierto.
-No se crea autorización temporal ni se reserva ventana.
+S1-F atendió documentalmente S1M1R-D1; la implementación está commiteada en
+`2c695ee`. El smoke posterior `exclusion/docker` obtuvo **GO WITH CONDITIONS —
+PASS operacional limitado**, con el alcance descrito al final de esta sección.
+La matriz completa sigue **NO-GO**. A0-R permanece detenido y HIGH-1 abierto.
+El cierre documental no crea autorización temporal ni reserva ventana.
 
 La revisión S1-R identificó tres defectos: el identificador de sesión se
 adoptaba desde un `inspect` sin cotejar propietario; la comparación previa
@@ -758,11 +761,40 @@ una suite completa satisfactoria. `inheritance`, `supervisor-kill`, `survivors`,
 `exclusion/docker`, sin autorización de SIGKILL operacional. Resultados y
 alcance en [testing S1-C](05-testing.md#a0-rg-o1-s1-c--aislamiento-de-sesiones-y-supervisión).
 
-El preflight histórico terminó con exit 0 y READY_SNAPSHOT_ONLY sobre una
-versión anterior. Sus recibos se conservan y no cualifican los hashes actuales.
-Tras el commit del usuario y con árbol limpio, un nuevo preflight requiere un
-encargo propio, autorización nueva ligada a ese HEAD y a los hashes actuales,
-y ventana confirmada. No se reutiliza el JSON anterior. Debe volver a obtener
-exit 0 y cuatro eventos con final READY_SNAPSHOT_ONLY, sin recursos ni estado
-operacional creados. Valorar después el smoke requiere un encargo separado.
-Las auditorías y el cierre documental no autorizan esas ejecuciones.
+El preflight histórico con fuentes anteriores no cualificaba el código S1.
+Tras el commit del usuario y con árbol limpio se completaron un preflight
+actualizado y el smoke separado descrito abajo, con encargos, autorizaciones
+y ventanas propios. Sus evidencias no se confunden con los recibos históricos.
+Cualquier ejecución futura requiere un encargo y autorización nuevos ligados
+a HEAD, hashes e identidades vigentes, además de ventana confirmada; no se
+reutilizan los JSON previos. Las auditorías y el cierre documental no otorgan
+esa autorización.
+
+### S1 — Cierre operacional limitado de `exclusion/docker`
+
+El primer smoke manual real obtuvo **GO WITH CONDITIONS — PASS operacional
+limitado al escenario `exclusion/docker`**. La ejecución satisfactoria, sus
+fuentes exactas, el informe de revisión con SHA-256 y las evidencias se
+registran en [testing S1](05-testing.md#a0-rg-o1-s1--smoke-operacional-limitado).
+El cumplimiento de O1C-M2 para este caso, según la ruta revisada, se documenta
+allí con el preflight S1-P1 y el evento 4 del preflight de `--execute`.
+Se acredita el recorrido normal de admisión, exclusión y admisiones
+posteriores, con estado persistente final `COMPLETED/helper`, conservado en
+disco. La evaluación final `IDLE` y la ausencia observada de supervisor y
+bloqueo residual no autorizan borrar ni restaurar ese estado.
+
+El censo conserva IDs de contenedores y redes; los volúmenes solo se comparan
+por nombre, sin verificar contenido ni identidad inmutable. La atribución
+parcial de `/proc` y la falta de stderr individual de contendientes siguen
+limitando la observabilidad. No se acredita exclusividad global ni se dispone
+de auditoría completa del daemon. Recuperación, señales, interrupciones y
+fallos del journal permanecen sin cualificación operacional; sus garantías sintéticas no se
+convierten en acreditación real por este PASS.
+
+`inheritance`, `supervisor-kill`, `survivors`, `tty` y `recovery` siguen
+**NOT_RUN/NO-GO**. No hay cualificación completa del gate ni del runner, ni
+autorización para repetir el smoke, ejecutar la matriz o reanudar A0-R y las
+fases bloqueadas. S1-DOC se limitó a actualizar documentación para revisión
+independiente; durante su ejecución y auditoría no se crearon commits ni se
+alteraron fuentes o estado operacional.
+**LOCAL ONLY / NOT DEPLOYABLE.**

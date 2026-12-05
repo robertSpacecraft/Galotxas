@@ -8210,11 +8210,13 @@ condiciones O1C-M1/M2. No se declara cierre operacional ni se autoriza el smoke.
 
 **2026-12-05. S1-C + M1: IMPLEMENTACIÓN SINTÉTICA AUDITADA FAVORABLEMENTE.
 LOCAL ONLY / NOT DEPLOYABLE.** H1–H3 y S1CR-M1 resueltos según las auditorías
-independientes citadas abajo. S1-F atiende documentalmente S1M1R-D1, sin cambiar
-código ni repetir pruebas. Commit local pendiente del usuario; cualificación
-operacional pendiente. Smoke `exclusion` **NOT_RUN**, matriz completa **NO-GO**,
-A0-R detenido y HIGH-1 abierto. Este cierre no ejecuta Docker, Compose,
-controlador, gate, preflight, smoke, reconcile, PHPUnit ni SQL.
+independientes citadas abajo. S1-F atendió documentalmente S1M1R-D1, sin cambiar
+código ni repetir pruebas. En aquel cierre sintético, el commit y la
+cualificación operacional estaban pendientes y el smoke `exclusion` estaba
+**NOT_RUN**. El resultado posterior se registra en [smoke operacional S1](#a0-rg-o1-s1--smoke-operacional-limitado).
+La matriz completa sigue **NO-GO**, A0-R detenido y HIGH-1 abierto. S1-F no
+ejecutó Docker, Compose, controlador, gate, preflight, smoke, reconcile,
+PHPUnit ni SQL.
 
 S1C-H1 corrige la adopción de un identificador de sesión desde un snapshot sin
 comparar su propietario. El controlador acredita hijo lanzado, rol, PID,
@@ -8330,11 +8332,109 @@ atiende en S1-F mediante estos tres documentos, con los cuatro Python intactos.
 Se mantienen los LOW S1CR-L1–L6 y S1M1R-L1–L6, sin nuevas correcciones exigidas,
 y los siete casos del host sin acreditar. La matriz operacional sigue **NO-GO**.
 
-El preflight operacional histórico completó exit 0 y READY_SNAPSHOT_ONLY con
-las fuentes anteriores; su bundle se conserva íntegro y no cualifica el código
-corregido. Tras el commit del usuario y con árbol limpio, un nuevo preflight
-requiere encargo expreso, autorización nueva con HEAD/hashes actuales y ventana
-confirmada; no se reutiliza el JSON anterior. Debe volver a obtener exit 0 y
-READY_SNAPSHOT_ONLY sin crear estado ni recursos Docker. Valorar después el
-smoke exige otro encargo específico. Las auditorías y este cierre no autorizan
-esas ejecuciones. No se crea autorización temporal ni se reserva ventana.
+Al cerrar S1-F, el preflight operacional histórico correspondía a las fuentes
+anteriores y no cualificaba el código corregido. Se exigieron commit y árbol
+limpio, nuevo preflight con autorización y ventana propias, y un encargo
+separado para el smoke. Su cumplimiento posterior se registra a continuación;
+las auditorías sintéticas y el cierre documental no autorizan nuevas
+ejecuciones ni reservan ventanas.
+
+## A0-RG-O1-S1 — Smoke operacional limitado
+
+**2026-12-05. GO WITH CONDITIONS — PASS operacional limitado al escenario
+`exclusion/docker`. LOCAL ONLY / NOT DEPLOYABLE.** Una ejecución manual real
+(único journal observado en la raíz autorizada, conforme a la declaración
+del usuario) de `--execute --case exclusion --client docker` utilizó el código del
+commit `2c695ee2836099ca44e9f542e4f7695e01868db4`, en `develop` y con índice y
+árbol limpios. No es una pasada sintética ni una cualificación completa del
+gate o del runner ordinario. La evidencia no permite descartar otras
+ejecuciones fuera de esa raíz.
+
+Fuentes utilizadas, con SHA-256 verificados:
+
+| Fuente | SHA-256 |
+| --- | --- |
+| `backend/docker/qualify-test-stack-gate.py` | `f63ff7a5a1a3b5c060dbc1f7ebf774e81c36eea9f7c8f50b7a8151e51c5fa49d` |
+| `backend/docker/test-stack-gate.py` | `f1e722cd605a14138f14d8aa4b99ef759b64cdaeadf6d1364a4af7e11dcab2c2` |
+
+### Evidencias y revisión de resultados
+
+Referencias privadas relativas a la raíz externa P-2:
+
+- `qualification/A0-RG-O1-S1-P1-preflight/`: preflight actualizado con cuatro
+  eventos y final `preflight_end/READY_SNAPSHOT_ONLY`. El usuario comunicó
+  exit 0; ese bundle no conserva un recibo separado del código de salida.
+- `qualification/A0-RG-O1-S1-P2-smoke/`: snapshots de preparación y journal
+  `probe-09230ae722a246930fdb72fb43b5b123/`, cinco trials, trazas, stdout,
+  stderr y recibo de salida del smoke. `--execute` repitió el preflight
+  completo sobre las fuentes actuales antes de las admisiones.
+- `qualification/A0-RG-O1-S1-review/A0-RG-O1-S1-REVIEW-informe-20261205.txt`:
+  dictamen **GO WITH CONDITIONS**, SHA-256
+  `7eb141b536cc701f7f4778953a9f688143f0da8656ef065f2fe2223bf3d85c3b`.
+  El informe revisa resultados y fuentes; no se presenta como una nueva
+  auditoría independiente de implementación. Incluye las condiciones C1–C4,
+  la secuencia completa y el manifiesto de las evidencias originales.
+
+**O1C-M2: cumplido para `exclusion/docker`, según la ruta revisada.** El
+preflight S1-P1 y el repetido dentro de `--execute` (evento 4,
+`event-00004.json` del journal del smoke citado) aportan la evidencia positiva
+en el host de namespace y frontera exigida para este caso, recogida en §6 del
+informe de revisión anterior. Esto no demuestra atribución global de `/proc`,
+no acredita los siete casos del host ni cualifica los restantes escenarios.
+
+### Resultado acreditado
+
+El journal contiene 23 eventos completos, consecutivos y con tiempos
+monotónicos crecientes. La sesión inicial se atribuye al hijo propio mediante
+`session_attested`. Los contendientes runner/helper devuelven **75/75**, con
+trazas vacías, y el estado de la sesión retenida permanece idéntico. La causa
+`LOCK_BUSY/ADMISSION` se acredita conjuntamente por esos hechos, las aserciones
+efectivas de las fuentes fijadas por hash y la continuidad del recorrido;
+no se conservó el stderr individual de los contendientes.
+
+Tras liberar la sesión, las admisiones posteriores runner/helper terminan
+con **0/0**. El evento final es `scenario_end`, `result=PASS`, `code=0`;
+`exit-code.txt` contiene `0`, y stdout/stderr del controlador están vacíos.
+Los cinco trials usan `payload=false`: cuerpos inocuos y gate real, sin
+crear recursos Docker, ejecutar Compose ni efectuar limpieza Docker.
+El helper atravesó la fase `CLEANING` del gate con una operación neutra (`:`);
+esa transición de estado no realizó limpieza efectiva sobre recursos.
+
+El `state.json` final se conserva con `status=COMPLETED`, `mode=helper`,
+`result=0`, `cleanup=0`, `reason=FINISHED` y `sequence=3`. Coincide con el
+inspect final, cuya evaluación es `IDLE`; no se observaron supervisor ni
+bloqueo residual, y no quedaron `state.json.next` ni `.next`. La revisión
+observó ausentes los cinco procesos con recibo, Git limpio y los tres
+contenedores habituales detenidos. Son observaciones de ese cierre, no
+vigilancia continua ni garantías globales.
+
+El contraste de snapshots con el inventario de la revisión confirmó los
+**mismos ocho IDs completos de contenedores y diez IDs completos de redes**,
+sin altas ni bajas. Los **siete volúmenes coinciden por nombre**. No hay
+indicios de operaciones Docker destructivas atribuibles al smoke; la igualdad
+de censos no acredita el contenido de recursos ni excluye cambios efímeros.
+
+### Condiciones y pendientes conservados
+
+- No se verificaron contenido ni identidad inmutable de los volúmenes;
+  igualdad de nombres no descarta su recreación ni cambios en datos.
+- La atribución de procesos mediante `/proc` es parcial. No se acredita
+  exclusividad global frente a Windows, otras WSL, otros UID o clientes API,
+  ni ausencia exhaustiva de auxiliares no registrados.
+- Falta stderr individual de los contendientes. Las trazas no son una
+  auditoría completa del daemon ni una atestación frente al mismo UID. No
+  hay snapshot final bruto de IDs en el journal: el PASS implica la
+  comparación del controlador; la revisión aporta el contraste posterior.
+- Recuperación, señales, interrupciones y fallos del journal no se
+  cualificaron operacionalmente. Se conservan las limitaciones de las
+  auditorías sintéticas y los siete casos del host sin acreditar.
+
+`inheritance`, `supervisor-kill`, `survivors`, `tty` y `recovery` permanecen
+**NOT_RUN/NO-GO**. La matriz completa sigue **NO-GO**; no hay cualificación
+completa del gate ni del runner, A0-R continúa detenido y HIGH-1 abierto.
+El contrato y las restricciones permanecen en [doc13 §26](13-docker-environment-isolation.md#26-a0-rg-o1-s1-c--recuperación-condicionada-de-la-sesión-propia).
+S1-DOC solo registra este resultado: no repite pruebas, modifica estado
+operacional, publica datos de autorización ni habilita otra ejecución,
+la matriz completa, fases posteriores o despliegues. Durante la ejecución
+del cierre documental y su auditoría no se creó ningún commit ni se modificó
+el índice.
