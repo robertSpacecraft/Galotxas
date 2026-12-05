@@ -622,3 +622,147 @@ Una frontera externa no verificable, un recurso desconocido nuevo o cualquier
 cambio de censo obliga a parar; si se necesita exclusividad del daemon debe
 usarse uno separado. A0-R permanece detenido, HIGH-1 abierto, y no se autorizan
 A0-R2, A0-RG-Q, P2-1a, P2-2–P2-4, W2–W6 ni B2–B5.
+
+## 26. A0-RG-O1-S1-C — Recuperación condicionada de la sesión propia
+
+**2026-12-05. S1-C + M1 implementados y auditados favorablemente.
+LOCAL ONLY / NOT DEPLOYABLE.** H1–H3 y S1CR-M1 resueltos según las auditorías
+referenciadas en [testing](05-testing.md#auditorías-independientes-y-cierre-s1-f).
+S1-F atiende documentalmente S1M1R-D1. Commit local pendiente del usuario;
+cualificación operacional pendiente. El smoke `exclusion` sigue **NOT_RUN** y
+la matriz completa **NO-GO**. A0-R permanece detenido y HIGH-1 abierto.
+No se crea autorización temporal ni se reserva ventana.
+
+La revisión S1-R identificó tres defectos: el identificador de sesión se
+adoptaba desde un `inspect` sin cotejar propietario; la comparación previa
+a `reconcile` no compartía su sección crítica; y los timeouts de
+`subprocess.run` podían enviar SIGKILL implícitamente a auxiliares.
+
+### Atribución anterior a la recuperación
+
+Cada hijo lanzado tiene un recibo PID/start/boot y un rol. Tras `body.ready`,
+el controlador exige que el hijo siga vivo, que su identidad completa
+coincida antes y después de `inspect`, y que el estado ACTIVE observado
+contenga exactamente ese propietario, rol y proyecto ordinario. Solo entonces
+registra `session_attested` y conserva la evidencia de sesión/propietario.
+Un timeout, hijo terminado, identidad incompleta o propietario distinto no
+otorga autoridad para adoptar el estado encontrado. La sesión de una admisión
+posterior que no se haya acreditado sigue requiriendo revisión separada.
+
+### Contrato del gate bajo el mismo flock
+
+La CLI conserva `reconcile` sin argumentos para los usos existentes y añade:
+
+```text
+reconcile --expected '{"session":"<32 hex>","owner":{"pid":<entero>,"start":<entero>,"boot":"<UUID>"},"mode":"runner","project":"galotxas-test"}'
+```
+
+El JSON contiene exactamente esos cuatro campos y admite modo `runner` o
+`helper`. Es evidencia presentada por el controlador, no una credencial frente
+a un actor del mismo UID. No se amplía la frontera cooperativa del gate.
+
+La modalidad condicionada no crea infraestructura ausente. Adquiere el flock
+original, comprueba su OFD, lee el estado y exige coincidencia de sesión,
+propietario original, modo y proyecto antes de modificar nada. Un estado
+ausente o ajeno falla con 76; esquema corrupto falla con 78. El controlador
+utiliza obligatoriamente esta modalidad: otro `inspect` no sustituye la
+comparación dentro del lock.
+
+Si existe `state.json.next`, debe ser válido, pertenecer a la misma sesión y
+propietario y tener `sequence` igual al predecesor más uno. Un transitorio
+corrupto, cualificado, ajeno o de secuencia desconocida se conserva. No se
+aplica la tolerancia del `reconcile` genérico a un `.next` corrupto con
+predecesor válido. Las discrepancias conservan ambos archivos.
+
+Se mantienen los rechazos de owner vivo, recursos unknown/qualified y
+contenedores activos. La modalidad condicionada exige además inventario
+completamente vacío, incluidos recursos ordinary detenidos. Solo después puede
+retirar el sucesor acreditado y escribir IDLE/RECONCILED mediante el mecanismo
+atómico original. No ejecuta operaciones Docker destructivas.
+
+### S1CR-M1 — Diagnóstico de recuperación y fallo del journal
+
+S1CR-M1 detectó que el controlador propagaba el rechazo antes de registrar el
+resultado de `reconcile`. M1 registra primero el evento `reconcile`, con
+`operation="reconcile --expected"`, sesión esperada, `outcome` REJECTED o
+RECONCILED, código, categoría y fase auténticos del gate y los recibos pendientes
+disponibles. No registra stdout/stderr crudos, entornos ni mensajes sensibles.
+
+El rechazo continúa propagándose. Si la recuperación falla dentro de
+`execute`, el evento `scenario_error` conserva `recovery=PENDING` y añade
+`recovery_error={code, category, phase}` y, cuando existe, `recovery_diagnostic`.
+La CLI mantiene `RECOVERY_PENDING`/3; el código original del gate no se pierde
+en el evento, la excepción ni el contexto. La operación sigue siendo una sola
+llamada a `reconcile --expected`: no hay fallback genérico ni reintento para
+obtener el diagnóstico. Los estados y transitorios ajenos se conservan conforme
+a la comprobación dentro del flock descrita arriba.
+
+| Resultado del gate | Escritura del journal | Diagnóstico y efecto |
+| --- | --- | --- |
+| A. Rechazado | Correcta | El evento precede al error y conserva código, categoría y fase del rechazo. Si ocurre durante recuperación, el resumen queda PENDING con esa causa. |
+| B. Rechazado | Fallida | Se conserva el rechazo original y se añade `gate_result` y `journal_error` separado, con el nombre de clase del error de E/S. Si también falla el resumen, continúa `RECOVERY_PENDING`/3 y la CLI conserva el contexto seguro. |
+| C. Aceptado | Fallida | `Probe.reconcile` produce `JOURNAL_WRITE_FAILED`/CONTROL/3, con `gate_result.code=0`. La reconciliación pudo aplicarse —la prueba observa IDLE—; no se repite ni se revierte, y no se devuelve falso éxito. |
+
+En C, al alcanzarse desde `recover()` dentro de `execute`, el resultado externo
+es `RECOVERY_PENDING`/3 con `recovery_error` JOURNAL_WRITE_FAILED y constancia
+del código 0 del gate en `recovery_diagnostic`. Cuando no puede escribirse el
+journal, la CLI emite `diagnostic_context` en stdout técnico capturado y mantiene
+el diagnóstico canónico en stderr. No afirma que exista un evento que no pudo
+persistir. Se captura `OSError` para el fallo de escritura; las interrupciones
+no se absorben mediante un catch general del journal.
+
+### Supervisión de consultas sin SIGKILL implícito
+
+Gate y controlador comparten `bounded_run` del gate, cargado por ruta y SHA.
+Todas las consultas alcanzables —WSL, Git, daemon, inventarios y subprocesos
+del gate— usan Popen sin context manager ni `subprocess.run(timeout=...)`.
+La comunicación conserva los límites de 5/15/20/25/70 segundos según llamada.
+Ante timeout o excepción solo puede solicitar SIGTERM al hijo directo propio,
+con PID/start/boot comprobados y pidfd abierto y cotejado. La espera adicional
+es de dos segundos; no hay escalada a SIGKILL ni espera deliberada indefinida.
+
+Si el hijo no termina, no puede acreditarse su identidad o quedan pipes
+heredadas abiertas, la operación falla cerrada con diagnóstico AUXILIARY_* y
+recibos `pending_processes`. No se lanzan más consultas desde esa instancia.
+Se conservan los handles; las copias heredadas de la OFD retienen el flock
+mientras el auxiliar las mantenga abiertas. No se ejecuta LOCK_UN. La muerte
+del padre no se presenta como prueba de muerte de sus descendientes. Los
+recibos emitidos por un hijo del gate se preservan incluso si sus pipes
+obligan a terminar la observación por timeout; nunca autorizan señalar a un
+descendiente meramente reportado. Los recibos pendientes también se conservan
+en el journal y en stdout técnico capturado; el diagnóstico permanece en stderr.
+
+Un auxiliar que no atiende SIGTERM permanece pendiente: el código no promete
+terminarlo sin otra política autorizada. El operador conserva evidencias,
+no reintenta ni borra estado/lock/transitorios y solicita intervención
+específica. Los únicos SIGKILL admitidos en S1-C son los de fixtures de las
+pruebas históricas, autorizados expresamente; no habilitan señales en una
+invocación operacional de `exclusion/docker`.
+
+### Limitaciones conservadas y condición de ejecución futura
+
+Se mantienen los LOW S1CR-L1–L6 y S1M1R-L1–L6 de las auditorías, sin nuevas
+correcciones exigibles para el commit. Entre ellos: si `invoke_gate` no devuelve
+respuesta no hay evento `reconcile` con resultado; un journal ya inservible al
+registrar `scenario_failure` puede saltar la recuperación y perder contexto,
+con salida de error; una escritura parcial puede dejar un evento truncado.
+Los fallos del journal se simulan y algunas combinaciones se acreditan solo
+por lectura. Persisten los límites de cobertura y procedencia de recibos, la
+validación incompleta de `pending_processes` en el controlador y la semántica
+histórica de `reconcile` genérico. No se presentan como resueltos por M1.
+
+La atribución global `/proc` del host sigue incompleta: siete casos históricos
+no acreditan sus propiedades. Los 13 casos M1 dirigidos en host no equivalen a
+una suite completa satisfactoria. `inheritance`, `supervisor-kill`, `survivors`,
+`tty` y `recovery` permanecen en NO-GO; `operational_case` solo admite
+`exclusion/docker`, sin autorización de SIGKILL operacional. Resultados y
+alcance en [testing S1-C](05-testing.md#a0-rg-o1-s1-c--aislamiento-de-sesiones-y-supervisión).
+
+El preflight histórico terminó con exit 0 y READY_SNAPSHOT_ONLY sobre una
+versión anterior. Sus recibos se conservan y no cualifican los hashes actuales.
+Tras el commit del usuario y con árbol limpio, un nuevo preflight requiere un
+encargo propio, autorización nueva ligada a ese HEAD y a los hashes actuales,
+y ventana confirmada. No se reutiliza el JSON anterior. Debe volver a obtener
+exit 0 y cuatro eventos con final READY_SNAPSHOT_ONLY, sin recursos ni estado
+operacional creados. Valorar después el smoke requiere un encargo separado.
+Las auditorías y el cierre documental no autorizan esas ejecuciones.

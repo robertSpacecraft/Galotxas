@@ -11,7 +11,11 @@ if not sys.flags.isolated or not sys.dont_write_bytecode:
     sys.exit(78)
 
 import argparse
+import ast
+import contextlib
 import ctypes
+import hashlib
+import io
 import importlib.util
 import json
 import os
@@ -23,6 +27,7 @@ import signal
 import subprocess
 import tempfile
 import termios
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -1041,6 +1046,278 @@ class GateTests(unittest.TestCase):
         current_code, _ = self.tty_session(interrupt=True)
         self.assertEqual((baseline_code, current_code), (130, 130))
 
+    def scoped_fixture(self):
+        owner = dict(pid=99999999, start=1,
+                     boot=Path('/proc/sys/kernel/random/boot_id').read_text().strip())
+        self.rig.fixture_state(status='INCOMPLETE', owner=owner)
+        state = self.rig.state()
+        return {key: state[key] for key in ('session', 'owner', 'mode', 'project')}
+
+    def recovery_snapshot(self):
+        directory = self.rig.home / '.local/state/galotxas-test-stack-control'
+        result = {}
+        for name in ('state.json', 'state.json.next'):
+            path = directory / name
+            if path.exists():
+                s = path.stat()
+                result[name] = (path.read_bytes(), s.st_ino, s.st_mtime_ns, s.st_ctime_ns, s.st_mode)
+        return result
+
+    def scoped_reject(self, proof, code, category):
+        before = self.recovery_snapshot()
+        self.expect(self.rig.run('reconcile', '--expected', json.dumps(proof)), code,
+                    f'test-stack-gate: {category} phase=RECONCILE')
+        self.assertEqual(before, self.recovery_snapshot())
+
+    def pending_fixture(self, **updates):
+        state = self.rig.state()
+        state.update(sequence=state['sequence'] + 1, **updates)
+        path = self.rig.home / '.local/state/galotxas-test-stack-control/state.json.next'
+        path.write_text(json.dumps(state)); path.chmod(0o600)
+        return path
+
+    def test_S1C_01_matching_session_reconciles(self):
+        proof = self.scoped_fixture()
+        result = self.rig.run('reconcile', '--expected', json.dumps(proof))
+        self.expect(result, 0, '')
+        self.assertEqual(result.stdout, 'test-stack-gate: RECONCILED phase=RECONCILE\n')
+        self.assertEqual((self.rig.state()['session'], self.rig.state()['status']),
+                         (proof['session'], 'IDLE'))
+
+    def test_S1C_02_foreign_session_unchanged(self):
+        proof = self.scoped_fixture(); proof['session'] = 'f' * 32
+        self.scoped_reject(proof, 76, 'RECOVERY_SESSION_MISMATCH')
+
+    def test_S1C_03_replacement_at_lock_acquisition(self):
+        proof = self.scoped_fixture()
+        acquire = gate.Control.acquire
+        after_replacement = []
+        def raced(control):
+            other = self.rig.control()
+            try:
+                acquire(other)
+                state = other.read(); state['session'] = 'f' * 32
+                other.write(state)
+            finally: other.close()
+            after_replacement.append(self.recovery_snapshot())
+            acquire(control)
+        with mock.patch.object(gate.Control, 'acquire', raced), contextlib.redirect_stderr(io.StringIO()) as err:
+            code = gate.main(['reconcile', '--expected', json.dumps(proof)], home=self.rig.home)
+        self.assertEqual((code, err.getvalue()),
+                         (76, 'test-stack-gate: RECOVERY_SESSION_MISMATCH phase=RECONCILE\n'))
+        self.assertEqual(after_replacement[0], self.recovery_snapshot())
+
+    def test_S1C_04_missing_state_not_initialized(self):
+        proof = self.scoped_fixture()
+        (self.rig.home / '.local/state/galotxas-test-stack-control/state.json').unlink()
+        self.scoped_reject(proof, 76, 'RECOVERY_STATE_MISSING')
+
+    def test_S1C_05_corrupt_state_preserved(self):
+        proof = self.scoped_fixture()
+        (self.rig.home / '.local/state/galotxas-test-stack-control/state.json').write_text('{')
+        before = self.recovery_snapshot()
+        self.expect(self.rig.run('reconcile', '--expected', json.dumps(proof)), 78,
+                    'test-stack-gate: STATE_INVALID phase=STATE')
+        self.assertEqual(before, self.recovery_snapshot())
+
+    def test_S1C_06_owned_successor_removed(self):
+        proof = self.scoped_fixture(); path = self.pending_fixture()
+        result = self.rig.run('reconcile', '--expected', json.dumps(proof))
+        self.expect(result, 0, '')
+        self.assertEqual(result.stdout, 'test-stack-gate: RECONCILED phase=RECONCILE\n')
+        self.assertFalse(path.exists())
+
+    def test_S1C_07_foreign_transient_preserved(self):
+        proof = self.scoped_fixture(); self.pending_fixture(session='f' * 32)
+        self.scoped_reject(proof, 76, 'RECOVERY_TRANSIENT_MISMATCH')
+
+    def test_S1C_08_corrupt_transient_preserved(self):
+        proof = self.scoped_fixture(); self.pending_fixture().write_text('{')
+        before = self.recovery_snapshot()
+        self.expect(self.rig.run('reconcile', '--expected', json.dumps(proof)), 78,
+                    'test-stack-gate: STATE_INVALID phase=STATE')
+        self.assertEqual(before, self.recovery_snapshot())
+
+    def test_S1C_09_live_owner_preserved(self):
+        proof = self.scoped_fixture()
+        self.rig.fixture_state(status='INCOMPLETE', owner=gate.identity(os.getpid()))
+        proof = {key: self.rig.state()[key] for key in proof}
+        self.scoped_reject(proof, 76, 'OWNER_OR_QUALIFIED_PENDING')
+
+    def test_S1C_10_unknown_resources_preserve_both_files(self):
+        proof = self.scoped_fixture(); self.pending_fixture()
+        self.rig.set_config(resources={'container': [self.resource('other', name='galotxas-test-unknown')]})
+        self.scoped_reject(proof, 76, 'ATTRIBUTION_UNKNOWN')
+
+    def test_S1C_11_qualified_state_preserved(self):
+        proof = self.scoped_fixture()
+        self.rig.fixture_state(mode='qualified', project='galotxas-a0r-' + 'a' * 32,
+                               status='INCOMPLETE', owner=proof['owner'])
+        self.scoped_reject(proof, 76, 'RECOVERY_SESSION_MISMATCH')
+
+    def test_S1C_12_qualified_transient_preserved(self):
+        proof = self.scoped_fixture()
+        self.pending_fixture(mode='qualified', project='galotxas-a0r-' + 'a' * 32)
+        self.scoped_reject(proof, 76, 'RECOVERY_TRANSIENT_MISMATCH')
+
+    def test_S1C_13_wrong_successor_sequence_preserved(self):
+        proof = self.scoped_fixture(); path = self.pending_fixture()
+        value = json.loads(path.read_text()); value['sequence'] += 10; path.write_text(json.dumps(value))
+        self.scoped_reject(proof, 76, 'RECOVERY_TRANSIENT_MISMATCH')
+
+    def test_S1C_14_scoped_recovery_requires_lock(self):
+        proof = self.scoped_fixture(); control = self.rig.control(); control.acquire()
+        before = self.recovery_snapshot()
+        try:
+            self.expect(self.rig.run('reconcile', '--expected', json.dumps(proof)), 75,
+                        'test-stack-gate: LOCK_BUSY phase=ADMISSION')
+        finally: control.close()
+        self.assertEqual(before, self.recovery_snapshot())
+
+    def test_S1C_15_stopped_resources_are_not_empty(self):
+        proof = self.scoped_fixture()
+        self.rig.set_config(resources={'container': [self.resource(gate.PROJECT, status='exited')]})
+        self.scoped_reject(proof, 76, 'RECOVERY_RESOURCES_REMAIN')
+
+    def test_S1C_16_incomplete_proof_preserved(self):
+        proof = self.scoped_fixture(); del proof['owner']
+        self.scoped_reject(proof, 78, 'RECOVERY_EXPECTATION_INVALID')
+
+    def fake_auxiliary(self, identities, *, gone=False, survives=False):
+        process = mock.Mock(pid=123, stdin=None, stdout=None, stderr=None, returncode=-15)
+        timeout = subprocess.TimeoutExpired(['synthetic-docker-query'], .1)
+        process.communicate.side_effect = [timeout, timeout if survives else (b'', b'')]
+        process.poll.return_value = 0 if gone else None
+        patches = contextlib.ExitStack()
+        patches.enter_context(mock.patch.object(gate.subprocess, 'Popen', return_value=process))
+        patches.enter_context(mock.patch.object(gate, 'identity', side_effect=identities))
+        patches.enter_context(mock.patch.object(gate.os, 'pidfd_open', return_value=456))
+        patches.enter_context(mock.patch.object(gate.os, 'close'))
+        sender = patches.enter_context(mock.patch.object(gate.signal, 'pidfd_send_signal'))
+        self.addCleanup(patches.close)
+        self.addCleanup(gate.PENDING_CHILDREN.clear)
+        return process, timeout, sender
+
+    def test_S1C_17_auxiliary_normal_completion(self):
+        p = gate.bounded_run([*PYTHON, '-c', 'print("NORMAL")'], timeout=3, capture_output=True)
+        self.assertEqual((p.returncode, p.stdout), (0, b'NORMAL\n'))
+        self.assertFalse(gate.PENDING_CHILDREN)
+
+    def test_S1C_18_timeout_terms_only_own_pidfd_and_preserves_error(self):
+        receipt = dict(pid=123, start=7, boot='a' * 36)
+        process, timeout, sender = self.fake_auxiliary([receipt] * 3)
+        with self.assertRaises(subprocess.TimeoutExpired) as caught:
+            gate.bounded_run(['synthetic-docker-query'], timeout=.1)
+        self.assertIs(caught.exception, timeout)
+        sender.assert_called_once_with(456, signal.SIGTERM)
+        process.kill.assert_not_called(); process.send_signal.assert_not_called()
+
+    def test_S1C_19_reused_pid_never_signalled(self):
+        receipt = dict(pid=123, start=7, boot='a' * 36)
+        process, timeout, sender = self.fake_auxiliary([receipt, receipt, dict(receipt, start=8)])
+        with self.assertRaises(gate.Rejected) as caught:
+            gate.bounded_run(['synthetic-docker-query'], timeout=.1)
+        self.assertEqual((caught.exception.code, caught.exception.category, caught.exception.phase),
+                         (76, 'AUXILIARY_IDENTITY_UNVERIFIED', 'OBSERVATION'))
+        sender.assert_not_called(); process.kill.assert_not_called()
+        self.assertEqual(caught.exception.pending[0]['identity'], receipt)
+
+    def test_S1C_20_disappeared_child_not_signalled(self):
+        process, timeout, sender = self.fake_auxiliary([None], gone=True)
+        with self.assertRaises(subprocess.TimeoutExpired) as caught:
+            gate.bounded_run(['synthetic-docker-query'], timeout=.1)
+        self.assertIs(caught.exception, timeout)
+        sender.assert_not_called(); process.kill.assert_not_called()
+
+    def test_S1C_21_survivor_blocks_further_queries(self):
+        receipt = dict(pid=123, start=7, boot='a' * 36)
+        process, timeout, sender = self.fake_auxiliary([receipt] * 3, survives=True)
+        with self.assertRaises(gate.Rejected) as caught:
+            gate.bounded_run(['synthetic-docker-query'], timeout=.1, term_timeout=.1)
+        self.assertEqual((caught.exception.code, caught.exception.category, caught.exception.phase),
+                         (76, 'AUXILIARY_SURVIVED', 'OBSERVATION'))
+        with self.assertRaises(gate.Rejected) as blocked:
+            gate.bounded_run(['must-not-launch'], timeout=.1)
+        self.assertEqual((blocked.exception.code, blocked.exception.category, blocked.exception.phase),
+                         (76, 'AUXILIARY_PENDING', 'OBSERVATION'))
+        self.assertEqual(blocked.exception.pending, caught.exception.pending)
+        process.kill.assert_not_called(); sender.assert_called_once_with(456, signal.SIGTERM)
+
+    def test_S1C_22_real_survivor_retains_inherited_lock(self):
+        control = self.rig.control(); control.acquire()
+        read_fd, write_fd = os.pipe()
+        ready = self.rig.path / 'auxiliary.ready'
+        program = ('import os,signal; from pathlib import Path; '
+                   'signal.signal(signal.SIGTERM,signal.SIG_IGN); '
+                   f'Path({str(ready)!r}).touch(); os.read({read_fd},1)')
+        try:
+            with self.assertRaises(gate.Rejected) as caught:
+                gate.bounded_run([*PYTHON, '-c', program], timeout=.5, term_timeout=.1,
+                                 pass_fds=(control.lock, read_fd), capture_output=True)
+            self.assertTrue(ready.exists())
+            self.assertEqual((caught.exception.code, caught.exception.category, caught.exception.phase),
+                             (76, 'AUXILIARY_SURVIVED', 'OBSERVATION'))
+            self.assertEqual(len(caught.exception.pending), 1)
+            control.close()
+            other = self.rig.control()
+            try:
+                with self.assertRaises(gate.Rejected) as locked: other.acquire()
+                self.assertEqual((locked.exception.code, locked.exception.category, locked.exception.phase),
+                                 (75, 'LOCK_BUSY', 'ADMISSION'))
+            finally: other.close()
+        finally:
+            os.write(write_fd, b'x')
+            for process, receipt, fd, reason in gate.PENDING_CHILDREN:
+                process.communicate(timeout=3)
+                if fd is not None: os.close(fd)
+                for stream in (process.stdout, process.stderr):
+                    if stream: stream.close()
+            gate.PENDING_CHILDREN.clear()
+            control.close(); os.close(read_fd); os.close(write_fd)
+        other = self.rig.control()
+        try: other.acquire()
+        finally: other.close()
+
+    def test_S1C_23_production_has_no_implicit_kill_calls(self):
+        for path in (GATE, GATE.with_name('qualify-test-stack-gate.py')):
+            tree = ast.parse(path.read_bytes())
+            forbidden = [n for n in ast.walk(tree) if isinstance(n, ast.Call)
+                         and isinstance(n.func, ast.Attribute)
+                         and (n.func.attr in {'kill', 'killpg'}
+                              or (isinstance(n.func.value, ast.Name)
+                                  and n.func.value.id == 'subprocess' and n.func.attr == 'run'))]
+            self.assertEqual(forbidden, [], str(path))
+
+    def test_S1C_24_absent_control_not_created(self):
+        proof = dict(session='a' * 32, owner=dict(pid=99999999, start=1,
+                     boot=Path('/proc/sys/kernel/random/boot_id').read_text().strip()),
+                     mode='runner', project=gate.PROJECT)
+        before = list(self.rig.home.rglob('*'))
+        self.scoped_reject(proof, 76, 'RECOVERY_CONTROL_MISSING')
+        self.assertEqual(before, list(self.rig.home.rglob('*')))
+
+    def test_S1C_25_nested_survivor_report_preserved_without_adoption(self):
+        receipt = dict(pid=123, start=7, boot='a' * 36)
+        process, timeout, sender = self.fake_auxiliary([receipt] * 3, survives=True)
+        nested = {'pid': 789, 'identity': dict(receipt, pid=789), 'reason': 'AUXILIARY_SURVIVED'}
+        timeout.output = json.dumps({'pending_processes': [nested]}).encode()
+        with self.assertRaises(gate.Rejected) as caught:
+            gate.bounded_run(['synthetic-gate-child'], timeout=.1)
+        self.assertEqual((caught.exception.code, caught.exception.category, caught.exception.phase),
+                         (76, 'AUXILIARY_SURVIVED', 'OBSERVATION'))
+        self.assertIn(nested, caught.exception.pending)
+        sender.assert_called_once_with(456, signal.SIGTERM)
+        process.kill.assert_not_called()
+
+    def test_S1C_26_identity_read_failure_keeps_auxiliary_pending(self):
+        process, timeout, sender = self.fake_auxiliary([OSError('synthetic identity unavailable')])
+        with self.assertRaises(gate.Rejected) as caught:
+            gate.bounded_run(['synthetic-docker-query'], timeout=.1)
+        self.assertEqual((caught.exception.code, caught.exception.category, caught.exception.phase),
+                         (76, 'AUXILIARY_IDENTITY_UNVERIFIED', 'OBSERVATION'))
+        self.assertEqual(caught.exception.pending[0]['pid'], 123)
+        sender.assert_not_called(); process.kill.assert_not_called()
+
 
 class QuietResult(unittest.TextTestResult):
     """Keep diagnostics bounded; never render tracebacks or command payloads."""
@@ -1092,6 +1369,8 @@ def run_tests():
                   "failures": len(result.failures), "errors": len(result.errors),
                   "skipped": len(result.skipped), "process_exits": OBSERVED,
                   "failed_tests": sorted(failed), "real_docker_invocations": 0}
+        report["source_hashes"] = {str(p): hashlib.sha256(p.read_bytes()).hexdigest()
+                                   for p in (GATE, Path(__file__))}
         report["tests"] = result.records
         report["signal_observations"] = SIGNAL_OBSERVED
         report["order"] = args.order

@@ -901,6 +901,347 @@ class ProbeTests(unittest.TestCase):
     def test_80_real_controller_sigint_recovers_own_body(self):
         self.controller_interruption(signal.SIGINT)
 
+    def session_fixture(self):
+        rig = self.rig('exclusion')
+        receipt = dict(pid=99999999, start=1,
+                       boot=Path('/proc/sys/kernel/random/boot_id').read_text().strip())
+        child = mock.Mock(pid=receipt['pid'], receipt=receipt, role='runner')
+        child.poll.return_value = None
+        rig.probe.children.append(child)
+        # This is unit data, never a launched process or an operational state.
+        self.addCleanup(rig.probe.children.remove, child)
+        state = dict(schema=1, session='a' * 32, owner=receipt, mode='runner',
+                     project=api['PROJECT'], status='RUNNING', result=None,
+                     cleanup=None, reason='EXECUTION', sequence=2)
+        identity = mock.patch.object(rig.runtime, 'identity', return_value=receipt)
+        inspect = mock.patch.object(rig.probe, 'inspect', return_value={'persistent': state})
+        identity.start(); observed = inspect.start()
+        self.addCleanup(identity.stop); self.addCleanup(inspect.stop)
+        return rig, child, state, observed
+
+    def ownership_rejected(self, rig, child):
+        with self.assertRaises(api['Rejected']) as caught:
+            rig.probe.capture_session(child)
+        self.assertEqual((caught.exception.code, caught.exception.category, caught.exception.phase),
+                         (3, 'SESSION_OWNERSHIP_UNVERIFIED', 'RECOVERY'))
+        self.assertIsNone(rig.probe.session)
+        self.assertEqual(rig.probe.owned_sessions, {})
+
+    def test_81_owned_session_attested(self):
+        rig, child, state, observed = self.session_fixture()
+        self.assertEqual(rig.probe.capture_session(child), state)
+        self.assertEqual(rig.probe.owned_sessions[state['session']]['owner'], child.receipt)
+
+    def test_82_replaced_session_not_adopted(self):
+        rig, child, state, observed = self.session_fixture()
+        state.update(session='f' * 32, owner=dict(state['owner'], pid=88888888))
+        self.ownership_rejected(rig, child)
+
+    def test_83_foreign_owner_generation_not_adopted(self):
+        rig, child, state, observed = self.session_fixture()
+        state['owner'] = dict(state['owner'], start=2)
+        self.ownership_rejected(rig, child)
+
+    def test_84_terminated_owner_not_adopted(self):
+        rig, child, state, observed = self.session_fixture(); child.poll.return_value = 0
+        self.ownership_rejected(rig, child); observed.assert_not_called()
+
+    def test_85_timeout_then_foreign_admission_not_adopted(self):
+        rig, child, state, observed = self.session_fixture()
+        def timed_out_snapshot():
+            child.poll.return_value = 142
+            return {'persistent': dict(state, session='f' * 32,
+                                       owner=dict(state['owner'], pid=88888888))}
+        observed.side_effect = timed_out_snapshot
+        self.ownership_rejected(rig, child)
+
+    def test_86_incomplete_identity_not_adopted(self):
+        rig, child, state, observed = self.session_fixture()
+        child.receipt = {'pid': child.pid, 'start': 1}
+        self.ownership_rejected(rig, child); observed.assert_not_called()
+
+    def test_87_owner_disappears_during_inspection(self):
+        rig, child, state, observed = self.session_fixture()
+        rig.runtime.identity.side_effect = [child.receipt, None]
+        self.ownership_rejected(rig, child)
+
+    def test_88_unlaunched_process_not_adopted(self):
+        rig, child, state, observed = self.session_fixture()
+        stranger = mock.Mock(pid=child.pid, receipt=child.receipt, role='runner')
+        self.ownership_rejected(rig, stranger); observed.assert_not_called()
+
+    def test_89_recovery_always_passes_attested_expectation(self):
+        rig, child, state, observed = self.session_fixture(); rig.probe.capture_session(child)
+        observed.reset_mock()
+        with mock.patch.object(rig.probe.daemon, 'identity'), mock.patch.object(
+                rig.runtime, 'invoke_gate', return_value={'code': 0, 'category': None,
+                                                         'phase': None, 'value': None}) as invoke:
+            rig.probe.reconcile()
+        args = invoke.call_args.args[1]
+        self.assertEqual(args[:2], ['reconcile', '--expected'])
+        self.assertEqual(json.loads(args[2]), rig.probe.owned_sessions[state['session']])
+        observed.assert_not_called()
+
+    def test_90_raced_gate_state_preserved_by_controller(self):
+        rig = self.rig('exclusion')
+        g = rig.runtime.gate
+        owner = dict(pid=99999999, start=1,
+                     boot=Path('/proc/sys/kernel/random/boot_id').read_text().strip())
+        control = g['Control'](rig.home); control.open_lock(); control.acquire()
+        state = dict(g['initial'](), status='INCOMPLETE', owner=owner)
+        control.write(state); control.close()
+        proof = {key: state[key] for key in ('session', 'owner', 'mode', 'project')}
+        rig.probe.session = state['session']; rig.probe.owned_sessions[state['session']] = proof
+        original = rig.runtime.invoke_gate
+        snapshots = []
+        def replaced(settings, args):
+            c = g['Control'](rig.home); c.open_lock(); c.acquire()
+            foreign = dict(c.read(), session='f' * 32); c.write(foreign); c.close()
+            snapshots.append(rig.runtime.fingerprint())
+            return original(settings, args)
+        with mock.patch.object(rig.runtime, 'invoke_gate', side_effect=replaced):
+            with self.assertRaises(api['Rejected']) as caught: rig.probe.reconcile()
+        self.assertEqual((caught.exception.code, caught.exception.category, caught.exception.phase),
+                         (76, 'RECOVERY_SESSION_MISMATCH', 'RECONCILE'))
+        self.assertEqual(snapshots[0], rig.runtime.fingerprint())
+        self.assertFalse(any(c[0] in {'run', 'container'} for c in rig.model.calls))
+
+    def test_91_pending_auxiliaries_survive_recovery_diagnostic(self):
+        rig = self.rig('exclusion')
+        pending = [{'pid': 99999999, 'identity': None, 'reason': 'AUXILIARY_SURVIVED'}]
+        error = api['Rejected'](76, 'AUXILIARY_SURVIVED', 'OBSERVATION', pending)
+        with mock.patch.object(rig.probe, 'preflight', return_value={}), mock.patch.object(
+                rig.probe, 'run_case', side_effect=error), mock.patch.object(
+                rig.probe, 'recover', side_effect=error):
+            with self.assertRaises(api['Rejected']) as caught: rig.probe.execute()
+        self.assertEqual((caught.exception.code, caught.exception.category, caught.exception.phase),
+                         (3, 'RECOVERY_PENDING', 'RECOVERY'))
+        self.assertIn(pending[0], caught.exception.pending)
+        records = [json.loads(p.read_bytes()) for p in rig.output.glob('probe-*/event-*.json')]
+        self.assertTrue(any(r.get('pending_processes') == pending for r in records))
+
+    def test_92_operational_runtime_forbids_other_signals(self):
+        rig = self.rig('exclusion'); rig.runtime.fixture_home = None
+        with self.assertRaises(api['Rejected']) as caught:
+            rig.runtime.signal({'pid': os.getpid()}, signal.SIGKILL)
+        self.assertEqual((caught.exception.code, caught.exception.category, caught.exception.phase),
+                         (3, 'SIGNAL_NOT_AUTHORIZED', 'STOP'))
+
+    def test_93_simulated_docker_timeout_uses_term_without_kill(self):
+        rig = self.rig('exclusion'); g = rig.runtime.gate
+        process = mock.Mock(pid=123, stdin=None, stdout=None, stderr=None, returncode=-15)
+        process.poll.return_value = None
+        timeout = subprocess.TimeoutExpired(['synthetic-docker', 'info'], 25)
+        process.communicate.side_effect = [timeout, (b'', b'')]
+        receipt = dict(pid=123, start=7, boot='a' * 36)
+        with mock.patch.object(subprocess, 'Popen', return_value=process) as launch, mock.patch.dict(
+                g['bounded_run'].__globals__, identity=mock.Mock(return_value=receipt)), mock.patch.object(
+                os, 'pidfd_open', return_value=456), mock.patch.object(os, 'close'), mock.patch.object(
+                signal, 'pidfd_send_signal') as sender:
+            with self.assertRaises(subprocess.TimeoutExpired) as caught: rig.probe.daemon.query(['info'])
+        self.assertIs(caught.exception, timeout)
+        self.assertEqual(launch.call_args.args[0][-1], 'info')
+        sender.assert_called_once_with(456, signal.SIGTERM)
+        process.kill.assert_not_called(); self.assertEqual(rig.model.calls, [])
+
+    def test_94_body_reported_auxiliary_not_hidden_or_signalled(self):
+        rig = self.rig('exclusion')
+        pending = [{'pid': 99999999, 'identity': None, 'reason': 'AUXILIARY_SURVIVED'}]
+        child = mock.Mock(pid=88888888)
+        child.poll.return_value = 76; child.wait.return_value = 76
+        child.buffer = (b'test-stack-gate: AUXILIARY_SURVIVED phase=OBSERVATION\n'
+                        + json.dumps({'pending_processes': pending}).encode() + b'\n')
+        rig.probe.children.append(child)
+        self.addCleanup(rig.probe.children.remove, child)
+        with mock.patch.object(rig.probe, 'inspect') as inspect, mock.patch.object(
+                rig.runtime, 'signal') as sender:
+            with self.assertRaises(api['Rejected']) as caught: rig.probe.recover()
+        self.assertEqual((caught.exception.code, caught.exception.category, caught.exception.phase),
+                         (76, 'AUXILIARY_SURVIVED', 'OBSERVATION'))
+        self.assertEqual(caught.exception.pending, pending)
+        self.assertEqual(rig.probe.process_receipts, [])
+        sender.assert_not_called(); inspect.assert_not_called()
+        self.assertEqual(rig.model.calls, [])
+
+    def m1_fixture(self, *, owner=None, journal=True):
+        rig = self.rig('exclusion'); g = rig.runtime.gate
+        if owner is None:
+            owner = dict(pid=99999999, start=1,
+                         boot=Path('/proc/sys/kernel/random/boot_id').read_text().strip())
+        control = g['Control'](rig.home); control.open_lock(); control.acquire()
+        try:
+            state = dict(g['initial'](), status='INCOMPLETE', owner=owner)
+            control.write(state)
+        finally: control.close()
+        proof = {key: state[key] for key in ('session', 'owner', 'mode', 'project')}
+        rig.probe.session = state['session']; rig.probe.owned_sessions[state['session']] = proof
+        if journal: rig.probe.journal = api['Journal'](rig.output)
+        return rig, state
+
+    def m1_snapshot(self, rig):
+        result = {}
+        for name in ('state.json', 'state.json.next'):
+            path = rig.home / '.local/state/galotxas-test-stack-control' / name
+            if path.exists():
+                s = path.stat()
+                result[name] = (path.read_bytes(), s.st_ino, s.st_mtime_ns, s.st_ctime_ns, s.st_mode)
+        return result
+
+    def m1_events(self, rig):
+        return [json.loads(p.read_bytes()) for p in sorted(rig.output.glob('probe-*/event-*.json'))]
+
+    def m1_rejected(self, rig, code, category, phase):
+        before = self.m1_snapshot(rig)
+        with mock.patch.object(rig.runtime, 'invoke_gate', wraps=rig.runtime.invoke_gate) as invoke:
+            with self.assertRaises(api['Rejected']) as caught: rig.probe.reconcile()
+        self.assertEqual((caught.exception.code, caught.exception.category, caught.exception.phase),
+                         (code, category, phase))
+        self.assertEqual(before, self.m1_snapshot(rig))
+        invoke.assert_called_once()
+        args = invoke.call_args.args[1]
+        self.assertEqual(args[:2], ['reconcile', '--expected'])
+        self.assertEqual(json.loads(args[2]), rig.probe.owned_sessions[rig.probe.session])
+        events = [r for r in self.m1_events(rig) if r['event'] == 'reconcile']
+        self.assertEqual(len(events), 1)
+        event = events[0]
+        self.assertEqual((event['code'], event['category'], event['phase']), (code, category, phase))
+        self.assertEqual((event['operation'], event['outcome'], event['expected_session']),
+                         ('reconcile --expected', 'REJECTED', rig.probe.session))
+
+    def test_M1_01_successful_reconcile_recorded(self):
+        rig, state = self.m1_fixture()
+        with mock.patch.object(rig.runtime, 'invoke_gate', wraps=rig.runtime.invoke_gate) as invoke:
+            self.assertEqual(rig.probe.reconcile()['code'], 0)
+        invoke.assert_called_once()
+        self.assertEqual(rig.state()['status'], 'IDLE')
+        events = self.m1_events(rig); self.assertEqual(len(events), 1)
+        self.assertEqual((events[0]['event'], events[0]['outcome'], events[0]['code'],
+                          events[0]['category'], events[0]['phase'], events[0]['expected_session']),
+                         ('reconcile', 'RECONCILED', 0, None, None, state['session']))
+
+    def test_M1_02_foreign_session_cause_recorded(self):
+        rig, state = self.m1_fixture()
+        path = rig.home / '.local/state/galotxas-test-stack-control/state.json'
+        path.write_text(json.dumps(dict(state, session='f' * 32)))
+        self.m1_rejected(rig, 76, 'RECOVERY_SESSION_MISMATCH', 'RECONCILE')
+
+    def test_M1_03_foreign_owner_cause_recorded(self):
+        rig, state = self.m1_fixture()
+        path = rig.home / '.local/state/galotxas-test-stack-control/state.json'
+        path.write_text(json.dumps(dict(state, owner=dict(state['owner'], start=2))))
+        self.m1_rejected(rig, 76, 'RECOVERY_SESSION_MISMATCH', 'RECONCILE')
+
+    def test_M1_04_ambiguous_transient_cause_recorded(self):
+        rig, state = self.m1_fixture()
+        path = rig.home / '.local/state/galotxas-test-stack-control/state.json.next'
+        api['exclusive'](path, dict(state, session='f' * 32, sequence=state['sequence'] + 1))
+        self.m1_rejected(rig, 76, 'RECOVERY_TRANSIENT_MISMATCH', 'RECONCILE')
+
+    def test_M1_05_live_owner_cause_recorded(self):
+        rig, state = self.m1_fixture(owner=api['gate_api']()['identity'](os.getpid()))
+        self.m1_rejected(rig, 76, 'OWNER_OR_QUALIFIED_PENDING', 'RECONCILE')
+
+    def test_M1_06_observation_error_cause_recorded(self):
+        rig, state = self.m1_fixture(); rig.model.fail_inventory = True
+        self.m1_rejected(rig, 76, 'OBSERVATION_UNAVAILABLE', 'OBSERVATION')
+
+    def test_M1_07_incompatible_state_code_78_preserved(self):
+        rig, state = self.m1_fixture()
+        path = rig.home / '.local/state/galotxas-test-stack-control/state.json'
+        path.write_text('{"schema":999}')
+        self.m1_rejected(rig, 78, 'STATE_INVALID', 'STATE')
+
+    def test_M1_08_unsafe_state_code_73_preserved(self):
+        rig, state = self.m1_fixture()
+        (rig.home / '.local/state/galotxas-test-stack-control/state.json').chmod(0o640)
+        self.m1_rejected(rig, 73, 'FILE_UNSAFE', 'PATH')
+
+    def test_M1_09_journal_failure_preserves_gate_rejection(self):
+        rig, state = self.m1_fixture()
+        path = rig.home / '.local/state/galotxas-test-stack-control/state.json'
+        path.write_text(json.dumps(dict(state, session='f' * 32)))
+        before = self.m1_snapshot(rig)
+        with mock.patch.object(rig.probe, 'record', side_effect=OSError('sensitive fixture message')), mock.patch.object(
+                rig.runtime, 'invoke_gate', wraps=rig.runtime.invoke_gate) as invoke:
+            with self.assertRaises(api['Rejected']) as caught: rig.probe.reconcile()
+        self.assertEqual((caught.exception.code, caught.exception.category, caught.exception.phase),
+                         (76, 'RECOVERY_SESSION_MISMATCH', 'RECONCILE'))
+        context = caught.exception.context
+        self.assertEqual(context['gate_result'], dict(code=76, category='RECOVERY_SESSION_MISMATCH', phase='RECONCILE'))
+        self.assertEqual(context['journal_error'], 'OSError')
+        self.assertEqual(context['expected_session'], state['session'])
+        self.assertNotIn('sensitive fixture message', json.dumps(context))
+        self.assertEqual(before, self.m1_snapshot(rig)); invoke.assert_called_once()
+
+    def test_M1_10_journal_failure_after_success_is_error(self):
+        rig, state = self.m1_fixture()
+        with mock.patch.object(rig.probe, 'record', side_effect=OSError('fixture IO')), mock.patch.object(
+                rig.runtime, 'invoke_gate', wraps=rig.runtime.invoke_gate) as invoke:
+            with self.assertRaises(api['Rejected']) as caught: rig.probe.reconcile()
+        self.assertEqual((caught.exception.code, caught.exception.category, caught.exception.phase),
+                         (3, 'JOURNAL_WRITE_FAILED', 'CONTROL'))
+        self.assertEqual(caught.exception.context['gate_result']['code'], 0)
+        self.assertEqual(caught.exception.context['journal_error'], 'OSError')
+        self.assertEqual(rig.state()['status'], 'IDLE'); invoke.assert_called_once()
+
+    def m1_recovery_race(self, *, summary_io_failure=False):
+        rig, state = self.m1_fixture(journal=False)
+        original = rig.runtime.invoke_gate; original_record = rig.probe.record
+        snapshots = []; reconciliations = []
+        def raced(settings, args):
+            if args[:1] == ['reconcile']:
+                reconciliations.append(args)
+                c = rig.runtime.gate['Control'](rig.home); c.open_lock(); c.acquire()
+                try: c.write(dict(c.read(), session='f' * 32))
+                finally: c.close()
+                snapshots.append(self.m1_snapshot(rig))
+            return original(settings, args)
+        def record(event, **value):
+            if summary_io_failure and event == 'scenario_error': raise OSError('sensitive fixture message')
+            return original_record(event, **value)
+        with mock.patch.object(rig.probe, 'preflight', return_value={}), mock.patch.object(
+                rig.probe, 'run_case', side_effect=api['Rejected'](1, 'FIXTURE_FAILURE', 'SCENARIO')), mock.patch.object(
+                rig.runtime, 'invoke_gate', side_effect=raced), mock.patch.object(rig.probe, 'record', side_effect=record):
+            with self.assertRaises(api['Rejected']) as caught: rig.probe.execute()
+        self.assertEqual((caught.exception.code, caught.exception.category, caught.exception.phase),
+                         (3, 'RECOVERY_PENDING', 'RECOVERY'))
+        self.assertEqual(len(reconciliations), 1)
+        self.assertEqual(reconciliations[0][:2], ['reconcile', '--expected'])
+        self.assertEqual(snapshots[0], self.m1_snapshot(rig))
+        cause = dict(code=76, category='RECOVERY_SESSION_MISMATCH', phase='RECONCILE')
+        self.assertEqual(caught.exception.context['recovery_error'], cause)
+        events = self.m1_events(rig)
+        rejected = [r for r in events if r['event'] == 'reconcile']
+        self.assertEqual(len(rejected), 1)
+        self.assertEqual((rejected[0]['code'], rejected[0]['category'], rejected[0]['phase']),
+                         (76, 'RECOVERY_SESSION_MISMATCH', 'RECONCILE'))
+        self.assertFalse(any(r['event'] == 'scenario_end' for r in events))
+        self.assertNotIn('sensitive fixture message', json.dumps(caught.exception.context))
+        return rig, caught.exception, cause, events
+
+    def test_M1_11_recovery_pending_includes_actual_gate_cause(self):
+        rig, error, cause, events = self.m1_recovery_race()
+        summary = [r for r in events if r['event'] == 'scenario_error']
+        self.assertEqual(len(summary), 1)
+        self.assertEqual((summary[0]['recovery'], summary[0]['recovery_error']), ('PENDING', cause))
+        self.assertLess(next(i for i, r in enumerate(events) if r['event'] == 'reconcile'),
+                        next(i for i, r in enumerate(events) if r['event'] == 'scenario_error'))
+
+    def test_M1_12_summary_journal_failure_keeps_original_cause(self):
+        rig, error, cause, events = self.m1_recovery_race(summary_io_failure=True)
+        self.assertEqual(error.context['journal_error'], 'OSError')
+        self.assertFalse(any(r['event'] == 'scenario_error' for r in events))
+
+    def test_M1_13_cli_emits_safe_context_when_journal_unavailable(self):
+        cause = dict(code=78, category='STATE_INVALID', phase='STATE')
+        error = api['Rejected'](3, 'RECOVERY_PENDING', 'RECOVERY',
+                                context={'recovery_error': cause, 'journal_error': 'OSError'})
+        with mock.patch.object(api['Parser'], 'parse_args', side_effect=error), contextlib.redirect_stdout(
+                io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(api['main']([]), 3)
+        self.assertEqual(err.getvalue(), 'operational-gate-probe: RECOVERY_PENDING phase=RECOVERY\n')
+        self.assertEqual(json.loads(out.getvalue()), {'diagnostic_context': error.context})
+
 
 class Receipts(unittest.TextTestResult):
     def startTest(self,test):

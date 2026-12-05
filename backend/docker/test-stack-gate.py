@@ -39,8 +39,9 @@ REASONS = {"NONE", "ADMITTED", "EXECUTION", "CLEANUP", "FINISHED",
 
 
 class Rejected(Exception):
-    def __init__(self, code, category, phase):
+    def __init__(self, code, category, phase, pending=()):
         self.code, self.category, self.phase = code, category, phase
+        self.pending = list(pending)
 
 
 def reject(code, category, phase):
@@ -62,6 +63,109 @@ def identity(pid):
 
 def alive(owner):
     return owner is not None and identity(owner["pid"]) == owner
+
+
+# Keep unreaped auxiliaries, their pipes and pidfds reachable until process exit.
+# No timeout, exception or finalizer in this module calls Popen.kill().
+PENDING_CHILDREN = []
+
+
+def pending_receipts():
+    result = []
+    for process, receipt, fd, reason in PENDING_CHILDREN:
+        result.append({"pid": process.pid, "identity": receipt, "reason": reason})
+        result.extend(getattr(process, "reported_pending", []))
+    return result
+
+
+def emit_pending(exc):
+    if exc.pending:
+        print(json.dumps({"pending_processes": exc.pending}, sort_keys=True), flush=True)
+
+
+def bounded_run(command, *, timeout, term_timeout=2, capture_output=False, check=False, **kwargs):
+    """Bounded communication; TERM only, pinned to our own direct child's generation.
+
+    A survivor retains its inherited OFDs. Report it and stop; never claim that
+    timeout or the direct parent's exit proves all descendants have terminated.
+    """
+    if PENDING_CHILDREN:
+        raise Rejected(76, "AUXILIARY_PENDING", "OBSERVATION", pending_receipts())
+    if capture_output:
+        kwargs.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    process = subprocess.Popen(command, **kwargs)
+    receipt, fd, retained = None, None, False
+
+    def retain(reason, partial=None):
+        nonlocal retained
+        retained = True
+        # A gate child can exit after reporting a surviving query whose copies
+        # of stdout/stderr keep communicate() open. Preserve that report too;
+        # these reported identities are evidence, never authority to signal.
+        process.reported_pending = []
+        output = getattr(partial, "output", None)
+        if output:
+            try:
+                value = json.loads(output)
+                if (isinstance(value, dict) and set(value) == {"pending_processes"}
+                        and isinstance(value["pending_processes"], list)
+                        and all(isinstance(p, dict) and set(p) == {"pid", "identity", "reason"}
+                                for p in value["pending_processes"])):
+                    process.reported_pending = value["pending_processes"]
+            except (ValueError, UnicodeError):
+                pass
+        PENDING_CHILDREN.append((process, receipt, fd, reason))
+        raise Rejected(76, reason, "OBSERVATION", pending_receipts())
+
+    try:
+        try:
+            try:
+                receipt = identity(process.pid)
+                if receipt is not None:
+                    fd = os.pidfd_open(process.pid)
+                    if identity(process.pid) != receipt:
+                        os.close(fd)
+                        fd = None
+            except ProcessLookupError:
+                pass
+            except OSError:
+                # Normal completion is safe; on failure, no unproved signal.
+                receipt = None
+            stdout, stderr = process.communicate(timeout=timeout)
+        except BaseException:
+            try:
+                running = process.poll() is None
+                verified = (not running or (receipt is not None and fd is not None
+                                           and identity(process.pid) == receipt))
+            except BaseException:
+                retain("AUXILIARY_IDENTITY_UNVERIFIED")
+            if running:
+                if not verified:
+                    retain("AUXILIARY_IDENTITY_UNVERIFIED")
+                try:
+                    signal.pidfd_send_signal(fd, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                except BaseException:
+                    retain("AUXILIARY_SIGNAL_FAILED")
+            try:
+                process.communicate(timeout=term_timeout)
+            except BaseException as partial:
+                # This also covers inherited output pipes held by a descendant
+                # after the direct child has exited. No descendant is adopted.
+                retain("AUXILIARY_SURVIVED", partial)
+            raise
+        result = subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+        if check:
+            result.check_returncode()
+        return result
+    finally:
+        if not retained:
+            if fd is not None:
+                os.close(fd)
+            for stream in (process.stdin, process.stdout, process.stderr):
+                if stream is not None:
+                    stream.close()
 
 
 def effective_home():
@@ -313,7 +417,7 @@ def inventory(fd=None):
         else:
             client_env[FD_ENV] = str(fd)
         try:
-            p = subprocess.run(["docker", *args], stdout=subprocess.PIPE,
+            p = bounded_run(["docker", *args], stdout=subprocess.PIPE,
                                stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
                                pass_fds=(() if fd is None else (fd,)), timeout=20,
                                check=False, env=client_env)
@@ -417,26 +521,56 @@ def holders(expected):
     return found, complete
 
 
-def reconcile(control, observe):
+def recovery_expectation(value):
+    """A session and original owner attested by the launching controller."""
+    if not isinstance(value, dict) or set(value) != {"session", "owner", "mode", "project"}:
+        reject(78, "RECOVERY_EXPECTATION_INVALID", "RECONCILE")
+    candidate = dict(schema=1, status="ACQUIRED", result=None, cleanup=None,
+                     reason="ADMITTED", sequence=0, **value)
+    validate_state(candidate)
+    if value["mode"] not in {"runner", "helper"} or value["project"] != PROJECT:
+        reject(78, "RECOVERY_EXPECTATION_INVALID", "RECONCILE")
+    return value
+
+
+def reconcile(control, observe, *, expected=None):
+    if expected is not None:
+        recovery_expectation(expected)
+        if not owns_description(control.lock, control.stable(control.lock)):
+            reject(78, "CAPABILITY_INVALID", "RECONCILE")
     state = control.read()
     pending = control.pending()
+    candidate = None
+    if expected is not None:
+        if state is None:
+            reject(76, "RECOVERY_STATE_MISSING", "RECONCILE")
+        if any(state[key] != value for key, value in expected.items()):
+            reject(76, "RECOVERY_SESSION_MISMATCH", "RECONCILE")
+        if pending:
+            candidate = control.read("state.json.next")
+            if (candidate is None or any(candidate[key] != value for key, value in expected.items())
+                    or candidate["sequence"] != state["sequence"] + 1):
+                reject(76, "RECOVERY_TRANSIENT_MISMATCH", "RECONCILE")
     resources = observe(control.lock)
     risk = resource_risk(resources)
     if risk:
         reject(76, risk, "RECONCILE")
     if state is not None and (state["mode"] == "qualified" or alive(state["owner"])):
         reject(76, "OWNER_OR_QUALIFIED_PENDING", "RECONCILE")
+    if expected is not None and any(resources.values()):
+        reject(76, "RECOVERY_RESOURCES_REMAIN", "RECONCILE")
     if pending:
         # A partial uncommitted write can be discarded only with a valid ordinary
         # predecessor, no owner, and an empty, fully observed resource inventory.
         if any(resources.values()):
             reject(76, "ATOMIC_PENDING", "RECONCILE")
-        try:
-            candidate = control.read("state.json.next")
-        except Rejected as exc:
-            if exc.category != "STATE_INVALID" or state is None:
-                raise
-            candidate = None
+        if expected is None:
+            try:
+                candidate = control.read("state.json.next")
+            except Rejected as exc:
+                if exc.category != "STATE_INVALID" or state is None:
+                    raise
+                candidate = None
         if candidate and (candidate["mode"] == "qualified" or alive(candidate["owner"])):
             reject(76, "OWNER_OR_QUALIFIED_PENDING", "RECONCILE")
         state = state or candidate
@@ -509,11 +643,22 @@ def main(argv=None, *, home=None, repository=None, observe=None):
         command = args.pop(0)
         if command not in {"enter", "verify", "phase", "finish", "inspect", "reconcile"}:
             reject(64, "USAGE", "STARTUP")
+        expected = None
+        if command == "reconcile" and args[:1] == ["--expected"]:
+            if len(args) != 2 or len(args[1]) > 4096:
+                reject(64, "USAGE", "STARTUP")
+            try:
+                expected = recovery_expectation(json.loads(args[1], object_pairs_hook=unique_object))
+            except (ValueError, TypeError):
+                reject(78, "RECOVERY_EXPECTATION_INVALID", "RECONCILE")
+            args = []
         os.umask(0o077)
         try:
             control = Control(home if home is not None else effective_home(),
-                              create=command in {"enter", "reconcile"})
+                              create=command == "enter" or (command == "reconcile" and expected is None))
         except FileNotFoundError:
+            if expected is not None:
+                reject(76, "RECOVERY_CONTROL_MISSING", "RECONCILE")
             if command != "inspect":
                 raise
         if command == "inspect":
@@ -527,12 +672,17 @@ def main(argv=None, *, home=None, repository=None, observe=None):
             print(json.dumps(inspect_state(control, observe), sort_keys=True))
             return 0
         if command in {"enter", "reconcile"}:
-            control.open_lock(create=True)
+            try:
+                control.open_lock(create=expected is None)
+            except FileNotFoundError:
+                if expected is not None:
+                    reject(76, "RECOVERY_CONTROL_MISSING", "RECONCILE")
+                raise
             control.acquire()
         if command == "reconcile":
             if args:
                 reject(64, "USAGE", "STARTUP")
-            reconcile(control, observe)
+            reconcile(control, observe, expected=expected)
             print("test-stack-gate: RECONCILED phase=RECONCILE")
             return 0
         if command == "enter":
@@ -605,6 +755,7 @@ def main(argv=None, *, home=None, repository=None, observe=None):
         reject(64, "USAGE", "STARTUP")
     except Rejected as exc:
         print(f"test-stack-gate: {exc.category} phase={exc.phase}", file=sys.stderr)
+        emit_pending(exc)
         return exc.code
     except KeyboardInterrupt:
         print("test-stack-gate: INTERRUPTED phase=CONTROL", file=sys.stderr)

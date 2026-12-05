@@ -8205,3 +8205,136 @@ operacional permanecen idénticos en las tres vistas; no se infiere de ello
 quiescencia Docker ni exclusión Windows/otras WSL. La auditoría independiente
 citada admite el cierre sintético con estos siete resultados sin PASS y las
 condiciones O1C-M1/M2. No se declara cierre operacional ni se autoriza el smoke.
+
+## A0-RG-O1-S1-C — Aislamiento de sesiones y supervisión
+
+**2026-12-05. S1-C + M1: IMPLEMENTACIÓN SINTÉTICA AUDITADA FAVORABLEMENTE.
+LOCAL ONLY / NOT DEPLOYABLE.** H1–H3 y S1CR-M1 resueltos según las auditorías
+independientes citadas abajo. S1-F atiende documentalmente S1M1R-D1, sin cambiar
+código ni repetir pruebas. Commit local pendiente del usuario; cualificación
+operacional pendiente. Smoke `exclusion` **NOT_RUN**, matriz completa **NO-GO**,
+A0-R detenido y HIGH-1 abierto. Este cierre no ejecuta Docker, Compose,
+controlador, gate, preflight, smoke, reconcile, PHPUnit ni SQL.
+
+S1C-H1 corrige la adopción de un identificador de sesión desde un snapshot sin
+comparar su propietario. El controlador acredita hijo lanzado, rol, PID,
+start y boot antes y después de inspect; registra `session_attested`. Si el
+propietario terminó, cambió o no tiene identidad completa, no adopta la sesión.
+
+S1C-H2 elimina la carrera entre inspect y reconcile. El controlador transmite
+una expectativa `{session, owner, mode, project}` y el gate la compara dentro
+del flock original. La modalidad condicionada no crea control ausente, conserva
+estados ajenos y exige que `.next` sea un sucesor válido de la sesión propia.
+Un transitorio corrupto/ambiguo se conserva. El inventario debe estar vacío y
+el propietario muerto; no se modifican recursos Docker. El reconcile genérico
+conserva su compatibilidad. Contrato y códigos en
+[doc13 §26](13-docker-environment-isolation.md#26-a0-rg-o1-s1-c--recuperación-condicionada-de-la-sesión-propia).
+
+S1C-H3 sustituye todas las llamadas alcanzables a subprocess.run con timeout
+por supervisión compartida del gate: Popen, recibo de generación, pidfd,
+SIGTERM a hijo propio y dos segundos adicionales de espera acotada. No hay
+Popen.kill ni escalada implícita. Un auxiliar superviviente bloquea nuevas
+consultas y produce AUXILIARY_*/pending_processes. Se conservan también los
+recibos comunicados por el gate a través de pipes heredadas y del cuerpo Bash,
+sin convertir los PIDs reportados en autoridad para señalarlos. El caso real
+de prueba conserva el flock tras cerrar la copia del padre hasta liberar el
+auxiliar sintético que ignora SIGTERM. No se promete terminar procesos que
+no atienden SIGTERM: el resultado es pendiente y exige intervención separada.
+
+M1 corrige la propagación del rechazo antes de registrar su diagnóstico. El
+evento `reconcile` precede al error y conserva operación, sesión esperada,
+resultado, código, categoría y fase auténticos. Si falla la recuperación,
+`scenario_error` mantiene `recovery=PENDING` y añade `recovery_error`. Un fallo
+del journal se distingue del rechazo original; un gate aceptado con journal
+fallido produce `JOURNAL_WRITE_FAILED/3`, sin falso éxito ni reintento. El
+contrato completo, incluido el posible efecto ya aplicado, está en doc13 §26.
+
+Resultados definitivos auditados, con fuentes fijas y sin omisiones:
+
+| Suite / entorno | Orden | Casos | PASS | FAIL | ERROR | Skip | Exit |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Gate, namespace privado | normal | 80 | 80 | 0 | 0 | 0 | 0 |
+| Gate, namespace privado | inverso exacto | 80 | 80 | 0 | 0 | 0 | 0 |
+| Controlador, namespace privado | normal | 107 | 107 | 0 | 0 | 0 | 0 |
+| Controlador, namespace privado | inverso exacto | 107 | 107 | 0 | 0 | 0 | 0 |
+| Controlador, host WSL2: última suite completa, S1-C | normal | 94 | 87 | 2 | 5 | 0 | 1 |
+| M1, host WSL2: ejecución dirigida | normal | 13 | 13 | 0 | 0 | 0 | 0 |
+
+El gate conserva sus 54 casos originales y las 26 incorporaciones S1-C
+`test_S1C_01`–`test_S1C_26`. El controlador conserva los 94 casos anteriores,
+incluidos los 80 originales y las 14 incorporaciones S1-C `test_81`–`test_94`,
+con nombres y cuerpos AST sin cambios. M1 añade 13 pruebas `test_M1_01`–`13`:
+107 en total, 27 incorporaciones respecto de los 80 originales. Las matrices
+privadas enumeran cada nombre completo, requisito y resultado.
+Los casos S1-C prueban atribución propia/ajena, pérdida de propietario,
+timeout seguido de nueva admisión, identidad incompleta y cambio de estado
+antes de adquirir el lock. Los rechazos verifican código/categoría/fase y
+conservación de bytes/inodo/mtime/ctime de estado y transitorio. También
+cubren owner vivo, recursos desconocidos/cualificados, recursos detenidos,
+infraestructura ausente, PID reutilizado/desaparecido, SIGTERM por pidfd,
+supervivencia, conservación del error y ausencia estática de kill implícito.
+Los trece casos M1 prueban registro de éxito y rechazo, sesión y propietario
+ajenos, transitorio ambiguo, owner vivo, observación fallida, códigos 73/76/78,
+una sola invocación, estado ajeno intacto y fallos del journal sin falso éxito.
+También verifican la causa auténtica en `RECOVERY_PENDING` y la salida técnica
+segura cuando no puede escribirse el resumen.
+
+En host persisten exactamente los siete casos históricos sin acreditar por
+PROC_ATTRIBUTION_INCOMPLETE: 13, 39, 40, 41 y 44 como ERROR; 56 y 57 como FAIL
+porque se detienen antes del motivo que pretendían probar. No se reclasifican
+como PASS. Las catorce incorporaciones S1-C y sus casos específicos de exclusion
+pasaron en la última suite completa del host. Los trece nuevos M1 pasan en
+ejecución dirigida. La suite completa del host no se repite para M1 porque
+preflight y `proc_capability` son AST-idénticos. No se suman ambas muestras ni
+se presenta un resultado de 107 casos en host. Ninguna vista usa Docker real;
+los positivos privados no sustituyen las siete propiedades host sin acreditar.
+
+Se retienen todos los intentos de desarrollo: dos aserciones iniciales
+confundían stdout con stderr del reconcile positivo; una pasada preliminar
+del controlador quedó invalidada al modificarse el hash del gate durante
+su ejecución y dio 2 FAIL/27 ERROR. No cuenta como regresión final ni se
+sobrescribe. Las pasadas finales de S1-C, anteriores a M1, usan los mismos
+cuatro Python; el ajuste que conserva el recibo del cuerpo Bash se validó
+entonces en ambos órdenes y en host con 94 casos. M1 conserva esos recibos y
+añade sus regresiones de 107 casos y la ejecución dirigida de 13 en host.
+
+El usuario autorizó expresamente los SIGKILL de fixtures históricos de las
+suites, exclusivamente para esas pruebas. No se usan contra procesos del
+usuario ni se habilitan para exclusion operacional. No hay nuevos overrides
+CLI de HOME, namespace, daemon, lock, carga o política de señales.
+
+Evidencias nuevas y privadas en la raíz externa relativa P-2
+`qualification/A0-RG-O1-S1-C/`: baseline, recibos completos, matriz, integridad,
+hashes de fuentes, informe y manifiesto. Directorio 0700, artefactos 0600 y
+umask 077; ejecutables de fixtures privados conservan el modo requerido por
+las suites. Control real y lock mantienen metadatos; state.json y .next siguen
+ausentes. Runner/helper/guard/Compose e índice Git sin cambios.
+
+Las evidencias M1 están en `qualification/A0-RG-O1-S1-C-M1/`: 13 casos nuevos,
+recibos de 107/107 en ambos órdenes, ejecución dirigida en host, delta,
+integridad, informe y manifiesto. El cierre S1-F es exclusivamente documental:
+no vuelve a ejecutar las pruebas ni altera estos bundles.
+
+### Auditorías independientes y cierre S1-F
+
+La auditoría S1-C, `qualification/A0-RG-O1-S1-C-review/A0-RG-O1-S1-C-auditoria-independiente-20261205.md`,
+SHA-256 `83b577b68bed97dced5e5f924140c37fc5419cfc4682813e4aae7e5d82fe9074`,
+resolvió H1–H3 y condicionó el cierre a corregir el diagnóstico S1CR-M1.
+
+La auditoría final M1,
+`qualification/A0-RG-O1-S1-C-M1-review/A0-RG-O1-S1-C-M1-auditoria-independiente-20261205.md`,
+SHA-256 `cec5ffef5aac258d361768340e0b0127d5bfc58cde7d58cce6644363e995b5d3`,
+dictamina **GO** para M1 y la preservación de H1–H3, y **GO WITH CONDITIONS**
+para cierre sintético y commit local. La condición documental S1M1R-D1 se
+atiende en S1-F mediante estos tres documentos, con los cuatro Python intactos.
+Se mantienen los LOW S1CR-L1–L6 y S1M1R-L1–L6, sin nuevas correcciones exigidas,
+y los siete casos del host sin acreditar. La matriz operacional sigue **NO-GO**.
+
+El preflight operacional histórico completó exit 0 y READY_SNAPSHOT_ONLY con
+las fuentes anteriores; su bundle se conserva íntegro y no cualifica el código
+corregido. Tras el commit del usuario y con árbol limpio, un nuevo preflight
+requiere encargo expreso, autorización nueva con HEAD/hashes actuales y ventana
+confirmada; no se reutiliza el JSON anterior. Debe volver a obtener exit 0 y
+READY_SNAPSHOT_ONLY sin crear estado ni recursos Docker. Valorar después el
+smoke exige otro encargo específico. Las auditorías y este cierre no autorizan
+esas ejecuciones. No se crea autorización temporal ni se reserva ventana.

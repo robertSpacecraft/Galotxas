@@ -44,7 +44,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve()
 REPOSITORY = HERE.parents[2]
 GATE = HERE.with_name("test-stack-gate.py")
-GATE_SHA256 = "fc3b038c1d108765da9fd65ea72d8508593017024c2bde4bb710851423f7a87d"
+GATE_SHA256 = "f1e722cd605a14138f14d8aa4b99ef759b64cdaeadf6d1364a4af7e11dcab2c2"
 PYTHON = ("/usr/bin/python3", "-I", "-B")
 PROJECT = "galotxas-test"
 RUN_LABEL = "org.galotxas.a0rg.o1.run"
@@ -138,15 +138,17 @@ wait
 
 
 class Rejected(Exception):
-    def __init__(self, code, category, phase):
+    def __init__(self, code, category, phase, pending=(), context=None):
         self.code, self.category, self.phase = code, category, phase
+        self.pending = list(pending)
+        self.context = context or {}
 
     def diagnostic(self):
         return f"operational-gate-probe: {self.category} phase={self.phase}"
 
 
-def fail(category, phase="PREFLIGHT", code=2):
-    raise Rejected(code, category, phase)
+def fail(category, phase="PREFLIGHT", code=2, pending=(), context=None):
+    raise Rejected(code, category, phase, pending, context)
 
 
 def require(condition, category, phase="PREFLIGHT", code=2):
@@ -156,6 +158,53 @@ def require(condition, category, phase="PREFLIGHT", code=2):
 
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+_GATE_API = None
+
+
+def gate_api():
+    global _GATE_API
+    require(digest(GATE) == GATE_SHA256, "GATE_SOURCE_CHANGED")
+    if _GATE_API is None:
+        _GATE_API = runpy.run_path(str(GATE), run_name="original_gate")
+    return _GATE_API
+
+
+def bounded_run(*args, **kwargs):
+    original = gate_api()
+    try:
+        return original["bounded_run"](*args, **kwargs)
+    except original["Rejected"] as exc:
+        fail(exc.category, exc.phase, exc.code, exc.pending)
+
+
+def pending_output(data):
+    """Only technical receipts emitted by an original gate failure."""
+    if not data.strip():
+        return []
+    value = json.loads(data)
+    require(isinstance(value, dict) and set(value) == {"pending_processes"}
+            and isinstance(value["pending_processes"], list), "GATE_OUTPUT_INVALID", "GATE", 3)
+    return value["pending_processes"]
+
+
+def pending_body_output(data):
+    """Merged Bash/gate diagnostics may precede a technical pending receipt.
+
+    Reports carried by a body are evidence only; never add their PIDs to the
+    set of children that this controller is allowed to signal.
+    """
+    result = []
+    for line in data.splitlines():
+        try:
+            value = json.loads(line)
+        except (ValueError, UnicodeError):
+            continue
+        if (isinstance(value, dict) and set(value) == {"pending_processes"}
+                and isinstance(value["pending_processes"], list)):
+            result.extend(value["pending_processes"])
+    return result
 
 
 def namespace_facts():
@@ -191,7 +240,7 @@ def operational_namespace():
             "uid_map=Path('/proc/self/uid_map').read_text().split(),"
             "kernel=os.uname().release)))")
     try:
-        p = subprocess.run([WSL_LAUNCHER, "--distribution", WSL_DISTRIBUTION,
+        p = bounded_run([WSL_LAUNCHER, "--distribution", WSL_DISTRIBUTION,
                             "--exec", *PYTHON, "-c", code], capture_output=True,
                            timeout=15, env={"PATH": "/usr/bin:/bin"})
         require(p.returncode == 0 and len(p.stdout) < 4096,
@@ -346,7 +395,7 @@ class Runtime:
         self.path = path
         self.baseline = baseline
         self.proc_observation = None
-        self.gate = runpy.run_path(str(GATE), run_name="original_gate")
+        self.gate = gate_api()
 
     def validate_environment(self):
         if self.fixture_home is None:
@@ -448,7 +497,7 @@ class Runtime:
         return [*PYTHON, "-c", code, *args]
 
     def invoke_gate(self, settings, args):
-        p = subprocess.run(self.gate_command(args), env=self.environment(settings),
+        p = bounded_run(self.gate_command(args), env=self.environment(settings),
                            capture_output=True, timeout=70)
         error = GATE_ERROR.fullmatch(p.stderr.decode(errors="replace")) if p.stderr else None
         category = error[1] if error else None
@@ -458,10 +507,13 @@ class Runtime:
         value = None
         if not p.returncode and args == ["inspect"]:
             value = json.loads(p.stdout)
-        if not p.returncode and args == ["reconcile"]:
+        if not p.returncode and args[:1] == ["reconcile"]:
             require(p.stdout == b"test-stack-gate: RECONCILED phase=RECONCILE\n",
                     "GATE_OUTPUT_INVALID", "GATE", 3)
-        return {"code": p.returncode, "category": category, "phase": phase, "value": value}
+        result = {"code": p.returncode, "category": category, "phase": phase, "value": value}
+        if p.returncode and p.stdout.strip():
+            result["pending"] = pending_output(p.stdout)
+        return result
 
     def inventory(self, settings):
         code = (f"import runpy,json,os,sys\ng=runpy.run_path({str(GATE)!r},run_name='original_gate')\n"
@@ -469,13 +521,14 @@ class Runtime:
                 " print(json.dumps(g['inventory'](None if fd is None else int(fd))))\n"
                 "except g['Rejected'] as exc:\n"
                 " print('test-stack-gate: '+exc.category+' phase='+exc.phase,file=sys.stderr)\n"
+                " g['emit_pending'](exc)\n"
                 " sys.exit(exc.code)\n")
-        p = subprocess.run([*PYTHON, "-c", code], env=self.environment(settings),
+        p = bounded_run([*PYTHON, "-c", code], env=self.environment(settings),
                            capture_output=True, timeout=70, pass_fds=self.inherited_fds())
         if p.returncode:
             match = GATE_ERROR.fullmatch(p.stderr.decode(errors="replace"))
             require(match is not None, "GATE_OUTPUT_INVALID", "GATE", 3)
-            fail(match[1], match[2], p.returncode)
+            fail(match[1], match[2], p.returncode, pending_output(p.stdout))
         return json.loads(p.stdout)
 
     def fingerprint(self):
@@ -510,6 +563,8 @@ class Runtime:
         return self.gate["identity"](pid)
 
     def signal(self, receipt, number):
+        require(self.fixture_home is not None or number == signal.SIGTERM,
+                "SIGNAL_NOT_AUTHORIZED", "STOP", 3)
         require(self.identity(receipt["pid"]) == receipt, "PROCESS_IDENTITY_CHANGED", "STOP", 3)
         fd = os.pidfd_open(receipt["pid"])
         try:
@@ -550,7 +605,7 @@ class Daemon:
         env = self.runtime.environment(self.settings)
         if context_only:
             env.pop("DOCKER_HOST", None)
-        p = subprocess.run(command, env=env,
+        p = bounded_run(command, env=env,
                            capture_output=True, timeout=25, pass_fds=fds)
         require(p.returncode == 0, "DAEMON_QUERY_FAILED", "OBSERVATION", 3)
         require(len(p.stdout) <= (160_000_000 if binary else 4_000_000),
@@ -994,6 +1049,7 @@ class Probe:
         self.journal = None
         self.specs, self.children, self.process_receipts = [], [], []
         self.session = None
+        self.owned_sessions = {}
         self.recovering = False
         self.deferred_signals = []
 
@@ -1010,7 +1066,7 @@ class Probe:
     def inspect(self):
         result = self.runtime.invoke_gate(self.settings, ["inspect"])
         if result["code"]:
-            fail(result["category"], result["phase"], result["code"])
+            fail(result["category"], result["phase"], result["code"], result.get("pending", ()))
         self.record("gate_inspect", observation=result["value"])
         return result["value"]
 
@@ -1086,10 +1142,37 @@ class Probe:
         child = Child(command, self.runtime.environment(self.settings), terminal=terminal)
         self.children.append(child)
         identity = self.runtime.identity(child.pid)
+        child.receipt, child.role = identity, role
         if identity:
             self.process_receipts.append(identity)
         self.record("supervisor_started", identity=identity, role=role, baseline=baseline)
         return child, trace
+
+    def capture_session(self, child):
+        """Never turn an unowned snapshot into authority to recover a session."""
+        receipt = getattr(child, "receipt", None)
+        require(child in self.children and isinstance(receipt, dict)
+                and set(receipt) == {"pid", "start", "boot"}
+                and type(receipt["pid"]) is int and receipt["pid"] == child.pid
+                and type(receipt["start"]) is int and receipt["start"] > 0
+                and isinstance(receipt["boot"], str)
+                and re.fullmatch(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", receipt["boot"])
+                and child.poll() is None
+                and self.runtime.identity(child.pid) == receipt,
+                "SESSION_OWNERSHIP_UNVERIFIED", "RECOVERY", 3)
+        state = self.inspect()["persistent"]
+        require(isinstance(state, dict) and state.get("owner") == receipt
+                and state.get("project") == PROJECT and state.get("mode") == child.role
+                and state.get("status") in {"ACQUIRED", "RUNNING", "CLEANING"}
+                and isinstance(state.get("session"), str)
+                and re.fullmatch(r"[0-9a-f]{32}", state["session"])
+                and child.poll() is None and self.runtime.identity(child.pid) == receipt,
+                "SESSION_OWNERSHIP_UNVERIFIED", "RECOVERY", 3)
+        expected = {key: state[key] for key in ("session", "owner", "mode", "project")}
+        self.owned_sessions[state["session"]] = expected
+        self.session = state["session"]
+        self.record("session_attested", expected=expected)
+        return state
 
     def ready(self, spec, child):
         child.until(lambda: b"O1_READY" in child.buffer)
@@ -1113,10 +1196,7 @@ class Probe:
         assert_census(self.daemon, spec["baseline"], [receipt["id"]])
         state = self.inspect()
         if not spec.get("baseline_trial"):
-            persistent = state["persistent"]
-            require(persistent and persistent["owner"]["pid"] == child.pid,
-                    "SESSION_OWNER_MISMATCH", "SCENARIO", 1)
-            self.session = persistent["session"]
+            self.capture_session(child)
         return receipt, client
 
     def contender(self, baseline, expected=75, role="runner"):
@@ -1159,13 +1239,26 @@ class Probe:
         return [v["identity"] for v in observed]
 
     def reconcile(self, *, expected=0, category=None):
-        self.daemon.identity()
-        persistent = self.inspect()["persistent"]
-        require(persistent is not None and persistent["session"] == self.session
-                and persistent["project"] == PROJECT and persistent["mode"] != "qualified",
+        proof = self.owned_sessions.get(self.session)
+        require(proof is not None and proof["session"] == self.session,
                 "RECOVERY_SESSION_UNKNOWN", "RECOVERY", 3)
-        result = self.runtime.invoke_gate(self.settings, ["reconcile"])
-        self.record("reconcile", **result)
+        self.daemon.identity()
+        result = self.runtime.invoke_gate(self.settings,
+            ["reconcile", "--expected", json.dumps(proof, sort_keys=True)])
+        try:
+            self.record("reconcile", operation="reconcile --expected",
+                        expected_session=proof["session"],
+                        outcome="REJECTED" if result["code"] else "RECONCILED", **result)
+        except OSError as journal_error:
+            # The gate result is already known. Do not lose its rejection to
+            # an audit IO failure, or report successful recovery without audit.
+            fail(result["category"] or "JOURNAL_WRITE_FAILED", result["phase"] or "CONTROL",
+                 result["code"] or 3, result.get("pending", ()),
+                 context={"operation": "reconcile --expected", "expected_session": proof["session"],
+                          "gate_result": {key: result[key] for key in ("code", "category", "phase")},
+                          "journal_error": type(journal_error).__name__})
+        if result.get("pending") or (expected == 0 and result["code"]):
+            fail(result["category"], result["phase"], result["code"], result.get("pending", ()))
         phase = "ADMISSION" if expected == 75 else "RECONCILE" if expected == 76 else None
         require(result["code"] == expected and result["category"] == category
                 and result["phase"] == phase,
@@ -1191,6 +1284,10 @@ class Probe:
         # Body cleanup runs under the inherited gate capability. NEVER race it.
         for child in self.children:
             child.wait(40)
+        pending = [receipt for child in self.children
+                   for receipt in pending_body_output(child.buffer)]
+        if pending:
+            fail("AUXILIARY_SURVIVED", "OBSERVATION", 76, pending)
         state = self.inspect()
         require(not state["lock_retained"] and not state["supervisor_exists"],
                 "CLIENT_OR_OWNER_REMAINS", "RECOVERY", 3)
@@ -1259,14 +1356,25 @@ class Probe:
         except BaseException as exc:
             self.record("scenario_failure", code=exc.code if isinstance(exc, Rejected) else None,
                         category=exc.category if isinstance(exc, Rejected) else "INTERRUPTED_OR_INTERNAL",
-                        phase=exc.phase if isinstance(exc, Rejected) else "CONTROL")
+                        phase=exc.phase if isinstance(exc, Rejected) else "CONTROL",
+                        pending_processes=getattr(exc, "pending", []))
             try:
                 self.recovering = True
                 self.recover()
                 self.record("scenario_error", recovery="OBSERVED_SAFE", deferred_signals=self.deferred_signals)
-            except BaseException:
-                self.record("scenario_error", recovery="PENDING", deferred_signals=self.deferred_signals)
-                fail("RECOVERY_PENDING", "RECOVERY", 3)
+            except BaseException as recovery_error:
+                pending = getattr(exc, "pending", []) + getattr(recovery_error, "pending", [])
+                cause = {"code": getattr(recovery_error, "code", None),
+                         "category": getattr(recovery_error, "category", "INTERRUPTED_OR_INTERNAL"),
+                         "phase": getattr(recovery_error, "phase", "CONTROL")}
+                context = {"recovery_error": cause,
+                           "recovery_diagnostic": getattr(recovery_error, "context", {})}
+                try:
+                    self.record("scenario_error", recovery="PENDING", deferred_signals=self.deferred_signals,
+                                pending_processes=pending, **context)
+                except OSError as journal_error:
+                    context["journal_error"] = type(journal_error).__name__
+                fail("RECOVERY_PENDING", "RECOVERY", 3, pending, context)
             raise
         finally:
             self.recovering = False
@@ -1294,8 +1402,7 @@ class Probe:
             try:
                 child, _ = self.spawn(spec)
                 child.until(lambda: (Path(spec["directory"]) / "body.ready").exists())
-                before = self.inspect()["persistent"]
-                self.session = before["session"]
+                before = self.capture_session(child)
                 self.contender(baseline)
                 self.contender(baseline, role="helper")
                 require(self.inspect()["persistent"] == before, "BUSY_STATE_CHANGED", "SCENARIO", 1)
@@ -1396,7 +1503,7 @@ def repository_snapshot():
     env = {"PATH": "/usr/bin:/bin", "HOME": os.environ.get("HOME", ""),
            "GIT_OPTIONAL_LOCKS": "0", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"}
     def query(args):
-        p = subprocess.run(["/usr/bin/git", "-c", "core.fsmonitor=false", "-c",
+        p = bounded_run(["/usr/bin/git", "-c", "core.fsmonitor=false", "-c",
                             "core.untrackedCache=false", "-C", str(REPOSITORY), *args], env=env,
                            capture_output=True, timeout=5)
         require(p.returncode == 0, "REPOSITORY_NOT_READY")
@@ -1464,6 +1571,13 @@ def main(argv=None):
         return probe.execute()
     except Rejected as exc:
         print(exc.diagnostic(), file=sys.stderr)
+        evidence = {}
+        if exc.pending:
+            evidence["pending_processes"] = exc.pending
+        if exc.context:
+            evidence["diagnostic_context"] = exc.context
+        if evidence:
+            print(json.dumps(evidence, sort_keys=True), flush=True)
         return exc.code
     except KeyboardInterrupt:
         print("operational-gate-probe: INTERRUPTED phase=CONTROL", file=sys.stderr)

@@ -16,6 +16,26 @@ No debe contener secretos, credenciales, identificadores de infraestructura, rut
 
 ## Línea de trabajo actual
 
+**A0-RG-O1-S1-C + M1 — CIERRE SINTÉTICO AUDITADO (2026-12-05).**
+S1-C y M1 implementados. H1, H2 y H3 resueltos y preservados según auditoría
+independiente; S1CR-M1 resuelto. S1-F atiende documentalmente S1M1R-D1.
+Implementación sintética auditada favorablemente, con los LOW y las siete
+propiedades del host sin acreditar conservados. Commit local pendiente del
+usuario; sin checkpoint limpio de traspaso ni cualificación operacional.
+Contrato en [doc13 §26](13-docker-environment-isolation.md#26-a0-rg-o1-s1-c--recuperación-condicionada-de-la-sesión-propia);
+resultados y límites del host en [testing S1-C](05-testing.md#a0-rg-o1-s1-c--aislamiento-de-sesiones-y-supervisión).
+Auditorías: `qualification/A0-RG-O1-S1-C-review/A0-RG-O1-S1-C-auditoria-independiente-20261205.md`
+y `qualification/A0-RG-O1-S1-C-M1-review/A0-RG-O1-S1-C-M1-auditoria-independiente-20261205.md`;
+SHA completos y condiciones del commit en [testing](05-testing.md#auditorías-independientes-y-cierre-s1-f).
+El preflight histórico fue satisfactorio (exit 0, READY_SNAPSHOT_ONLY), con
+una versión anterior. Tras commit y árbol limpio, se necesita un encargo y
+autorización nuevos con HEAD/hashes actuales y ventana confirmada para repetir
+el preflight. El smoke `exclusion` sigue NOT_RUN y exige encargo separado.
+`inheritance`, `supervisor-kill`, `survivors`, `tty` y `recovery` siguen NO-GO;
+matriz completa NO-GO. A0-R detenido y HIGH-1 abierto. Este cierre solo cambia
+documentación; no crea autorización ni reserva ventana temporal.
+**LOCAL ONLY / NOT DEPLOYABLE.** El cierre O1-C siguiente es histórico.
+
 **A0-RG-O1-C — CIERRE SINTÉTICO AUDITADO CON CONDICIONES (2026-12-04).**
 Auditoría independiente en la raíz externa relativa P-2:
 `qualification/A0-RG-O1-C-review/A0-RG-O1-C-auditoria-independiente-20261204.md`;
