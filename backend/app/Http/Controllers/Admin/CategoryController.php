@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreCategoryRequest;
 use App\Http\Requests\Admin\UpdateCategoryRequest;
 use App\Http\Responses\CategoryDeletionResponse;
+use App\Http\Responses\ScheduleMutationResponse;
 use App\Models\Category;
 use App\Models\CategoryRegistration;
 use App\Models\Championship;
@@ -213,36 +214,45 @@ class CategoryController extends Controller
     }
 
     // Para generar la copa:
-    public function generateCup(Category $category, GenerateCupService $cupService)
+    public function generateCup(Request $request, Category $category, GenerateCupService $cupService, ScheduleMutationResponse $response)
     {
         try {
             $cupService->generateSemifinals($category);
-
-            return back()->with('success', 'Semifinales de copa generadas correctamente.');
-        } catch (Throwable $e) {
-            return $this->scheduleMutationError($e);
+        } catch (Throwable $failure) {
+            return $response->fromCupRootFailure($request, $failure, [
+                Category::class => (int) $category->id,
+                Championship::class => (int) $category->championship_id,
+            ], $cupService);
         }
+
+        return back()->with('success', 'Semifinales de copa generadas correctamente.');
     }
 
-    public function deleteCup(Category $category, GenerateCupService $cupService)
+    public function deleteCup(Request $request, Category $category, GenerateCupService $cupService, ScheduleMutationResponse $response)
     {
         try {
             $cupService->deleteCup($category);
-
-            return back()->with('success', 'Copa eliminada correctamente.');
-        } catch (Throwable $e) {
-            return $this->scheduleMutationError($e);
+        } catch (Throwable $failure) {
+            return $response->fromCupRootFailure($request, $failure, [
+                Category::class => (int) $category->id,
+                Championship::class => (int) $category->championship_id,
+            ], $cupService);
         }
+
+        return back()->with('success', 'Copa eliminada correctamente.');
     }
 
-    public function generateFinals(Category $category, GenerateCupService $cupService)
+    public function generateFinals(Request $request, Category $category, GenerateCupService $cupService, ScheduleMutationResponse $response)
     {
         try {
             $cupService->generateFinals($category);
-
-            return back()->with('success', 'Final y 3º/4º generados correctamente.');
-        } catch (Throwable $e) {
-            return $this->scheduleMutationError($e);
+        } catch (Throwable $failure) {
+            return $response->fromCupRootFailure($request, $failure, [
+                Category::class => (int) $category->id,
+                Championship::class => (int) $category->championship_id,
+            ], $cupService);
         }
+
+        return back()->with('success', 'Final y 3º/4º generados correctamente.');
     }
 }

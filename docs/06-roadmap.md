@@ -876,6 +876,18 @@ pruebas locales y ejecuciones de G4 en ambos entornos: `05-testing.md`.
 
 #### G0.3-B2.c — Procedencia y evidencia: esquema local c2
 
+**Actualización D07–D10/B2 — Copa (2026-12-06):** implementación estática
+realizada; auditoría independiente **GO WITH CONDITIONS**, sin defectos de
+código bloqueantes conocidos. Correcciones documentales B2CR-M1/L1 en
+[doc39 §32](39-competitive-history-deletion-guards.md#32-e6-d07d10-b2--integración-copa-estática--not-validated), §32.6. **NOT VALIDATED / LOCAL ONLY / NOT DEPLOYABLE**;
+pruebas operacionales **NOT_RUN**, pendiente de checkpoint local del usuario.
+D08↔D10 y D10↔D10 sobre una misma Copa siguen pendientes de preparación.
+D07–D10/B3–B5 y otros bloques posteriores no se implementan ni autorizan por
+este cierre. No cambia el significado de B2.c ni de otros bloques G0.3.
+A0-R/HIGH-1 y W2/P-2 mantienen sus restricciones: `exclusion/docker` no
+cualifica el runner ni autoriza PHPUnit/MariaDB o regresiones W2 indirectas
+mediante suites generales. Los registros fechados siguientes son antecedentes.
+
 **Gate local P-1, 2026-11-29:** política de privacidad de evidencias adoptada
 tras H2-1a, sobre `bf0a9ec0f8f4ce57b07e4991d5e1a710d563f4b0`.
 **P-1C auditado:** C-1/C-2/C-3 resueltos documentalmente; GO WITH CONDITIONS
@@ -887,7 +899,9 @@ y acreditar custodia/acceso de todo el perímetro histórico; procedimiento en d
 **P-2 es el siguiente gate técnico**, no iniciado ni autorizado: incluye
 M-2/M-4 y requiere validación y GO independiente antes de W2.
 N1, N2 y N3 siguen OPEN;
-W2–W6 y B2–B5 no se autorizan. **LOCAL ONLY / NOT DEPLOYABLE.**
+W2–W6 y D07–D10/B3–B5 no se autorizan. D07–D10/B2 solo dispone de la
+implementación estática posterior de [doc39 §32](39-competitive-history-deletion-guards.md#32-e6-d07d10-b2--integración-copa-estática--not-validated), con ejecución bloqueada.
+**LOCAL ONLY / NOT DEPLOYABLE.**
 Los registros B1/H-1 siguientes conservan su contexto histórico.
 
 **Actualización B1 local, 2026-11-26:** sobre
@@ -906,8 +920,9 @@ M2 mantiene la dependencia de formato/idioma, verificada sólo para MariaDB
 corrección separada obligatoria antes de cualificación B4; no se demuestra su
 causa ni se equiparan 16 datasets a 16 repeticiones del caso fallido. Los LOW
 no se cierran por documentación; registro canónico en doc39 §30.8.
-B2–B5 conservan autorización separada;
-no se conectó Copa/Liga ni se implementó DP-1. A-H1 **OPEN / PENDING de
+En aquel cierre B1, B2–B5 conservaban autorización separada y no se conectó
+Copa/Liga ni se implementó DP-1. La implementación estática posterior de
+D07–D10/B2 Copa está en [doc39 §32](39-competitive-history-deletion-guards.md#32-e6-d07d10-b2--integración-copa-estática--not-validated); no habilita ejecución ni B3–B5. A-H1 **OPEN / PENDING de
 implementación B3**. Detalle, límites y garantías de reauditoría Laravel:
 [doc39 §30](39-competitive-history-deletion-guards.md#30-e6-d07d10-b1--prerrequisitos-y-respuestas-sin-conexión-operacional).
 El inventario B0 siguiente conserva su estado histórico, anterior a esta
@@ -926,7 +941,7 @@ A-H1 OPEN. LOCAL ONLY / NOT DEPLOYABLE.**
 | --- | --- |
 | B0 | Consolidación documental de análisis/auditoría, matriz, decisiones, pruebas y allowlists. Sin implementación ni tests/SQL. Decisiones DP-1…DP-8 ratificadas por el usuario; listo para commit documental local. |
 | B1 | Estado histórico B0: prerrequisitos específicos, excepciones y adaptador Blade no conectado; pendiente entonces de autorización separada. Estado vigente: implementado localmente, auditoría GO WITH CONDITIONS y M1 aplicado; comprobación diferencial final pendiente (§30.8). Sin cambios de generadores/controladores/concern. |
-| B2 — Copa | D08/D09/D10 en la frontera común de GenerateCupService, con aceptación separada y procedencia de Liga ajena sin veto. Requiere B1 verificado/auditado, resolver las observaciones de allowlist de doc39 §29.9 y autorización propia. |
+| D07–D10/B2 — Copa | Implementación estática D08/D09/D10 realizada; auditoría independiente GO WITH CONDITIONS, sin defectos de código bloqueantes conocidos. NOT VALIDATED / LOCAL ONLY / NOT DEPLOYABLE, pruebas NOT_RUN y checkpoint local pendiente. Contrato vigente: [doc39 §32](39-competitive-history-deletion-guards.md#32-e6-d07d10-b2--integración-copa-estática--not-validated), §32.6. No desbloquea ejecución ni B3–B5. |
 | B3 — Liga | D07 por campeonato, gate temporal sobre preparatory.geneses incluso para generación inicial, sin cambiar núcleo E6. Requiere decisiones/allowlist y autorización propia. |
 | B4 — cualificación | Carreras cruzadas, ancestros, writers, pistas y 1213/1205 reales con harness C1.2-C; no extrapolar fixtures sintéticos a c3. |
 | B5 — cierre local | Regresión oficial 256M, integridad y auditoría diferencial; ningún despliegue implícito. |

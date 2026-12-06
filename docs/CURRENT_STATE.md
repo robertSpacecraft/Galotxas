@@ -16,6 +16,18 @@ No debe contener secretos, credenciales, identificadores de infraestructura, rut
 
 ## Línea de trabajo actual
 
+**D07–D10/B2 — Copa: implementación estática realizada; NOT VALIDATED /
+LOCAL ONLY / NOT DEPLOYABLE (2026-12-06).** D08/D09/D10 están conectados a E6
+en la rama de implementación. Auditoría independiente **GO WITH CONDITIONS**,
+sin defectos de código bloqueantes conocidos; correcciones documentales
+B2CR-M1/L1 en [doc39 §32](39-competitive-history-deletion-guards.md#32-e6-d07d10-b2--integración-copa-estática--not-validated). Pendiente de checkpoint local del usuario.
+Todas las pruebas operacionales siguen **NOT_RUN**; D08↔D10 y D10↔D10 sobre
+una misma Copa requieren completar cobertura antes del cierre operacional.
+D07–D10/B3–B5 y demás bloques posteriores no se desbloquean. A0-R/HIGH-1 y
+W2/P-2 mantienen sus restricciones: el PASS limitado de `exclusion/docker`
+no cualifica el runner ni autoriza PHPUnit/MariaDB, tampoco regresiones W2
+indirectas mediante suites generales. Detalle y auditoría: doc39 §32.6.
+
 **A0-RG-O1-S1 — GO WITH CONDITIONS: PASS operacional limitado a `exclusion/docker` (2026-12-05).**
 S1-C + M1 están commiteados en `2c695ee2836099ca44e9f542e4f7695e01868db4`.
 Las auditorías sintéticas mantienen H1–H3 y S1CR-M1 resueltos; S1-F atendió
@@ -64,7 +76,9 @@ expresa de escritura persistente real. `inheritance`, `supervisor-kill`,
 atribución completa del host permanece pendiente. Docker activo continúa
 prohibido. A0-R detenido y HIGH-1 abierto: reanudar exige las cualificaciones
 pendientes y los contratos A0-R2/A0-RG-Q, que no se inician. P2-1a,
-P2-2–P2-4, W2–W6 y B2–B5 siguen bloqueados según sus dependencias.
+P2-2–P2-4, W2–W6 y D07–D10/B3–B5 siguen bloqueados según sus dependencias.
+D07–D10/B2 mantiene el bloqueo operacional; su implementación estática posterior,
+NOT VALIDATED y pendiente de checkpoint, se registra en [doc39 §32](39-competitive-history-deletion-guards.md#32-e6-d07d10-b2--integración-copa-estática--not-validated).
 **LOCAL ONLY / NOT DEPLOYABLE.**
 
 **A0-RG y A0-RG-C — CIERRE SINTÉTICO AUDITADO (2026-12-03).** Las auditorías
@@ -88,7 +102,9 @@ Contrato, códigos y recuperación:
 [doc13 §24](13-docker-environment-isolation.md#24-a0-rg--control-local-del-stack-de-tests)
 El guard Compose sigue intacto. NO-GO operacional: A0-R continúa detenido;
 A0-RG-Q y el contrato A0-R2 siguen pendientes y requieren encargos propios.
-HIGH-1 permanece abierto; P2-2–P2-4, W2–W6 y B2–B5 siguen bloqueados.
+HIGH-1 permanece abierto; P2-2–P2-4, W2–W6 y D07–D10/B3–B5 siguen bloqueados.
+La autorización posterior de D07–D10/B2 es solo estática ([doc39 §32](39-competitive-history-deletion-guards.md#32-e6-d07d10-b2--integración-copa-estática--not-validated));
+su ejecución sigue bloqueada y no cualifica el runner.
 P2-1a no se inicia. El cierre sintético no sustituye las verificaciones con
 Docker autorizado ni habilita fases posteriores.
 **LOCAL ONLY / NOT DEPLOYABLE.**
@@ -107,7 +123,9 @@ W2 no autorizado.
 Política, auditorías y controles en
 [doc39 §31](39-competitive-history-deletion-guards.md#31-p-1--privacidad-de-evidencias-y-control-previo-a-w2);
 procedimiento en [doc05](05-testing.md#p-1--custodia-y-generación-de-evidencias-derivadas).
-N1, N2 y N3 siguen OPEN. Sin autorización de W2–W6/B2–B5 ni despliegue.
+N1, N2 y N3 siguen OPEN. Sin autorización de W2–W6 ni D07–D10/B3–B5 ni despliegue.
+D07–D10/B2 solo cuenta con implementación estática NOT VALIDATED ([doc39 §32](39-competitive-history-deletion-guards.md#32-e6-d07d10-b2--integración-copa-estática--not-validated));
+no autoriza ejecución, tampoco W2 indirecta mediante suites generales.
 **LOCAL ONLY / NOT DEPLOYABLE.** Los cierres históricos siguientes se conservan.
 
 P1.D — backfill de masters legacy — está completado y cerrado canónicamente.
@@ -496,11 +514,15 @@ M2 sigue OPEN (MariaDB 11.4.10/ER_DUP_ENTRY y `lc_messages=en_US`), R1 LOW
 (índices anómalos), N2/N3 y L1–L6/L8 permanecen abiertos; no hay L7.
 **N1 separado de M3:** otros 24 archivos de harness conservan plazos de pared;
 H-2 pendiente, con revisión antes de B4 y límites para futuras cualificaciones.
-**A-H1 OPEN para B3; D07–D10 aún sin integración E6. B2–B5 no implementados
-ni autorizados.** B1 conserva 14 archivos pendientes de commit; esta fase
-sólo actualiza doc39/doc05/CURRENT_STATE. Docs 01/04/06 conservan sus registros
-anteriores. **LOCAL ONLY / NOT DEPLOYABLE.** El usuario hará el commit B1;
-todavía no es un checkpoint limpio de traspaso.
+**Estado histórico al cierre de B1:** A-H1 OPEN para B3; D07–D10 aún sin
+integración E6 y B2–B5 entonces no implementados ni autorizados.
+**Estado posterior de Copa:** D07–D10/B2 está implementado estáticamente,
+NOT VALIDATED y pendiente de checkpoint; véase [doc39 §32](39-competitive-history-deletion-guards.md#32-e6-d07d10-b2--integración-copa-estática--not-validated).
+D07–D10/B3–B5 no se desbloquean. En aquel cierre B1 quedaban 14 archivos
+pendientes de commit; esa fase solo actualizó doc39/doc05/CURRENT_STATE y
+conservó los registros anteriores de docs 01/04/06. **LOCAL ONLY / NOT DEPLOYABLE.**
+El commit B1 correspondía al usuario; aquel estado todavía no era un checkpoint
+limpio de traspaso.
 
 **Antecedente B0:** contrato DP-1…DP-8 ratificado y commiteado en `f72f437`;
 fuentes, decisiones, allowlists y observaciones pendientes de B2 en

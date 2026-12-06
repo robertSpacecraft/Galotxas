@@ -15,10 +15,13 @@ use App\Services\MatchResultService;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
 use Tests\Concerns\CreatesWithdrawalWriterFixtures;
+use Tests\Support\AncestorConcurrencyPdo;
 use Tests\Support\CompetitionWriterActions;
+use Tests\Support\MonotonicDeadline;
 use Tests\TestCase;
 
 class CompetitionWithdrawalWriterConcurrencyTest extends TestCase
@@ -111,6 +114,11 @@ class CompetitionWithdrawalWriterConcurrencyTest extends TestCase
         $f = $this->writerFixture(withMatch: false);
         $withdrawal = $this->withdrawalPayload($f);
         $writer = ['operation' => $operation, 'category' => $f['category']->id];
+        if ($operation === 'cup' && ! $withdrawalFirst) {
+            $this->cupGenerationBeforeWithdrawal($writer, $withdrawal);
+
+            return;
+        }
         DB::beginTransaction();
         if ($withdrawalFirst) {
             $this->withdraw($withdrawal);
@@ -254,6 +262,59 @@ class CompetitionWithdrawalWriterConcurrencyTest extends TestCase
         $this->assertDatabaseHas('users', ['id' => $resultAuthor->id]);
         $this->assertSame($before, $this->writerSnapshot());
         $this->assertSame($resultAuthor->id, $f['match']->fresh()->validated_by);
+    }
+
+    /** B2 Cup only. NOT_RUN; physical wait observed before its root can commit. */
+    private function cupGenerationBeforeWithdrawal(array $writer, array $withdrawal): void
+    {
+        $pdo = new AncestorConcurrencyPdo;
+        $observer = new PDO('mysql:host=test-db;dbname=galotxas_testing', 'root', 'root_test', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        DB::connection()->setPdo($pdo)->setReadPdo($pdo);
+        $blocker = (int) $pdo->query('SELECT CONNECTION_ID()')->fetchColumn();
+        $process = new Process([PHP_BINARY, base_path('tests/Support/CategoryEntryWithdrawalRaceWorker.php'),
+            json_encode($withdrawal, JSON_THROW_ON_ERROR), 'ambient'], base_path(), timeout: 30);
+        $inserted = 0;
+        $pdo->afterStatement = function (string $sql) use (&$inserted, $pdo, $observer, $blocker, $process): void {
+            if (! str_starts_with($sql, 'insert into `game_matches`') || ++$inserted !== 2) {
+                return;
+            }
+            $pdo->afterStatement = null;
+            $process->start();
+            $deadline = MonotonicDeadline::start(10);
+            do {
+                $waits = $observer->query('SELECT r.trx_mysql_thread_id AS requester, b.trx_mysql_thread_id AS blocker, l.lock_table, l.lock_index, l.lock_mode
+                    FROM information_schema.INNODB_LOCK_WAITS w
+                    JOIN information_schema.INNODB_TRX r ON r.trx_id=w.requesting_trx_id
+                    JOIN information_schema.INNODB_TRX b ON b.trx_id=w.blocking_trx_id
+                    JOIN information_schema.INNODB_LOCKS l ON l.lock_id=w.requested_lock_id
+                    WHERE b.trx_mysql_thread_id='.(int) $blocker)->fetchAll(PDO::FETCH_ASSOC);
+                foreach ($waits as $wait) {
+                    if (str_contains($wait['lock_table'], 'categories')) {
+                        $this->assertNotSame((int) $wait['requester'], $blocker);
+                        $this->assertSame('PRIMARY', $wait['lock_index']);
+
+                        return;
+                    }
+                }
+                usleep(150000);
+            } while ($deadline->isBefore() && $process->isRunning());
+            $this->fail('No physical Cup/withdrawal wait observed');
+        };
+        try {
+            CompetitionWriterActions::run($writer);
+            $before = $this->writerSnapshot();
+            $process->wait();
+            $this->assertTrue($process->isSuccessful());
+            $outcome = json_decode(trim($process->getOutput()), true, flags: JSON_THROW_ON_ERROR);
+            $this->assertSame(CategoryEntryIntegrityException::class, $outcome['class']);
+            $this->assertSame($before, $this->writerSnapshot());
+            $this->assertSame(1, $pdo->commits);
+            $this->assertFalse($pdo->inTransaction());
+        } finally {
+            if ($process->isRunning()) {
+                $process->stop(1);
+            }
+        }
     }
 
     private function race(string $worker, array $payload, string $mode = '', bool $rollback = false): array

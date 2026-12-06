@@ -10,6 +10,7 @@ use App\Exceptions\ScheduleMutationConflictException;
 use App\Exceptions\VenueOccupancyConflictException;
 use App\Models\Category;
 use App\Models\Championship;
+use App\Services\GenerateCupService;
 use App\Services\MatchScheduleTimePolicy;
 use App\Services\VenueOccupancyService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -38,6 +39,7 @@ final class ScheduleMutationResponse
         'Las semifinales no están correctamente definidas.',
         'Las semifinales deben estar validadas antes de generar la final.',
         'Las semifinales no pueden terminar en empate.',
+        'No se pueden repartir puntos para un partido empatado.',
         'Define el género de la categoría antes de generar la Copa.',
         'No se puede regenerar o eliminar la Copa: existe historial de resultados oficiales de Copa.',
         'No se puede reemplazar o eliminar la Copa: hay resultados o cambios de estado con historia que debe conservarse.',
@@ -109,6 +111,21 @@ final class ScheduleMutationResponse
         $message = $this->domainMessage($failure, $requiredRoots);
 
         return $this->respond($request, $failure, $message === null ? 'unknown' : 'rolled_back', $message ?? self::TECHNICAL);
+    }
+
+    /** Copa only: native absence needs an identity receipt issued by its E6 caller. */
+    public function fromCupRootFailure(Request $request, Throwable $failure, array $requiredRoots, GenerateCupService $cup): RedirectResponse
+    {
+        if ($cup->consumeConfirmedRootAbsence($failure, $requiredRoots)) {
+            if ($request->hasSession()) {
+                $request->session()->forget('success');
+            }
+            throw $failure;
+        }
+
+        // Only the native, certified branch above may produce a Copa 404.
+        // B1's missingRoot vocabulary is not provenance for this command.
+        return $this->fromRootFailure($request, $failure, []);
     }
 
     public function technical(Request $request, Throwable $failure): RedirectResponse

@@ -19,7 +19,11 @@ mediante H-1, auditado GO y cerrado en `b324d008654048b0183416c8a7ee73d34075b7a3
 commit local por el usuario; los NO-GO de §§30.5–30.6 son históricos.
 M2, R1, N1–N3 y los LOW conservados siguen abiertos; N1 afecta a otros
 24 archivos de harness y requiere H-2 separado. No reabre M3 ancestral.
-B2–B5 no están autorizados. A-H1 sigue OPEN hasta B3.
+Ese cierre no autorizó B2–B5. La autorización posterior de **D07–D10-B2
+exclusivamente estático** y su implementación **NOT VALIDATED** se registran
+en §32. Su auditoría independiente dio **GO WITH CONDITIONS**, sin defectos de
+código bloqueantes conocidos; correcciones documentales B2CR-M1/L1 en §32.6,
+pendiente de checkpoint local. B3–B5 no se inician. A-H1 sigue OPEN hasta B3.
 Los registros anteriores conservan sus estados históricos.
 Las etiquetas PROPOSED de los apartados iniciales
 describen el diseño original y no sustituyen estos registros de implementación.
@@ -5459,3 +5463,294 @@ siguen OPEN; P-1 no los resuelve, no autoriza W2–W6/B2–B5 ni despliegues.
 Impacto coordinado: no cambia dominio/API/backend, frontend ni conocimiento
 canónico de `knowledge/`; sí cambia el procedimiento local de evidencia.
 Procedimiento operativo: [doc05](05-testing.md#p-1--custodia-y-generación-de-evidencias-derivadas).
+
+
+## 32. E6 D07–D10-B2 — Integración Copa estática / NOT VALIDATED
+
+**LOCAL ONLY / NOT DEPLOYABLE. IMPLEMENTACIÓN ESTÁTICA AUTORIZADA; NOT VALIDATED.**
+Baseline comprobado: `feature/withdrawals-e6-cup-b2 @
+f224ee8b69f9c47f2e9b00e7a780ddf028632c66`, árbol e índice inicialmente limpios.
+La autorización B2-IMPLEMENT conecta exclusivamente D08/D09/D10. No levanta
+W2/P-2, HIGH-1/A0-R ni los gates operacionales; no autoriza PHPUnit, MariaDB,
+Docker, Compose, gate, runner, reconcile, cleanup, Git de escritura o despliegue.
+Los registros anteriores de falta de autorización de B2 conservan su contexto
+histórico. Esta sección concreta el contrato B2 vigente y prevalece sobre las
+propuestas de conteo anteriores, sin modificar D07 ni las políticas pendientes.
+
+### 32.1 Fuentes y decisiones H1/H2
+
+Diseño original de Codex conservado íntegramente como texto UTF-8/LF, separado
+del informe de Claude, en el directorio privado persistente externo
+`/home/robert/galotxas-e6-design-20261206-B2-DESIGN-FIX/` (0700; copias 0600):
+
+| Fuente | Archivo y SHA-256 verificado |
+| --- | --- |
+| Diseño original, anterior a DESIGN-FIX | `B2-diseno-original-codex.txt`: `f3d5a75dfd14c1c6f8d1a446d7cc8f491f950572c6407856f3426bec6c1ee889` |
+| Auditoría B2-REVIEW de Claude, leída íntegramente | `galotxas_B2_auditoria_diseno_claude_20261206.md`: `557467854016ac47e0d8b9e08e036831b41b8af0a79d24487c1d1edfd9031518` |
+
+El original de Claude facilitado por el usuario bajo `galotxas-e6-audit/`
+coincide con ese hash; se conserva intacto y la copia es binaria. Los archivos
+de procedencia nuevos describen las representaciones/copias; no se modifican
+manifiestos ni evidencias históricas. La auditoría original no disponía del
+texto íntegro de Codex: no se le atribuye un cotejo que no realizó. Las
+condiciones de DESIGN-FIX y B2-IMPLEMENT son la autorización posterior aplicada.
+
+**H1 — Builder.** Se sustituye expresamente para B2 la propuesta de §29.6 de
+exigir `Round::delete() === true` y la captura posterior `ROW_COUNT()`.
+No se usa ninguno de esos mecanismos. El DELETE Eloquent Builder devuelve su
+conteo de filas; se restringe a las claves autorizadas y a su pertenencia,
+con predicados de categoría/type/phase/stage en rondas y de ronda/IDs en
+partidos. Los DELETE explícitos de partidos preceden al DELETE de su ronda;
+se exige cardinalidad exacta por lote y total, ausencia de hijos residuales
+antes de eliminar la ronda y ausencia posterior de todos los IDs antiguos.
+
+La equivalencia depende de la definición auditada de Round y del preflight
+B1, incluidos hashes, ausencia de scopes globales, hooks y listeners no
+revisados. No se modifican modelos, observers, eventos, scopes ni preflight;
+no se silencian eventos. No se exige `exists=false` a un modelo borrado por
+Builder. `assertRoundDeleted` permanece como contrato B1 previo sin uso en B2.
+Equivalencia física y conteos: **NOT_RUN**, pendientes de MariaDB aislada.
+
+**H2 — Procedencia comprobable, excepción B1 acotada.** No basta una coincidencia
+de clase/modelo/ID. El servicio captura el objeto nativo exacto únicamente en
+los dos lookups requeridos del prefijo. Confirma la ausencia mediante lectura
+actual raw del ID de esa misma raíz bajo lock, sin hidratar otro modelo: una
+excepción lanzada por un callback de hidratación con IDs coincidentes no
+acredita ausencia si la fila existe. Solo si `run(..., true)` propaga ese
+mismo objeto sin wrapper se registra una acreditación de un solo uso, ligada
+al objeto y a ambas raíces esperadas. El contrato intacto del coordinador
+solo permite esa propagación tras rollback limpio y restauración sin fallos.
+
+La acreditación se limpia antes de cada operación y se consume una sola vez.
+El servicio relanza el mismo objeto; no crea `missingRoot` ni sustituye la
+excepción para callers internos. `fromCupRootFailure`, utilizado solo por las
+tres acciones Copa, exige esa acreditación, clase exacta, previous nulo y
+modelo/lista de IDs exactos; relanza también el objeto original para el 404
+estándar. Una ausencia desde ranking, una subclase, otra instancia, otro ID o
+un wrapper no reciben ese permiso. `fromRootFailure` general no cambia su
+regla de rechazo del ModelNotFoundException genérico. La delegación técnica
+Copa pasa un mapa de raíces vacío: un missingRoot de B1 lanzado desde ranking
+u otra relación tampoco puede eludir la acreditación, ni siquiera coincidiendo
+con el modelo/ID requerido. Ninguna incertidumbre se convierte en 404. La comprobación de identidad y de procedencia tiene
+pruebas preparadas, incluidas inyecciones negativas posteriores al preflight;
+no son listeners permitidos del recorrido operacional. **Todas NOT_RUN.**
+
+### 32.2 M1–M5, alcance y persistencia
+
+- **M1:** preflight fuera de la raíz, seguido de una sola raíz exclusiva E6;
+  Championship X → Category X → comprobación de pertenencia → guards oficiales
+  y deportivos en su precedencia → lectura/evaluación E6 → contraste del R/M
+  bloqueado → decisión y `assertEvidence` → DML y verificaciones → COMMIT.
+  El lector no emite su hint antes del prefijo propio. Los guards conservan
+  los locks auxiliares necesarios de la estructura existente; la evidencia
+  se obtiene una sola vez, en esa misma raíz. Una pertenencia discordante
+  aborta por integridad, sin perseguir otro Championship.
+- **M2:** las regresiones W2 son obligatorias para el cierre integrado, pero
+  continúan **BLOQUEADAS / NOT_RUN** hasta autorización y precondiciones
+  W2/P-2 de §31.6. No se ejecutan indirectamente mediante una suite general.
+  Preparación y revisión estática no son ejecución ni cualificación. Esta
+  autorización solo se refiere a D07–D10/B2 Copa, no a otras etapas llamadas B2.
+- **M3:** se reutilizan AncestorRaceTestCase, AncestorConcurrencyPdo, el worker
+  ancestral existente, ScheduleMutationFaultPdo y MonotonicDeadline. No se
+  crean ScheduleMutationRaceTestCase, ScheduleMutationConcurrencyPdo ni otro
+  worker. Heredar el harness no acredita sus capturas ni minimización; su
+  ejecución y cualquier evidencia derivada requieren autorización y §31.
+- **M4:** HandlesScheduleMutationErrors, su import y su uso en CategoryController
+  permanecen intactos. Solo las tres acciones Copa delegan en el adaptador B1.
+- **M5:** withConflictTranslation se ejecuta dentro del callback E6. Preflight
+  rechazado se envuelve con beforeStart. SQL, 1062, 1205/1213 y finalización
+  conservan wrappers/outcomes autoritativos, sin replay destructivo. Solo se
+  adaptan ramas y expectativas Copa; las expectativas Liga no se relajan.
+
+| Operación | R/M autorizados y resultado |
+| --- | --- |
+| D08 generateSemifinals | Todas las rondas type=cup de la categoría, incluidas legacy con phase/stage NULL, y todos sus partidos. Reemplazo por una ronda y dos semifinales, mismo ranking y cruces 1–4/2–3. |
+| D09 deleteCup | El mismo conjunto R/M, sin INSERT. Copa pura y conjunto vacío con raíz viva soportados. No llama al veto global assertCupGenerationAllowed; sí conserva evidencia causal de M y assertReplaceable. |
+| D10 generateFinals | Solo type=cup AND phase=cup AND stage IN(final,third_place) y sus partidos. Conserva semifinales con reportes/revisiones y Liga; crea Final y tercer puesto atómicamente. No cambia first() ni la selección legacy. |
+
+La evidencia y el borrador deben tener exactamente las mismas categorías,
+Championship, R y M, con conjuntos de entradas/equipos destruidos vacíos;
+se revalida el conjunto vivo antes del primer DELETE. Cada INSERT pasa
+assertInserted y una consulta de atributos persistidos (pertenencia, firma,
+entradas, tanteo/autoría nulos, estado, fecha y pista según corresponda).
+El conjunto final de rondas/partidos del scope debe ser exactamente el de las
+altas. Ninguna bandera Eloquent por sí sola concede éxito.
+
+Venues se bloquean en batch después del recorrido competitivo/evidencia;
+ningún lock competitivo nuevo se adquiere después. Las comprobaciones de
+pista conservan sus textos; la pista obligatoria de Final se comprueba antes
+de lanzar el rechazo E6 retenido, una vez completados los locks de evidencia
+y adquirido el batch de Venues, sin adelantar DML. Slots que necesitan liberar ocupación se calculan
+solo tras ALLOW y DELETE, con rollback completo ante cualquier fallo. Un
+partido protegido bloquea toda la sustitución. DEFER inesperado es fallo
+técnico cerrado; no se amplían N-1 A, DE-2 ni DP-1 a Copa. Procedencia de Liga
+ajena se conserva sin veto, conforme a DP-2. No se cambian reglas deportivas.
+
+### 32.3 L1 y límites conservados
+
+**L1:** D08 → BuildCategoryRankingService::build →
+BuildCategoryLeagueTableService::build → ResolveMatchBasePointsService::resolve
+puede alcanzar `InvalidArgumentException` con el texto exacto «No se pueden
+repartir puntos para un partido empatado.» para un resultado legacy validado
+empatado. Es distinto del error de empate de semifinales. Se incorpora solo
+ese literal al catálogo y se preparan cobertura de catálogo y recorrido D08
+HTTP sin mutación. El seguimiento previo de DESIGN-FIX que solo comprobaba
+el empate de semifinales no cerraba esta ruta: queda corregido aquí.
+
+Inventario de DomainException: el guard oficial de este recorrido puede
+lanzar OfficialResultMutationBlockedException, ya admitida por clase/texto
+exactos. OfficialResultHistoryDeletionBlockedException también figura en el
+catálogo B1, aunque mutate conserva su ScheduleGenerationException histórica.
+Las excepciones de oficializar/reabrir, borrado de participantes/ancestros,
+integridad de entradas/fuentes y concurrencia oficial pertenecen a otros
+comandos; D08–D10 no los invocan. No se habilita DomainException arbitraria ni
+se copia la aceptación amplia del concern a la respuesta nueva.
+
+Se conservan los LOW del informe: integridad cruda puede producir outcome
+unknown prudente aunque la raíz haya revertido; el lector D09 bloquea también
+participantes/equipos/evidencia; assertLocalReferences puede rechazar una Liga
+retenida discordante. Las carreras de esos locks siguen pendientes. A-L4,
+legacy finales con phase NULL y restantes riesgos B1/P-1 siguen abiertos.
+No se reabre M-1 de C1.1-C ni se modifica su corrección.
+
+### 32.4 Allowlist, pruebas y aceptación
+
+Producción: GenerateCupService, Admin/CategoryController y ScheduleMutationResponse.
+Pruebas existentes: GenerateCupServiceTest, ScheduleMutationResponseTest,
+ResultRevisionRegenerationFailureTest, AncestorGeneratorBoundaryConcurrencyTest,
+VenueOccupancyConcurrencyTest y CompetitionWithdrawalWriterConcurrencyTest.
+Workers modificados: VenueOccupancyRaceWorker y CompetitionWithdrawalWriterRaceWorker,
+solo ramas Copa y observación imprescindible. Nuevos: CupProtectedMutationTest,
+CupProtectedMutationHttpTest y CupProtectedMutationConcurrencyTest. Todos bajo
+backend/ en sus ubicaciones convencionales. En B2-IMPLEMENT el único documento
+modificado fue este doc39; B2-DOC-FIX amplía expresamente la allowlist documental
+a CURRENT_STATE, doc13 y doc06 para B2CR-M1 (§32.6), sin ampliar código ni pruebas. No cambia frontend ni knowledge: no hay nueva fuente editorial ni
+reglas de negocio en React. No se tocan Liga, rutas, modelos, esquema, núcleo
+E6, lector/evaluador, preflight, Stage 2, multimedia o infraestructura.
+
+Se preparan casos de revisiones tras reset por stage, historial retenido en
+semifinales/Liga, procedencia ajena, Copa pura/vacía, firmas legacy, conteos,
+rollback tras DELETE, discrepancia de conteos y alta no persistida; L1,
+autorización, procedencia/identidad/consumo único de ausencias, callback ajeno
+y rollback fallido, cinco outcomes HTTP. La concurrencia preparada se limita
+a los casos siguientes; no representa la matriz completa D08/D09/D10:
+
+| Carreras preparadas en código | Alcance / fuente |
+| --- | --- |
+| D08→D08, D08→D09, D09→D08 y D09→D09 sobre una misma Copa | `CupProtectedMutationConcurrencyTest::cupPairs`, fixtures intactas. |
+| D10→D09 y D09→D10 sobre una misma Copa | `test_finals_and_cup_delete_keep_validated_semifinals_and_their_revisions`; la Copa conserva semifinales validadas e historial. |
+| Cada D08/D09/D10 frente a report/admin/reset/validate/conflict/request/confirm, en ambos órdenes | `matchWriters`; los resultados esperados dependen del historial inicial, sin exigir dos éxitos universales. |
+| Cada D08/D09/D10 frente a oficializar/reabrir Copa, en ambos órdenes | `officialWriters`; conservación de fuentes oficiales. |
+| D09 frente a altas ensure/register/team, en ambos órdenes | `participantWriters`; no se atribuye esa matriz a D08 o D10. |
+| D09/D10 tras borrado de Championship o Season | `disappearingRoutes`, borrado ancestral primero; no cubre el recorrido HTTP real de Category ausente. |
+| Reporte frente a D08, en ambos órdenes | Prueba específica adicional en CupProtectedMutationConcurrencyTest. |
+| Ocupación por D08 o D10 entre campeonatos distintos; retirada frente a D08 en ambos órdenes | Pruebas/workers existentes de VenueOccupancyConcurrencyTest y CompetitionWithdrawalWriterConcurrencyTest, adaptados a raíz propia y barreras PDO. |
+
+**Pendientes de preparar: D08↔D10 y D10↔D10 sobre una misma Copa.** El caso de
+ocupación con dos D10 en categorías/campeonatos distintos no cubre la
+regeneración concurrente del mismo scope. Todas las carreras preparadas y las
+regresiones siguen **NOT_RUN**. El cierre operacional de D07–D10/B2 requiere
+completar y ejecutar la cobertura autorizada, incluidos esos pares y la matriz
+pendiente, una vez satisfechas las precondiciones operacionales y W2/P-2.
+No se presentan inyecciones como fallos físicos espontáneos ni fixtures SQL como writers c3.
+
+**NOT_RUN:** todo PHPUnit, HTTP integrado, preflight en ejecución, equivalencia
+Builder/modelo, conteos/FK/1062 reales, aislamiento, rollback/ACK, esperas
+InnoDB, 1205/1213, carreras y regresiones. W2 sigue obligatoria y bloqueada;
+las suites generales tampoco se ejecutan. La matriz B4 completa y los gates
+B5 no se dan por cubiertos por preparar estos casos. Solo se autorizan lint,
+Pint --test sin corrección y comprobaciones estáticas de diff/allowlist,
+compatibilidad PHP 8.2, contratos, locks y precedencia. Un PASS estático no
+constituye PASS funcional ni cierre operacional. **NOT VALIDATED.**
+
+Regresión obligatoria sin cambios: AncestorDestructiveConcurrencyTest y su
+worker, CategoryDestructiveWriterConcurrencyTest y su worker (W2),
+CompetitionWithdrawalWritersTest, OfficialResultMutationGuardTest,
+AdminCategoryOfficialResultTest, MatchParticipantConcurrencyTest,
+CompetitionWriterActions, B1 y las suites Liga/E6. No se elimina ninguna
+aserción para ocultar el endurecimiento transaccional.
+
+Para cierre integrado se requiere autorización de ejecución con MariaDB
+realmente aislada y captura conforme a §31, foco B2/B1 y regresiones, W2 tras
+sus gates, matriz de concurrencia pendiente y auditoría independiente. Este
+bloque solo entrega código para auditoría estática; no crea commit ni modifica
+el índice. **LOCAL ONLY / NOT DEPLOYABLE.**
+
+
+### 32.5 Resultado estático del bloque
+
+Lint `php -l`: **PASS en los 14 PHP modificados/nuevos**, host PHP 8.3.6.
+No hay binario PHP 8.2 local; se revisó compatibilidad de sintaxis con 8.2,
+sin atribuirle ejecución ni validación con esa versión. Pint `--test` sobre
+esos 14 archivos: **PASS**, sin corrección automática y con caché temporal
+fuera del repositorio. El intento de caché en `/dev/null` no fue utilizable
+por requerir seek; no constituye un resultado de estilo ni de pruebas.
+`git diff --check`, UTF-8/LF, ausencia de espacios finales y allowlist de
+15 archivos: **PASS**. Índice sin cambios preparados; HEAD y rama esperados.
+Los 37 archivos de modelos, generador/controlador Liga y concern compartido
+coinciden byte a byte con HEAD. Los hashes de ambos informes archivados
+coinciden con §32.1; no se modificaron sus originales.
+
+Al entregar B2-IMPLEMENT el código quedó disponible para auditoría independiente
+estática, todavía no realizada en ese momento. La revisión posterior y su
+GO WITH CONDITIONS se registran en §32.6. Todas las pruebas siguen **NOT_RUN**
+y el bloque **NOT VALIDATED / LOCAL ONLY / NOT DEPLOYABLE**.
+
+
+### 32.6 B2-DOC-FIX — Auditoría independiente y condiciones documentales
+
+**2026-12-06. LOCAL ONLY / NOT DEPLOYABLE — NOT VALIDATED.** Auditoría estática
+independiente de Claude: **GO WITH CONDITIONS**, sin defectos de código
+bloqueantes conocidos. Informe leído íntegramente y conservado sin cambios:
+`/home/robert/galotxas-e6-b2-code-review-20261206/galotxas_B2_code_review_claude_20261206.md`.
+SHA-256 verificado contra el facilitado por el usuario:
+`987c823000de80b7d9724acb9dd5261bc57f6ae8336018aae69f7cc539ca7156`.
+No se le atribuye validación funcional, nueva ejecución Pint ni auditoría de
+estas correcciones documentales posteriores.
+
+Baseline de DOC-FIX: `feature/withdrawals-e6-cup-b2 @
+f224ee8b69f9c47f2e9b00e7a780ddf028632c66`, con los 12 archivos modificados y
+tres nuevos de B2-IMPLEMENT, sin cambios preparados. El lote auditado comprende
+**14 archivos PHP y doc39**.
+
+| Incidencia | Resolución documental / límite |
+| --- | --- |
+| B2CR-M1 MEDIUM | RESUELTA DOCUMENTALMENTE: ampliación expresa a docs/CURRENT_STATE.md, docs/13-docker-environment-isolation.md y docs/06-roadmap.md, además de este doc39. Los tres apuntan a §32 y distinguen la implementación estática D07–D10/B2 Copa de la ejecución bloqueada y de B3–B5 no desbloqueados. Se conservan las advertencias históricas con su alcance temporal. |
+| B2CR-L1 LOW | RESUELTA DOCUMENTALMENTE: §32.4 enumera los pares preparados y registra D08↔D10 y D10↔D10 sobre una misma Copa pendientes de preparar. No se crean tests ni se declara cerrada la cobertura. Todo NOT_RUN; el cierre operacional requiere completar y ejecutar la cobertura autorizada. |
+
+D08/D09/D10 ya están conectados en esta rama a código **NOT VALIDATED**.
+Pendiente de checkpoint local; el commit corresponde exclusivamente al usuario.
+El dictamen para ese checkpoint estático es **GO**, con etiqueta explícita
+NOT VALIDATED / LOCAL ONLY / NOT DEPLOYABLE. No es un checkpoint de traspaso
+limpio hasta que el usuario haga el commit y el árbol completo quede limpio,
+sin preparados, sin cambios sin preparar ni archivos sin seguimiento.
+
+D07–D10/B3–B5 y demás bloques posteriores conservan sus estados canónicos;
+este trabajo no los implementa ni autoriza y no cambia otros bloques llamados B2.
+A0-R/HIGH-1 y W2/P-2 mantienen sus restricciones. El PASS limitado de
+exclusion/docker no cualifica el runner ni autoriza PHPUnit o MariaDB; W2 no
+se ejecuta indirectamente mediante suites generales. Todas las pruebas,
+regresiones y cualificaciones operacionales permanecen **NOT_RUN**.
+
+Observaciones no bloqueantes de Claude conservadas **pendientes**, sin corrección
+de código ni ampliación de tests en DOC-FIX:
+
+| ID del informe | Observación para revisión posterior |
+| --- | --- |
+| L-a | Defensa adicional del conjunto vacío: comprobar `suggestions_set_null = []`; hoy está vacío por construcción del scope no contenedor. |
+| L-b | Rama muerta SET TRANSACTION para generate_cup* y señal acted duplicada en VenueOccupancyRaceWorker. |
+| L-c | Aserciones PHPUnit dentro del hook PDO de retirada; los wrappers pueden enmascarar el diagnóstico aunque el test falle. |
+| L-d | Falta cobertura HTTP real de Category ausente; la adaptación se prueba directamente con Request sintético. |
+| L-e | Faltan administrador inactivo en las tres rutas, DENY solo por official_sources, fallo tras primer/segundo INSERT con restauración y D08 conservando Liga jugada. |
+| L-f | Dependencia Responses → GenerateCupService y método de consumo de acreditación con semántica HTTP; alternativa opcional fuera del bloque. |
+| L-g | Captura heredada de SQL/params y payload por argv en el harness; ejecución sujeta a minimización de §31, sin subsanarla por documentación. |
+
+Verificación de DOC-FIX exclusivamente documental: cotejo SHA-256 de los 14 PHP
+contra el estado de entrada auditado, inventario de los tres nuevos sin cambios,
+índice vacío y cambios nuevos limitados a estos cuatro documentos. Del lote
+original de 15 archivos, solo doc39 recibe modificaciones documentales en este
+encargo; los otros 14 permanecen byte a byte idénticos. No se alteran HEAD,
+rama, código, pruebas, gate, state.json, bases de datos ni evidencias. No se
+repiten lint/Pint ni pruebas: se conserva el resultado estático histórico de
+§32.5 sin presentarlo como ejecución nueva. `git diff --check`, UTF-8/LF y
+comprobación de allowlist documental forman la validación de este cierre.

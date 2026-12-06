@@ -13,12 +13,14 @@ $app->make(Kernel::class)->bootstrap();
 try {
     $payload = json_decode($_SERVER['argv'][1], true, flags: JSON_THROW_ON_ERROR);
     // Deliberately establish a caller-owned RR snapshot before the other commit.
-    if ($payload['operation'] !== 'admin') {
+    if ($payload['operation'] !== 'admin' && $payload['operation'] !== 'cup') {
         DB::beginTransaction();
     }
-    DB::table('category_entries')->get();
-    DB::table('game_matches')->get();
-    DB::table('match_reschedule_requests')->get();
+    if ($payload['operation'] !== 'cup') {
+        DB::table('category_entries')->get();
+        DB::table('game_matches')->get();
+        DB::table('match_reschedule_requests')->get();
+    }
     CompetitionWriterActions::run($payload);
     if (DB::transactionLevel() > 0) {
         DB::commit();

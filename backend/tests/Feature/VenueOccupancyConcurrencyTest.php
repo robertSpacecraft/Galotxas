@@ -372,6 +372,9 @@ class VenueOccupancyConcurrencyTest extends TestCase
         );
         $this->assertSame('ok', $winner['status'], json_encode($winner));
         $this->assertSame('ok', $next['status'], json_encode($next));
+        foreach ([$winner, $next] as $cupResult) {
+            $this->assertSame(['begins' => 1, 'commits' => 1, 'rollbacks' => 0, 'physical_active' => false, 'level' => 0], $cupResult['root']);
+        }
         $matches = GameMatch::orderBy('scheduled_date')->get();
         $this->assertCount(4, $matches);
         $this->assertSame(['17:00', '18:00', '19:00', '20:00'], $matches->map(fn ($m) => $m->scheduled_date->format('H:i'))->all());
@@ -407,6 +410,7 @@ class VenueOccupancyConcurrencyTest extends TestCase
         $this->assertSame('exception', $loser['status']);
         $this->assertSame(ScheduleGenerationException::class, $loser['class']);
         $this->assertStringContainsString('No hay pistas permitidas libres para Final', $loser['message']);
+        $this->assertSame(['begins' => 1, 'commits' => 0, 'rollbacks' => 1, 'physical_active' => false, 'level' => 0], $loser['root']);
         $this->assertSame(1, GameMatch::where('venue_id', $required->id)->where('scheduled_date', '2026-09-11 20:00:00')->count());
         $this->assertSame(3, $first->rounds()->count());
         $this->assertSame(1, $second->rounds()->count());

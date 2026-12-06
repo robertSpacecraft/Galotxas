@@ -6,6 +6,18 @@ Este documento define la separación obligatoria entre desarrollo, tests backend
 
 La identidad de un entorno no depende de `APP_ENV` por sí sola. Queda determinada conjuntamente por el proyecto Compose, el archivo Compose, la red, el almacenamiento y la base.
 
+**Frontera vigente de D07–D10/B2 — Copa (2026-12-06).** Implementación estática
+realizada; auditoría independiente **GO WITH CONDITIONS**, sin defectos de código
+bloqueantes conocidos, pendiente de checkpoint local. **NOT VALIDATED / LOCAL
+ONLY / NOT DEPLOYABLE**; pruebas operacionales **NOT_RUN**. Contrato y revisión:
+[doc39 §32](39-competitive-history-deletion-guards.md#32-e6-d07d10-b2--integración-copa-estática--not-validated), especialmente §32.6. D07–D10/B3–B5 y los demás bloques posteriores
+conservan sus estados y no quedan autorizados. Esta precisión no renumera otros B2.
+
+A0-R/HIGH-1 y W2/P-2 mantienen sus restricciones. El PASS operacional limitado
+de `exclusion/docker` no cualifica el runner ni autoriza ejecutar PHPUnit o
+MariaDB. Las regresiones W2 tampoco se ejecutan indirectamente mediante suites
+generales. La implementación estática de Copa no levanta ninguna de estas restricciones.
+
 ## 2. Entornos
 
 | Entorno | Proyecto Compose | Archivo | Contenedores generados | Red | Almacenamiento de base | Base | Limpieza |
@@ -282,7 +294,9 @@ el alcance sintético. A0-RG-F incorpora sus cuatro notas documentales, sin
 cambios funcionales ni nuevas pruebas. No hay cualificación operacional:
 Docker real y PHPUnit siguen NOT_RUN para este bloque. A0-R sigue detenido,
 A0-RG-Q y el contrato A0-R2 pendientes; HIGH-1 abierto y P2-2, W2–W6 y
-B2–B5 bloqueados.
+D07–D10/B3–B5 bloqueados. D07–D10/B2 conserva el bloqueo de ejecución;
+su implementación estática posterior y pendiente de checkpoint es NOT VALIDATED
+([doc39 §32](39-competitive-history-deletion-guards.md#32-e6-d07d10-b2--integración-copa-estática--not-validated)), sin modificar este cierre histórico ni sus restricciones.
 
 El protocolo añade exclusión a los puntos de entrada de §4 y §15. Antes de
 registrar traps destructivos o llamar Compose, run-tests.sh entra en
@@ -623,7 +637,9 @@ de IDs, no exclusión de Windows, otras WSL/API o cambios en datos ajenos.
 Una frontera externa no verificable, un recurso desconocido nuevo o cualquier
 cambio de censo obliga a parar; si se necesita exclusividad del daemon debe
 usarse uno separado. A0-R permanece detenido, HIGH-1 abierto, y no se autorizan
-A0-R2, A0-RG-Q, P2-1a, P2-2–P2-4, W2–W6 ni B2–B5.
+A0-R2, A0-RG-Q, P2-1a, P2-2–P2-4, W2–W6 ni D07–D10/B3–B5.
+La excepción posterior de D07–D10/B2 es exclusivamente de implementación estática
+([doc39 §32](39-competitive-history-deletion-guards.md#32-e6-d07d10-b2--integración-copa-estática--not-validated)); sigue NOT VALIDATED y no habilita ejecución ni despliegue.
 
 ## 26. A0-RG-O1-S1-C — Recuperación condicionada de la sesión propia
 

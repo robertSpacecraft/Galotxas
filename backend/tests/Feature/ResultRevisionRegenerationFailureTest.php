@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Exceptions\ScheduleGenerationException;
+use App\Exceptions\ScheduleMutationConflictException;
 use App\Http\Controllers\Admin\CategoryController;
+use App\Http\Responses\ScheduleMutationResponse;
 use App\Models\Category;
 use App\Models\GameMatch;
 use App\Models\Round;
@@ -21,6 +23,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesWithdrawalWriterFixtures;
 use Tests\Support\AdministrativeMatchPrecondition;
+use Tests\Support\ScheduleMutationFaultPdo;
 use Tests\TestCase;
 
 class ResultRevisionRegenerationFailureTest extends TestCase
@@ -56,8 +59,7 @@ class ResultRevisionRegenerationFailureTest extends TestCase
         $stage = match ($operation) {
             'league' => 'matchday', 'finals' => 'final', default => 'semifinal'
         };
-        // The first unprotected round is genuinely deleted before the later FK
-        // failure in Cup paths. The transaction must restore it too.
+        // The spare must survive: Copa rejects before DML; Liga retains its legacy FK path.
         $spare = $this->match($f, $this->round($f, $type, $stage), 2, 3);
         $f['match'] = $this->match($f, $this->round($f, $type, $stage), 0, 1);
         $service = app(MatchResultService::class);
@@ -69,11 +71,17 @@ class ResultRevisionRegenerationFailureTest extends TestCase
         $this->assertDatabaseCount('game_match_result_revisions', 2);
         $before = $this->snapshot();
         $deletes = [];
-        DB::listen(function ($event) use (&$deletes): void {
-            if (str_starts_with($event->sql, 'delete ')) {
-                $deletes[] = $event->sql;
-            }
-        });
+        $cupPdo = null;
+        if ($operation === 'league') {
+            DB::listen(function ($event) use (&$deletes): void {
+                if (str_starts_with($event->sql, 'delete ')) {
+                    $deletes[] = $event->sql;
+                }
+            });
+        } else {
+            $cupPdo = new ScheduleMutationFaultPdo;
+            DB::connection()->setPdo($cupPdo)->setReadPdo($cupPdo);
+        }
         Exceptions::fake([QueryException::class]);
         $page = $operation === 'league' ? route('admin.championships.show', $f['category']->championship) : route('admin.categories.show', $f['category']);
         $action = match ($operation) {
@@ -85,16 +93,22 @@ class ResultRevisionRegenerationFailureTest extends TestCase
         $response = $operation === 'delete-cup'
             ? $this->actingAs($f['admin'])->from($page)->delete($action)
             : $this->actingAs($f['admin'])->from($page)->post($action);
-        $response->assertRedirect($page)
-            ->assertSessionHas('error', CategoryController::SCHEDULE_FAILURE_MESSAGE)->assertSessionMissing('success');
-        Exceptions::assertReported(fn (QueryException $exception) => (int) $exception->errorInfo[1] === 1451 && str_contains($exception->getMessage(), 'fk_gmrr_match'));
+        $message = $operation === 'league' ? CategoryController::SCHEDULE_FAILURE_MESSAGE
+            : ($operation === 'delete-cup' ? ScheduleMutationConflictException::PROTECTED_CUP : ScheduleMutationConflictException::PROTECTED_CALENDAR);
+        $response->assertRedirect($page)->assertSessionHas('error', $message)->assertSessionMissing('success');
+        if ($operation === 'league') {
+            Exceptions::assertReported(fn (QueryException $exception) => (int) $exception->errorInfo[1] === 1451 && str_contains($exception->getMessage(), 'fk_gmrr_match'));
+        } else {
+            Exceptions::assertNotReported(QueryException::class);
+            $this->assertSame([], array_filter($cupPdo->statements, fn ($statement) => preg_match('/^(delete|insert) /i', $statement['sql'])));
+            $this->assertSame([], $cupPdo->errors);
+            $this->assertSame(0, $cupPdo->commits);
+            $this->assertSame(1, $cupPdo->rollbacks);
+        }
         $this->assertSame($before, $this->snapshot());
         $this->assertSame(0, DB::transactionLevel());
         $this->assertDatabaseHas('game_matches', ['id' => $spare->id]);
-        if ($operation !== 'league') {
-            $this->assertNotEmpty($deletes, 'The earlier unprotected deletion must have executed and rolled back.');
-        }
-        $this->get($page)->assertOk()->assertSee(CategoryController::SCHEDULE_FAILURE_MESSAGE)
+        $this->get($page)->assertOk()->assertSee($message)
             ->assertDontSee('SQLSTATE')->assertDontSee('fk_gmrr_match')->assertDontSee('1451')->assertDontSee('Stack trace');
     }
 
@@ -218,10 +232,12 @@ class ResultRevisionRegenerationFailureTest extends TestCase
         $query = new QueryException('mariadb', 'delete from private_table', [], $pdo);
         foreach ([$query, new \RuntimeException('private stack details'), new ScheduleGenerationException('private wrapped SQL', previous: $query)] as $failure) {
             Exceptions::fake();
-            $this->mock(GenerateCupService::class)->shouldReceive('deleteCup')->once()->andThrow($failure);
+            $mock = $this->mock(GenerateCupService::class);
+            $mock->shouldReceive('deleteCup')->once()->andThrow($failure);
+            $mock->shouldReceive('consumeConfirmedRootAbsence')->once()->andReturn(false);
             $this->actingAs($f['admin'])->from($page)->delete(route('admin.categories.delete-cup', $f['category']))
-                ->assertRedirect($page)->assertSessionHas('error', CategoryController::SCHEDULE_FAILURE_MESSAGE);
-            $this->get($page)->assertOk()->assertSee(CategoryController::SCHEDULE_FAILURE_MESSAGE)
+                ->assertRedirect($page)->assertSessionHas('error', ScheduleMutationResponse::TECHNICAL);
+            $this->get($page)->assertOk()->assertSee(ScheduleMutationResponse::TECHNICAL)
                 ->assertDontSee('private_table')->assertDontSee('other_constraint')->assertDontSee('private stack');
         }
     }

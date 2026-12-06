@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Exceptions\CompetitionTransactionFailureException;
 use App\Models\Category;
 use App\Models\Championship;
 use App\Models\GameMatch;
@@ -17,6 +18,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AdministrativeMatchPrecondition;
+use Tests\Support\AncestorConcurrencyPdo;
 use Tests\Support\MonotonicDeadline;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
@@ -165,11 +167,16 @@ try {
                 'class' => $exception::class,
                 'message' => $exception->getMessage(),
             ];
+            if (in_array($action, ['generate_cup', 'generate_cup_finals'], true) && $exception instanceof CompetitionTransactionFailureException) {
+                $outcome += ['transaction_outcome' => $exception->outcome, 'database_error' => $exception->databaseError,
+                    'database_error_source' => $exception->databaseErrorSource,
+                    'operation_failures' => array_map(static fn (Throwable $failure): string => $failure::class, $exception->operationFailures)];
+            }
         }
 
         $signal('acted');
 
-        if ($holdAfterAction === '1') {
+        if ($holdAfterAction === '1' && ! in_array($action, ['generate_cup', 'generate_cup_finals'], true)) {
             $wait('release');
         }
     };
@@ -186,6 +193,23 @@ try {
             }
         });
         $runAction();
+    } elseif (in_array($action, ['generate_cup', 'generate_cup_finals'], true)) {
+        // B2 owns its root. Pause on its actual second INSERT before COMMIT,
+        // never in a caller-owned transaction or an application SQL listener.
+        $cupPdo = new AncestorConcurrencyPdo;
+        DB::connection()->setPdo($cupPdo)->setReadPdo($cupPdo);
+        $inserted = 0;
+        $cupPdo->afterStatement = static function (string $sql) use (&$inserted, $signal, $wait, $holdAfterAction): void {
+            if (str_starts_with($sql, 'insert into `game_matches`') && ++$inserted === 2) {
+                $signal('acted');
+                if ($holdAfterAction === '1') {
+                    $wait('release');
+                }
+            }
+        };
+        $runAction();
+        $outcome['root'] = ['begins' => $cupPdo->begins, 'commits' => $cupPdo->commits,
+            'rollbacks' => $cupPdo->rollbacks, 'physical_active' => $cupPdo->inTransaction(), 'level' => DB::transactionLevel()];
     } elseif ($action === 'delete_venue') {
         $runAction();
     } else {

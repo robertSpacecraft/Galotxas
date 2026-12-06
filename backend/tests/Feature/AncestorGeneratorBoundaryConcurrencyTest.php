@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\ScheduleMutationConflictException;
+use App\Models\Championship;
 use App\Services\GenerateCupService;
 use App\Services\GenerateLeagueScheduleService;
 use App\Services\MatchResultService;
@@ -69,17 +71,23 @@ class AncestorGeneratorBoundaryConcurrencyTest extends AncestorRaceTestCase
         $this->assertSame($before['game_match_result_revisions'], $after['game_match_result_revisions']);
         if ($evidence === 'revision') {
             $this->assertSame('exception', $generation['status']);
-            $this->assertSame(QueryException::class, $generation['class'], json_encode($generation['chain']));
-            $this->assertSame(1451, $generation['errno']);
+            if ($operation === 'league') {
+                $this->assertSame(QueryException::class, $generation['class'], json_encode($generation['chain']));
+                $this->assertSame(1451, $generation['errno']);
+            } else {
+                $this->assertSame(ScheduleMutationConflictException::class, $generation['class'], json_encode($generation['chain']));
+                $this->assertNull($generation['errno']);
+                $this->assertSame([], array_filter($generation['sql'], fn ($statement) => preg_match('/^(delete|insert) /i', $statement['sql'])));
+            }
             $this->assertSame(0, $generation['commits']);
             $this->assertSame(1, $generation['rollbacks']);
-            $this->assertSame($before, $after, 'RESTRICT preserves the complete old calendar and history');
+            $this->assertSame($before, $after, 'The complete old calendar and history survive rejection');
         } else {
             $this->assertSame('ok', $generation['status'], json_encode($generation['chain'] ?? []));
             $this->assertSame(1, $generation['commits']);
             $this->assertSame(end($generation['snapshots']), $after);
         }
-        $this->evidence['classification'] = ['proof_type' => $evidence === 'revision' ? 'real Stage 2 revisions / real FK RESTRICT race' : 'real generator / synthetic permanent manifest fixture race',
+        $this->evidence['classification'] = ['proof_type' => $evidence === 'revision' ? ($operation === 'league' ? 'real Stage 2 revisions / real FK RESTRICT race' : 'real Stage 2 revisions / E6 preflight rejection') : 'real generator / synthetic permanent manifest fixture race',
             'operation' => $operation, 'evidence' => $evidence, 'kind' => $kind, 'writer_first' => $writerFirst, 'http' => $http];
     }
 
@@ -99,14 +107,19 @@ class AncestorGeneratorBoundaryConcurrencyTest extends AncestorRaceTestCase
         $delete = ['operation' => 'delete', 'kind' => $kind, 'root' => $h['root']->id, 'admin' => $f['admin']->id, 'http' => 'api'];
         [$deletion, $generation, $before, $after] = $this->race($delete, $writer, 'categories', 'championships');
         $this->assertDelete($deletion, true, 'api');
-        $this->assertSame(302, $generation['http']);
-        $this->assertArrayHasKey('error', $generation['flash']);
+        $this->assertSame($operation === 'league' ? 302 : 404, $generation['http']);
+        if ($operation === 'league') {
+            $this->assertArrayHasKey('error', $generation['flash']);
+        } else {
+            $this->assertSame(Championship::class, $generation['http_failure']['missing_model']);
+            $this->assertSame([$h['championship']->id], $generation['http_failure']['missing_ids']);
+        }
         $this->assertArrayNotHasKey('success', $generation['flash']);
         $this->assertSame(0, $generation['commits']);
         $this->assertSame(1, $generation['rollbacks']);
         $this->assertSame($before['game_match_result_revisions'], $after['game_match_result_revisions']);
         $this->assertNotContains($f['category']->id, array_column($after['categories'], 'id'));
-        $this->evidence['classification'] = ['proof_type' => 'real Blade generator loses ancestor / inherited generic Championship error',
+        $this->evidence['classification'] = ['proof_type' => ($operation === 'league' ? 'real Blade generator loses ancestor / inherited generic Championship error' : 'real Blade Cup loses ancestor / certified root absence'),
             'kind' => $kind, 'operation' => $operation];
     }
 }

@@ -4,19 +4,37 @@ namespace App\Services;
 
 use App\Enums\GameMatchStatus;
 use App\Enums\OfficialResultMutationImpact;
+use App\Exceptions\CompetitionScopeIntegrityException;
+use App\Exceptions\CompetitionTransactionFailureException;
 use App\Exceptions\ScheduleGenerationException;
+use App\Exceptions\ScheduleMutationConflictException;
 use App\Models\Category;
 use App\Models\CategoryOfficialResult;
 use App\Models\Championship;
 use App\Models\GameMatch;
 use App\Models\Round;
+use App\Services\CompetitionHistory\CompetitionDestructionScope;
+use App\Services\CompetitionHistory\CompetitionDestructiveTransaction;
+use App\Services\CompetitionHistory\CompetitionTransactionContext;
+use App\Services\CompetitionHistory\CompetitiveHistoryEvidenceReader;
+use App\Services\CompetitionHistory\CompetitiveHistoryOutcome;
+use App\Services\CompetitionHistory\CompetitiveHistoryProtection;
+use App\Services\CompetitionHistory\ScheduleGenerationPrerequisites;
 use App\Services\Ranking\BuildCategoryRankingService;
 use Closure;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class GenerateCupService
 {
+    // One-use receipt, issued only for the SAME exception escaping a clean E6
+    // root from an exact required-root lookup. Never a type/ID-only inference.
+    private ?ModelNotFoundException $confirmedRootAbsence = null;
+
+    private array $absenceRoots = [];
+
     public function __construct(
         private readonly BuildCategoryRankingService $rankingService,
         private readonly OfficialResultMutationGuard $mutationGuard,
@@ -26,11 +44,15 @@ class GenerateCupService
         private readonly VenueOccupancyService $occupancy,
         private readonly MatchScheduleTimePolicy $timePolicy,
         private readonly CompetitionWithdrawalGuard $withdrawals,
+        private readonly CompetitionDestructiveTransaction $transaction,
+        private readonly ScheduleGenerationPrerequisites $prerequisites,
+        private readonly CompetitiveHistoryEvidenceReader $history,
+        private readonly CompetitiveHistoryProtection $protection,
     ) {}
 
     public function generateSemifinals(Category $category): void
     {
-        $this->mutate($category, function (Category $category, Championship $championship, array $structure): void {
+        $this->mutate($category, 'semifinals', function (Category $category, Championship $championship, array $structure): Closure {
             $this->locks->lockEntriesAndTeams([$category->id]);
             $this->withdrawals->assertCupGenerationAllowed($category->id);
 
@@ -45,53 +67,61 @@ class GenerateCupService
             $this->schedule->finalHour($category);
             $friday = $this->window->weekends($championship, 0)['cup'][0];
             $this->assertReplaceable($structure['rounds']->where('type', 'cup'), $structure['matches']);
-            $venues = $this->occupancy->lockAllVenues();
-            $this->deleteCupRounds($structure['rounds']);
-            $slots = $this->availableSlots($this->schedule->slots($friday, [17, 18, 19, 20], $venues), 2, 'semifinales');
 
-            $semiRound = Round::create([
-                'category_id' => $category->id,
-                'name' => 'Semifinales',
-                'order' => 100,
-                'type' => 'cup',
-                'phase' => 'cup',
-                'stage' => 'semifinal',
-            ]);
+            return function (CompetitionTransactionContext $tx, Collection $rounds, Collection $matches, Collection $venues) use ($category, $top4, $friday): array {
+                $this->deleteCupRounds($tx, $category, $rounds, $matches);
+                $slots = $this->availableSlots($this->schedule->slots($friday, [17, 18, 19, 20], $venues), 2, 'semifinales');
 
-            // 1º vs 4º
-            GameMatch::create([
-                'round_id' => $semiRound->id,
-                'venue_id' => $slots[0]['venue_id'],
-                'home_entry_id' => $top4[0]['entry_id'],
-                'away_entry_id' => $top4[3]['entry_id'],
-                'scheduled_date' => $slots[0]['scheduled_at'],
-                'status' => 'scheduled',
-            ]);
+                $semiRound = $this->insertRound($tx, [
+                    'category_id' => $category->id,
+                    'name' => 'Semifinales',
+                    'order' => 100,
+                    'type' => 'cup',
+                    'phase' => 'cup',
+                    'stage' => 'semifinal',
+                ]);
 
-            // 2º vs 3º
-            GameMatch::create([
-                'round_id' => $semiRound->id,
-                'venue_id' => $slots[1]['venue_id'],
-                'home_entry_id' => $top4[1]['entry_id'],
-                'away_entry_id' => $top4[2]['entry_id'],
-                'scheduled_date' => $slots[1]['scheduled_at'],
-                'status' => 'scheduled',
-            ]);
+                // 1º vs 4º
+                $first = $this->insertMatch($tx, [
+                    'round_id' => $semiRound->id,
+                    'venue_id' => $slots[0]['venue_id'],
+                    'home_entry_id' => $top4[0]['entry_id'],
+                    'away_entry_id' => $top4[3]['entry_id'],
+                    'scheduled_date' => $slots[0]['scheduled_at'],
+                    'status' => 'scheduled',
+                ]);
+
+                // 2º vs 3º
+                $second = $this->insertMatch($tx, [
+                    'round_id' => $semiRound->id,
+                    'venue_id' => $slots[1]['venue_id'],
+                    'home_entry_id' => $top4[1]['entry_id'],
+                    'away_entry_id' => $top4[2]['entry_id'],
+                    'scheduled_date' => $slots[1]['scheduled_at'],
+                    'status' => 'scheduled',
+                ]);
+
+                return ['rounds' => [$semiRound->id], 'matches' => [$first->id, $second->id]];
+            };
         });
     }
 
     public function deleteCup(Category $category): void
     {
-        $this->mutate($category, function (Category $category, Championship $championship, array $structure): void {
+        $this->mutate($category, 'delete', function (Category $category, Championship $championship, array $structure): Closure {
             $this->assertReplaceable($structure['rounds']->where('type', 'cup'), $structure['matches']);
-            $this->occupancy->lockAllVenues();
-            $this->deleteCupRounds($structure['rounds']);
+
+            return function (CompetitionTransactionContext $tx, Collection $rounds, Collection $matches, Collection $venues) use ($category): array {
+                $this->deleteCupRounds($tx, $category, $rounds, $matches);
+
+                return ['rounds' => [], 'matches' => []];
+            };
         });
     }
 
     public function generateFinals(Category $category): void
     {
-        $this->mutate($category, function (Category $category, Championship $championship, array $structure): void {
+        $this->mutate($category, 'finals', function (Category $category, Championship $championship, array $structure): Closure {
 
             $semiRound = $structure['rounds']
                 ->where('type', 'cup')
@@ -151,76 +181,189 @@ class GenerateCupService
             $hour = $this->schedule->finalHour($category);
             $friday = $this->window->weekends($championship, 0)['cup'][1];
             $this->assertReplaceable($existingFinals, $structure['matches']);
-            $venues = $this->occupancy->lockAllVenues();
-            $courts = $this->schedule->finalCourts($category, $championship->type);
-            if (count($courts) === 1 && $venues->where('court_number', $courts[0])->isEmpty()) {
-                throw new ScheduleGenerationException("Falta la pista {$courts[0]} obligatoria para la Final. Configura su número de pista.");
-            }
-            // Replacement is transactional: old fixtures do not block their own
-            // allocation, and any failure restores both old rounds and matches.
-            $this->deleteCupRounds($existingFinals);
-            $finalSlot = $this->availableSlots($this->schedule->slots($friday, [$hour], $venues, $courts), 1, 'Final (pistas '.implode(', ', $courts).')')[0];
-            $thirdSlot = $this->availableSlots($this->schedule->slots($friday, [17], $venues), 1, '3º y 4º puesto')[0];
 
-            // FINAL
-            $finalRound = Round::create([
-                'category_id' => $category->id,
-                'name' => 'Final',
-                'order' => 200,
-                'type' => 'cup',
-                'phase' => 'cup',
-                'stage' => 'final',
-            ]);
+            return function (CompetitionTransactionContext $tx, Collection $rounds, Collection $matches, Collection $venues) use ($category, $championship, $winners, $losers, $hour, $friday): array {
+                $courts = $this->schedule->finalCourts($category, $championship->type);
+                // Replacement is transactional: old fixtures do not block their own
+                // allocation, and any failure restores both old rounds and matches.
+                $this->deleteCupRounds($tx, $category, $rounds, $matches);
+                $finalSlot = $this->availableSlots($this->schedule->slots($friday, [$hour], $venues, $courts), 1, 'Final (pistas '.implode(', ', $courts).')')[0];
+                $thirdSlot = $this->availableSlots($this->schedule->slots($friday, [17], $venues), 1, '3º y 4º puesto')[0];
 
-            GameMatch::create([
-                'round_id' => $finalRound->id,
-                'venue_id' => $finalSlot['venue_id'],
-                'home_entry_id' => $winners[0],
-                'away_entry_id' => $winners[1],
-                'scheduled_date' => $finalSlot['scheduled_at'],
-                'status' => 'scheduled',
-            ]);
+                // FINAL
+                $finalRound = $this->insertRound($tx, [
+                    'category_id' => $category->id,
+                    'name' => 'Final',
+                    'order' => 200,
+                    'type' => 'cup',
+                    'phase' => 'cup',
+                    'stage' => 'final',
+                ]);
 
-            // 3º y 4º
-            $thirdRound = Round::create([
-                'category_id' => $category->id,
-                'name' => '3º y 4º',
-                'order' => 201,
-                'type' => 'cup',
-                'phase' => 'cup',
-                'stage' => 'third_place',
-            ]);
+                $final = $this->insertMatch($tx, [
+                    'round_id' => $finalRound->id,
+                    'venue_id' => $finalSlot['venue_id'],
+                    'home_entry_id' => $winners[0],
+                    'away_entry_id' => $winners[1],
+                    'scheduled_date' => $finalSlot['scheduled_at'],
+                    'status' => 'scheduled',
+                ]);
 
-            GameMatch::create([
-                'round_id' => $thirdRound->id,
-                'venue_id' => $thirdSlot['venue_id'],
-                'home_entry_id' => $losers[0],
-                'away_entry_id' => $losers[1],
-                'scheduled_date' => $thirdSlot['scheduled_at'],
-                'status' => 'scheduled',
-            ]);
+                // 3º y 4º
+                $thirdRound = $this->insertRound($tx, [
+                    'category_id' => $category->id,
+                    'name' => '3º y 4º',
+                    'order' => 201,
+                    'type' => 'cup',
+                    'phase' => 'cup',
+                    'stage' => 'third_place',
+                ]);
+
+                $third = $this->insertMatch($tx, [
+                    'round_id' => $thirdRound->id,
+                    'venue_id' => $thirdSlot['venue_id'],
+                    'home_entry_id' => $losers[0],
+                    'away_entry_id' => $losers[1],
+                    'scheduled_date' => $thirdSlot['scheduled_at'],
+                    'status' => 'scheduled',
+                ]);
+
+                return ['rounds' => [$finalRound->id, $thirdRound->id], 'matches' => [$final->id, $third->id]];
+            };
         });
     }
 
-    private function mutate(Category $category, Closure $mutation): void
+    /** Consume provenance at the immediate HTTP boundary, once and by identity. */
+    public function consumeConfirmedRootAbsence(Throwable $failure, array $requiredRoots): bool
     {
-        // As in League generation, read committed makes occupancy authoritative
-        // after waiting on Venues, without acquiring reverse GameMatch locks.
-        if (DB::transactionLevel() === 0) {
-            DB::statement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+        $confirmed = $failure === $this->confirmedRootAbsence && $requiredRoots === $this->absenceRoots;
+        $this->confirmedRootAbsence = null;
+        $this->absenceRoots = [];
+
+        return $confirmed && $failure::class === ModelNotFoundException::class && $failure->getPrevious() === null
+            && isset($requiredRoots[$failure->getModel()])
+            && $failure->getIds() === [$requiredRoots[$failure->getModel()]];
+    }
+
+    private function mutate(Category $category, string $operation, Closure $prepare): void
+    {
+        $this->confirmedRootAbsence = null;
+        $this->absenceRoots = [];
+        try {
+            $categoryId = (int) $category->getKey();
+            $championshipId = (int) $category->championship_id;
+            $scope = $operation === 'finals' ? CompetitionDestructionScope::finals($categoryId) : CompetitionDestructionScope::cup($categoryId);
+            $this->prerequisites->assertSupported();
+        } catch (Throwable $failure) {
+            throw CompetitionTransactionFailureException::beforeStart($failure);
         }
-        $this->occupancy->withConflictTranslation(function () use ($category, $mutation): void {
-            DB::transaction(function () use ($category, $mutation): void {
-                $championship = Championship::query()->lockForUpdate()->findOrFail($category->championship_id);
-                $locked = $this->mutationGuard->lockAndGuard($category, OfficialResultMutationImpact::CUP_DECISIVE)->category;
-                if (CategoryOfficialResult::query()->where('category_id', $locked->id)->cup()
-                    ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) {
-                    throw new ScheduleGenerationException('No se puede regenerar o eliminar la Copa: existe historial de resultados oficiales de Copa.');
-                }
-                $structure = $this->locks->lockRoundsAndMatches([$locked->id]);
-                $mutation($locked, $championship, $structure);
-            });
-        });
+        $lookupFailure = null;
+        try {
+            $this->transaction->run(function (CompetitionTransactionContext $tx) use ($categoryId, $championshipId, $operation, $scope, $prepare, &$lookupFailure): void {
+                $this->occupancy->withConflictTranslation(function () use ($tx, $categoryId, $championshipId, $operation, $scope, $prepare, &$lookupFailure): void {
+                    // No reader hint may precede this ancestral prefix.
+                    try {
+                        $championship = Championship::query()->lockForUpdate()->findOrFail($championshipId);
+                        $locked = Category::query()->lockForUpdate()->findOrFail($categoryId);
+                    } catch (ModelNotFoundException $missing) {
+                        if ($missing::class === ModelNotFoundException::class && $missing->getPrevious() === null
+                            && (($missing->getModel() === Championship::class && $missing->getIds() === [$championshipId])
+                                || ($missing->getModel() === Category::class && $missing->getIds() === [$categoryId]))) {
+                            // A model callback could throw the same native type.
+                            // Confirm actual absence with a raw current read on
+                            // this exact root, without hydrating another model.
+                            $table = $missing->getModel() === Championship::class ? 'championships' : 'categories';
+                            if ($tx->connection->table($table)->where('id', $missing->getIds()[0])->lockForUpdate()->first(['id']) === null) {
+                                $lookupFailure = $missing;
+                            }
+                        }
+                        throw $missing;
+                    }
+                    if ((int) $locked->championship_id !== $championshipId) {
+                        throw new CompetitionScopeIntegrityException;
+                    }
+                    $this->mutationGuard->lockAndGuard($locked, OfficialResultMutationImpact::CUP_DECISIVE);
+                    if (CategoryOfficialResult::query()->where('category_id', $categoryId)->cup()
+                        ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) {
+                        throw new ScheduleGenerationException('No se puede regenerar o eliminar la Copa: existe historial de resultados oficiales de Copa.');
+                    }
+                    $structure = $this->locks->lockRoundsAndMatches([$categoryId]);
+                    // Preserve existing sports precedence; this phase cannot write.
+                    $persist = $prepare($locked, $championship, $structure);
+                    $evidence = $this->history->read($tx, $scope);
+                    $evaluation = $this->protection->evaluate($tx, $evidence, $scope);
+                    $rounds = $structure['rounds']->filter(fn (Round $round): bool => $round->type === 'cup'
+                        && ($operation !== 'finals' || ($round->phase === 'cup' && in_array($round->stage, ['final', 'third_place'], true))))->values();
+                    $matches = $structure['matches']->whereIn('round_id', $rounds->modelKeys())->values();
+                    // Competition/evidence locks are complete. Preserve the
+                    // existing venue-dependent validation before the E6 message,
+                    // without deleting fixtures to test capacity.
+                    $venues = $this->occupancy->lockAllVenues();
+                    if ($operation === 'finals') {
+                        $this->assertFinalCourtAvailable($locked, $championship, $venues);
+                    }
+                    if ($evaluation->outcome === CompetitiveHistoryOutcome::DENY_PROTECTED) {
+                        throw $operation === 'delete' ? ScheduleMutationConflictException::protectedCup() : ScheduleMutationConflictException::protectedCalendar();
+                    }
+                    // Known DEFER states are rejected by assertReplaceable above.
+                    if ($evaluation->outcome !== CompetitiveHistoryOutcome::ALLOW_CORE) {
+                        throw new CompetitionScopeIntegrityException('unexpected_schedule_defer');
+                    }
+                    $tx->assertEvidence($evidence, $scope);
+                    $this->assertIds($evidence->affected['categories'], [$categoryId]);
+                    $this->assertIds($evidence->affected['championships'], [$championshipId]);
+                    $this->assertIds($evidence->affected['rounds'], $rounds->modelKeys());
+                    $this->assertIds($evidence->affected['matches'], $matches->modelKeys());
+                    $this->assertIds($evidence->affected['entries'], []);
+                    $this->assertIds($evidence->affected['teams_set_null'], []);
+                    if (($evidence->coordinates[$categoryId]['championship_id'] ?? null) !== $championshipId) {
+                        throw new CompetitionScopeIntegrityException;
+                    }
+                    foreach ($rounds as $round) {
+                        if ((int) $round->category_id !== $categoryId) {
+                            throw new CompetitionScopeIntegrityException;
+                        }
+                    }
+                    $this->assertCurrentSet($categoryId, $operation, $rounds->modelKeys(), $matches->modelKeys());
+                    $inserted = $persist($tx, $rounds, $matches, $venues);
+                    $this->assertCurrentSet($categoryId, $operation, $inserted['rounds'], $inserted['matches']);
+                });
+            }, reportPreflightFailure: true);
+        } catch (Throwable $failure) {
+            // E6 only returns this SAME ordinary exception after confirmed clean
+            // rollback. SQL/integrity/finalization failures produce a different
+            // wrapper, so neither uncertainty nor cleanup failure earns a receipt.
+            if ($lookupFailure !== null && $failure === $lookupFailure) {
+                $this->confirmedRootAbsence = $lookupFailure;
+                $this->absenceRoots = [Category::class => $categoryId, Championship::class => $championshipId];
+            }
+            throw $failure;
+        }
+    }
+
+    private function assertIds(array $actual, array $expected): void
+    {
+        $actual = array_map('intval', $actual);
+        $expected = array_map('intval', $expected);
+        if (count(array_unique($actual)) !== count($actual) || count(array_unique($expected)) !== count($expected)) {
+            throw new CompetitionScopeIntegrityException;
+        }
+        sort($actual);
+        sort($expected);
+        if ($actual !== $expected) {
+            throw new CompetitionScopeIntegrityException;
+        }
+    }
+
+    private function assertCurrentSet(int $categoryId, string $operation, array $roundIds, array $matchIds): void
+    {
+        $query = Round::query()->where('category_id', $categoryId)->where('type', 'cup');
+        if ($operation === 'finals') {
+            $query->where('phase', 'cup')->whereIn('stage', ['final', 'third_place']);
+        }
+        $actualRounds = $query->orderBy('id')->pluck('id')->all();
+        $this->assertIds($actualRounds, $roundIds);
+        $this->assertIds(GameMatch::query()->whereIn('round_id', $actualRounds)->orderBy('id')->pluck('id')->all(), $matchIds);
     }
 
     private function assertReplaceable(Collection $rounds, Collection $matches): void
@@ -242,6 +385,14 @@ class GenerateCupService
         }
     }
 
+    private function assertFinalCourtAvailable(Category $category, Championship $championship, Collection $venues): void
+    {
+        $courts = $this->schedule->finalCourts($category, $championship->type);
+        if (count($courts) === 1 && $venues->where('court_number', $courts[0])->isEmpty()) {
+            throw new ScheduleGenerationException("Falta la pista {$courts[0]} obligatoria para la Final. Configura su número de pista.");
+        }
+    }
+
     private function availableSlots(array $candidates, int $required, string $stage): array
     {
         $slots = array_slice($this->occupancy->availableSlots($candidates), 0, $required);
@@ -255,14 +406,65 @@ class GenerateCupService
         return $slots;
     }
 
-    /**
-     * @param  Collection<int, Round>  $rounds
-     */
-    private function deleteCupRounds(Collection $rounds): void
+    /** Builder deletes intentionally require the audited, extension-free model graph. */
+    private function deleteCupRounds(CompetitionTransactionContext $tx, Category $category, Collection $rounds, Collection $matches): void
     {
-        foreach ($rounds->where('type', 'cup')->sortBy('id') as $round) {
-            $round->matches()->delete();
-            $round->delete();
+        $tx->assertActive();
+        $deletedMatches = $deletedRounds = 0;
+        foreach ($rounds->sortBy('id') as $round) {
+            $ids = $matches->where('round_id', $round->id)->modelKeys();
+            $affected = GameMatch::query()->where('round_id', $round->id)->whereKey($ids)->delete();
+            $this->prerequisites->assertAffectedRows($affected, $ids);
+            $deletedMatches += $affected;
+            if (GameMatch::query()->where('round_id', $round->id)->exists()) {
+                throw new CompetitionScopeIntegrityException;
+            }
+            $affected = Round::query()->whereKey($round->id)->where('category_id', $category->id)
+                ->where('type', 'cup')->where('phase', $round->phase)->where('stage', $round->stage)->delete();
+            $this->prerequisites->assertAffectedRows($affected, [$round->id]);
+            $deletedRounds += $affected;
+        }
+        $this->prerequisites->assertAffectedRows($deletedMatches, $matches->modelKeys());
+        $this->prerequisites->assertAffectedRows($deletedRounds, $rounds->modelKeys());
+        if (Round::query()->whereKey($rounds->modelKeys())->exists()
+            || GameMatch::query()->whereKey($matches->modelKeys())->exists()
+            || GameMatch::query()->whereIn('round_id', $rounds->modelKeys())->exists()) {
+            throw new CompetitionScopeIntegrityException;
+        }
+    }
+
+    private function insertRound(CompetitionTransactionContext $tx, array $attributes): Round
+    {
+        $round = Round::create($attributes);
+        $this->assertPersisted($tx, $round, $attributes);
+
+        return $round;
+    }
+
+    private function insertMatch(CompetitionTransactionContext $tx, array $attributes): GameMatch
+    {
+        $attributes += ['home_score' => null, 'away_score' => null, 'winner_entry_id' => null, 'submitted_by' => null, 'validated_by' => null];
+        $match = GameMatch::create($attributes);
+        $this->assertPersisted($tx, $match, $attributes);
+
+        return $match;
+    }
+
+    private function assertPersisted(CompetitionTransactionContext $tx, Round|GameMatch $model, array $attributes): void
+    {
+        $this->prerequisites->assertInserted($tx, $model);
+        $row = $tx->connection->table($model->getTable())->where('id', $model->getKey())->first();
+        if ($row === null) {
+            throw new CompetitionScopeIntegrityException('inserted_schedule_missing');
+        }
+        foreach ($attributes as $field => $expected) {
+            if ($field === 'scheduled_date') {
+                $expected = $model->fromDateTime($expected);
+            }
+            $actual = $row->$field;
+            if (($actual === null) !== ($expected === null) || (string) $actual !== (string) $expected) {
+                throw new CompetitionScopeIntegrityException('inserted_schedule_attributes');
+            }
         }
     }
 }

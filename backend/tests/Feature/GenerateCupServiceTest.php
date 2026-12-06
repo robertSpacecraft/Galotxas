@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\GameMatchStatus;
+use App\Exceptions\CompetitionTransactionFailureException;
 use App\Models\Category;
 use App\Models\CategoryEntry;
 use App\Models\CategoryOfficialResult;
@@ -16,6 +17,7 @@ use App\Services\GenerateCupService;
 use App\Services\Ranking\BuildCategoryRankingService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
+use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Concerns\CleansTruncatedDatabase;
@@ -26,6 +28,27 @@ class GenerateCupServiceTest extends TestCase
 {
     use CleansTruncatedDatabase;
     use DatabaseTruncation;
+
+    /** B2 NOT_RUN: ambient refusal must not roll back the caller's work. */
+    public function test_cup_refuses_an_ambient_root_without_consuming_external_work(): void
+    {
+        [$category] = $this->createCategoryWithApprovedEntries();
+        DB::beginTransaction();
+        try {
+            $category->update(['name' => 'Caller-owned change']);
+            try {
+                app(GenerateCupService::class)->deleteCup($category);
+                $this->fail('Ambient root accepted');
+            } catch (CompetitionTransactionFailureException $failure) {
+                $this->assertSame('not_started', $failure->outcome);
+            }
+            $this->assertSame(1, DB::transactionLevel());
+            $this->assertSame('Caller-owned change', $category->fresh()->name);
+        } finally {
+            DB::rollBack();
+        }
+        $this->assertNotSame('Caller-owned change', $category->fresh()->name);
+    }
 
     public function test_cup_with_validated_semifinals_generates_finals_when_status_is_cast_to_enum(): void
     {

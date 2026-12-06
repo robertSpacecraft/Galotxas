@@ -660,6 +660,7 @@ class ScheduleMutationResponseTest extends TestCase
     {
         return array_map(fn ($message) => [$message], [
             'Define el género de la categoría antes de generar la Copa.',
+            'No se pueden repartir puntos para un partido empatado.',
             'La categoría 42 debe tener entre 2 y 10 participantes aprobados para generar la liga.',
             'Clasifica el grupo de edad de la categoría 42 antes de generar la Copa.',
             'Clasifica el grupo de edad de la categoría 42 antes de generar la liga.',
