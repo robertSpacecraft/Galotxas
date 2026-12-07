@@ -27,6 +27,78 @@ No debe emplearse para ejecutar `RefreshDatabase` ni `migrate:fresh`.
 
 ## Pruebas
 
+**B2-TEST-P1-CHECKPOINT-DOC (2026-12-07): FIX2-REVIEW — GO STATIC para
+checkpoint local NOT VALIDATED.** Dictamen y hallazgos facilitados por el
+usuario; registro vigente y hashes íntegros N3 en
+[doc13 §29 cierre documental](13-docker-environment-isolation.md#b2-test-p1-checkpoint-doc--go-static-para-checkpoint-local).
+**F1/F2/F3 y M2 CLOSED estático; N1/N2 OPEN; NO-GO operacional.** N1 exige
+tratar 129/130/137/143 recibidos solo por Python como interrupción conservadora,
+sin retirada automática. N2 exige proteger stderr sin perder la semántica
+de `IntegrityUnknown` ante doble fallo de diagnóstico. Se corregirán antes
+de cualificación operacional; no necesariamente antes de sintéticos aislados
+y expresamente autorizados. **34 sintéticos NOT_RUN; preflight operacional
+NOT_RUN; PHPUnit y MariaDB NOT_RUN. HIGH-1 pendiente de cualificación
+operacional.** Sin cambios de código ni pruebas; ningún sintético autorizado
+por este cierre. Persisten los bloqueos A0-R/HIGH-1, W2/P-2, B3–B5, ejecución
+de PHPUnit/MariaDB, merge y despliegues. **NOT VALIDATED / LOCAL ONLY / NOT
+DEPLOYABLE**; no acredita validación funcional ni aislamiento operacional.
+
+**B2-TEST-P1-FIX2 — corrección estática de F1/F2/F3 (2026-12-07).** Auditoría
+B2-TEST-P1-FIX-REVIEW registrada con SHA y correcciones en
+[doc13 §29 FIX2](13-docker-environment-isolation.md#b2-test-p1-fix2--f1-f2-y-f3-corregidos-estáticamente).
+La corrección propaga `IntegrityUnknown` ante incertidumbre en memoria o
+recibos pendientes; la entrega de exit 79 al runner está sujeta a N1/N2 arriba.
+Negativos de entorno con categoría exacta y admisión positiva de fixture.
+IDs de imágenes locales registrados antes y contrastados después de crear;
+Compose conserva referencias mutables y exige quiescencia externa del daemon.
+F1/F2/F3 y **M2 CLOSED estático según FIX2-REVIEW**; N1/N2 siguen OPEN.
+**34 métodos sintéticos preparados, NOT_RUN**; preflight operacional y
+PHPUnit/MariaDB **NOT_RUN**. B2 funcional **NOT VALIDATED**, HIGH-1 sin cierre
+operacional. **GO STATIC para checkpoint local; NO-GO operacional / LOCAL
+ONLY / NOT DEPLOYABLE**. Perfil no cualificado ni listo para ejecutar.
+
+**B2-TEST-P1-FIX — correcciones estáticas (2026-12-06).** El contrato vigente
+del perfil está en [doc13 §29](13-docker-environment-isolation.md#29-b2-test-p1-fix--admisión-resultado-y-retirada-separados).
+Admisión determinista antes del gate; mountpoint local real y vacío; resultado
+funcional y cleanup independientes; plazo de aplicación de 600 s separado de
+las operaciones breves de 70 s. Un exit conocido 1/78 puede retirarse si el
+guard acredita terminalidad e identidad; no se fuerza cierre si hay incertidumbre.
+Los sintéticos del parser usan copias, stubs y entorno aislado; los de cleanup
+usan el guard real y validan orden e IDs, incluidos rechazos sin mutación.
+Todos siguen **NOT_RUN**. El registro P1 siguiente es anterior al FIX; sus
+15 métodos y la conservación ante todo fallo ya no describen la versión actual.
+Auditoría íntegra P1-CODE-REVIEW leída con SHA facilitado verificado. Preparados
+31 métodos sintéticos, incluidos `b2_finish` y helper sobre copias con stubs;
+ninguno ejecutado. **GO para auditoría diferencial; NO-GO operacional / LOCAL
+ONLY / NOT DEPLOYABLE — NOT VALIDATED.** No se ejecutan suites generales ni W2.
+
+**B2-TEST-P1 — continuación autorizada (2026-12-06): implementación estática
+preparada, NOT VALIDATED.** Contrato completo y desviaciones respecto a Claude
+en [doc13 §28](13-docker-environment-isolation.md#28-b2-test-p1--perfil-cerrado-implementado-estáticamente).
+El runner prepara exclusivamente `--b2-first-case --preflight-only` (sin
+PHPUnit) y `--b2-first-case` (método exacto siguiente), sin otros argumentos.
+No se ejecuta ninguno. El preflight exige vendor propio equivalente al lock;
+actualmente ausente. El nuevo `test-b2-test-preflights.py` prepara sintéticos
+de configuración/entorno, privacidad, mounts, censo e identidad, cleanup,
+selección y preservación del código ordinario. **TODOS NOT_RUN**, sin atribuir
+PASS sintético ni operacional. Bash/Python solo se analizan sintácticamente;
+se comprueban diff, allowlist, hashes y conservación del cuerpo ordinario.
+La siguiente fase es auditoría independiente del diff; no una ejecución.
+HIGH-1, A0-R y W2/P-2 conservan sus condiciones. **LOCAL ONLY / NOT DEPLOYABLE.**
+
+**Diagnóstico previo B2-TEST-P1, conservado como antecedente.** La inspección
+previa detecta que el guard/cleanup vigente no expresa el mismo contexto
+base+override requerido por B2. Integración detenida antes de editar el runner,
+según la condición de parada del encargo; diagnóstico en
+[doc13 §27](13-docker-environment-isolation.md#27-b2-test-p1--diagnóstico-estático-previo-bloqueado).
+El worktree B2 no dispone de `backend/vendor`; no se instala ni se copia.
+Los dos modos futuros (cualificación sin PHPUnit y ejecución focal exacta)
+no están disponibles. El único método candidato sigue siendo
+`CupProtectedMutationTest::test_pure_cup_builder_deletes_have_exact_physical_counts`.
+No se preparan sintéticos del perfil ni se ejecutan pruebas: **NOT_RUN**.
+Las recetas históricas de este documento no autorizan suites generales,
+regresiones W2 ni una ejecución B2. **LOCAL ONLY / NOT DEPLOYABLE — NOT VALIDATED.**
+
 Las pruebas de integración utilizan una instancia MariaDB aislada mediante Docker.
 
 Esta base es temporal y puede destruirse sin afectar al entorno de desarrollo.

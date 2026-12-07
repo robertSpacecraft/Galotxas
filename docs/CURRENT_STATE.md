@@ -16,6 +16,82 @@ No debe contener secretos, credenciales, identificadores de infraestructura, rut
 
 ## Línea de trabajo actual
 
+**B2-TEST-P1-CHECKPOINT-DOC — FIX2-REVIEW: GO STATIC (2026-12-07).**
+GO STATIC para checkpoint local **NOT VALIDATED / LOCAL ONLY / NOT DEPLOYABLE**,
+según dictamen y hallazgos facilitados por el usuario. **F1/F2/F3 y M2 CLOSED
+estático; N1/N2 OPEN; NO-GO operacional.** N1: señales solo a Python deben
+tratarse como interrupción conservadora sin retirada automática. N2: proteger
+stderr ante doble fallo de diagnóstico preservando `IntegrityUnknown`.
+Ambos deben corregirse antes de cualificación operacional, no necesariamente
+antes de sintéticos aislados y expresamente autorizados; aquí no se ejecutan.
+34 sintéticos, preflight operacional y PHPUnit/MariaDB **NOT_RUN**; HIGH-1
+pendiente de cualificación operacional. Fuente, límites y hashes N3 íntegros:
+[doc13 §29 cierre documental](13-docker-environment-isolation.md#b2-test-p1-checkpoint-doc--go-static-para-checkpoint-local).
+Solo cuatro documentos actualizados; siete modificados, cuatro nuevos e índice
+vacío. Gate/código/pruebas intactos respecto a la entrada de este bloque.
+Sin commit ni checkpoint limpio todavía. Persisten A0-R/HIGH-1, W2/P-2,
+B3–B5 y los bloqueos de PHPUnit/MariaDB, merge y despliegues; sin validación
+funcional ni cualificación del perfil.
+
+**B2-TEST-P1-FIX2 — F1/F2/F3 corregidos estáticamente (2026-12-07).**
+Auditoría FIX-REVIEW y SHA registrados, alcance y correcciones en
+[doc13 §29 FIX2](13-docker-environment-isolation.md#b2-test-p1-fix2--f1-f2-y-f3-corregidos-estáticamente).
+Corrección de propagación de incertidumbre/recibos pendientes, con los límites
+N1/N2 del cierre documental anterior; negativos de entorno con categoría
+exacta y positivo controlado. IDs de imágenes registrados y contrastados;
+Compose usa referencias mutables y requiere quiescencia del daemon. **M2
+CLOSED estático según FIX2-REVIEW.** 34 sintéticos preparados **NOT_RUN**;
+preflight operacional y PHPUnit/MariaDB **NOT_RUN**, B2 funcional **NOT VALIDATED**.
+Gate y cuerpos ordinarios intactos; siete modificados, cuatro nuevos e índice
+vacío, sin commit ni checkpoint limpio. Vendor y mountpoint sin provisionar.
+**GO STATIC para checkpoint local; NO-GO operacional / LOCAL ONLY / NOT
+DEPLOYABLE.** No declara el perfil listo para ejecutar; HIGH-1 sigue sin cierre
+operacional y no habilita A0-R, W2/P-2 ni B3–B5. Los registros siguientes son
+antecedentes, con inventarios históricos.
+
+**B2-TEST-P1-FIX — corrección estática preparada (2026-12-06).**
+Se mantienen rama/HEAD e índice vacío y todos los cambios P1. Admisión local
+sin gate/Docker (incluido mountpoint vacío), intención durable antes de create,
+IDs de imágenes locales registrados y contrastados, resultado separado de retirada,
+plazo app 600 s y sintéticos sobre copias/stubs con guard real. Gate y cuerpos
+ordinarios intactos. Contrato y correspondencia H1/M1–M4/L1–L6 en
+[doc13 §29](13-docker-environment-isolation.md#29-b2-test-p1-fix--admisión-resultado-y-retirada-separados).
+Informe íntegro P1-CODE-REVIEW leído y SHA facilitado verificado; condiciones y
+limitación de custodia de referencias conservadas en doc13. Mountpoint y vendor
+siguen sin provisionar. 31 métodos sintéticos y operacionales **NOT_RUN**; solo
+verificación estática. **GO para auditoría diferencial independiente; NO-GO
+operacional / LOCAL ONLY / NOT DEPLOYABLE / NOT VALIDATED.** No habilita
+ejecución, HIGH-1, A0-R, W2/P-2 ni B3–B5.
+
+**B2-TEST-P1 — implementación estática preparada (2026-12-06).**
+Continuación autorizada con ampliación acotada de guard/helper; gate intacto.
+Par Compose B2 fijo, preflights host/contenedor, dos selectores cerrados y
+cleanup por IDs admitidos, sin limpieza inicial. Los cuerpos ordinarios se
+conservan. Contrato, fuentes con SHA, desviaciones y límites en
+[doc13 §28](13-docker-environment-isolation.md#28-b2-test-p1--perfil-cerrado-implementado-estáticamente).
+Se conservan los cuatro cambios documentales del diagnóstico de entrada;
+índice vacío, sin commit ni checkpoint limpio de traspaso. Vendor sigue
+ausente y no se instala/copia. Sintéticos y ambos modos **NOT_RUN**; solo
+verificaciones estáticas. **GO para auditoría independiente del diff;
+NO-GO operacional / NOT VALIDATED / LOCAL ONLY / NOT DEPLOYABLE.** No habilita
+HIGH-1, A0-R, W2/P-2, B3–B5, suites generales ni despliegue.
+
+**Antecedente B2-TEST-P1 — diagnóstico previo bloqueado (2026-12-06).**
+La parada de integración de este registro queda superada por la ampliación
+autorizada anterior; se conserva el diagnóstico original:
+Baseline `feature/withdrawals-e6-cup-b2 @ fbd1dd4f52f89eda063a222b24b1e76581949cf2`,
+árbol e índice limpios al inicio. El gate comparte control por UID/home entre
+worktrees, pero guard y cleanup solo admiten el Compose ordinario individual:
+no pueden validar y retirar con el mismo contexto base+override B2. Se detiene
+la integración conforme al encargo; runner, gate, guard y cleanup intactos.
+Detalle, dependencias ausentes y requisitos para retomar en
+[doc13 §27](13-docker-environment-isolation.md#27-b2-test-p1--diagnóstico-estático-previo-bloqueado).
+Solo diagnóstico documental; no hay override, preflights ni sintéticos nuevos.
+Todo operacional **NOT_RUN**; perfil **NO IMPLEMENTADO / NOT VALIDATED**.
+Fuentes completas B2-TEST-P0/auditoría del perfil pendientes de localizar.
+No se modifican recursos del otro worktree ni se instala/copia vendor.
+**LOCAL ONLY / NOT DEPLOYABLE.** No habilita PHPUnit, A0-R, W2 ni B3–B5.
+
 **D07–D10/B2 — Copa: implementación estática realizada; NOT VALIDATED /
 LOCAL ONLY / NOT DEPLOYABLE (2026-12-06).** D08/D09/D10 están conectados a E6
 en la rama de implementación. Auditoría independiente **GO WITH CONDITIONS**,

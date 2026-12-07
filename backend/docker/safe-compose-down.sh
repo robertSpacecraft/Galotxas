@@ -3,6 +3,20 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
+# B2 never admits a new helper session and never takes the ordinary down path.
+# The fixed pair, immutable receipt and exact census are rechecked by the same
+# recipe that creates the resources. No orphan/volume removal is permitted.
+if [[ "${1:-}" == "b2" ]]; then
+  [[ $# -eq 5 ]] || exit 64
+  trap '' INT TERM HUP
+  /usr/bin/python3 -I -B "${SCRIPT_DIR}/test-stack-gate.py" verify helper >/dev/null
+  "${SCRIPT_DIR}/compose-isolation-guard.sh" verify b2 "$2" "$3" "$4" "$5"
+  /usr/bin/python3 -I -B "${SCRIPT_DIR}/test-stack-gate.py" phase CLEANING
+  exec /usr/bin/python3 -I -B "${SCRIPT_DIR}/b2-test-host-preflight.py" \
+    cleanup "$2" "$3" "$4" "$5"
+fi
+
 MODE="${1:-}"
 PROJECT_NAME="${2:-}"
 COMPOSE_FILE="${3:-}"

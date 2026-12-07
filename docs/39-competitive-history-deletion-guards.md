@@ -5467,6 +5467,64 @@ Procedimiento operativo: [doc05](05-testing.md#p-1--custodia-y-generación-de-ev
 
 ## 32. E6 D07–D10-B2 — Integración Copa estática / NOT VALIDATED
 
+**B2-TEST-P1-CHECKPOINT-DOC (2026-12-07): FIX2-REVIEW — GO STATIC para
+checkpoint local NOT VALIDATED.** **F1/F2/F3 y M2 CLOSED estático; N1/N2
+OPEN; NO-GO operacional**, según dictamen y hallazgos facilitados por el usuario.
+Registro, condiciones y hashes N3 íntegros en
+[doc13 §29 cierre documental](13-docker-environment-isolation.md#b2-test-p1-checkpoint-doc--go-static-para-checkpoint-local).
+N1 exige interrupción conservadora sin retirada automática para señales
+recibidas solo por Python; N2 protege la semántica de `IntegrityUnknown`
+frente al doble fallo de persistencia y stderr. Ambos deben corregirse antes
+de cualificación operacional, no necesariamente antes de sintéticos aislados
+y expresamente autorizados; no se cambia código ni se ejecutan pruebas aquí.
+**34 sintéticos NOT_RUN; preflight operacional NOT_RUN; PHPUnit y MariaDB
+NOT_RUN. HIGH-1 pendiente de cualificación operacional.** Persisten los bloqueos
+A0-R/HIGH-1, W2/P-2, B3–B5, PHPUnit/MariaDB, merge y despliegues. **NOT
+VALIDATED / LOCAL ONLY / NOT DEPLOYABLE**; no acredita validación funcional.
+
+**B2-TEST-P1-FIX2 (2026-12-07): F1/F2/F3 corregidos estáticamente.** Auditoría
+FIX-REVIEW, SHA y correcciones en
+[doc13 §29 FIX2](13-docker-environment-isolation.md#b2-test-p1-fix2--f1-f2-y-f3-corregidos-estáticamente).
+Propagación de incertidumbre y rechazo de recibos pendientes, con los límites
+N1/N2 registrados arriba. Negativos de entorno
+con categoría exacta y positivo de fixture. IDs de imágenes registrados antes
+y contrastados después de crear; Compose conserva referencias mutables y la
+quiescencia del daemon es precondición. **M2 CLOSED estático según FIX2-REVIEW**.
+34 sintéticos preparados **NOT_RUN**; preflight operacional y PHPUnit/MariaDB
+**NOT_RUN**. **GO STATIC para checkpoint local / NO-GO operacional / NOT
+VALIDATED / LOCAL ONLY / NOT DEPLOYABLE**. No cualifica el perfil ni lo declara
+listo para ejecutar; HIGH-1 sin cierre operacional, sin habilitar A0-R, W2/P-2
+o B3–B5. Código deportivo, gate y cuerpos ordinarios intactos.
+
+**B2-TEST-P1-FIX (2026-12-06): corrección estática del perfil.** Admisión
+local anterior al gate, mountpoint vacío, imágenes comprobadas antes de create,
+result/cleanup separados y plazo app específico. Sintéticos sobre copias y
+stubs, con guard real y retirada por IDs. Correspondencia completa en
+[doc13 §29](13-docker-environment-isolation.md#29-b2-test-p1-fix--admisión-resultado-y-retirada-separados).
+Informe íntegro P1-CODE-REVIEW leído y SHA facilitado verificado. No se toca
+código deportivo, gate ni recorrido ordinario. 31 sintéticos preparados,
+**NOT_RUN**. **GO para auditoría diferencial / NO-GO operacional / NOT VALIDATED
+/ LOCAL ONLY / NOT DEPLOYABLE**; no habilita W2/P-2, HIGH-1, A0-R ni B3–B5.
+
+**B2-TEST-P1 — continuación autorizada (2026-12-06).** Perfil cerrado preparado
+estáticamente tras ampliación específica a guard/helper, sin modificar gate
+ni el código deportivo. Par Compose fijo, preflights y dos modos limitados a
+cualificación sin PHPUnit o al primer método exacto; cleanup por IDs admitidos.
+Contrato y desviaciones en [doc13 §28](13-docker-environment-isolation.md#28-b2-test-p1--perfil-cerrado-implementado-estáticamente).
+Todos los sintéticos y operacionales **NOT_RUN**; vendor ausente. **GO para
+auditoría independiente del diff / NO-GO operacional / NOT VALIDATED / LOCAL
+ONLY / NOT DEPLOYABLE.** No habilita W2/P-2, HIGH-1, A0-R ni B3–B5.
+
+**Diagnóstico previo B2-TEST-P1, conservado como antecedente.** El perfil seguro
+de pruebas no se ha implementado: guard y cleanup no admiten el contexto
+base+override común requerido. Se detiene la integración sin alterar runner,
+gate, guard, cleanup ni pruebas deportivas. Compatibilidad de worktrees,
+vendor ausente, fuentes del perfil pendientes y condición de autorización
+específica en [doc13 §27](13-docker-environment-isolation.md#27-b2-test-p1--diagnóstico-estático-previo-bloqueado).
+No se crean preflights ni sintéticos; todas las ejecuciones permanecen
+**NOT_RUN**. Este diagnóstico no cambia el cierre estático de Copa ni
+desbloquea W2/P-2, A0-R/HIGH-1 o B3–B5. **LOCAL ONLY / NOT DEPLOYABLE.**
+
 **LOCAL ONLY / NOT DEPLOYABLE. IMPLEMENTACIÓN ESTÁTICA AUTORIZADA; NOT VALIDATED.**
 Baseline comprobado: `feature/withdrawals-e6-cup-b2 @
 f224ee8b69f9c47f2e9b00e7a780ddf028632c66`, árbol e índice inicialmente limpios.

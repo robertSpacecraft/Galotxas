@@ -3,6 +3,15 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
+# B2 alone admits the canonical fixed pair and a receipted runner session.
+# The ordinary guard below is kept unchanged.
+if [[ "${2:-}" == "b2" ]]; then
+  [[ $# -eq 6 && "$1" == "verify" ]] || exit 64
+  exec /usr/bin/python3 -I -B "${SCRIPT_DIR}/b2-test-host-preflight.py" \
+    guard "$3" "$4" "$5" "$6"
+fi
+
 TEMP_CONFIG=""
 
 cleanup_temp_config() {

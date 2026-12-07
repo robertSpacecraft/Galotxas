@@ -20,6 +20,13 @@ generales. La implementación estática de Copa no levanta ninguna de estas rest
 
 ## 2. Entornos
 
+**B2-TEST-P1: implementación estática preparada, NOT VALIDATED.** El diagnóstico
+previo se conserva en [§27](#27-b2-test-p1--diagnóstico-estático-previo-bloqueado)
+y la continuación autorizada en [§28](#28-b2-test-p1--perfil-cerrado-implementado-estáticamente).
+Las correcciones posteriores P1-FIX se documentan en
+[§29](#29-b2-test-p1-fix--admisión-resultado-y-retirada-separados).
+Las recetas ordinarias de este documento no autorizan la ejecución de B2.
+
 | Entorno | Proyecto Compose | Archivo | Contenedores generados | Red | Almacenamiento de base | Base | Limpieza |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Desarrollo | `galotxas` | `backend/docker/docker-compose.yml` | `galotxas-app-1`, `galotxas-web-1`, `galotxas-db-1` | `galotxas_galotxas_net` | volumen lógico `galotxas_db_data`, físico `galotxas_galotxas_db_data` | `galotxas` | exclusivamente manual, con proyecto y archivo explícitos; nunca desde runners de test |
@@ -814,3 +821,701 @@ fases bloqueadas. S1-DOC se limitó a actualizar documentación para revisión
 independiente; durante su ejecución y auditoría no se crearon commits ni se
 alteraron fuentes o estado operacional.
 **LOCAL ONLY / NOT DEPLOYABLE.**
+
+## 27. B2-TEST-P1 — Diagnóstico estático previo bloqueado
+
+**Actualización del encargo:** el usuario autoriza continuar P1 y ampliar
+exclusivamente guard y cleanup para el par Compose B2 fijo, sin alterar el
+recorrido ordinario ni el gate. El diagnóstico siguiente se conserva como
+antecedente; el contrato de continuación y su resultado figuran en §28.
+
+**2026-12-06. LOCAL ONLY / NOT DEPLOYABLE — NOT VALIDATED.** Se detiene la
+integración antes de modificar el runner, conforme a la condición de parada
+del encargo. No existe todavía perfil B2 ejecutable ni cualificación de
+preflight. Este diagnóstico no modifica los contratos de §24–§26.
+
+### Baseline y resolución de rutas
+
+Baseline verificado: rama `feature/withdrawals-e6-cup-b2`, HEAD
+`fbd1dd4f52f89eda063a222b24b1e76581949cf2`, árbol e índice inicialmente
+limpios. El trabajo se limita al worktree B2; no se modifican ni reutilizan
+archivos del worktree de `setup-ia`.
+
+| Componente | Resolución efectiva por inspección estática |
+| --- | --- |
+| Runner | Deriva `SCRIPT_DIR` de `BASH_SOURCE`, después `PROJECT_ROOT` mediante `../..`; Compose, guard y cleanup se toman de ese worktree. |
+| Gate | `Path(__file__).resolve().parents[2]` selecciona el repositorio físico de su propio archivo; `enter runner` hace exec del runner de ese repositorio. No usa Git common dir para elegir código. |
+| Control compartido | `effective_home()` exige HOME igual al home de passwd del UID efectivo. `stack.lock`, `state.json` y `state.json.next` residen juntos en `$HOME/.local/state/galotxas-test-stack-control/`, fuera de los worktrees. No hay `.next` independiente por checkout. |
+| Sesión | FD heredado con OFD comprobada, `GALOTXAS_TEST_STACK_SESSION`, generación del propietario y estado activo. Una variable sola no acredita sesión. |
+| Guard | Deriva su directorio desde su archivo y exige `realpath -e` exactamente igual a `docker-compose.test.yml` para modo `test`. |
+| Cleanup | Verifica el gate `test`, llama al guard y ejecuta Compose con un único `--file`, el tercer argumento. No propaga una lista de archivos. |
+
+En el worktree examinado, `.git` es un archivo de enlace administrativo de
+Git, no el directorio de trabajo. `git rev-parse --git-common-dir` identifica
+el directorio Git del repositorio principal y `--git-dir` su entrada
+`worktrees/galotxas-b2`. El backend físico pertenece al worktree B2. Esas
+tres ubicaciones tienen funciones distintas; el common dir no debe usarse
+como raíz del backend, de evidencias o de un gate nuevo.
+
+Dos worktrees del mismo UID, con el mismo home de passwd y el gate vigente,
+comparten el control existente, aunque sus archivos de código sean distintos.
+No se necesita ni se permite otro lock por worktree. Ambos pueden dirigirse
+al namespace `galotxas-test` del mismo daemon: la exclusión es cooperativa,
+no una propiedad de Git. No se ha comprobado el código ni la actividad del
+otro worktree. Otros UID, clientes manuales, Windows, otras WSL o checkouts
+sin control compatible siguen requiriendo exclusión externa acreditada.
+
+### Bloqueo del contexto Compose
+
+El perfil solicitado necesita un override B2 y la misma selección Compose
+en ejecución, validación y cleanup. La interfaz actual no puede expresarlo:
+
+1. `compose-isolation-guard.sh verify test` acepta exclusivamente el archivo
+   canónico ordinario y resuelve solo ese archivo. Un archivo B2, una copia
+   resuelta o una lista de archivos no satisfacen esa comprobación.
+2. `safe-compose-down.sh` recibe un archivo y llama tanto al guard como a
+   `docker compose down` con ese único archivo. Argumentos adicionales no
+   construyen un contexto de múltiples archivos.
+3. El runner ordinario realiza además cleanup inicial y final mediante ese
+   helper. No acredita namespace inicial vacío, nonce B2 ni identidad exacta
+   de los recursos de la sesión antes de la retirada.
+
+Ejecutar con base+override y validar/limpiar solo con la base incumpliría el
+contrato B2. Añadir un `down` directo al runner eludiría §15. Usar variables
+ambientales para introducir el override no sustituye una selección explícita
+y común. Cambiar el archivo base, crear un gate paralelo o modificar el núcleo
+del gate tampoco es una solución autorizada.
+
+El gate compartido resulta compatible **por diseño de rutas** para un mismo
+UID/home; no queda cualificado operacionalmente. El bloqueo concreto es la
+interfaz cerrada guard/cleanup. Resolverlo requiere autorización específica
+para ampliar ambos scripts con un contrato B2 cerrado, que preserve la ruta
+ordinaria, seleccione archivos fijos y compruebe sesión/identidades antes de
+limpiar. No se ha implementado esa ampliación ni se afirma que esa propuesta
+esté auditada. Hasta resolverla, se detiene la integración del perfil completo.
+
+### Dependencias y fuentes pendientes
+
+El UID/GID efectivo del host es 1000:1000; no se ha verificado el del
+contenedor. `backend/vendor` está ausente. No hay dependencias instaladas que
+puedan cotejarse con `composer.lock`, ni autoload disponible en este worktree.
+No se instala Composer ni se copia vendor. El Dockerfile no instala esas
+dependencias: construir su imagen por sí solo no subsanaría la ausencia de
+vendor del backend montado.
+
+`bootstrap/cache` solo contiene su `.gitignore` versionado y no existe
+`storage/logs` en el worktree inspeccionado. No se crean directorios, cachés,
+logs ni artefactos de coordinación. El futuro preflight deberá rechazar vendor
+ausente, symlinks no autorizados y discrepancias con el lock; comprobar PHP,
+extensiones y dependencias de desarrollo dentro del runtime autorizado, sin
+instalación o reparación implícitas.
+
+No se han localizado B2-TEST-P0 ni la auditoría específica de Claude sobre
+ese perfil en la documentación del worktree. Las referencias de doc39 §32
+corresponden al diseño/código deportivo B2 y no sustituyen esas fuentes. Se
+solicita su ubicación antes de atribuir conformidad al diseño del perfil.
+
+### Alcance de la entrega y siguientes condiciones
+
+Solo se actualizan este documento, doc05, CURRENT_STATE y la referencia de
+doc39 §32. No se crean override, preflights ni tests sintéticos; tampoco se
+añaden modos ejecutables al runner. La primera prueba candidata continúa
+siendo exclusivamente
+`CupProtectedMutationTest::test_pure_cup_builder_deletes_have_exact_physical_counts`,
+ya existente, sin modificarla. La cualificación sin PHPUnit y su ejecución
+focal deberán ser dos modos cerrados distintos cuando se resuelva el bloqueo.
+
+Estado: preflights, sintéticos del perfil y método candidato **NOT_RUN**;
+los sintéticos del perfil todavía **NO PREPARADOS**. No se implementan ni se
+acreditan aquí montaje read-only, logs privados escribibles, red internal,
+MariaDB aislada, identidad por nonce, mountinfo, cachés aisladas, equivalencia
+de dependencias, destino PDO previo a migraciones o cierre seguro de B2.
+Estas garantías siguen siendo requisitos, no resultados del diagnóstico.
+
+Verificación estática del diagnóstico: `git diff --check`, allowlist exacta
+de cuatro documentos, UTF-8/LF y ausencia de espacios finales en PASS. Índice
+vacío y ningún archivo nuevo. Runner y los tres controles coinciden byte a
+byte con HEAD; hashes de los controles antes/después:
+
+| Archivo en `backend/docker/` | SHA-256 sin cambios |
+| --- | --- |
+| `test-stack-gate.py` | `f1e722cd605a14138f14d8aa4b99ef759b64cdaeadf6d1364a4af7e11dcab2c2` |
+| `compose-isolation-guard.sh` | `e14f042ae0fa33ef7158a3c38c17ba2e1d6f2e9d4f1c91b3120904b81d4e8ae0` |
+| `safe-compose-down.sh` | `bbac66c7ddf2257b2269facc136f26c70e121eb217bf62f936b1e2f50e1a61f3` |
+
+No se ejecutan Docker, Compose, PHPUnit, migraciones, gate, cleanup ni
+reconcile. No se abre ni altera el control operacional. Ante interrupción o
+estado incierto siguen prohibidos reintentos, borrado de control y cleanup
+de recursos no identificados; las evidencias originales se conservan.
+
+**GO para revisión independiente del diagnóstico documental; NO-GO para
+considerar implementado B2-TEST-P1 o ejecutar cualquier modo del perfil.**
+La diferencia respecto al encargo es explícita: parada en la precondición de
+integración, sin implementar la arquitectura del perfil ni afirmar conformidad
+con una auditoría no localizada. A0-R/HIGH-1, W2/P-2 y B3–B5 conservan sus
+restricciones.
+
+## 28. B2-TEST-P1 — Perfil cerrado implementado estáticamente
+
+**Registro P1 anterior a la auditoría.** P1-FIX (§29) sustituye las reglas de
+admisión, resultado/cleanup, señales/plazos y aislamiento de los sintéticos
+descritas aquí. Se conservan el registro inicial y sus hashes históricos.
+
+**2026-12-06. LOCAL ONLY / NOT DEPLOYABLE — NOT VALIDATED.** El usuario
+amplía expresamente la allowlist a `compose-isolation-guard.sh` y
+`safe-compose-down.sh` para soportar B2 con el par base+override fijo. Se
+conserva §27 como diagnóstico anterior; queda superada su parada de integración,
+no las restricciones operacionales. No se ejecuta ningún modo ni los sintéticos.
+
+### Fuentes, baseline y límites
+
+La continuación parte de la misma rama y HEAD de §27, con exactamente los
+cuatro documentos de aquel diagnóstico modificados y el índice vacío. No se
+asume un árbol limpio ni se descartan sus cambios. Los informes recuperados
+se leen íntegros, sin copiarlos a los worktrees ni modificarlos, en la carpeta
+privada externa `B2-TEST-P0/` de evidencias E6:
+
+| Informe | SHA-256 calculado y cotejado antes/después de su uso |
+| --- | --- |
+| `galotxas_B2-TEST-P0_analisis_codex_20261206.md` | `29ca5f5fe862f325d6d4d52dcfc59fe718025ddacc946933d95ed72a28ae0641` |
+| `galotxas_B2-TEST-P0-REVIEW_auditoria_claude_20261206.md` | `66de6850dd6fd8f3c25e551c7ae04fd6426ecc2643f60add674227e12607e1dd` |
+
+No se proporcionó una huella independiente con la recuperación: el cotejo
+acredita estabilidad de los bytes leídos, no autenticidad externa adicional.
+Las rutas al checkout principal escritas en los informes son referencias
+históricas; se examinan e implementan las fuentes del worktree B2. El estado
+`setup-ia` de la revisión no se traslada a este worktree.
+
+El gate mantiene el SHA de §27 y su implementación original. Su control por
+UID/home y su selección del worktree físico no cambian. Tampoco se modifican
+Dockerfile, Compose base, PHPUnit XML/bootstrap, configuración productiva,
+servicios deportivos, modelos, migraciones, frontend ni knowledge. Se revisó
+el impacto entre capas: este perfil no cambia dominio, API o contenido.
+
+### Contrato cerrado y contexto único
+
+Los dos únicos selectores B2 del runner son:
+
+```text
+bash backend/scripts/run-tests.sh --b2-first-case --preflight-only
+bash backend/scripts/run-tests.sh --b2-first-case
+```
+
+**Son interfaz preparada, no comandos autorizados para ejecutar en P1.** El
+primero cualifica el recorrido y preflight sin PHPUnit; el segundo fija el
+archivo `tests/Feature/CupProtectedMutationTest.php` y exclusivamente
+`test_pure_cup_builder_deletes_have_exact_physical_counts`, con filtro de clase
+y método anclado, `--do-not-cache-result` y JUnit privado. No se aceptan más
+argumentos, filtros, archivos, suites, paralelismo o variantes B2. El resultado
+JUnit debe contener exactamente ese caso, sin fallos, errores u omitidos.
+
+La rama B2 rechaza antes del inventario de admisión cualquier variable
+`DOCKER_*`, `COMPOSE_*`, `BUILDKIT_*`, `GALOTXAS_B2_*` ambiental, así como
+`BACKEND_TEST_COMPOSE_PROJECT_NAME` y `LARAVEL_STORAGE_PATH`, incluso vacías.
+No hay fallback. El `admission` local no llama al gate ni Docker. Después se
+entra por el gate original y se verifica su capacidad runner; no se crea
+otro gate, lock ni máquina de estados. Las subherramientas solo reutilizan la
+OFD verificada de esa sesión runner y el nonce es su identificador real.
+
+`b2-test-host-preflight.py` concentra la selección Compose para crear,
+resolver y volver a verificar antes del cleanup: proyecto `galotxas-test`,
+`--project-directory` canónico del directorio docker de B2, `--env-file /dev/null`
+y exactamente `docker-compose.test.yml` seguido de `docker-compose.test-b2.yml`.
+Rechaza otras rutas, symlinks, proyectos u overrides adicionales. Guarda la
+configuración JSON efectiva y su SHA-256; cada fase vuelve a resolverla,
+comprueba su esquema cerrado y exige el mismo SHA. No basta el YAML declarado.
+Selecciona explícitamente el contexto Docker observado, exige endpoint Unix
+local y Engine Linux identificado, comprueba el contexto activo y contrasta
+contexto/endpoint/daemon entre fases. Una ambigüedad o cambio bloquea.
+
+La ampliación del guard es necesaria porque la rama ordinaria solo acepta
+un archivo canónico. La del helper es necesaria porque su interfaz ordinaria
+solo propaga un archivo. Ambas añaden una rama B2 temprana de argumentos
+exactos: el resto de sus cuerpos ordinarios permanece byte a byte igual al
+baseline. El guard B2 verifica capacidad, configuración efectiva y censo;
+el helper B2 exige capacidad existente, lo llama y pasa por CLEANING original.
+No admite una sesión helper B2 nueva ni una recuperación directa.
+
+### Aislamiento y secuencia implementados
+
+El override exige dos binds: backend completo read-only y logs read-write,
+con `create_host_path: false` en ambos. Fija CLI `1000:1000`, rootfs read-only,
+scratch `/tmp` tmpfs privado para las cinco cachés Laravel, vistas y Composer;
+red única `internal: true`, sin puertos, redes externas ni volúmenes
+persistentes. MariaDB conserva exclusivamente tmpfs `/var/lib/mysql`.
+Entorno Laravel/DB/logging/storage/cache/cola/sesión/mail explícito en Compose;
+`DB_URL` y `DB_SOCKET` vacíos. `.env` y `.env.testing` reales se rechazan.
+
+Antes de crear recursos, el host exige rama B2, raíz física coherente, árbol
+e índice limpios para la futura ejecución, vendor presente sin symlinks y
+`installed.json` exactamente equivalente a los paquetes de producción y
+desarrollo del lock, incluidos versiones y referencias. El worktree actual
+sigue **sin vendor**: no se instala Composer ni se copian dependencias. El
+requisito de limpieza es operacional posterior al checkpoint del usuario;
+no se finge que el diff actual lo satisface.
+
+El padre `$HOME/.local/state/galotxas-b2-runs` debe estar provisionado y
+autorizado previamente: directorio local Linux propio 0700, fuera del repo,
+sin symlinks ni ancestros escribibles por terceros. El perfil no repara ni
+crea ese padre. Crea una raíz nueva por sesión y su subdirectorio `logs` con
+0700, archivos nuevos con 0600 y umask 077; no reutiliza ni borra ejecuciones.
+
+El recorrido futuro prepara:
+
+1. Namespace inicial totalmente vacío, incluidos contenedores detenidos,
+   redes y volúmenes; ausencia de recursos cualificados/desconocidos. Guarda
+   además censo global de IDs de contenedores/redes y nombres de volúmenes,
+   hashes de fuentes y de archivos compartidos, y estado Git con ignorados.
+   No se hace cleanup inicial.
+2. `compose create` sin build ni pull, ambos contenedores aún detenidos.
+   Censa exactamente dos contenedores y una red, sin volúmenes; comprueba
+   IDs nuevos, nombres, servicio, nonce, par Compose etiquetado, working dir,
+   imágenes, mounts, usuario, puertos y topología. Persiste el recibo admitido.
+3. Arranca solo MariaDB mediante el mismo Compose, sin recrear ni construir;
+   exige salud, tmpfs real, red interna e identidad conservadas. Escribe el
+   permiso privado con sesión, modo, hostname/IP de DB y paquetes esperados.
+4. Inicia por ID el contenedor app ya inspeccionado, conservando stdout/stderr
+   en archivos privados. Antes de PHP, el shell comprueba UID/GID y mountinfo:
+   código RO, logs RW en otro mount, scratch tmpfs y ausencia de mounts hijos
+   inesperados. PHP sin vendor verifica permisos, nonce, entorno, ausencia de
+   cachés ajenas, EROFS en código y canario privado. Resuelve solo test-db y
+   su PDO comprueba hostname/IP, MariaDB 11.4, base/usuario exactos y cero tablas.
+5. Composer ya incluido en la imagen valida composer.json/lock y requisitos
+   de plataforma, sin instalar, plugins o scripts. Contrasta también
+   InstalledVersions. Solo entonces arranca Laravel, comprueba configuración
+   efectiva, rutas de caché/logging y su PDO de escritura antes de cualquier
+   migración. Vuelve a exigir identidad y base vacía. El modo preflight sale;
+   el focal hace exec del único comando PHPUnit fijado.
+6. Contrasta canario, recibo, exit del contenedor, JUnit si corresponde,
+   censo/identidades, generaciones de arranque y ausencia de cambios en el
+   árbol compartido. Solo tras éxito deja recibo habilitante para el helper.
+
+### Cleanup por identidad, custodia e interrupción
+
+La rama B2 no usa `down` por proyecto: esa selección no puede restringir
+atómicamente sus objetivos al censo ante un recurso nuevo. El helper verifica
+el mismo par y SHA efectivo y revalida el conjunto completo; después retira
+**solo los IDs admitidos**: stop de DB con tiempo -1 (sin escalada solicitada
+a SIGKILL), captura de logs finales, rm de los dos IDs de contenedor sin
+volúmenes ni force y rm del ID de red. Un nuevo endpoint impide retirar la
+red. No hay orphan removal, borrados por nombre, patrones ni prune. Los
+auxiliares usan el `bounded_run` original del gate, con FD heredado, timeout
+70 s y su política TERM/pidfd/supervivientes. Un stop pendiente puede seguir
+en el daemon tras expirar el cliente: no se afirma cierre ni se reintenta.
+
+Un recibo `cleanup-attempt.json` creado de forma exclusiva y persistente
+precede a la tentativa. Segundo intento rechazado, aunque el primero falle.
+Se enmascaran INT/TERM/HUP durante cleanup. Cualquier fallo o interrupción
+del cuerpo omite cleanup y comunica cleanup no cero a `finish` original:
+INCOMPLETE/ERROR/ORPHANED siguen bloqueando nuevas admisiones hasta resolución
+autorizada. Nunca se llama reconcile ni se borra control, evidencia o recursos
+inciertos automáticamente. Tampoco se limpia automáticamente tras PHPUnit
+fallido, aunque pudiera atribuirse el fallo; se elige conservar el estado.
+
+La evidencia nueva queda privada y fuera del repo: configuración resuelta,
+manifiesto, fuentes, censos/identidades de imágenes y recursos, consultas,
+stdout/stderr separados, logs de contenedores y Laravel, canario y JUnit.
+Tras retirada, exige namespace vacío, censo ajeno e invariantes compartidas
+idénticos; sella los archivos existentes con tamaño/SHA-256 en `seals.json`.
+El propio sello y el recibo posterior `cleanup-ok.json` quedan fuera de ese
+manifiesto para evitar circularidad; el cierre del gate se informa aparte.
+Ante fallo previo quedan originales parciales, sin afirmar sello completo.
+No se publican logs crudos, SQL, entornos, argv ni credenciales en consola.
+
+### Desviaciones, validación y condiciones pendientes
+
+Desviaciones explícitas respecto a Claude: ampliación de guard/helper
+autorizada para verificar la misma configuración; create+inspect+start por ID
+en lugar de `run --rm`, para verificar antes de PHP y conservar identidad;
+retirada por IDs en lugar de `down`; scratch y rootfs RO explícitos; rechazo
+de dotenv; imágenes locales preexistentes requeridas, sin build/pull durante
+el perfil; y bloqueo conservador ante cualquier fallo. No se cambia logging
+productivo, no se implementa un sistema genérico ni se amplía a HTTP/carreras.
+
+Los tests sintéticos preparados en `test-b2-test-preflights.py` cubren
+configuración/entorno, par fijo, paquetes, archivos privados, doble de Docker
+con censo correcto y recursos sustituidos/ajenos, cleanup por IDs y rechazo
+de reintento, configuración distinta, mountinfo real mediante fixtures del
+programa awk, selección JUnit y argumentos extra, además de comparación del
+cuerpo ordinario y gate contra el baseline. **TODOS NOT_RUN.** No se atribuye
+cobertura ejecutada al PHP embebido, Composer, PDO ni transiciones del gate.
+
+Comprobaciones autorizadas de P1: sintaxis Bash/Python sin ejecutar los
+programas, inspección estática de YAML y flujos, diff/allowlist/UTF-8/LF,
+comparación del código ordinario y hashes. No se hace lint PHP ni validación
+Compose real en este encargo. El gate queda byte a byte intacto; los hashes
+anteriores de guard/helper en §27 son históricos, ya no los de esta versión.
+
+Pendientes: auditoría independiente del diff; ejecución sintética autorizada;
+provisión de dependencias propias y del padre privado; imágenes locales y
+versión Compose que soporte `!reset`/`!override`; formatos efectivos de config
+e inspect, paths de Docker Desktop, EROFS, UID/permisos, canario, mounts,
+destino/privilegios PDO, JUnit, captura, herencia real de la OFD y cierre normal.
+Fallo de formato o identidad produce NO-GO, sin normalización permisiva.
+La quiescencia externa sigue siendo precondición: este control cooperativo
+no excluye otros UID, Windows/WSL, clientes manuales ni actores del mismo UID.
+El censo ajeno es puntual y sus volúmenes solo se comparan por nombre: no
+acredita integridad de sus datos ni identidad inmutable. HIGH-1 sigue abierto
+operacionalmente; no hay cualificación de interrupción o recuperación.
+
+Resultado estático P1: `bash -n` de los cuatro shell afectados/nuevos,
+`ast.parse` de ambos Python sin importarlos ni generar bytecode y parseo
+sintáctico YAML de base/override en **PASS**. No es resolución Compose. Los
+15 métodos sintéticos definidos siguen **NOT_RUN**. `git diff --check`,
+allowlist exacta (siete archivos modificados y cuatro nuevos), UTF-8/LF e
+índice vacío comprobados. Los cuerpos ordinarios de runner/guard/helper se
+cotejan byte a byte contra HEAD. Gate, Compose base, Dockerfile, phpunit.xml,
+tests/bootstrap.php y composer.json/lock permanecen iguales a HEAD. Hashes
+finales de los controles ampliados, sin atribuirles cualificación operacional:
+
+| Archivo en `backend/docker/` | SHA-256 P1 |
+| --- | --- |
+| `compose-isolation-guard.sh` | `8265eafee24c1d9bf8920f279e6c89bd88e48f06f321f866654881d7e4ae388c` |
+| `safe-compose-down.sh` | `ab875c7c3d93efe4902d8ae0a1ae66194495bd9074dbabd8e1bd04af90df539e` |
+| `test-stack-gate.py` intacto | `f1e722cd605a14138f14d8aa4b99ef759b64cdaeadf6d1364a4af7e11dcab2c2` |
+
+**GO para auditoría independiente del diff estático; NO-GO operacional.**
+P1 no autoriza ejecutar ninguno de los modos, Docker/Compose, PHPUnit,
+migraciones, gate, cleanup o reconcile. No se han ejecutado. Sin commits,
+push, merge, despliegues ni cambios en el worktree de setup-ia. W2/P-2,
+A0-R/HIGH-1, D07–D10/B3–B5 y suites generales conservan sus restricciones.
+
+## 29. B2-TEST-P1-FIX — Admisión, resultado y retirada separados
+
+**2026-12-06. LOCAL ONLY / NOT DEPLOYABLE — NOT VALIDATED.** Corrección estática
+de H1, M1–M4 y L1–L6. No se ejecutan sintéticos ni operaciones Docker, Compose,
+PHPUnit, migración, gate, cleanup o reconcile. Se conservan los siete archivos
+modificados y cuatro nuevos de P1; no se descarta trabajo ni se prepara el índice.
+Rama y HEAD permanecen los de §27. El recorrido ordinario y el gate no cambian.
+El registro FIX siguiente es histórico; las correcciones FIX2 y el cierre
+documental tras FIX2-REVIEW figuran al final de esta sección. El dictamen vigente
+es GO STATIC para checkpoint local NOT VALIDATED, con N1/N2 OPEN y NO-GO operacional.
+
+### Fuente y correspondencia
+
+Informe íntegro B2-TEST-P1-CODE-REVIEW recuperado bajo
+`B2-TEST-P1/galotxas_B2-TEST-P1-CODE-REVIEW_auditoria_claude_20261206.md` en la
+raíz externa de evidencias E6, con SHA-256 facilitado por el usuario
+`b63e871c6a364feb24c984cff01e42a20893029abfa60f8575cef04a20fee60b`.
+Archivo localizado, hash verificado antes de usarlo, leído íntegramente y
+cotejado de nuevo sin cambios. Dictamen del original: GO WITH CONDITIONS para
+checkpoint local NOT VALIDATED; NO-GO operacional hasta H1/M1/M2/M4, con M3 y
+L1/L2 como condiciones de cualificación. Cada incidencia se contrasta con el
+código P1 y la corrección. La auditoría diferencial del FIX se registra en FIX2 abajo.
+
+La observación de custodia de §1 del informe se conserva: los directorios de
+referencia P0 y P1 están en 0755 y los informes en 0644. La expresión histórica
+«carpeta privada» de §28 no acredita custodia conforme a §31. No se corrigen
+permisos, ACL ni restos Zone.Identifier fuera de la allowlist; esta limitación
+no cambia el contrato 0700/0600 de las nuevas evidencias del perfil.
+
+| Incidencia | Corrección preparada / límite |
+| --- | --- |
+| H1 | `logs_mountpoint()` exige antes de `enter` que `backend/storage/logs` sea directorio real, vacío, propio, sin permisos de escritura ajenos y sin enlaces en la ruta. Se rechazan ausencia, fichero, symlink o contenido. No lo crea el contenedor. Aprovisionamiento manual descrito abajo, todavía pendiente en este worktree. |
+| M1 | `LocalChecks` comprueba permisos/directorios, vendor/lock, Git, dotenv, mountpoint y entorno sin importar ni invocar el gate y sin Docker. Se repite después de adquirir para detectar deriva. El intento Docker solo puede empezar tras persistir su intención. Un rechazo local no se presenta por sí solo como cleanup fallido. |
+| M2 | Recibo terminal distinto del recibo de éxito. Un exit conocido 1 o 78 puede ser retirado con el mismo guard que un 0, si app terminó y todas las invariantes siguen válidas. Se conserva el resultado original y se comunica cleanup separado a `finish`. |
+| M3 | Consultas/operaciones breves: 70 s; ejecución de la aplicación: 600 s explícitos para Composer, bootstrap frío y migrate:fresh de las 57 migraciones del único caso. No es duración medida ni autorización para otros tests. Timeout/terminación dudosa bloquea. |
+| M4 | Parser sobre copia controlada, host/gate stubs, HOME/PATH aislados y Docker stub. Nunca se ejecuta el runner del worktree. El guard real se ejercita en proceso con Docker doble; se comprueban rechazo previo a mutación, orden y IDs exactos. Todo NOT_RUN. |
+| L1 | `compose create --no-recreate`, además del up ya cerrado sin recreación; el censo sigue rechazando cualquier identidad inesperada. |
+| L2 | Ambos tags deben resolver imágenes Linux locales antes del primer create. IDs guardados en el manifiesto, contrastados justo antes de la intención de mutación y con los contenedores después. Compose sigue usando referencias susceptibles de cambio externo; requiere quiescencia del daemon, sin garantía de inmutabilidad. Sin pull/build. |
+| L3 | Rechazo de toda variable ambiental `GIT_*`, incluso vacía. Git usa `--no-optional-locks`, fsmonitor desactivado y untrackedCache desactivado, sin escrituras opcionales del índice ni monitor externo. |
+| L4 | Captura logs DB al estar lista, antes del attach, y también en fallo de cada ID admitido tras revalidar individualmente daemon, ID, creación, imagen, hostname, nonce, servicio y par Compose. Nunca lee logs ajenos ni adopta recursos nuevos. Auxiliares pendientes impiden nuevas consultas. |
+| L5 | Se conserva el núcleo de `bounded_run`. El cliente de cleanup hereda señales ignoradas; TERM puede no terminarlo y el timeout no demuestra cierre del contenedor. Se conserva evidencia y bloqueo, sin SIGKILL, reintento ni recuperación automática. |
+| L6 | El positivo de cleanup usa el guard real, con doble que valida todos los IDs, y prueba exits 0/1/78. Las copias sintéticas tienen su propio gate inerte, nunca el original ejecutable. El original solo se lee para comparar bytes. |
+
+### Admisión local y aprovisionamiento del mountpoint
+
+La primera invocación B2 ejecuta exclusivamente `LocalChecks` antes de llamar
+a `enter runner`. Lee rutas, permisos, mountinfo local, dependencias y Git;
+no abre el control operacional, no importa el gate ni crea evidencias o
+contenedores. El hash del gate se lee como archivo, sin ejecutarlo. Git local
+usa Popen sin context manager ni kill: `subprocess.run` puede enviar SIGKILL
+incluso sin timeout al recibir KeyboardInterrupt. Una espera del filesystem
+puede requerir interrupción, todavía fuera del gate; no se acredita por ello
+que el hijo Git haya terminado ni se lo señala sin identidad comprobada.
+Al reentrar desde el gate se verifica la capacidad existente y se instalan
+los traps antes de repetir los checks; un rechazo por deriva tiene salida
+separada, no se confunde con un fallo de cleanup.
+
+`backend/storage/logs` es el mountpoint **vacío** dentro del backend RO; no es
+la custodia de logs. Los registros siguen en el bind hijo externo y privado
+de §28. Docker no puede crear este destino dentro del bind padre RO. Cada
+worktree nuevo necesita este aprovisionamiento local, sin copiar logs ajenos.
+
+Procedimiento futuro, manual y local; no ejecutado en P1-FIX:
+
+1. Verificar raíz B2, UID/GID 1000:1000, directorio `backend/storage` real y
+   cadena de padres sin symlinks. No tocar el worktree de setup-ia.
+2. Solo si `backend/storage/logs` está ausente (incluido rechazo de symlink
+   colgante), crearlo como directorio vacío con `mkdir --mode=0700 --
+   backend/storage/logs`, sin `-p`. No ejecutar si ya existe un objeto en esa ruta.
+3. Si ya existe, inspeccionar tipo, propiedad, permisos y contenido; el perfil
+   no borra, vacía ni repara nada. Directorio no vacío o ruta enlazada: NO-GO.
+4. Verificar vacío y permisos. No añadir `.gitignore`, `.keep` ni canarios en
+   ese directorio: el contrato exige cero entradas. No sustituirlo por mkdir
+   dentro del contenedor ni por un bind padre RW.
+
+La ausencia actual de mountpoint, vendor o padre privado produce rechazo
+antes del gate. No se instalan dependencias ni se cambia el home/control.
+La limpieza Git futura sigue siendo requisito operacional posterior al commit
+del usuario; la implementación actual mantiene su diff sin preparar.
+
+### Clasificación y contrato real de finish
+
+No se añaden estados al gate. Los nombres de clasificación y los recibos
+siguientes son evidencia del perfil, no un gate paralelo ni una liberación.
+
+| Caso | Acción B2 | Resultado comunicado al gate |
+| --- | --- | --- |
+| 1. Rechazo local previo a adquisición | Exit 78, sin gate, Docker ni control; no `finish`. Parser inválido conserva 64. | Ninguna transición de control. |
+| 2. Adquirido, sin intención de mutación ni auxiliar incierto | No cleanup. La disposición local comprueba ruta privada y ausencia de intención/pendientes; exit interno 10. | `finish(r, 0)`: no hubo retirada necesaria. El inventario original decide cierre seguro, recursos restantes o error de observación. |
+| 3. Recursos creados y app terminal acreditada | Disposición interna 20 exige después manifest/config/censo/guard; si cumplen, helper bajo la misma OFD, una tentativa por IDs. | `finish(r, 0)` si cierre verificado, aunque r sea 1 o 78. Si retirada falla, cleanup no cero. |
+| 4. Integridad desconocida, señales captadas por el runner, parcial sin censo, identidad distinta o auxiliar pendiente | Recorrido previsto sin retirada automática, conservando evidencia y control. Exit 79 identifica fallo de control tras posible mutación; la entrega de ese exit y las señales solo a Python tienen los límites N1/N2 del cierre documental. | Cleanup no cero en ese recorrido; el gate original conserva INCOMPLETE/ERROR y posterior ORPHANED si corresponde. No se fuerza reconcile. |
+
+`finish` original no deriva COMPLETED del éxito funcional: exige cleanup cero
+y su propio inventario vacío. Con r distinto de cero puede dejar
+COMPLETED/FINISHED con ese resultado; no significa PHPUnit PASS. Ante recursos
+restantes produce INCOMPLETE, y ante observación fallida ERROR. No se escribe
+estado del gate directamente ni se inventa una transición a IDLE. En el caso 2,
+cleanup cero significa «no necesario», no que se haya ejecutado stop/rm.
+
+```mermaid
+flowchart TD
+  L[Checks locales sin gate ni Docker] -->|rechazo| R[Exit 78; sin finish]
+  L -->|válidos| A[Gate original: ACQUIRED]
+  A --> P[Rechecks y preparación]
+  P -->|sin mutación acreditada| F[finish r, 0; inventario original]
+  P --> I[RUNNING; intención durable; create sin recrear]
+  I --> T[App terminal; resultado 0, 1 o 78]
+  T --> G[Guard real: configuración, censo e invariantes]
+  G -->|válido| C[Stop DB-ID; rm IDs; rm red-ID; verificar cierre]
+  C -->|cierre verificado| F
+  I -->|parcial, timeout o señal captada por runner| U[Conservar recursos y evidencia]
+  G -->|rechazo| U
+  C -->|fallo| U
+  U --> B[finish r, cleanup no cero; bloqueo original]
+```
+
+El diagrama describe el recorrido previsto; no acredita el tratamiento seguro
+de señales recibidas solo por Python ni de stderr fallido. N1/N2 siguen OPEN
+según el cierre documental al final de esta sección.
+
+### Condiciones de retirada y evidencia en fallo
+
+Se exige el mismo par y SHA efectivo, sesión/OFD vigente, IDs y tiempos de
+creación admitidos, ID de imagen registrado y contrastado, conjunto exacto sin residuos
+ni endpoints ajenos, invariantes de fuentes/cachés/log habitual y estado Git,
+DB saludable con la misma generación de arranque y app **exited**, sin OOM
+ni exits de señal 129/130/137/143, con mismo inicio/fin y exit del recibo
+terminal. Un recibo de éxito/JUnit PASS no es precondición de seguridad para
+retirar un contenedor cuyo fracaso funcional es conocido.
+
+Se conserva el orden guard → captura de logs → guard → stop ID DB → logs
+finales DB → rm de ambos IDs → rm ID red. No hay force, nombres, patrones,
+volúmenes, orphan removal ni intento adicional. `cleanup-attempt.json` sigue
+creándose de forma exclusiva antes de la tentativa. El inventario ajeno y
+las invariantes se comparan al cierre; los límites de censo puntual y de
+volúmenes comparados por nombre de §28 permanecen vigentes.
+
+En fallo previo al censo no se buscan contenedores por nombre para leer logs.
+Se preserva una captura del ID DB ya listo antes de empezar la aplicación,
+para conservar su arranque aun si un timeout posterior impide toda consulta.
+Con censo admitido, la captura puede leer esos IDs aun cuando haya otro
+recurso inesperado que impida cleanup, siempre tras revalidación individual.
+Un ID sustituido o identidad no acreditable se omite; no autoriza leer el
+recurso sustituto. Capturas nuevas tienen nombres únicos y no sobrescriben
+los stdout/stderr ni originales previos. Un fallo de captura conserva el
+error principal y no convierte un resultado desconocido en válido.
+
+Los auxiliares usan los 70 s previos, salvo attach de la aplicación (600 s).
+El plazo mayor cubre el camino frío del único método; requiere cualificación
+real y no se amplía por reintento. El mecanismo original espera TERM y dos
+segundos adicionales sin SIGKILL. Durante cleanup, INT/TERM/HUP están ignorados
+y pueden heredarse así por el cliente: `restore_signals` no restaura esas tres
+señales. El cliente puede sobrevivir, conservar la OFD y dejar operaciones
+pendientes en el daemon. Nunca se equipara timeout del cliente a app terminada.
+
+No se añade `init: true`: ayudaría a reap de descendientes, pero no corrige
+señales ignoradas por clientes del host ni acredita por sí solo forwarding
+a PHPUnit. El sh/php como PID 1 puede ignorar señales reenviadas por el cliente;
+no se promete su terminación al agotar el attach. Añadir init ahora requeriría
+nuevas garantías operacionales sin
+necesidad demostrada para este método serial. La decisión mantiene el
+override y la interpretación actual de señales; no modifica el gate.
+
+### Verificación y límites del cierre estático
+
+La suite preparada incorpora fixtures de mountpoint, admisión local sin
+Recipe, Git sin escrituras opcionales, imágenes previas a intención,
+disposición sin mutación, resultado 1/78 con recibo terminal y guard real,
+timeouts diferenciados, logs por ID en fallo y cleanup con rechazos y orden
+exacto. Los tests del parser ejecutan únicamente copias con stubs, ambiente
+aislado y HOME privado de fixture. Importan la API copiada con gate inerte;
+no importan ni ejecutan el gate original. Sus bytes solo se leen para cotejo.
+
+Todo sintético y operacional permanece **NOT_RUN**. Solo se autorizan sintaxis
+Bash/AST Python/YAML, revisión de fuentes, diff/allowlist, invariantes y hashes.
+Siguen pendientes preflight y mounts reales, dependencias/imágenes propias,
+destino PDO, formatos Compose/inspect, EROFS/permisos, herencia de OFD,
+duraciones, señales, retirada normal/fallida y captura operacional. HIGH-1,
+A0-R, W2/P-2 y B3–B5 conservan sus restricciones. Sin commits ni despliegue.
+
+En FIX se prepararon **31 métodos sintéticos**, incluidos Git interrumpido sin kill y los flujos reales de
+`b2_finish` y dispatch guard/helper sobre copias con stubs: rechazo previo sin
+gate, rechazo post-gate sin mutación, resultado 1/78 con cleanup 0 y fallo de
+control/guard sin retirada. No se ejecutan. El inventario por AST no importa
+la suite ni crea sus fixtures.
+
+Verificación final del FIX: `bash -n`, AST de ambos Python, sintaxis YAML sin
+resolver Compose, `git diff --check`, allowlist, UTF-8/LF, ausencia de espacios
+finales e índice vacío en **PASS**. Inventario: siete modificados y cuatro
+nuevos, sin archivos adicionales. Los cuerpos ordinarios de runner/guard/helper
+coinciden byte a byte con HEAD. Gate, Compose base, Dockerfile, PHPUnit y su
+bootstrap y composer.json/lock permanecen intactos. Guard/helper conservan
+los hashes P1 de §28. Hashes finales de los tres scripts corregidos:
+
+| Archivo | SHA-256 P1-FIX |
+| --- | --- |
+| `backend/scripts/run-tests.sh` | `b8624b8e9b6261c8b39c9d6abbee909619ac1a0475bad6d77f6b68d7888f5ddd` |
+| `backend/docker/b2-test-host-preflight.py` | `ab697a72ba5f763e9e1524e2f8e1e03dd2220cdee08d22933816a78050ebe99f` |
+| `backend/docker/test-b2-test-preflights.py` | `f26b29ed45d31a881c26950d32cf1b75876d727549797bc7c3ddf42c8fef6064` |
+
+Cambios del FIX sobre P1: esos tres scripts y los cuatro documentos ya
+permitidos (doc13, doc05, CURRENT_STATE y doc39 §32). No se añaden archivos
+adicionales ni se alteran guard, helper, override o preflight del contenedor
+respecto al P1 recibido. Los cuatro archivos nuevos de P1 siguen sin seguimiento.
+
+**GO para auditoría diferencial independiente del diff; NO-GO operacional.**
+Ninguna de estas correcciones acredita Docker real o autoriza cualificación.
+
+### B2-TEST-P1-FIX2 — F1, F2 y F3 corregidos estáticamente
+
+**2026-12-07. LOCAL ONLY / NOT DEPLOYABLE — NOT VALIDATED.** Se conserva todo
+el trabajo P1/FIX, la rama y HEAD de §27, siete modificados y cuatro nuevos sin
+seguimiento, con índice vacío. FIX2 modifica exclusivamente el host, los
+sintéticos y estos cuatro documentos; no añade archivos. No cambia gate,
+runner, guard, helper, override ni preflight del contenedor. Sin impacto en
+dominio/API, frontend o conocimiento canónico de `knowledge/`.
+
+Informe aportado como Claude B2-TEST-P1-FIX-REVIEW, localizado en la raíz externa
+de auditoría B2.c2b como `galotxas_B2-TEST-P1-FIX-REVIEW_claude_20261207.md`.
+SHA-256 calculado antes de leerlo y cotejado después:
+`deb7ca1a5826af50507a23e87420ef079858dd26c791e5f51b6db23fd9d9c13d`.
+No se facilitó una huella independiente: el cotejo acredita estabilidad de los
+bytes leídos, no autenticidad externa adicional. Se lee íntegro y no se modifica.
+Su dictamen fue **GO WITH CONDITIONS para checkpoint local NOT VALIDATED;
+NO-GO operacional**, con M2 **PARTIAL** por F1. Los demás H1/M1/M3/M4/L1–L6 se
+consideraban cerrados estáticamente, con F2/F3 y límites operacionales expresos.
+
+| Incidencia | Corrección FIX2 preparada | Estado |
+| --- | --- | --- |
+| F1 (MEDIUM) | `bounded()` conserva primero la incertidumbre en memoria y propaga `IntegrityUnknown` aunque falle la persistencia antes del marcador. `require_auxiliary_integrity()` rechaza bandera, recibos pendientes en memoria o disco y errores al consultar ese estado. Se aplica antes de nuevas consultas, retornos funcionales, disposición, guard y cleanup. `collect_logs()` no absorbe esta excepción; el manejador principal la propaga incluso si falla su captura secundaria. La traducción final a exit 79 tiene el límite N2 indicado abajo. | CLOSED estático según FIX2-REVIEW; sintéticos NOT_RUN. |
+| F2 (LOW) | Los negativos exigen exactamente `AMBIENT_OVERRIDE_REJECTED`. El positivo satisface UID/GID y SHA de los bytes del gate inerte de fixture, conserva las comprobaciones de rutas reales y no ejecuta el gate. | CLOSED estático según FIX2-REVIEW; sintéticos NOT_RUN. |
+| F3 (LOW documental) | Los IDs locales se registran antes de crear recursos y se contrastan con los contenedores después. Compose utiliza referencias susceptibles de cambio externo; el perfil no fija el argumento de creación a un ID inmutable. La quiescencia del daemon sigue siendo precondición operacional. | CLOSED estático según FIX2-REVIEW; sin nueva garantía operacional. |
+
+La corrección F1 propaga `IntegrityUnknown` en el recorrido Python descrito.
+El runner existente omite cleanup al recibir 79 y comunica cleanup no cero al
+gate; `finish` no se modifica. Un error de captura sin incertidumbre puede
+conservar el resultado funcional rojo. Estas comprobaciones no acreditan una
+garantía general de cierre seguro: N1 cubre la pérdida del estado en memoria
+por señal recibida solo por Python y N2 el fallo adicional de stderr al
+traducir la excepción a exit 79. Ambos siguen abiertos y no se corrigen aquí.
+El contrato exige conservar recursos y evidencia ante incertidumbre, sin
+retry ni reconcile; su cumplimiento operacional aún no está cualificado.
+
+Inventario preparado: **34 métodos sintéticos, todos NOT_RUN**. Se añade el
+positivo F2 y dos métodos F1: uno reproduce un auxiliar incierto seguido de
+fallo de persistencia antes del marcador, tanto en consulta del engine como
+en logs, con resultados 1/78 y una captura que absorbe la excepción para
+comprobar la barrera independiente de `execute`; exige `IntegrityUnknown`,
+ninguna retirada ni recibos de cierre. El otro rechaza recibos pendientes en
+memoria/disco antes de consultas, ejecución, captura, disposición, guard y
+cleanup. El escenario rojo compartido conserva las comprobaciones del guard
+real y destinos exactos. Todo usa copias/stubs y escrituras bajo `/tmp`; no
+importa ni ejecuta el gate original ni Docker real.
+
+Verificación de FIX2: **PASS estático** en Bash `-n` de los cuatro shell,
+AST de ambos Python sin importarlos ni generar `.pyc`, sintaxis YAML de
+base/override sin resolución Compose, `git diff --check`, allowlist exacta,
+índice vacío, UTF-8/LF y ausencia de espacios finales. El inventario por AST
+confirma 34 métodos preparados; no importa la suite ni crea fixtures.
+Runner/guard/helper/override/preflight contenedor conservan sus hashes de
+entrada a FIX2. Gate, Compose base, Dockerfile, PHPUnit XML/bootstrap y
+Composer JSON/lock coinciden con HEAD; los cuerpos ordinarios también.
+Los hashes P1-FIX anteriores del host y los sintéticos son históricos:
+
+| Archivo | SHA-256 P1-FIX2 |
+| --- | --- |
+| `backend/docker/b2-test-host-preflight.py` | `531c3fc8a661eead9f5564ce7a1b1591c1f7cc9aad4608cdbcbe17c2222d3fb0` |
+| `backend/docker/test-b2-test-preflights.py` | `d978ec048a52867c084ef129b465c680e2f4f3c4ad21e539887c5a25f435a700` |
+
+**FIX2-REVIEW: F1/F2/F3 y M2 CLOSED estático; GO STATIC para checkpoint local
+NOT VALIDATED, con N1/N2 OPEN y NO-GO operacional.** Sintéticos, preflight
+operacional y PHPUnit/MariaDB **NOT_RUN**. B2 funcional **NOT VALIDATED**;
+HIGH-1 sigue sin cierre operacional. Vendor y mountpoint siguen sin provisionar.
+Persisten formatos Compose/inspect, RO/EROFS, UID/permisos, tmpfs/red/DNS,
+PDO, OFD, señales, duraciones y retirada reales por acreditar. No se declara
+el perfil cualificado ni listo para ejecutar; no autoriza la primera
+cualificación, A0-R, W2/P-2 o B3–B5. Sin commit ni checkpoint limpio de traspaso.
+
+### B2-TEST-P1-CHECKPOINT-DOC — GO STATIC para checkpoint local
+
+**2026-12-07. NOT VALIDATED / LOCAL ONLY / NOT DEPLOYABLE.** Cierre exclusivamente
+documental a partir del dictamen y los hallazgos de la auditoría independiente
+**B2-TEST-P1-FIX2-REVIEW**, facilitados por el usuario en este encargo. No se
+atribuye lectura ni SHA-256 de un informe íntegro FIX2-REVIEW no localizado en
+las raíces de auditoría consultadas. No se realiza una nueva auditoría de
+código ni se ejecutan pruebas.
+
+Dictamen registrado: **GO STATIC para checkpoint local NOT VALIDATED**.
+**F1, F2, F3 y M2: CLOSED estático**. El cierre de M2 sustituye su estado
+pendiente anterior; no implica cualificación operacional ni validación
+funcional. **34 sintéticos NOT_RUN; preflight operacional NOT_RUN; PHPUnit y
+MariaDB NOT_RUN. HIGH-1 pendiente de cualificación operacional.**
+
+| Incidencia | Estado | Riesgo y condición previa a cualificación operacional |
+| --- | --- | --- |
+| N1 — Señal recibida únicamente por Python | **OPEN** | El runner podría interpretar 129/130/137/143 como fallos ordinarios si `B2_INTERRUPTED=false`, continuar hacia disposición o cleanup y perder la incertidumbre que solo existía en memoria del auxiliar. Debe tratar esos códigos como interrupción conservadora, sin retirada automática. |
+| N2 — Doble fallo de diagnóstico | **OPEN** | Si falla la persistencia de incertidumbre y también la escritura en stderr, el proceso podría terminar con 1 en lugar de 79. Debe protegerse la salida diagnóstica preservando la semántica de `IntegrityUnknown`. |
+
+N1/N2 no bloquean este checkpoint estático, pero **deben corregirse antes de
+cualificación operacional**. No es requisito cerrarlos antes de ejecutar
+sintéticos aislados y expresamente autorizados; este bloque no autoriza ni
+ejecuta esos sintéticos. No se modifica código ni pruebas para resolverlos.
+
+**N3 — Hashes documentales completos.** SHA-256 calculados sobre los archivos
+locales, sin usar abreviaturas del informe como valores completos:
+
+| Archivo | SHA-256 íntegro |
+| --- | --- |
+| `backend/docker/docker-compose.test-b2.yml` | `0da34392895928e8e493d2ae36c39286324ac9b4caa83b4d06003ce26a72fc00` |
+| `backend/docker/b2-test-container-preflight.sh` | `f84de7b04a4b9a8e6da9d8fc26d30c468a5cc538d62ad17f6512c90da8e5468a` |
+| `backend/docker/test-stack-gate.py` intacto | `f1e722cd605a14138f14d8aa4b99ef759b64cdaeadf6d1364a4af7e11dcab2c2` |
+
+Inventario previo al checkpoint, con índice vacío:
+
+| Estado Git | Archivo |
+| --- | --- |
+| Modificado | `backend/docker/compose-isolation-guard.sh` |
+| Modificado | `backend/docker/safe-compose-down.sh` |
+| Modificado | `backend/scripts/run-tests.sh` |
+| Modificado | `docs/05-testing.md` |
+| Modificado | `docs/13-docker-environment-isolation.md` |
+| Modificado | `docs/39-competitive-history-deletion-guards.md` |
+| Modificado | `docs/CURRENT_STATE.md` |
+| Nuevo sin seguimiento | `backend/docker/b2-test-container-preflight.sh` |
+| Nuevo sin seguimiento | `backend/docker/b2-test-host-preflight.py` |
+| Nuevo sin seguimiento | `backend/docker/docker-compose.test-b2.yml` |
+| Nuevo sin seguimiento | `backend/docker/test-b2-test-preflights.py` |
+
+Este encargo solo actualiza los cuatro documentos; no añade archivos. Se cotejan
+antes/después los hashes de los 1.641 archivos versionados o no ignorados
+fuera de esa allowlist documental y el hash del índice, además de inventario,
+coherencia documental, UTF-8/LF y `git diff --check`. No se atribuyen nuevas
+ejecuciones de Bash, Python o YAML del perfil a esta comprobación documental.
+
+**NO-GO operacional.** Se mantienen los bloqueos de A0-R/HIGH-1, W2/P-2,
+B3–B5, ejecución de PHPUnit y MariaDB, merge y despliegues. El GO STATIC
+no autoriza una primera cualificación ni presenta el aislamiento como
+demostrado operacionalmente. No se crea commit ni se modifica el índice;
+el checkpoint y la posterior limpieza del árbol siguen pendientes del usuario.
