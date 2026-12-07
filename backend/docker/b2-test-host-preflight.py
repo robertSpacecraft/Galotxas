@@ -38,7 +38,6 @@ SHORT_TIMEOUT = 70
 # Docker query. Ten minutes is a bounded qualification budget, not a measured
 # duration or permission to run any additional test.
 APPLICATION_TIMEOUT = 600
-INTERRUPTED_EXITS = {129, 130, 137, 143}
 CACHES = {"APP_" + name + "_CACHE": "/tmp/b2/" + name.lower() + ".php"
           for name in ("CONFIG", "ROUTES", "EVENTS", "SERVICES", "PACKAGES")}
 ENVIRONMENT = dict(CACHES, APP_ENV="testing", APP_DEBUG="false",
@@ -379,6 +378,7 @@ class Recipe(LocalChecks):
         self.manifest = None
         self.context = None
         self.auxiliary_uncertain = False
+        self.application_uncertain = False
 
     def call(self, args, *, capture=True, receipt=None, timeout=SHORT_TIMEOUT, allow_failure=False):
         self.require_auxiliary_integrity()
@@ -430,6 +430,20 @@ class Recipe(LocalChecks):
         if uncertain:
             self.auxiliary_uncertain = True
             raise IntegrityUnknown("AUXILIARY_UNCERTAIN")
+
+    def require_application_exit(self, code):
+        # 128 + signal is a convention, not proof of a signal. Reserve the
+        # whole higher range conservatively, including in retained receipts.
+        if type(code) is int and code > 128:
+            # Application status alone does not imply a pending auxiliary.
+            # Block retirement while retaining safe read-only log collection.
+            self.application_uncertain = True
+            raise IntegrityUnknown("APP_TERMINATION_UNCERTAIN")
+
+    def require_retirement_integrity(self):
+        self.require_auxiliary_integrity()
+        if getattr(self, "application_uncertain", False):
+            raise IntegrityUnknown("APP_TERMINATION_UNCERTAIN")
 
     def bounded(self, args, **kwargs):
         try:
@@ -644,11 +658,15 @@ class Recipe(LocalChecks):
         attach_code = self.docker("start", "--attach", admitted["containers"]["test"]["id"],
             receipt="application", timeout=APPLICATION_TIMEOUT, allow_failure=True)
         app = json_read(self.docker("container", "inspect", admitted["containers"]["test"]["id"]))[0]
-        write_new(self.run / "application-result.json", {key: app["State"].get(key)
-            for key in ("Status", "ExitCode", "OOMKilled", "StartedAt", "FinishedAt")})
+        try:
+            write_new(self.run / "application-result.json", {key: app["State"].get(key)
+                for key in ("Status", "ExitCode", "OOMKilled", "StartedAt", "FinishedAt")})
+        finally:
+            # A secondary persistence failure must not replace the observed
+            # abnormal termination's classification or authorize retirement.
+            self.require_application_exit(app["State"]["ExitCode"])
         require(app["State"]["Status"] == "exited" and type(app["State"]["ExitCode"]) is int
-                and 0 <= app["State"]["ExitCode"] <= 255 and not app["State"].get("OOMKilled")
-                and app["State"]["ExitCode"] not in INTERRUPTED_EXITS
+                and 0 <= app["State"]["ExitCode"] <= 128 and not app["State"].get("OOMKilled")
                 and attach_code in {0, app["State"]["ExitCode"]}, "APP_TERMINATION_UNCERTAIN")
         self.inspect_resources(admitted, db_started=True)
         db_after = json_read(self.docker("container", "inspect", admitted["containers"]["test-db"]["id"]))[0]
@@ -723,7 +741,7 @@ class Recipe(LocalChecks):
         return complete
 
     def disposition(self):
-        self.require_auxiliary_integrity()
+        self.require_retirement_integrity()
         require(not (self.run / "cleanup-attempt.json").exists(), "CLEANUP_ALREADY_ATTEMPTED")
         require(not (self.run / "integrity-unknown.json").exists()
                 and not (self.run / "integrity-unknown.json").is_symlink(), "INTEGRITY_UNKNOWN")
@@ -740,7 +758,7 @@ class Recipe(LocalChecks):
         return 0
 
     def guard(self):
-        self.require_auxiliary_integrity()
+        self.require_retirement_integrity()
         require(not (self.run / "integrity-unknown.json").exists()
                 and not (self.run / "integrity-unknown.json").is_symlink(), "INTEGRITY_UNKNOWN")
         require(self.config() == self.manifest["config_sha"], "CONFIG_CHANGED")
@@ -749,20 +767,21 @@ class Recipe(LocalChecks):
         admitted = json_read((self.run / "admitted.json").read_bytes())
         receipt = json_read((self.run / "execution-terminal.json").read_bytes())
         require(receipt["session"] == self.session and receipt["mode"] in MODES, "EXECUTION_RECEIPT")
+        self.require_application_exit(receipt["application_exit"])
         self.inspect_resources(admitted, db_started=True)
         for service in ("test-db", "test"):
             state = json_read(self.docker("container", "inspect", admitted["containers"][service]["id"]))[0]["State"]
             if service == "test-db":
                 require(state["StartedAt"] == receipt["database_started"], "DATABASE_RESTARTED")
             else:
-                require(type(receipt["application_exit"]) is int and 0 <= receipt["application_exit"] <= 255
-                        and receipt["application_exit"] not in INTERRUPTED_EXITS
+                self.require_application_exit(state["ExitCode"])
+                require(type(receipt["application_exit"]) is int and 0 <= receipt["application_exit"] <= 128
                         and state["Status"] == "exited" and state["ExitCode"] == receipt["application_exit"] and not state.get("OOMKilled")
                         and state["StartedAt"] == receipt["application_started"]
                         and state["FinishedAt"] == receipt["application_finished"], "APPLICATION_RESTARTED")
 
     def cleanup(self):
-        self.require_auxiliary_integrity()
+        self.require_retirement_integrity()
         write_new(self.run / "cleanup-attempt.json", {"session": self.session})
         self.guard()
         admitted = json_read((self.run / "admitted.json").read_bytes())
@@ -839,13 +858,24 @@ def main(args):
         raise
 
 
-if __name__ == "__main__":
+def cli(args):
     try:
-        result = main(sys.argv[1:])
+        result = main(args)
     except BaseException as exc:
+        code = 79 if isinstance(exc, IntegrityUnknown) else 78
         # Never print command output, SQL, environment, exceptions or raw logs.
-        category = str(exc) if isinstance(exc, Rejected) else type(exc).__name__
-        print("B2: " + category + "; preserve evidence; no retry or automatic recovery", file=sys.stderr)
-        sys.exit(79 if isinstance(exc, IntegrityUnknown) else 78)
+        try:
+            category = str(exc) if isinstance(exc, Rejected) else type(exc).__name__
+            print("B2: " + category + "; preserve evidence; no retry or automatic recovery",
+                file=sys.stderr, flush=True)
+        except BaseException:
+            # Also prevent a failed buffered flush at interpreter shutdown
+            # from replacing the authoritative exit code with Python's 120.
+            sys.stderr = None
+        return code
     else:
-        sys.exit(result or 0)
+        return result or 0
+
+
+if __name__ == "__main__":
+    sys.exit(cli(sys.argv[1:]))

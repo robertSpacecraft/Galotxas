@@ -27,9 +27,75 @@ No debe emplearse para ejecutar `RefreshDatabase` ni `migrate:fresh`.
 
 ## Pruebas
 
+**B2-TEST-P2-DOC-CLOSE (2026-12-07): P2-C-REVIEW — GO STATIC.** Dictamen de
+Claude facilitado por el usuario, sin informe íntegro localizado ni SHA
+atribuido. **P2-A, P2-B, P2-C, N1 y N2 CLOSED estático; P2 preparado para
+checkpoint local NOT VALIDATED.** Procedencia, inventario de siete modificados,
+observaciones no bloqueantes y custodia anterior conservada en
+[doc13 §29 cierre P2](13-docker-environment-isolation.md#b2-test-p2-doc-close--go-static-para-checkpoint-local-not-validated).
+**41 sintéticos NOT_RUN; preflight operacional y PHPUnit/MariaDB NOT_RUN;
+HIGH-1 pendiente de cualificación operacional.** Solo cuatro documentos
+actualizados; código/pruebas/Bash/Python/YAML intactos respecto a la entrada,
+sin ejecuciones ni índice modificado. **GO para checkpoint local NOT VALIDATED;
+NO-GO operacional / LOCAL ONLY / NOT DEPLOYABLE.** No declara el aislamiento
+probado operacionalmente. A0-R, W2/P-2 y B3–B5 mantienen sus restricciones;
+no se autorizan merge ni despliegues. Sin commit; checkpoint a cargo del usuario.
+Los registros siguientes conservan los estados históricos anteriores al cierre.
+
+**B2-TEST-P2-C (2026-12-07): evidencia recuperada estáticamente, pendiente de
+auditoría diferencial limitada a P2-C.** Dictamen P2-FIX-REVIEW aportado por el
+usuario: **GO STATIC; P2-A/P2-B/N1/N2 CLOSED estático**. Informe íntegro no
+localizado. Se intenta registrar el código observado antes del rechazo y se
+separa incertidumbre de aplicación de auxiliares pendientes: permite logs de
+IDs admitidos y revalidados, manteniendo bloqueo de retirada y clasificación
+original/79 incluso ante fallos secundarios. Análisis previo y contrato en
+[doc13 §29 P2-C](13-docker-environment-isolation.md#b2-test-p2-c--evidencia-ante-terminación-anómala-sin-retirada).
+**41 métodos sintéticos preparados, todos NOT_RUN**: dos adaptados y uno nuevo
+de fallos secundarios; los otros 38, incluidos N1/N2, intactos. Solo análisis
+estático, AST Python, Bash -n, hashes/allowlist y diff; sin ejecuciones de pruebas.
+HIGH-1 sin cualificación; preflight operacional y PHPUnit/MariaDB **NOT_RUN**;
+B2 funcional **NOT VALIDATED / LOCAL ONLY / NOT DEPLOYABLE**. **GO para revisión
+diferencial de P2-C; NO-GO operacional**. Persisten A0-R, W2/P-2 y B3–B5,
+sin Composer/vendor, commits ni índice modificado. Registros siguientes históricos.
+
+**B2-TEST-P2-FIX (2026-12-07): P2-A/P2-B corregidos estáticamente, pendientes
+de auditoría diferencial final.** Hallazgos P2-REVIEW de Claude aportados por
+el usuario, sin informe íntegro localizado: **N2 CLOSED estático; N1 PARTIAL
+hasta revisión de P2-B**. El runner rechaza conservadoramente todo exit host
+superior a 128; aplicación y recibo previo con código superior a 128 causan
+`APP_TERMINATION_UNCERTAIN`/79, sin nuevas consultas ni retirada. No se afirma
+que el código pruebe una señal. P2-A exige el cleanup exacto: código original
+en guard/cleanup y 1 en disposición. Fuente, contrato y límites en
+[doc13 §29 P2-FIX](13-docker-environment-isolation.md#b2-test-p2-fix--p2-a-y-p2-b-corregidos-pendientes-de-auditoría-diferencial).
+**40 métodos sintéticos preparados, todos NOT_RUN**; matrices ampliadas con
+134/139 y bordes 128/129/255, main/CLI y recibos previos. Solo copias y stubs;
+sin gate/Docker reales. Preflight operacional y PHPUnit/MariaDB **NOT_RUN**.
+HIGH-1 sin cualificación operacional; B2 funcional **NOT VALIDATED**. **GO para
+auditoría diferencial final; NO-GO operacional / LOCAL ONLY / NOT DEPLOYABLE.**
+Se mantienen A0-R, W2/P-2, B3–B5 y las restricciones de ejecución, merge y
+despliegues. Sin cambios deportivos, de frontend o `knowledge/`, sin provisionar
+vendor ni modificar el índice. Los registros siguientes son históricos.
+
+**B2-TEST-P2 (2026-12-07): N1/N2 corregidos estáticamente, pendientes de
+auditoría diferencial de Claude.** Baseline `368c308`, rama esperada y árbol e
+índice limpios al inicio. El runner omite disposición/retirada ante exits host
+129/130/137/143, incluso con recibo terminal, y comunica cleanup no cero al
+gate. El diagnóstico protege write/flush de stderr y preserva exit 79 para
+`IntegrityUnknown`. Contrato, señales y límites en
+[doc13 §29 P2](13-docker-environment-isolation.md#b2-test-p2--n1-y-n2-corregidos-estáticamente).
+**38 métodos sintéticos preparados, todos NOT_RUN**: cuatro nuevos cubren N1
+antes/después del recibo y durante disposición/guard/cleanup, y N2 con doble
+fallo de diagnóstico y cierre del intérprete. Solo copias y stubs; gate y
+Docker reales excluidos. Únicamente verificaciones estáticas autorizadas.
+**Preflight operacional y PHPUnit/MariaDB NOT_RUN; HIGH-1 sin cualificación
+operacional. GO para auditoría diferencial; NO-GO operacional / LOCAL ONLY /
+NOT DEPLOYABLE — NOT VALIDATED.** Sin cambios deportivos, de frontend o de
+`knowledge/`; sin Composer/vendor, commits ni índice. Los registros siguientes
+son antecedentes; P2 sustituye el estado OPEN de N1/N2 del perfil B2.
+
 **B2-TEST-P1-CHECKPOINT-DOC (2026-12-07): FIX2-REVIEW — GO STATIC para
 checkpoint local NOT VALIDATED.** Dictamen y hallazgos facilitados por el
-usuario; registro vigente y hashes íntegros N3 en
+usuario; registro histórico y hashes íntegros N3 en
 [doc13 §29 cierre documental](13-docker-environment-isolation.md#b2-test-p1-checkpoint-doc--go-static-para-checkpoint-local).
 **F1/F2/F3 y M2 CLOSED estático; N1/N2 OPEN; NO-GO operacional.** N1 exige
 tratar 129/130/137/143 recibidos solo por Python como interrupción conservadora,

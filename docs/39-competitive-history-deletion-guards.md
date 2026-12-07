@@ -5467,6 +5467,70 @@ Procedimiento operativo: [doc05](05-testing.md#p-1--custodia-y-generación-de-ev
 
 ## 32. E6 D07–D10-B2 — Integración Copa estática / NOT VALIDATED
 
+**B2-TEST-P2-DOC-CLOSE (2026-12-07): P2-C-REVIEW — GO STATIC.** Dictamen
+independiente de Claude aportado por el usuario; informe íntegro no localizado,
+sin SHA atribuido. **P2-A, P2-B, P2-C, N1 y N2 CLOSED estático; P2 preparado
+para checkpoint local NOT VALIDATED.** Fuente, inventario y observaciones no
+bloqueantes, con las limitaciones anteriores de custodia conservadas, en
+[doc13 §29 cierre P2](13-docker-environment-isolation.md#b2-test-p2-doc-close--go-static-para-checkpoint-local-not-validated).
+**41 sintéticos NOT_RUN; preflight operacional y PHPUnit/MariaDB NOT_RUN;
+HIGH-1 pendiente de cualificación operacional.** Código/pruebas intactos;
+solo cuatro documentos actualizados, mismos siete modificados e índice vacío.
+**GO para checkpoint local NOT VALIDATED; NO-GO operacional / LOCAL ONLY /
+NOT DEPLOYABLE.** No acredita aislamiento probado operacionalmente ni valida B2
+funcional. A0-R, W2/P-2 y B3–B5 mantienen sus restricciones; no se autorizan
+merge ni despliegues. Sin commit, checkpoint a cargo del usuario. Antecedentes
+siguientes históricos.
+
+**B2-TEST-P2-C (2026-12-07): corregida estáticamente, pendiente de auditoría
+diferencial limitada a P2-C.** Dictamen P2-FIX-REVIEW aportado: **GO STATIC;
+P2-A/P2-B/N1/N2 CLOSED estático**; informe íntegro no localizado. Se conserva
+el código observado y se permiten logs únicamente de IDs admitidos y
+revalidados, separando incertidumbre de aplicación de auxiliares pendientes,
+sin habilitar disposición/retirada ni perder clasificación original/79.
+Análisis de seguridad previo y cobertura en
+[doc13 §29 P2-C](13-docker-environment-isolation.md#b2-test-p2-c--evidencia-ante-terminación-anómala-sin-retirada).
+**41 sintéticos preparados, todos NOT_RUN**; preflight operacional y
+PHPUnit/MariaDB **NOT_RUN**. HIGH-1 sin cualificación; B2 funcional **NOT VALIDATED**.
+Runner, gate/guard/helper/Compose/Dockerfile y código deportivo/pruebas de Copa
+intactos respecto a la entrada; frontend y `knowledge/` sin impacto. Sin
+Composer/vendor, índice cambiado ni commits. **GO para revisión diferencial de
+P2-C; NO-GO operacional / LOCAL ONLY / NOT DEPLOYABLE**. Persisten A0-R, W2/P-2,
+B3–B5 y restricciones de ejecución, merge y despliegues. Antecedentes siguientes históricos.
+
+**B2-TEST-P2-FIX (2026-12-07): P2-A/P2-B corregidos estáticamente, pendientes
+de auditoría diferencial final.** P2-REVIEW de Claude según hallazgos aportados
+por el usuario, sin informe íntegro localizado: **N2 CLOSED estático; N1 PARTIAL
+hasta revisión de P2-B**. Rechazo conservador de todo exit host/app superior a
+128, sin retirada por recibo previo y sin nuevas consultas tras incertidumbre;
+P2-A discrimina los argumentos exactos de `finish`. Fuente y contrato en
+[doc13 §29 P2-FIX](13-docker-environment-isolation.md#b2-test-p2-fix--p2-a-y-p2-b-corregidos-pendientes-de-auditoría-diferencial).
+**40 sintéticos preparados, todos NOT_RUN**; preflight operacional y
+PHPUnit/MariaDB **NOT_RUN**. HIGH-1 sin cualificación operacional; B2 funcional
+**NOT VALIDATED**. Gate/guard/helper/Compose/Dockerfile y código deportivo y
+pruebas funcionales de Copa intactos; sin cambios en frontend o `knowledge/`.
+Sin provisionar vendor, sin commit ni modificación del índice. **GO para
+auditoría diferencial final; NO-GO operacional / LOCAL ONLY / NOT DEPLOYABLE.**
+Persisten A0-R, W2/P-2 y B3–B5 y las restricciones de ejecución, merge y
+despliegues. Los registros siguientes conservan el estado histórico del perfil.
+
+**B2-TEST-P2 (2026-12-07): N1/N2 del perfil B2 corregidos estáticamente;
+pendientes de auditoría diferencial de Claude.** El runner omite disposición y
+retirada para exits host 129/130/137/143 aun con recibo terminal, comunicando
+cleanup no cero. El diagnóstico protege write/flush de stderr sin perder
+`IntegrityUnknown`/79. Contrato y límites de señales en
+[doc13 §29 P2](13-docker-environment-isolation.md#b2-test-p2--n1-y-n2-corregidos-estáticamente).
+38 sintéticos preparados (cuatro nuevos), **todos NOT_RUN**, sobre copias y
+stubs, sin gate ni Docker reales. Preflight operacional y PHPUnit/MariaDB
+**NOT_RUN**; HIGH-1 sigue sin cualificación operacional. Sin cambios en código
+deportivo ni pruebas funcionales de Copa, frontend o `knowledge/`.
+Gate/guard/helper/Compose/Dockerfile intactos; sin provisionar vendor, sin
+commit ni modificación del índice. **GO para auditoría diferencial; NO-GO
+operacional / LOCAL ONLY / NOT DEPLOYABLE — NOT VALIDATED.** No habilita A0-R,
+W2/P-2, B3–B5, PHPUnit/MariaDB, merge ni despliegues. P2 sustituye los estados
+OPEN de N1/N2 del perfil B2 en los antecedentes siguientes; las incidencias
+homónimas de otros bloques conservan sus estados.
+
 **B2-TEST-P1-CHECKPOINT-DOC (2026-12-07): FIX2-REVIEW — GO STATIC para
 checkpoint local NOT VALIDATED.** **F1/F2/F3 y M2 CLOSED estático; N1/N2
 OPEN; NO-GO operacional**, según dictamen y hallazgos facilitados por el usuario.

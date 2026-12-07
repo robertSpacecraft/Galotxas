@@ -1188,8 +1188,9 @@ PHPUnit, migración, gate, cleanup o reconcile. Se conservan los siete archivos
 modificados y cuatro nuevos de P1; no se descarta trabajo ni se prepara el índice.
 Rama y HEAD permanecen los de §27. El recorrido ordinario y el gate no cambian.
 El registro FIX siguiente es histórico; las correcciones FIX2 y el cierre
-documental tras FIX2-REVIEW figuran al final de esta sección. El dictamen vigente
-es GO STATIC para checkpoint local NOT VALIDATED, con N1/N2 OPEN y NO-GO operacional.
+documental tras FIX2-REVIEW figuran al final de esta sección, seguidos de
+B2-TEST-P2, P2-FIX, P2-C y DOC-CLOSE: P2-A/P2-B/P2-C/N1/N2 CLOSED estático
+según P2-C-REVIEW: GO STATIC para checkpoint local NOT VALIDATED. NO-GO operacional.
 
 ### Fuente y correspondencia
 
@@ -1270,7 +1271,7 @@ siguientes son evidencia del perfil, no un gate paralelo ni una liberación.
 | 1. Rechazo local previo a adquisición | Exit 78, sin gate, Docker ni control; no `finish`. Parser inválido conserva 64. | Ninguna transición de control. |
 | 2. Adquirido, sin intención de mutación ni auxiliar incierto | No cleanup. La disposición local comprueba ruta privada y ausencia de intención/pendientes; exit interno 10. | `finish(r, 0)`: no hubo retirada necesaria. El inventario original decide cierre seguro, recursos restantes o error de observación. |
 | 3. Recursos creados y app terminal acreditada | Disposición interna 20 exige después manifest/config/censo/guard; si cumplen, helper bajo la misma OFD, una tentativa por IDs. | `finish(r, 0)` si cierre verificado, aunque r sea 1 o 78. Si retirada falla, cleanup no cero. |
-| 4. Integridad desconocida, señales captadas por el runner, parcial sin censo, identidad distinta o auxiliar pendiente | Recorrido previsto sin retirada automática, conservando evidencia y control. Exit 79 identifica fallo de control tras posible mutación; la entrega de ese exit y las señales solo a Python tienen los límites N1/N2 del cierre documental. | Cleanup no cero en ese recorrido; el gate original conserva INCOMPLETE/ERROR y posterior ORPHANED si corresponde. No se fuerza reconcile. |
+| 4. Integridad desconocida, interrupción del runner o exit host superior a 128, parcial sin censo, identidad distinta o auxiliar pendiente | Sin disposición ni retirada automática, conservando evidencia y control. Exit 79 identifica fallo de control tras posible mutación. P2 protege la clasificación ante fallo de stderr; P2-FIX reserva conservadoramente todo exit superior a 128, aunque exista recibo terminal. No demuestra por sí solo una señal. | Cleanup no cero en ese recorrido; el gate original conserva INCOMPLETE/ERROR y posterior ORPHANED si corresponde. No se fuerza reconcile. |
 
 `finish` original no deriva COMPLETED del éxito funcional: exige cleanup cero
 y su propio inventario vacío. Con r distinto de cero puede dejar
@@ -1290,15 +1291,15 @@ flowchart TD
   T --> G[Guard real: configuración, censo e invariantes]
   G -->|válido| C[Stop DB-ID; rm IDs; rm red-ID; verificar cierre]
   C -->|cierre verificado| F
-  I -->|parcial, timeout o señal captada por runner| U[Conservar recursos y evidencia]
+  I -->|parcial, timeout, señal al runner o exit host superior a 128| U[Conservar recursos y evidencia]
   G -->|rechazo| U
   C -->|fallo| U
   U --> B[finish r, cleanup no cero; bloqueo original]
 ```
 
-El diagrama describe el recorrido previsto; no acredita el tratamiento seguro
-de señales recibidas solo por Python ni de stderr fallido. N1/N2 siguen OPEN
-según el cierre documental al final de esta sección.
+El diagrama conserva la prohibición de retirada ante incertidumbre. Según
+P2-C-REVIEW, P2-A/P2-B/P2-C/N1/N2 están CLOSED estático. P2-C permite conservar
+evidencia y logs revalidados sin autorizar retirada; las pruebas siguen NOT_RUN.
 
 ### Condiciones de retirada y evidencia en fallo
 
@@ -1306,7 +1307,7 @@ Se exige el mismo par y SHA efectivo, sesión/OFD vigente, IDs y tiempos de
 creación admitidos, ID de imagen registrado y contrastado, conjunto exacto sin residuos
 ni endpoints ajenos, invariantes de fuentes/cachés/log habitual y estado Git,
 DB saludable con la misma generación de arranque y app **exited**, sin OOM
-ni exits de señal 129/130/137/143, con mismo inicio/fin y exit del recibo
+ni exits superiores a 128 (rechazo conservador), con mismo inicio/fin y exit del recibo
 terminal. Un recibo de éxito/JUnit PASS no es precondición de seguridad para
 retirar un contenedor cuyo fracaso funcional es conocido.
 
@@ -1519,3 +1520,272 @@ B3–B5, ejecución de PHPUnit y MariaDB, merge y despliegues. El GO STATIC
 no autoriza una primera cualificación ni presenta el aislamiento como
 demostrado operacionalmente. No se crea commit ni se modifica el índice;
 el checkpoint y la posterior limpieza del árbol siguen pendientes del usuario.
+
+### B2-TEST-P2 — N1 y N2 corregidos estáticamente
+
+Registro histórico de la entrega P2. P2-REVIEW mantuvo **N2 CLOSED estático**
+y **N1 PARTIAL**, según los hallazgos aportados por el usuario; P2-FIX al final
+corrige P2-A/P2-B y queda pendiente de auditoría diferencial.
+
+**2026-12-07. LOCAL ONLY / NOT DEPLOYABLE — NOT VALIDATED.** Baseline comprobado:
+`feature/withdrawals-e6-cup-b2 @ 368c308`, árbol e índice limpios a la entrada.
+Se corrigen exclusivamente N1/N2 de FIX2-REVIEW, según los hallazgos del encargo
+y el registro anterior. El informe íntegro FIX2-REVIEW sigue sin localizarse
+en las raíces consultadas; no se atribuye lectura íntegra ni SHA del informe.
+Los estados OPEN anteriores son históricos: **N1/N2 corregidos estáticamente,
+pendientes de auditoría diferencial de Claude**. HIGH-1 sigue sin cualificación
+operacional; F1/F2/F3 y M2 conservan su cierre estático previo.
+
+| Incidencia | Corrección y frontera conservada |
+| --- | --- |
+| N1 | `b2_finish` clasifica 129/130/137/143 como interrupciones conservadoras antes de consultar `local-disposition`, aunque `B2_INTERRUPTED` fuese false y exista `execution-terminal.json`. No consulta disposición ni llama al helper; conserva el resultado y comunica cleanup 1 a `finish`. No reconstruye la memoria de Python a partir de recibos. |
+| N2 | `cli` calcula 79 para `IntegrityUnknown` antes del diagnóstico, protege escritura y flush de stderr y, si fallan, desactiva ese stream para evitar que el flush al cerrar Python sustituya 79 por 120. El diagnóstico no inicia consultas, disposición ni cleanup y no genera recibos de cierre. |
+
+Revisión de caminos: antes del recibo terminal (prepare/execute) y después
+de él, los exits host de señal omiten disposición y retirada. Las señales
+INT/TERM/HUP captadas por el runner conservan sus traps y esa misma barrera.
+Durante `b2_finish` siguen ignoradas, con el límite de herencia descrito arriba.
+Si una disposición local/remota o el guard retorna un código de señal, no se
+alcanza el siguiente paso de retirada y cleanup sigue no cero. Si el proceso
+de cleanup retorna ese código, se comunica tal cual como cleanup fallido, sin
+segunda tentativa y conservando el resultado funcional anterior (0 pasa a 1
+ante fallo de cleanup). No se promete deshacer mutaciones ya iniciadas.
+SIGKILL del runner no es atrapable; no permite acreditar cierre y conserva
+el contrato original de pérdida de owner/OFD y ORPHANED, sin recuperación nueva.
+Resultados ordinarios 0/1/78 y terminaciones limpias mantienen su separación
+entre resultado funcional y retirada acreditada; el cuerpo ordinario no cambia.
+
+**38 métodos sintéticos preparados, todos NOT_RUN** (34 previos y cuatro nuevos):
+
+- N1: runner copiado, gate inerte y stubs; cada 129/130/137/143 en prepare,
+  execute sin recibo y execute con recibo, sin disposición, guard o cleanup,
+  con evidencia retenida y `finish(código, 1)`.
+- N1: cada código en disposición local/remota, guard y cleanup; sin avance
+  posterior ni reintento, cleanup no cero y resultado funcional conservado.
+- N2: fallo de auxiliar y persistencia del marcador, seguido de fallo de
+  stderr, tras resultado funcional 1/78; incertidumbre en memoria y exit 79,
+  sin consultas adicionales ni recibos de disposición/retirada satisfactorios.
+- N2: proceso Python sobre host copiado con seams internos; fallo de write o
+  de flush tras persistencia fallida, exigiendo exit real 79 al cerrar Python.
+
+Los sintéticos solo preparan fixtures privados bajo `/tmp`, gate inerte y
+Docker stub; no acceden al gate ni Docker reales. **No se ejecutan**. Preflight
+operacional, Docker/Compose, PHPUnit/MariaDB, migraciones, gate, cleanup y
+reconcile permanecen **NOT_RUN** en P2. No se instala Composer ni se provisiona
+vendor o mountpoint. Sin impacto en dominio/API, frontend ni `knowledge/`.
+
+Allowlist: runner, host, sintéticos y estos cuatro documentos (doc13, doc05,
+CURRENT_STATE y doc39). Gate y sus hashes, guard/helper, Compose base/override,
+Dockerfile y preflight de contenedor intactos; tampoco cambia código deportivo
+ni pruebas funcionales de Copa. No se toca el worktree reservado a setup-ia,
+no se modifica el índice ni se crea commit, push, merge o despliegue.
+
+Verificaciones estáticas P2 en **PASS**: `bash -n`; AST de host/sintéticos y
+probes embebidos sin importarlos ni ejecutarlos; sintaxis YAML por nodos
+(conservando tags Compose `!reset`/`!override`, sin resolver Compose);
+`git diff --check`; UTF-8/LF y espacios finales; allowlist de siete modificados,
+sin altas/bajas y los otros 1.638 archivos sin cambios; índice idéntico;
+recorrido ordinario del runner idéntico a HEAD. Hashes protegidos cotejados con
+el baseline, incluido el gate de N3. SHA-256 de los tres scripts P2:
+
+| Archivo | SHA-256 P2 |
+| --- | --- |
+| `backend/scripts/run-tests.sh` | `360eece0c3a5f2422d049e860f260583268d49ddd11bec43d9c2a230b87d92e1` |
+| `backend/docker/b2-test-host-preflight.py` | `c0f30ed85a50f4492726bde2d3702dc8dd1f58af42c5316584d0bbc9d9d42697` |
+| `backend/docker/test-b2-test-preflights.py` | `491d0b5ab915ec42453f3f628feb7ade9e33231f4c2952420d6c2efce4025273` |
+
+**GO para auditoría diferencial de Claude; NO-GO operacional.** Esta corrección
+estática no cualifica HIGH-1 ni habilita A0-R, W2/P-2, B3–B5 o PHPUnit/MariaDB.
+
+### B2-TEST-P2-FIX — P2-A y P2-B corregidos, pendientes de auditoría diferencial
+
+Registro histórico. El dictamen posterior **P2-FIX-REVIEW: GO STATIC**, aportado
+por el usuario en P2-C, cierra P2-A/P2-B/N1/N2 estáticamente. La corrección P2-C
+al final sustituye únicamente la pérdida innecesaria de evidencia descrita aquí.
+
+**2026-12-07. LOCAL ONLY / NOT DEPLOYABLE — NOT VALIDATED.** Baseline confirmado:
+`feature/withdrawals-e6-cup-b2 @ 368c30866a96633b2f78b1b2e278f5bc4862a3aa`,
+siete archivos modificados e índice vacío. Se conserva el trabajo P2.
+Fuente: incidencias de **B2-TEST-P2-REVIEW de Claude** facilitadas por el usuario.
+El informe íntegro no está localizado en las raíces consultadas; no se atribuye
+lectura íntegra ni SHA del informe. Los hallazgos se contrastan con los flujos
+de runner, host y helper. **N2 CLOSED estático; N1 PARTIAL hasta revisión de P2-B**.
+P2-A y P2-B están corregidos estáticamente, pendientes de auditoría diferencial.
+
+| Hallazgo | Corrección preparada y semántica exacta |
+| --- | --- |
+| P2-A | Un guard fallido sale del helper por `set -e` con su código; el runner lo recoge como cleanup. El sintético exige `finish(1, code)` en guard y cleanup, y `finish(1, 1)` en disposición local/remota. No acepta cualquier valor no cero. |
+| P2-B, host | `b2_finish` considera conservador todo status superior a 128: omite disposición, guard de retirada y cleanup incluso con recibo, conserva resultado/evidencias y comunica `finish(status, 1)`. La convención `128 + señal` no demuestra una señal real. |
+| P2-B, aplicación | `require_application_exit` rechaza todo ExitCode superior a 128 como `IntegrityUnknown(APP_TERMINATION_UNCERTAIN)`, antes de recibos terminales o retornos funcionales. Conserva incertidumbre en memoria, bloqueando consultas posteriores incluso en captura secundaria; `main` la propaga y `cli` devuelve 79 al runner. El guard aplica la misma barrera al recibo previo y al estado actual, sin autorizar retirada. |
+
+Los resultados funcionales ordinarios (incluido el borde 128) mantienen la
+separación entre resultado y cleanup. No hay recuperación, consulta después
+del rechazo, nueva tentativa ni recibo satisfactorio tras la incertidumbre.
+Se conservan los límites de señales ignoradas durante cleanup y de SIGKILL
+del runner: no se acredita cierre de operaciones ya iniciadas.
+
+**40 métodos sintéticos preparados, todos NOT_RUN**: los 38 de P2 ampliados y
+dos nuevos para aplicación/recibo previo. Matrices con 129/130/**134**/137/**139**/
+143/192/255 en host, disposición, guard y cleanup; dos métodos verifican
+`main`/`cli` con incertidumbre/79, ausencia de consultas posteriores y rechazo
+por recibo, estado actual o ambos. Se añade 128 a los positivos funcionales,
+guard/cleanup y mapeo del runner. Copias privadas, stubs y gate inerte
+conservados; no se ejecuta ninguno ni se accede al control/Docker reales.
+
+Verificación estática P2-FIX en **PASS**: `bash -n`, AST de host/sintéticos y
+probes embebidos (sin ejecución ni archivos compilados), sintaxis YAML por
+nodos sin resolver Compose, `git diff --check`, UTF-8/LF, allowlist y hashes.
+Mismos siete archivos modificados, sin altas/bajas; los otros 1.638 archivos
+y el índice conservan sus hashes de entrada. Recorrido ordinario del runner
+idéntico a HEAD. SHA-256 actuales (los hashes P2 anteriores son históricos):
+
+| Archivo | SHA-256 P2-FIX |
+| --- | --- |
+| `backend/scripts/run-tests.sh` | `56a9079d0f543d054e95ee3981dda7de3dd21031dbbeb58ca73cfd5c2795f6b5` |
+| `backend/docker/b2-test-host-preflight.py` | `c2a5f0aafc9a838ea21246bb3a950e6550cb95656a0f48618fadf32b78c861ef` |
+| `backend/docker/test-b2-test-preflights.py` | `5d77ea2fd75f9d9f33da9ce36dd9fb19439baf9f346c2daf839ce7fa7572a328` |
+
+Misma allowlist de siete archivos; gate y sus hashes, guard, helper, Compose
+base/override, Dockerfile, preflight del contenedor, recorrido ordinario del
+runner, código deportivo y pruebas funcionales intactos respecto a la entrada.
+Sin impacto en frontend o `knowledge/`; no se toca setup-ia, no se instala
+Composer ni se provisiona vendor. Índice intacto, sin commits/push/merge/despliegues.
+Preflight operacional, Docker/Compose, PHPUnit/MariaDB, migraciones, gate,
+cleanup y reconcile **NOT_RUN**. **HIGH-1 sin cualificación operacional;
+B2 funcional NOT VALIDATED. GO para auditoría diferencial final; NO-GO
+operacional.** Persisten los bloqueos A0-R, W2/P-2 y B3–B5.
+
+### B2-TEST-P2-C — Evidencia ante terminación anómala, sin retirada
+
+Registro histórico de implementación; el cierre documental tras P2-C-REVIEW
+figura al final de esta sección y sustituye su estado pendiente de auditoría.
+
+**2026-12-07. LOCAL ONLY / NOT DEPLOYABLE — NOT VALIDATED.** Baseline confirmado:
+`feature/withdrawals-e6-cup-b2 @ 368c30866a96633b2f78b1b2e278f5bc4862a3aa`,
+siete archivos modificados e índice vacío. Se conserva el trabajo anterior.
+Fuente: dictamen **B2-TEST-P2-FIX-REVIEW de Claude: GO STATIC**, e incidencia
+P2-C aportados por el usuario. No se localiza el informe íntegro en las raíces
+consultadas; no se atribuye lectura íntegra ni SHA del informe. **P2-A, P2-B,
+N1 y N2 CLOSED estático**; P2-C corregida estáticamente, pendiente de auditoría
+diferencial limitada a esta incidencia.
+
+Análisis previo a la corrección: `require_application_exit` lanza
+`IntegrityUnknown`; `main` conserva esa clasificación aunque fallen el marcador
+o la captura secundaria; `cli` devuelve 79 incluso si falla stderr; el runner
+omite disposición/guard/cleanup ante 79 y comunica cleanup 1 al gate original.
+El marcador durable, cuando puede persistirse, impide nuevas disposiciones.
+Por tanto, el bloqueo del runner no depende de fingir un auxiliar pendiente.
+Para conservar además el bloqueo en memoria ante fallo del marcador, la
+incertidumbre de aplicación se registra separadamente y se comprueba al entrar
+en disposición, guard y cleanup. Ninguno alcanza consultas, recibos de
+autorización o mutaciones después de ese rechazo. Este análisis no acredita
+cualificación operacional ni reconstruye estados inciertos.
+
+Corrección: tras el inspect del ID admitido se intenta persistir
+`application-result.json` antes de clasificar el código. Un `finally` conserva
+`APP_TERMINATION_UNCERTAIN` para todo ExitCode superior a 128 aunque falle esa
+escritura. `application_uncertain` bloquea retirada en memoria, sin activar
+`auxiliary_uncertain` por el mero código de aplicación. La intención durable de
+mutación, el marcador, `IntegrityUnknown`/79 y el rechazo conservador de códigos
+superiores a 128 se conservan; esos códigos no prueban una señal real.
+
+El manejador existente puede ejecutar `collect_logs("control-failure")`, sin
+operaciones destructivas: comprueba primero integridad de auxiliares, daemon,
+recibo de admisión e identidad individual (ID, creación, imagen, hostname,
+nonce, servicio y par Compose). Solo lee logs de los IDs admitidos y
+revalidados. No adopta recursos nuevos ni captura los de un ID sustituido.
+Un auxiliar realmente incierto o pendiente mantiene la barrera original y
+prohíbe nuevas consultas. Si fallan persistencia o captura, `main` conserva la
+clasificación original; no hay retry, disposición ni cleanup, ni se emiten
+`execution-terminal`, `execution-ok`, `disposition`, `cleanup-ok` o sellos de éxito
+después del rechazo. Los recibos que ya existían se conservan como evidencia.
+
+**41 métodos sintéticos preparados, todos NOT_RUN**. Se adaptan los dos métodos
+P2-B afectados: observación terminal persistida, clasificación/79, logs de DB/app
+con inspect individual previo y bloqueo de retirada. Un método nuevo cubre
+134/139 mediante main y CLI con fallos de resultado, marcador, captura, auxiliar
+incierto, ID sustituido y fallo combinado. Exige clasificación original,
+intención durable, destinos exactos, bloqueo incluso sin marcador y ausencia de
+recibos satisfactorios. Los otros 38 métodos, incluidos N1/N2 y P2-A, se
+conservan íntegros. Solo copias privadas y stubs; no se ejecuta ningún sintético.
+
+Verificación estática P2-C en **PASS**: AST Python de host/sintéticos y probes
+embebidos, Bash `-n`, `git diff --check`, UTF-8/LF, hashes y allowlist. Se
+comparan los AST previos: main/CLI, captura, barrera de auxiliares, bounded y
+disposición local intactos; disposición/guard/cleanup solo cambian la barrera
+de entrada, conservando todos sus pasos anteriores. Predicado superior a 128
+y clasificación original intactos; 38 métodos sintéticos sin cambios.
+Sin altas/bajas: seis archivos cambian en este bloque y los otros 1.639,
+incluido el runner, conservan sus hashes de entrada; índice idéntico.
+
+| Archivo | SHA-256 P2-C |
+| --- | --- |
+| `backend/docker/b2-test-host-preflight.py` | `89c51975f2fc55685d0fbc1a9063fc53f284619354a22b85c53c6366c2614fef` |
+| `backend/docker/test-b2-test-preflights.py` | `74d7d1ef5c2c762f778d2737c46b4535d3c273bfe05f0e2acdebc164bce3cc55` |
+
+Delta P2-C limitado a host, sintéticos y estos cuatro documentos; runner, gate,
+guard/helper, Compose base/override, Dockerfile, preflight del contenedor,
+código deportivo y pruebas funcionales intactos respecto a la entrada. Sin
+impacto en frontend o `knowledge/`; no se toca setup-ia, no se instala Composer
+ni se provisiona vendor. Índice intacto, sin commits/push/merge/despliegues.
+Docker/Compose, preflight operacional, PHPUnit/MariaDB, migraciones, gate,
+cleanup y reconcile **NOT_RUN**. HIGH-1 sin cualificación operacional; B2
+funcional **NOT VALIDATED**. Persisten A0-R, W2/P-2 y B3–B5 y sus restricciones.
+
+**GO para revisión diferencial limitada a P2-C; NO-GO operacional.**
+
+### B2-TEST-P2-DOC-CLOSE — GO STATIC para checkpoint local NOT VALIDATED
+
+**2026-12-07. LOCAL ONLY / NOT DEPLOYABLE — NOT VALIDATED.** Cierre exclusivamente
+documental tras **B2-TEST-P2-C-REVIEW de Claude: GO STATIC**. Procedencia: dictamen
+de la auditoría independiente facilitado por el usuario en el encargo
+B2-TEST-P2-DOC-CLOSE. El informe íntegro no se localiza en las raíces consultadas;
+no se afirma que esté archivado, no se atribuye lectura íntegra ni se inventa
+SHA-256. Se mantienen las referencias anteriores, sus hashes verificados cuando
+constan y las limitaciones de custodia registradas en §29, sin subsanarlas aquí.
+
+**P2-A, P2-B, P2-C, N1 y N2: CLOSED estático. P2 preparado para checkpoint local
+NOT VALIDATED.** No es un cierre operacional ni una nueva auditoría de código.
+Los **41 sintéticos siguen NOT_RUN**; preflight operacional y PHPUnit/MariaDB
+**NOT_RUN**. **HIGH-1 pendiente de cualificación operacional**. El aislamiento
+no se declara probado operacionalmente ni el perfil listo para ejecutar.
+
+Se conservan como observaciones no bloqueantes para este checkpoint estático
+las limitaciones ya documentadas: la evidencia puede faltar si falla su
+persistencia, la captura requiere IDs admitidos/revalidados y ausencia de
+auxiliares inciertos, las señales ignoradas durante cleanup y SIGKILL del runner
+no acreditan cierre, y Compose sigue requiriendo quiescencia externa. Las
+precondiciones y comprobaciones operacionales pendientes conservan sus efectos.
+No se añaden correcciones funcionales ni se atribuyen al informe no localizado
+observaciones adicionales cuyo texto no se ha facilitado.
+
+Baseline confirmado: rama `feature/withdrawals-e6-cup-b2`, HEAD
+`368c30866a96633b2f78b1b2e278f5bc4862a3aa`, siete modificados e índice vacío:
+
+| Estado Git | Archivo |
+| --- | --- |
+| Modificado | `backend/scripts/run-tests.sh` |
+| Modificado | `backend/docker/b2-test-host-preflight.py` |
+| Modificado | `backend/docker/test-b2-test-preflights.py` |
+| Modificado | `docs/13-docker-environment-isolation.md` |
+| Modificado | `docs/05-testing.md` |
+| Modificado | `docs/CURRENT_STATE.md` |
+| Modificado | `docs/39-competitive-history-deletion-guards.md` |
+
+Este bloque solo modifica los cuatro documentos. Se cotejan inventario,
+coherencia documental, hashes de los otros 1.641 archivos y del índice,
+ausencia de cambios adicionales en Bash/Python/YAML, gate y cuerpo ordinario
+del runner, UTF-8/LF y `git diff --check`. No se ejecutan pruebas, sintéticos,
+Docker, Compose, PHPUnit, migraciones, gate, cleanup ni reconcile; tampoco se
+instala Composer, se provisiona vendor o se modifica setup-ia.
+
+Verificaciones documentales y de integridad anteriores en **PASS**: solo cuatro
+documentos cambiados en este bloque; siete modificados en total, sin archivos
+nuevos; hashes de código/configuración e índice idénticos a la entrada. Gate
+y recorrido ordinario del runner coinciden byte a byte con HEAD.
+
+**GO para checkpoint local NOT VALIDATED; NO-GO operacional.** HIGH-1, A0-R,
+W2/P-2 y B3–B5 mantienen sus restricciones. No se autorizan merge ni despliegues.
+Sin commit, push ni modificación del índice; el checkpoint y la posterior
+limpieza del árbol quedan a cargo del usuario. Este cierre no constituye un
+checkpoint limpio de traspaso ni autoriza nuevas ejecuciones.

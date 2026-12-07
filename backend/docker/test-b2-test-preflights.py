@@ -392,7 +392,7 @@ class CensusTests(unittest.TestCase):
         with self.assertRaises(HOST.Rejected): recipe.guard()
 
     def test_real_guard_orders_cleanup_with_exact_ids_for_pass_and_failure(self):
-        for code in (0, 1, 78):
+        for code in (0, 1, 78, 128):
             with self.subTest(code=code), tempfile.TemporaryDirectory(dir="/tmp") as name:
                 recipe, containers, network, _, _, calls = recipe_fixture()
                 recipe.run = Path(name)
@@ -486,7 +486,7 @@ class CensusTests(unittest.TestCase):
         self.assertEqual([c[1]["timeout"] for c in calls], [70, 600])
 
     def test_failed_phpunit_or_preflight_has_terminal_receipt_and_safe_guard(self):
-        for code in (1, 78):
+        for code in (1, 78, 128):
             with self.subTest(code=code), tempfile.TemporaryDirectory(dir="/tmp") as name:
                 run = Path(name)
                 recipe, _ = execution_fixture(run, code)
@@ -494,6 +494,144 @@ class CensusTests(unittest.TestCase):
                 self.assertTrue((run / "execution-terminal.json").exists())
                 self.assertFalse((run / "execution-ok.json").exists())
                 recipe.guard()  # The real guard accepts the known nonzero exit.
+
+    def test_application_exits_above_128_are_uncertain_through_main_and_cli(self):
+        for code in (129, 130, 134, 137, 139, 143, 192, 255):
+            for entry in ("main", "cli"):
+                with self.subTest(code=code, entry=entry), tempfile.TemporaryDirectory(dir="/tmp") as name:
+                    run = Path(name)
+                    recipe, calls = execution_fixture(run, code)
+                    quiet = types.SimpleNamespace(write=lambda value: len(value), flush=lambda: None)
+                    with patch.dict(HOST.main.__globals__, {"Recipe": lambda: recipe}), \
+                         patch.object(HOST.sys, "stderr", quiet):
+                        if entry == "main":
+                            with self.assertRaisesRegex(HOST.IntegrityUnknown, "^APP_TERMINATION_UNCERTAIN$"):
+                                HOST.main(["execute", str(run), "first-case"])
+                        else:
+                            self.assertEqual(HOST.cli(["execute", str(run), "first-case"]), 79)
+                    self.assertTrue(recipe.application_uncertain)
+                    self.assertFalse(getattr(recipe, "auxiliary_uncertain", False))
+                    self.assertTrue((run / "integrity-unknown.json").exists())
+                    observed = json.loads((run / "application-result.json").read_text())
+                    self.assertEqual(observed["ExitCode"], code)
+                    self.assertEqual(observed["Status"], "exited")
+                    self.assertEqual(json.loads((run / "docker-mutation-intent.json").read_text()),
+                        {"session": SESSION, "operation": "compose-create"})
+                    # Startup DB logs plus secondary logs for both admitted
+                    # IDs, each preceded by its individual revalidation.
+                    self.assertEqual([c[2] for c in calls if c[0] == "logs"],
+                        ["1" * 64, "1" * 64, "2" * 64])
+                    for index, call in enumerate(calls):
+                        if call[0] == "logs":
+                            self.assertGreater(index, 0)
+                            self.assertEqual(calls[index - 1], ("container", "inspect", call[2]))
+                    before = list(calls)
+                    for action in (recipe.disposition, recipe.guard, recipe.cleanup):
+                        with self.assertRaises(HOST.IntegrityUnknown): action()
+                    self.assertEqual(calls, before)
+                    self.assertFalse(any(c[0] == "stop" or (len(c) > 1 and c[1] == "rm") for c in calls))
+                    for receipt in ("execution-terminal.json", "execution-ok.json", "disposition.json",
+                                    "cleanup-attempt.json", "cleanup-ok.json", "seals.json"):
+                        self.assertFalse((run / receipt).exists())
+
+    def test_prior_terminal_receipt_cannot_authorize_abnormal_application_exit(self):
+        for code in (129, 130, 134, 137, 139, 143, 192, 255):
+            for source in ("receipt", "state", "both"):
+                with self.subTest(code=code, source=source), tempfile.TemporaryDirectory(dir="/tmp") as name:
+                    recipe, containers, _, _, _, calls = recipe_fixture()
+                    recipe.run = run = Path(name)
+                    HOST.write_new(run / "admitted.json", recipe.inspect_resources(db_started=True))
+                    containers[1]["State"]["ExitCode"] = code if source != "receipt" else 1
+                    HOST.write_new(run / "docker-mutation-intent.json", {"session": SESSION, "operation": "compose-create"})
+                    HOST.write_new(run / "execution-terminal.json", {
+                        "session": SESSION, "mode": "first-case", "database_started": "test-db-started",
+                        "application_started": "test-started", "application_finished": "test-finished",
+                        "application_exit": code if source != "state" else 1})
+                    retained = (run / "execution-terminal.json").read_bytes()
+                    with self.assertRaisesRegex(HOST.IntegrityUnknown, "^APP_TERMINATION_UNCERTAIN$"):
+                        recipe.disposition()  # Uses the real guard before authorizing retirement.
+                    self.assertTrue(recipe.application_uncertain)
+                    self.assertFalse(getattr(recipe, "auxiliary_uncertain", False))
+                    before = list(calls)
+                    for action in (recipe.disposition, recipe.guard, recipe.cleanup):
+                        with self.assertRaises(HOST.IntegrityUnknown): action()
+                    self.assertEqual(calls, before)
+                    self.assertEqual((run / "execution-terminal.json").read_bytes(), retained)
+                    self.assertFalse(any(c[0] == "stop" or (len(c) > 1 and c[1] == "rm") for c in calls))
+                    for receipt in ("disposition.json", "cleanup-attempt.json", "cleanup-ok.json", "seals.json"):
+                        self.assertFalse((run / receipt).exists())
+
+    def test_abnormal_application_keeps_classification_when_secondary_evidence_fails(self):
+        for code in (134, 139):
+            for entry in ("main", "cli"):
+                for fault in ("result", "marker", "logs", "auxiliary", "replaced-id", "combined"):
+                    with self.subTest(code=code, entry=entry, fault=fault), tempfile.TemporaryDirectory(dir="/tmp") as name:
+                        run = Path(name)
+                        recipe, calls = execution_fixture(run, code)
+                        real_docker, real_write = recipe.docker, HOST.write_new
+                        terminal = {"observed": False}
+                        failures, diagnostic = [], []
+                        def write(path, data):
+                            if path.name == "application-result.json":
+                                terminal["observed"] = True
+                                if fault in {"result", "combined"}:
+                                    failures.append("result")
+                                    raise OSError("fixture result persistence unavailable")
+                            if path.name == "integrity-unknown.json" and fault in {"marker", "combined"}:
+                                failures.append("marker")
+                                raise OSError("fixture marker persistence unavailable")
+                            return real_write(path, data)
+                        def timeout(command, **kwargs):
+                            failures.append("auxiliary")
+                            raise subprocess.TimeoutExpired(command, 70)
+                        def docker(*args, **kwargs):
+                            if terminal["observed"] and args[0] == "logs":
+                                if fault in {"logs", "combined"}:
+                                    failures.append("logs")
+                                    raise OSError("fixture capture unavailable")
+                                if fault == "auxiliary":
+                                    return recipe.bounded(["fixture-log-client"], timeout=70)
+                            value = real_docker(*args, **kwargs)
+                            if (terminal["observed"] and fault == "replaced-id"
+                                    and args == ("container", "inspect", "2" * 64)):
+                                data = json.loads(value)
+                                data[0]["Id"] = "f" * 64
+                                return json.dumps(data).encode()
+                            return value
+                        recipe.docker = docker
+                        recipe.api["bounded_run"] = timeout
+                        quiet = types.SimpleNamespace(write=lambda value: diagnostic.append(value) or len(value), flush=lambda: None)
+                        with patch.dict(HOST.main.__globals__, {"Recipe": lambda: recipe, "write_new": write}), \
+                             patch.object(HOST.sys, "stderr", quiet):
+                            if entry == "main":
+                                with self.assertRaisesRegex(HOST.IntegrityUnknown, "^APP_TERMINATION_UNCERTAIN$"):
+                                    HOST.main(["execute", str(run), "first-case"])
+                            else:
+                                self.assertEqual(HOST.cli(["execute", str(run), "first-case"]), 79)
+                                self.assertIn("APP_TERMINATION_UNCERTAIN", "".join(diagnostic))
+                        self.assertTrue(recipe.application_uncertain)
+                        self.assertEqual(getattr(recipe, "auxiliary_uncertain", False), fault == "auxiliary")
+                        self.assertTrue((run / "docker-mutation-intent.json").exists())
+                        self.assertEqual((run / "application-result.json").exists(), fault not in {"result", "combined"})
+                        if (run / "application-result.json").exists():
+                            self.assertEqual(json.loads((run / "application-result.json").read_text())["ExitCode"], code)
+                        self.assertEqual((run / "integrity-unknown.json").exists(), fault not in {"marker", "combined"})
+                        if fault == "combined": self.assertEqual(set(failures), {"result", "marker", "logs"})
+                        elif fault == "replaced-id": self.assertFalse(failures)
+                        else: self.assertEqual(set(failures), {fault})
+                        expected_logs = (["1" * 64] if fault in {"logs", "auxiliary", "combined"}
+                            else ["1" * 64, "1" * 64] if fault == "replaced-id"
+                            else ["1" * 64, "1" * 64, "2" * 64])
+                        self.assertEqual([c[2] for c in calls if c[0] == "logs"], expected_logs)
+                        self.assertEqual(failures.count("auxiliary"), int(fault == "auxiliary"))
+                        before = list(calls)
+                        for action in (recipe.disposition, recipe.guard, recipe.cleanup):
+                            with self.assertRaises(HOST.IntegrityUnknown): action()
+                        self.assertEqual(calls, before)
+                        self.assertFalse(any(c[0] == "stop" or (len(c) > 1 and c[1] == "rm") for c in calls))
+                        for receipt in ("execution-terminal.json", "execution-ok.json", "disposition.json",
+                                        "cleanup-attempt.json", "cleanup-ok.json", "seals.json"):
+                            self.assertFalse((run / receipt).exists())
 
     def test_unpersisted_auxiliary_uncertainty_never_returns_or_authorizes_cleanup(self):
         for code in (1, 78):
@@ -565,6 +703,110 @@ class CensusTests(unittest.TestCase):
                     self.assertFalse(calls)
                     self.assertFalse((recipe.run / "docker-mutation-intent.json").exists())
                     self.assertFalse((recipe.run / "cleanup-attempt.json").exists())
+
+    def test_terminal_stderr_failure_preserves_unpersisted_integrity_unknown(self):
+        for code in (1, 78):
+            with self.subTest(code=code), tempfile.TemporaryDirectory(dir="/tmp") as name:
+                run = Path(name)
+                recipe, calls = execution_fixture(run, code)
+                failures = []
+                armed = {"value": False}
+                real_engine, real_collect, real_write = recipe.engine, recipe.collect_logs, HOST.write_new
+                def timeout(command, **kwargs):
+                    failures.append("auxiliary")
+                    raise subprocess.TimeoutExpired(command, 70)
+                def write(path, data):
+                    if path.name == "integrity-unknown.json":
+                        failures.append("persistence")
+                        raise OSError("fixture marker unavailable")
+                    return real_write(path, data)
+                def engine():
+                    if armed["value"]:
+                        return recipe.bounded(["fixture-query"], timeout=70)
+                    return real_engine()
+                def collect(reason, services=("test-db", "test")):
+                    if reason == "functional-failure": armed["value"] = True
+                    return real_collect(reason, services)
+                class BrokenStderr:
+                    def write(self, value):
+                        failures.append("stderr")
+                        raise OSError("fixture stderr unavailable")
+                    def flush(self):
+                        raise OSError("fixture stderr flush unavailable")
+                recipe.api["bounded_run"] = timeout
+                recipe.engine, recipe.collect_logs = engine, collect
+                with patch.dict(HOST.main.__globals__, {"Recipe": lambda: recipe, "write_new": write}), \
+                     patch.object(HOST.sys, "stderr", BrokenStderr()):
+                    with self.assertRaises(SystemExit) as stopped:
+                        raise SystemExit(HOST.cli(["execute", str(run), "first-case"]))
+                    self.assertEqual(stopped.exception.code, 79)
+                    self.assertIsNone(HOST.sys.stderr)
+                self.assertEqual(failures.count("auxiliary"), 1)
+                self.assertIn("persistence", failures)
+                self.assertEqual(failures.count("stderr"), 1)
+                self.assertLess(failures.index("persistence"), failures.index("stderr"))
+                self.assertTrue(recipe.auxiliary_uncertain)
+                self.assertTrue((run / "execution-terminal.json").exists())
+                self.assertFalse((run / "integrity-unknown.json").exists())
+                before = list(calls)
+                for action in (recipe.disposition, recipe.guard, recipe.cleanup):
+                    with self.assertRaises(HOST.IntegrityUnknown): action()
+                self.assertEqual(calls, before)
+                self.assertFalse(any(c[0] == "stop" or (len(c) > 1 and c[1] == "rm") for c in calls))
+                for receipt in ("execution-ok.json", "disposition.json", "cleanup-attempt.json", "cleanup-ok.json", "seals.json"):
+                    self.assertFalse((run / receipt).exists())
+
+    def test_cli_process_exit_79_survives_write_and_shutdown_flush_failures(self):
+        # Execute only a copied host with injected in-process seams. Even the
+        # fixture gate must never be loaded by this minimal recipe.
+        for failure in ("write", "flush"):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory(dir="/tmp") as name:
+                root = Path(name)
+                probe = root / "probe.py"
+                probe.write_text("\n".join([
+                    "import json,runpy,subprocess,sys",
+                    "from pathlib import Path",
+                    "api=runpy.run_path(" + repr(str(HERE / "b2-test-host-preflight.py")) + ",run_name='fixture_api')",
+                    "run=Path(" + repr(str(root)) + ")",
+                    "trace=run/'events.json'",
+                    "events=[]",
+                    "def record(event):",
+                    "    events.append(event)",
+                    "    trace.write_text(json.dumps(events))",
+                    "def timeout(command, **kwargs):",
+                    "    record('auxiliary')",
+                    "    raise subprocess.TimeoutExpired(command,70)",
+                    "def write(path,data):",
+                    "    record('persistence')",
+                    "    raise OSError('fixture marker unavailable')",
+                    "recipe=api['Recipe'].__new__(api['Recipe'])",
+                    "recipe.run,recipe.session,recipe.auxiliary_uncertain=run,'a'*32,False",
+                    "recipe.api={'bounded_run':timeout,'pending_receipts':lambda:[]}",
+                    "recipe.prepare=lambda:recipe.bounded(['fixture-query'],timeout=70)",
+                    "api['main'].__globals__.update(Recipe=lambda:recipe,write_new=write)",
+                    "class BrokenStderr:",
+                    "    def write(self,value):",
+                    "        record('stderr-write')",
+                    "        if " + repr(failure == "write") + ": raise OSError('fixture write unavailable')",
+                    "        return len(value)",
+                    "    def flush(self):",
+                    "        record('stderr-flush')",
+                    "        raise OSError('fixture flush unavailable')",
+                    "sys.stderr=BrokenStderr()",
+                    "sys.exit(api['cli'](['prepare']))",
+                ]) + "\n")
+                result = subprocess.run(["/usr/bin/python3", "-I", "-B", str(probe)],
+                    capture_output=True, check=False, env=ENV)
+                self.assertEqual(result.returncode, 79)
+                events = json.loads((root / "events.json").read_text())
+                self.assertEqual(events.count("auxiliary"), 1)
+                self.assertIn("persistence", events)
+                self.assertIn("stderr-write", events)
+                self.assertLess(events.index("persistence"), events.index("stderr-write"))
+                self.assertEqual(events.count("stderr-flush"), int(failure == "flush"))
+                self.assertFalse(result.stdout)
+                self.assertFalse(result.stderr)
+                self.assertEqual({p.name for p in root.glob("*.json")}, {"events.json"})
 
 
 class MountAndSelectionTests(unittest.TestCase):
@@ -640,6 +882,9 @@ class MountAndSelectionTests(unittest.TestCase):
         # sys.argv includes the stub filename; enter runner -- arguments start at 4.
         (docker / "test-stack-gate.py").write_text(gate)
         host = setup + "tool='host'\n" + logger
+        host += "if sys.argv[1]=='execute' and scenario.get('terminal'):\n"
+        host += "    run=Path(sys.argv[2])\n    run.mkdir(parents=True,exist_ok=True)\n"
+        host += "    (run/'execution-terminal.json').write_text(json.dumps({'session':os.environ['GALOTXAS_TEST_STACK_SESSION'],'mode':sys.argv[3],'database_started':'db-started','application_started':'app-started','application_finished':'app-finished','application_exit':1}))\n"
         host += "codes={'admission':0,'prepare':0,'execute':0,'local-disposition':20,'disposition':0,'guard':0,'cleanup':0}\n"
         host += "codes.update(scenario)\nsys.exit(codes[sys.argv[1]])\n"
         (docker / "b2-test-host-preflight.py").write_text(host)
@@ -649,6 +894,7 @@ class MountAndSelectionTests(unittest.TestCase):
         cases = [({"admission": 78}, 78, None),
                  ({"prepare": 78, "local-disposition": 10}, 78, ["78", "0"]),
                  ({"execute": 1}, 1, ["1", "0"]), ({"execute": 78}, 78, ["78", "0"]),
+                 ({"execute": 128}, 128, ["128", "0"]),
                  ({}, 0, ["0", "0"]), ({"execute": 79}, 79, ["79", "1"]),
                  ({"disposition": 79}, 1, ["1", "1"])]
         for scenario, code, finish in cases:
@@ -663,6 +909,55 @@ class MountAndSelectionTests(unittest.TestCase):
                 if finish is None: self.assertTrue(all(e[0] == "host" for e in events))
                 if scenario.get("execute") == 79:
                     self.assertFalse(any(e[:2] == ["host", "cleanup"] for e in events))
+
+    def test_host_signal_exits_never_dispose_or_retire_before_or_after_terminal(self):
+        for code in (129, 130, 134, 137, 139, 143, 192, 255):
+            for stage, terminal in (("prepare", False), ("execute", False), ("execute", True)):
+                with self.subTest(code=code, stage=stage, terminal=terminal), tempfile.TemporaryDirectory(dir="/tmp") as name:
+                    root = Path(name)
+                    runner, trace = self.flow_copy(root, {stage: code, "terminal": terminal})
+                    run = root / "home/.local/state/galotxas-b2-runs" / SESSION
+                    run.mkdir(parents=True)
+                    retained = run / "retained-evidence"
+                    retained.write_bytes(b"fixture evidence must survive\n")
+                    result = subprocess.run(["/usr/bin/bash", str(runner), "--b2-first-case"],
+                        capture_output=True, check=False, env=dict(ENV, HOME=str(root / "home")))
+                    self.assertEqual(result.returncode, code)
+                    events = [json.loads(s) for s in trace.read_text().splitlines()]
+                    self.assertEqual([e[2:] for e in events if e[:2] == ["gate", "finish"]], [[str(code), "1"]])
+                    for command in ("local-disposition", "disposition", "guard", "cleanup"):
+                        self.assertFalse(any(e[:2] == ["host", command] for e in events))
+                    self.assertNotIn(["gate", "phase", "CLEANING"], events)
+                    self.assertEqual(retained.read_bytes(), b"fixture evidence must survive\n")
+                    self.assertEqual((run / "execution-terminal.json").exists(), terminal)
+                    if terminal:
+                        receipt = json.loads((run / "execution-terminal.json").read_text())
+                        self.assertEqual(receipt["application_exit"], 1)
+                        self.assertEqual(receipt["session"], SESSION)
+                    for receipt in ("disposition.json", "cleanup-attempt.json", "cleanup-ok.json", "seals.json"):
+                        self.assertFalse((run / receipt).exists())
+
+    def test_signal_exits_during_disposition_guard_and_cleanup_never_retry(self):
+        for code in (129, 130, 134, 137, 139, 143, 192, 255):
+            for stage in ("local-disposition", "disposition", "guard", "cleanup"):
+                with self.subTest(code=code, stage=stage), tempfile.TemporaryDirectory(dir="/tmp") as name:
+                    root = Path(name)
+                    runner, trace = self.flow_copy(root, {"execute": 1, "terminal": True, stage: code})
+                    result = subprocess.run(["/usr/bin/bash", str(runner), "--b2-first-case"],
+                        capture_output=True, check=False, env=dict(ENV, HOME=str(root / "home")))
+                    self.assertEqual(result.returncode, 1)  # Keep the original functional failure.
+                    events = [json.loads(s) for s in trace.read_text().splitlines()]
+                    # A failed guard exits the helper through set -e, so the
+                    # runner receives its exact code just as for cleanup.
+                    cleanup_status = str(code) if stage in {"guard", "cleanup"} else "1"
+                    self.assertEqual([e[2:] for e in events if e[:2] == ["gate", "finish"]], [["1", cleanup_status]])
+                    self.assertEqual(sum(e[:2] == ["host", stage] for e in events), 1)
+                    stages = ("local-disposition", "disposition", "guard", "cleanup")
+                    for later in stages[stages.index(stage) + 1:]:
+                        self.assertFalse(any(e[:2] == ["host", later] for e in events))
+                    run = root / "home/.local/state/galotxas-b2-runs" / SESSION
+                    self.assertTrue((run / "execution-terminal.json").exists())
+                    self.assertFalse((run / "cleanup-ok.json").exists())
 
     def test_real_helper_guard_precedes_cleanup_and_rejects_without_mutation(self):
         for guard_code in (0, 78):

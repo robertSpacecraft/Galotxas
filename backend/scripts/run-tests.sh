@@ -46,6 +46,10 @@ if [[ -n "${B2_MODE}" ]]; then
     local disposition=78
     trap - EXIT
     trap '' INT TERM HUP
+    # Conservatively reserve all exits above 128 for possible signals, even
+    # when only host Python exited. A receipt cannot recover its lost memory;
+    # the exit convention alone does not prove that a signal occurred.
+    if [[ ${status} -gt 128 ]]; then B2_INTERRUPTED=true; fi
     # Functional result and safe retirement are independent. Never retry a
     # mutation or recover unknown/interrupted state. finish does its own census.
     if ! ${B2_INTERRUPTED} && [[ ${status} -ne 79 ]]; then
