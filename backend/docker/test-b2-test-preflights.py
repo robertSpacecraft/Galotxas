@@ -38,6 +38,9 @@ shutil.copyfile(ORIGIN_ROOT / "backend/scripts/run-tests.sh", FIXTURE / "backend
 (FIXTURE / "bin/docker").chmod(0o700)
 shutil.copyfile("/usr/bin/dirname", FIXTURE / "bin/dirname")
 (FIXTURE / "bin/dirname").chmod(0o700)
+# Copied helpers use /usr/bin/env bash with this private PATH.
+shutil.copyfile("/usr/bin/bash", FIXTURE / "bin/bash")
+(FIXTURE / "bin/bash").chmod(0o700)
 HOST = types.SimpleNamespace(**runpy.run_path(str(HERE / "b2-test-host-preflight.py"), run_name="b2_fixture_api"))
 ENV = {"PATH": str(FIXTURE / "bin"), "HOME": str(FIXTURE / "home"), "LANG": "C", "LC_ALL": "C"}
 SESSION = "a" * 32
