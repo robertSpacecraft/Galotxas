@@ -100,7 +100,15 @@ Antes de modificar un archivo se deben consultar todos los `AGENTS.md` aplicable
 ## Flujo de trabajo
 
 - Trabajar por bloques pequeños.
-- Validar antes de continuar.
+- Las pruebas funcionales forman parte de cada bloque. ChatGPT revisa las
+  respuestas de los agentes. Si no quedan incidencias relevantes, se continúa
+  directamente con la implementación.
+- Reservar la auditoría global con el modelo más potente disponible para el
+  final de la implementación y la validación local, antes de integrar y
+  desplegar. Prescindir de auditorías cruzadas sistemáticas entre bloques.
+- Usar únicamente `/home/robert/galotxas` como directorio de desarrollo.
+  Justificar cualquier infraestructura adicional con una necesidad técnica
+  concreta y una solución proporcionada.
 - Mantener commits con un único objetivo.
 - Actualizar la documentación cuando cambie el comportamiento del sistema.
 - Trabajar desde WSL Ubuntu con Bash y herramientas Linux para modificar el repositorio.
@@ -112,7 +120,7 @@ No introducir cambios amplios en varias capas simultáneamente sin una justifica
 
 ## Operativa multiagente
 
-Codex, Claude Code y Antigravity son agentes de implementación equivalentes para este repositorio.
+Codex y Claude Code pueden implementar indistintamente.
 
 La elección entre ellos depende de disponibilidad y capacidad. Ningún diseño, decisión ni continuidad del proyecto puede depender de la memoria privada o del historial de sesión de un agente concreto.
 
@@ -121,7 +129,10 @@ Reglas de bloque y traspaso:
 - Un bloque de implementación debe completarse normalmente con el mismo agente que lo inició.
 - No se traspasa un bloque a medio implementar por el mero hecho de que ese agente agote cuota o contexto. El traspaso exige un checkpoint seguro explícito y una decisión del usuario.
 - Antes de que otro agente asuma un bloque nuevo, el repositorio debe encontrarse en un checkpoint de traspaso commiteado y revisable, con el árbol de trabajo completamente limpio: sin cambios preparados, sin cambios sin preparar y sin archivos sin seguimiento. La invariante alcanza a todo el repositorio, incluida documentación y configuración.
-- Git permanece bajo control del usuario. Los agentes no ejecutan `git add`, `git commit`, `git push`, `git merge`, `git reset`, `git restore`, `git stash` ni despliegues salvo instrucción explícita.
+- El usuario y ChatGPT gestionan Git y los checkpoints. Los agentes de
+  implementación entregan sus cambios y comprobaciones para su revisión.
+- Integrar en `develop` o `main` únicamente tras completar la implementación,
+  la validación local y la auditoría global.
 
 ---
 

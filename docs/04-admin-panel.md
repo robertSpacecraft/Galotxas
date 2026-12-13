@@ -475,66 +475,36 @@ Posteriormente se crean los correspondientes `CategoryEntry` que competirán en 
 
 El equipo, sus dos miembros (delantero y zaguero) y su `CategoryEntry` `approved` se crean en una única transacción protegida por el guard de resultados oficiales; los dos jugadores deben tener inscripción aprobada en la categoría y no pertenecer ya a otro equipo de ella. Eliminar el equipo elimina también su entrada. El estado `status` de una entrada no dispone de ciclo de vida administrativo.
 
+## Retirada competitiva de un jugador o pareja (pendiente)
+
+El flujo Blade debe pasar de la entrada existente a previsualización y
+confirmación autorizadas, con motivo, huella vigente, conjunto íntegro de no
+disputados y acreditación adicional para propuestas pasadas o sin fecha.
+Debe exponer los bloqueos con información accionable, resolver solicitudes
+pendientes y reportes huérfanos con evidencia y mostrar el resultado de la
+confirmación. El estado se proyecta desde backend a calendarios e históricos,
+con la identidad original de ambos rivales. Véanse
+[dominio](01-domain.md#flujo-futuro-y-presentación-g04) y
+[plan de activación](06-roadmap.md#retiradas-de-jugadores-g0).
+
 ---
 
 # 9. Calendario y fases
 
-**Estado local B1 (2026-11-26):** existe un adaptador Blade específico de
-fallos de calendario, probado por invocación directa y todavía **sin llamadores
-operacionales**. Distingue los cinco outcomes E6 antes de inspeccionar causas;
-preserva textos deportivos revisados, conflicto de pista sólo acreditado y
-rollback limpio, y 404 estándar sólo por ausencia tipada de raíz requerida.
-Mantiene diagnóstico correlacionado, error flash y navegación administrativa
-segura sin SQL/paths/datos privados; committed con fallo no crea success.
-No se han modificado rutas, controladores, generadores, concern compartido,
-autenticación, rol, CSRF, sesión ni flashes de éxito actuales. Las acciones
-D07–D10 siguen con su comportamiento anterior. Contrato y evidencia:
-[doc39 §30](39-competitive-history-deletion-guards.md#30-e6-d07d10-b1--prerrequisitos-y-respuestas-sin-conexión-operacional).
-Corrección DP-5 (2026-11-27): el texto «La pista seleccionada ya está ocupada…»
-sólo se muestra con rollback confirmado y causa acreditada por driver y
-esquema instalado; en otro caso, texto genérico de rollback o de outcome, sin
-SQL ni índices. Las pantallas actuales conservan el mismo mensaje para el
-conflicto real (doc39 §30.7). Auditoría independiente B1: **GO WITH CONDITIONS
-para commit LOCAL**. M1 rechaza el nombre de índice prefijado sin ampliar
-formatos; sólo está acreditado el ER_DUP_ENTRY no prefijado de MariaDB 11.4.10
-en inglés (`lc_messages=en_US`). M2 y los LOW siguen abiertos; el adaptador
-requiere su frontera E6 correcta (L8). M3 queda pendiente de corrección de
-fiabilidad separada antes de B4, sin causa demostrada del timeout de 8 s.
-Estado y límites: doc39 §30.8; comprobación diferencial M1 pendiente. A-H1
-sigue OPEN de implementación B3.
-Los párrafos de B0 conservan su contexto histórico; B2–B5 no autorizados.
-**LOCAL ONLY / NOT DEPLOYABLE.**
+Las acciones existentes en Blade son generar Liga por campeonato, generar
+semifinales, eliminar Copa y generar final/tercer puesto por categoría.
+Requieren administrador activo, sesión y CSRF. D08–D10 usan el adaptador de
+resultados de E6, con validación operacional pendiente. D07 conserva su
+recorrido anterior hasta integrar su preflight E6 y DP-1.
 
-El administrador puede generar:
-
-**Estado local E6 D07–D10-B0 (2026-11-24):** sólo consolidación documental,
-sin cambios de aplicación. DP-1…DP-8 están **APROBADAS PARA IMPLEMENTACIÓN
-LOCAL**, sin implementar, en
-[doc39 §29](39-competitive-history-deletion-guards.md#29-e6-d07-d10-b0--contrato-documental-y-decisiones-ratificadas).
-Las cuatro acciones existentes son Blade: generar Liga por campeonato,
-generar semifinales, eliminar Copa y generar Final/tercer puesto por categoría.
-Se mantienen autenticación, administrador activo, CSRF, rutas y flashes de
-éxito. No hay API nueva ni renderer global propuestos.
-
-El contrato aprobado conserva primero los mensajes de oficiales y las
-validaciones deportivas existentes cuando correspondan; la lectura histórica
-se adelanta por seguridad sin desplazar automáticamente esos mensajes. E6
-distinguirá sustitución de calendario de eliminación de Copa. Sólo D07 tendría
-la contención de procedencia por genesis, incluso sin partidos previos;
-genesis/manifests de Liga ajenos no bloquearían D08–D10. La eliminación D09
-no adquiere el veto global de retirada de D08/D10 y D10 retiene semifinales.
-
-También están aprobados, sin implementar, el 404 estándar tras desaparición de Category o
-Championship y el adaptador Blade con estados `not_started`, `rolled_back`,
-`rollback_unconfirmed`, `commit_uncertain` y `committed` con fallo posterior.
-El último informa de cambio confirmado; los inciertos no sugieren repetirlo.
-El mensaje específico de pista sólo se recuperaría tras rollback confirmado
-y causa de ocupación identificada, nunca por cualquier 1062. Textos exactos y
-condiciones: doc39 §29.4. Hoy el concern sigue mostrando error genérico para
-Championship ausente y no presenta aún esos diagnósticos E6 de calendario.
-**Estado histórico B0: LOCAL ONLY / NOT DEPLOYABLE; B1–B5 aún no estaban
-autorizados.** B1 se autorizó y ejecutó posteriormente, según el registro
-vigente al inicio de esta sección; B2–B5 siguen sin autorizar.
+Los mensajes de protección oficial y las validaciones deportivas mantienen su
+precedencia aprobada. El adaptador distingue no iniciada, revertida, rollback
+sin confirmar, commit incierto y cambio confirmado con fallo posterior. Los
+resultados inciertos requieren comprobar el estado antes de reintentar. El 404
+exige procedencia acreditada de la raíz ausente. El mensaje de pista exige
+rollback limpio y conflicto de ocupación acreditado en el esquema y el driver.
+El [contrato E6](39-competitive-history-deletion-guards.md#estado-por-operación)
+recoge los detalles y el alcance de cada acción.
 
 ## Liga
 

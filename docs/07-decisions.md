@@ -3256,7 +3256,7 @@ Consecuencias y límites:
   antes de activar c3, con autorización propia. Remotos conservan ADR-041.
 
 Contrato y aceptación detallados:
-[dominio](01-domain.md#borrado-de-categoría-y-ancestros--e6-aprobada-pendiente-de-implementar),
+[dominio](01-domain.md#borrado-de-categoría-ancestros-y-calendarios-e6),
 [arquitectura de procedencia](36-league-provenance-and-official-evidence.md#e6-approved--contrato-normativo-de-borrado),
 [pruebas](05-testing.md#e6--expectativas-de-borrado-aprobadas-implementación-pendiente).
 

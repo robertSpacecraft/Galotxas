@@ -2,17 +2,14 @@
 
 ## Estado, autoridad y alcance
 
-**B2.c1 revisado independientemente y commiteado en `a2af5d9`. B2.c2
-implementado y verificado localmente sobre `develop @ 3a36693`; pendiente
-de revisión independiente de la implementación.** La autorización expresa del usuario se limita al esquema de tres
-tablas vacías, seguridad de migración, harness, pruebas MariaDB 11.4 aisladas
-y documentación. No autoriza despliegues, writers ni fases posteriores.
-**E6 APPROVED** por ADR-063; crear el esquema vacío no acredita cumplimiento
-operacional E6. **E1–E5 permanecen pendientes; P1/P2 están APPROVED** por el
-registro posterior [E6-A](07-decisions.md#g03-e6--p1p2-aprobadas-y-condiciones-de-diseño-e6-a).
-Su diseño de implementación continúa PROPOSED / NOT IMPLEMENTED. El DDL revisado de c2
-es el indicado en el apartado siguiente; las propuestas de c1 para c2b/c3–c6
-siguen sin implementar.
+B2.c1 establece el contrato. B2.c2 implementa y valida localmente el esquema
+vacío de tres tablas. B2.c2b implementa localmente la tabla de revisiones,
+writers y precondiciones. Los writers de procedencia, loader y agregado
+oficial v2 de c3–c6 siguen pendientes. E1–E5 conservan su estado pendiente de
+decisión. E6 está aprobada por ADR-063, con avances y validación por operación
+en el [documento 39](39-competitive-history-deletion-guards.md#estado-por-operación).
+P1/P2 fueron aprobadas por el [registro E6-A](07-decisions.md#g03-e6--p1p2-aprobadas-y-condiciones-de-diseño-e6-a).
+Las secciones de diseño y autorizaciones históricas se leen en su contexto.
 
 Fuentes: [decisiones](07-decisions.md), ADR-063 (E6, supersesión limitada de
 la consecuencia de borrado de ADR-062), ADR-062 (resto de retirada), ADR-041
@@ -333,7 +330,7 @@ presencia de inscripciones, equipos, entradas o fixtures generados sin uso no
 es por sí sola evidencia protegida. Esos permisos no destruyen manifests,
 revisiones (incluidas las de sólo estado), reportes, oficiales ni retiradas.
 ADR-063 mantiene su protección. El diseño corregido sigue
-[PROPOSED / NOT IMPLEMENTED](39-competitive-history-deletion-guards.md).
+[especificado y con implementación parcial](39-competitive-history-deletion-guards.md#estado-por-operación).
 Las recomendaciones DE-1, DR-1 (requests submitted), DE-2, DM-2 y DM-3 siguen
 PENDING y no se presentan como políticas aprobadas.
 E6-B puede implementar independientemente el evaluador interno triestado, sin
@@ -400,20 +397,18 @@ legítimo cuando se retienen las semifinales existentes, aunque tengan revisione
 Esta preservación de fixtures con historia sigue E6 y no constituye aprobación
 de la decisión más amplia E3. No decide elegibilidad de retirados, seeding ni B4.
 
-**Guards requeridos, aún no implementados:** extender el servicio común de
+**Diseño de los guards, anterior a la integración:** extender el servicio común de
 borrado para Blade/API, conservando la precedencia del guard oficial, con
 lecturas actuales bajo locks y orden canónico de ancestros/categorías. Examinar
 dominio y evidencia, no sólo existencia de manifests; incluir retiradas legacy
 sin observación y referencias incoherentes entre categorías que amplíen la
 cascada, rechazándolas sin adquirir locks en orden inverso. Mantener rechazo
 controlado `409`/flash y rollback íntegro antes de cualquier limpieza de media.
-No borrar evidencia para desbloquear, ni añadir force-delete. B2.c2b implementa
-estos guards administrativos básicos para historia legacy y revisiones, además
-del writer de revisiones y protección de regeneración. Los guards de historia
-legacy no dependen de aprobar E3; su diseño cierra M-1 antes de implementarlos.
-La responsabilidad incluye todos los puntos operacionales de borrado, en
-particular categoría/campeonato/temporada por Blade y API. No pertenece al
-esquema vacío de c2 ni queda autorizada por aprobar E6.
+La cobertura incluye los puntos operacionales de borrado, en particular
+categoría/campeonato/temporada por Blade y API. Stage 2 implementó el writer
+de revisiones. E6 se integró por separado y su alcance ejecutable figura en
+el [inventario por operación](39-competitive-history-deletion-guards.md#estado-por-operación).
+Los guards básicos de historia legacy son independientes de E3.
 
 **Responsabilidad y gates de despliegue (M-2), sin renumerar etapas:**
 

@@ -1,40 +1,29 @@
 # E6 — Protección de historia competitiva en borrados y regeneración
 
-**Estado de implementación vigente:** los registros de §§16–25 describen las
-entregas locales previas. §26 registra C1.2-B: protección operacional local de
-ancestros, auditada y commiteada en `8ddc374`. §27 conserva la cualificación C
-y su NO-GO inicial por C12C-H1; §28 registra la corrección M1 y su auditoría
-diferencial superada: **M1 GO; C1.2-C GO WITH CONDITIONS para cierre LOCAL**.
-C12C-H1 está corregido y validado. C + M1 están commiteados conjuntamente en
-`596a5aa2e49314206d62343352ae5cd288bac3a0`; los gates de despliegue permanecen
-OPEN: **LOCAL ONLY / NOT DEPLOYABLE**. §29 consolida D07–D10-B0 exclusivamente
-documental: DP-1…DP-8 están **APROBADAS PARA IMPLEMENTACIÓN LOCAL** con las
-delimitaciones de §29.9. §30 registra B1, autorizado e implementado sólo
-localmente, con componentes sin conectar. DP-5 se corrigió en §30.7.
-La auditoría inicial B1 concluyó **GO WITH CONDITIONS para commit LOCAL**;
-la diferencial validó **M1: GO**. M3 está corregido en el harness ancestral
-mediante H-1, auditado GO y cerrado en `b324d008654048b0183416c8a7ee73d34075b7a3`.
-§30.9 registra el cierre documental M-A y el PASS del árbol combinado B1+H-1:
-**4.637 tests / 68.506 aserciones / exit 0 / 256M**. B1 está listo para su
-commit local por el usuario; los NO-GO de §§30.5–30.6 son históricos.
-M2, R1, N1–N3 y los LOW conservados siguen abiertos; N1 afecta a otros
-24 archivos de harness y requiere H-2 separado. No reabre M3 ancestral.
-Ese cierre no autorizó B2–B5. La autorización posterior de **D07–D10-B2
-exclusivamente estático** y su implementación **NOT VALIDATED** se registran
-en §32. Su auditoría independiente dio **GO WITH CONDITIONS**, sin defectos de
-código bloqueantes conocidos; correcciones documentales B2CR-M1/L1 en §32.6,
-pendiente de checkpoint local. B3–B5 no se inician. A-H1 sigue OPEN hasta B3.
-Los registros anteriores conservan sus estados históricos.
-Las etiquetas PROPOSED de los apartados iniciales
-describen el diseño original y no sustituyen estos registros de implementación.
+## Estado por operación
 
-**Control vigente P-1 (2026-11-29):** política de privacidad de evidencias en
-[§31](#31-p-1--privacidad-de-evidencias-y-control-previo-a-w2).
-Baseline local `bf0a9ec0f8f4ce57b07e4991d5e1a710d563f4b0`, tras H2-1a.
-**W2 BLOQUEADO** hasta corregir y cualificar la captura/extracción mediante un
-bloque separado autorizado. N1, N2 y N3 siguen OPEN; el inventario H2-1a es
-27 deadlines en 21 archivos y el elapsed MDL. Los recuentos anteriores de
-24 archivos describen la situación anterior al piloto, sin reabrir H-1.
+E6 es la decisión aprobada de proteger la historia competitiva en bajas y
+regeneraciones. El núcleo usa transacción raíz, lectura bajo locks y evaluación
+triestado. Las decisiones E1–E5 del contrato de oficialización tienen su propio
+estado en el [documento 36](36-league-provenance-and-official-evidence.md#e1e5-pendientes-e6-approved).
+
+| Operación | Alcance de protección | Estado y cierre pendiente |
+| --- | --- | --- |
+| D01 | Borrar categoría en Blade. Bloquear historia y casos aplazados a decisión de producto, con feedback visible. | E6 integrada, pruebas MariaDB y carreras locales históricas C1.1/M1. Regresión final del conjunto pendiente. |
+| D02 | Borrar categoría por API. Aplicar el mismo guard, 204 permitido, rechazo de dominio 409 y 404 tipado cuando proceda. | E6 integrada, pruebas MariaDB/HTTP y carreras locales históricas C1.1/M1. Regresión final del conjunto pendiente. |
+| D03 | Borrar campeonato en Blade. Evaluar todas sus categorías y preservar hermanas y media si se rechaza. | E6 integrada, pruebas locales C1.2 y corrección de portadas compartidas validada. Aceptación integrada pendiente. |
+| D04 | Borrar campeonato por API con la misma raíz y garantías. | E6 integrada, pruebas locales C1.2 incluidas HTTP y concurrencia. Aceptación integrada pendiente. |
+| D05 | Borrar temporada en Blade de forma atómica en todos sus campeonatos. Limpieza de media tras commit. | E6 integrada, pruebas locales C1.2 y corrección de portadas compartidas validada. Aceptación integrada pendiente. |
+| D06 | Borrar temporada por API con las mismas garantías y diagnóstico HTTP. | E6 integrada, pruebas locales C1.2 incluidas HTTP y concurrencia. Aceptación integrada pendiente. |
+| D07 | Generar o regenerar Liga como una unidad por campeonato. Incorporar preflight E6 y DP-1 sobre genesis, antes de destruir el calendario reemplazable. | Generador y guardas anteriores ya existen. E6/DP-1 (A-H1) pendientes de implementación y de pruebas de D07. La FK sigue siendo la última barrera para revisiones. |
+| D08 | Generar semifinales y reemplazar toda Copa. Preservar Liga y su procedencia. Mantener el veto por retirada de la generación. | E6 integrada, revisión estática con condiciones. Pruebas **NOT_RUN**, incluida cobertura pendiente D08↔D10. |
+| D09 | Eliminar Copa intacta, incluida Copa pura. Admitir conjunto vacío con categoría viva. Mantener guardas sobre el conjunto afectado. | E6 integrada, revisión estática con condiciones. Pruebas **NOT_RUN**, con el recuento físico como primer caso. |
+| D10 | Regenerar final y tercer puesto preservando semifinales, resultados, reportes y revisiones. | E6 integrada, revisión estática con condiciones. Pruebas **NOT_RUN**, incluida cobertura pendiente D10↔D10. |
+
+El [registro de validación](05-testing.md#retiradas-estado-de-validación)
+vincula los resultados con sus versiones históricas. E6 global sigue
+**NOT_VALIDATED**. §29 contiene DP-1…DP-8 y §32 el alcance de Copa.
+Los diagnósticos de los primeros apartados describen sus baselines históricos.
 
 ## 1. Estado, autoridad y resultado propuesto
 
@@ -3484,7 +3473,7 @@ El informe anterior declaró 1.144/16.237, 118/5.150 y 3.796/36.237; sus logs
 bajo /tmp se perdieron tras el reinicio y la auditoría no pudo verificarlos.
 No se han recuperado ni se usan para acreditar las fuentes finales sin renderer.
 La finalización regenera ejecuciones nuevas y evidencia persistente en
-`/home/robert/galotxas-e6-audit/E6-M1-final/`, con comandos, stdout/stderr,
+`E6-M1-final/` (referencia histórica), con comandos, stdout/stderr,
 exits, versiones, hashes de fuentes antes/después, workers/esperas y manifest.
 Resultados finales nuevos en doc05; M-1/C-L1 siguen resueltos en código y en
 aserciones exactas, sujetos a esa ejecución y a la auditoría diferencial final.
@@ -3651,7 +3640,7 @@ success falso. La lectura de navegación no puede reclasificar el outcome.
 
 Matriz, comandos exactos, intentos fallidos y resultados finales en `05-testing.md`,
 apartado C1.2-B. Evidencia persistente fuera de Git y /tmp en
-`/home/robert/galotxas-e6-audit/E6-C1.2-B/`; hashes iniciales/finales y manifest.
+`E6-C1.2-B/` (referencia histórica); hashes iniciales/finales y manifest.
 La suite completa y la regresión usan el runner oficial intacto y 256M originales.
 Resultado final: foco 434 / 5.346, regresión 1.758 / 20.838 y suite completa
 3.970 / 37.320, todos exit 0. Pint, lint e integridad PASS. Auditoría independiente
@@ -3894,7 +3883,7 @@ de ambos bloques en §28.5.**
 Baseline `develop @ 8ddc37404bb4c1bd9485ceaa6066778596b6be97`; índice vacío,
 los doce PHP nuevos y tres documentos de C pendientes, coincidentes con su
 inventario sellado. La auditoría independiente completa de Claude está en
-`/home/robert/galotxas-e6-audit/galotxas_E6-C1.2-C_auditoria_independiente_20261124.md`.
+`galotxas_E6-C1.2-C_auditoria_independiente_20261124.md` (referencia histórica).
 Su NO-GO confirmó C12C-H1 HIGH y no identificó otro defecto de integridad en
 la matriz ensayada. Los resultados rojos de §27 permanecen históricos.
 
@@ -3980,7 +3969,7 @@ E6 del deadlock de slug no reproducida y pérdida real de red no ensayada.
 ### 28.4 Verificación y gates
 
 Resultados definitivos y hashes se registran en testing M1 y en
-`/home/robert/galotxas-e6-audit/E6-C1.2-C-M1/`. Las evidencias C originales
+`E6-C1.2-C-M1/` (referencia histórica). Las evidencias C originales
 (43.886 artefactos, manifest y reproducción fallida) se conservan sin cambios.
 No se elimina ni cambia la expectativa de C12C-H1 para obtener PASS.
 
@@ -4081,20 +4070,9 @@ No se crean ADR ni se modifican ADR-062/063. Para D07–D10 este apartado
 concreta las propuestas iniciales de §§7–12; las aprobaciones previas no se
 amplían y el comportamiento ejecutable sigue siendo el anterior a B1–B5.
 
-Informes leídos íntegramente, persistidos fuera de Git y /tmp en el paquete
-`/home/robert/galotxas-e6-audit/galotxas_D07-D10_handoff_arquitectura_20261124/`:
-
-| Informe | SHA-256 verificado contra SHA256SUMS del paquete |
-| --- | --- |
-| [D07-D10-analisis-codex.md](/home/robert/galotxas-e6-audit/galotxas_D07-D10_handoff_arquitectura_20261124/D07-D10-analisis-codex.md) | `6e5253fddcd540abd9e2867ec962f3d19d45136873de88412ef4584d73a1f71b` |
-| [D07-D10-auditoria-claude.md](/home/robert/galotxas-e6-audit/galotxas_D07-D10_handoff_arquitectura_20261124/D07-D10-auditoria-claude.md) | `4576e6133186a210d68843ad66309aeac6a841ab7525d898e0bc42b25278f73f` |
-
-La ruta sin subdirectorio citada en la auditoría era inexistente; el usuario
-identificó después este paquete. Ambos archivos existen y `sha256sum -c
-SHA256SUMS` da OK. A-M0 queda acreditado únicamente en su requisito de
-persistencia e integridad; no se usa el historial privado como fuente canónica.
-Los informes son antecedentes auditables; este contrato en el repositorio
-registra las propuestas actuales sin reescribir los informes históricos.
+El análisis y la auditoría histórica de D07–D10 se consolidan en §29.9.
+La integridad se comprobó entonces por SHA-256. El contrato de este documento
+es la referencia para implementar y probar las decisiones.
 
 La auditoría concluye **GO WITH CONDITIONS para B0**, sin BLOCKER, con A-H1 HIGH,
 A-M0…A-M6 MEDIUM y A-L1…A-L5 LOW. **NO-GO para B1–B5 hasta fijar el contrato**.
@@ -4775,7 +4753,7 @@ como deadlocks/timeouts físicos. La regresión E6 mantiene además sus carreras
 InnoDB existentes, sin modificar fuentes ni expectativas.
 
 Evidencias propias, sin sobrescribir bloques anteriores:
-`/home/robert/galotxas-e6-audit/D07-D10-B1/`. Contienen comandos, stdout/stderr,
+`D07-D10-B1/` (referencia histórica). Contienen comandos, stdout/stderr,
 exits, versiones, inventarios Git, fuentes y SHA-256 antes/después, observaciones
 SQL/estados de transacción, diagnósticos, intentos intermedios y manifiesto final.
 El primer foco falló una aserción sobre la envoltura del fallo inyectado tras
@@ -4879,7 +4857,7 @@ físicamente (la unidad envenenada no confirma); se prueban con la causa física
 genuina dentro de un wrapper aislado. D07–D10 siguen sin conectar con E6.
 
 **Verificación.** Pruebas B1 y regresiones en doc05 (registro DP-5). Evidencias
-propias, sin sobrescribir B1: `/home/robert/galotxas-e6-audit/D07-D10-B1/DP5-correction/`,
+propias, sin sobrescribir B1: `D07-D10-B1/DP5-correction/` (referencia histórica),
 incluida la fase roja previa a la corrección. Auditoría independiente B1:
 **GO WITH CONDITIONS para commit LOCAL** inicial; M1 obtuvo GO diferencial.
 Condiciones conservadas en §30.8 y cierre tras H-1 en §30.9.
@@ -5001,7 +4979,7 @@ vez cada uno; no se repiten los de full-02 ni se ejecuta una tercera suite.
 B1+H-1 sí está validada (§30.9). Pint, lint PHP y diff --check pasaron.
 
 Evidencia diferencial propia:
-`/home/robert/galotxas-e6-audit/D07-D10-B1/M1-20261127/`. No se sobrescriben
+`D07-D10-B1/M1-20261127/` (referencia histórica). No se sobrescriben
 B1 ni DP5-correction. Se contrastan todos los PHP finales con el sello usado
 por las pruebas y se conservan comandos, logs, exit codes, versiones,
 inventario Git, fuentes, diff M1 y manifiesto SHA-256. Los CRLF preexistentes
@@ -5030,7 +5008,7 @@ documentos pendientes, disjuntos de ese commit. El usuario realizará su commit;
 este árbol todavía no es un checkpoint limpio de traspaso.
 
 **Fuentes independientes verificadas.** Los siguientes archivos existen en
-`/home/robert/galotxas-e6-audit/D07-D10-B1/`; se contrastaron sus contenidos y
+`D07-D10-B1/` (referencia histórica); se contrastaron sus contenidos y
 SHA-256 completos, sin sustituir la auditoría por el informe de implementación.
 
 | Informe existente | SHA-256 | Dictamen y alcance |
@@ -5092,7 +5070,7 @@ conjunto actual se acepta con esos límites explícitos. A-H1 sigue OPEN para
 B3; D07–D10 todavía sin integración E6. B2–B5 no implementados ni autorizados.
 
 **Evidencia preservada:** directorio base B1, `DP5-correction/`,
-`M1-20261127/` y `/home/robert/galotxas-e6-audit/H-1-monotonic-clock/`.
+`M1-20261127/` y `H-1-monotonic-clock/` (referencia histórica).
 Sus SHA256SUMS verifican respectivamente 1.260, 1.135, 1.267 y 1.503 entradas.
 El manifiesto H-1 tiene SHA-256
 `74e918df93730969a67577df79fb2d43d05442f7fa68024128a89b54e790892f`.
@@ -5105,523 +5083,60 @@ anteriores. El estado vigente es esta sección, enlazada desde §30.8.
 
 ### 31.1 Registro, origen y alcance
 
-**P-1, 2026-11-29 — política adoptada; controles de extracción pendientes.
-LOCAL ONLY / NOT DEPLOYABLE.** Baseline verificado: `develop` en
-`bf0a9ec0f8f4ce57b07e4991d5e1a710d563f4b0`, índice vacío y árbol limpio
-antes de editar. Este bloque es documental y de análisis local: no cambia
-emisores, harnesses, herramientas ni evidencias; no ejecuta tests ni SQL.
-
-Origen: L-4 de la auditoría H2-1 y M-1/§11/§15 de H2-1a. Referencias externas
-inmutables consultadas, fuera del repositorio:
-
-- `/home/robert/galotxas-e6-audit/H-2-monotonic-clock/H2-1/H2-1-auditoria-independiente-20261128.md`;
-  SHA-256 `531ede0b94f7d9e37f12e7eaaf38576143c27f999c319711c968b7e1141bb7f9`.
-- `/home/robert/galotxas-e6-audit/H-2-monotonic-clock/H2-1a/H2-1a-auditoria-independiente-20261128.md`;
-  SHA-256 `1207cc27474732206159042087f0c91e03448e84776e71a7a6ed3c6695d21f43`.
-
-El informe y verificaciones P-1 se conservan exclusivamente en
-`/home/robert/galotxas-e6-audit/H-2-monotonic-clock/P-1/`:
-`P-1-informe.md`, inventarios agregados, identidades y `SHA256SUMS`.
-El repositorio conserva la política y el gate; el informe externo aporta su
-evidencia, sin convertirse en otra fuente editorial de la política.
-No se modifican las conclusiones históricas de H-1, B1 ni H2-1a.
-
-**P-1C, corrección documental local de C-1/C-2/C-3 (2026-11-29).** Se conserva
-el trabajo P-1. Auditoría independiente inicial:
-`/home/robert/galotxas-e6-audit/H-2-monotonic-clock/P-1/P-1-auditoria-independiente-20261129.md`,
-SHA-256 `0db794cf5514617740a90fa8c8a26ef66aed4a0cc2fcd5b2c2515211fbd4f651`.
-Dictamen original: **GO WITH CONDITIONS para commit local P-1**, condicionado
-a C-1/C-2/C-3; **W2 BLOQUEADO**. P-1C corrige esas condiciones documentalmente,
-sin sustituir el dictamen independiente ni implementar P-2. Informe, diff
-diferencial, hashes y verificaciones correctivas sólo en `P-1/P-1C/` bajo
-el directorio externo anterior; los informes y sellos P-1 no se regeneran.
-
-**C-4 cumplida (2026-11-29):** revisión independiente diferencial P-1C completada:
-`/home/robert/galotxas-e6-audit/H-2-monotonic-clock/P-1/P-1C/P-1C-auditoria-independiente-20261129.md`,
-SHA-256 `ad4551984b09104e5614feb5c88eee6424d355ac45a5b89500aa4fd2c6af7a86`.
-Dictamen: **GO WITH CONDITIONS para commit local P-1**; C-1/C-2/C-3 resueltos
-documentalmente, sin BLOCKER ni HIGH. La única condición C-4 se cumple mediante
-esta actualización; no requiere otra auditoría. Cierre documental P-1 aceptado,
-pendiente exclusivamente del **commit local del usuario**, todavía no realizado.
-P-2 sigue sin implementar ni autorizar, con M-2/M-4 pendientes; W2 BLOQUEADO.
-
-### 31.2 Exposición acreditada y riesgos potenciales
-
-**Acreditado:** F02 (`CategoryDestructiveWriterConcurrencyTest`) emite
-snapshots completos y outcomes por `C1.1-C`/`E6-M1`; `AncestorRaceTestCase`
-emite `E6-C1.2-C evidence` comprimido con gzip/base64, que no cifra ni sanea.
-Incluye payloads, argv, streams y archivos de workers, snapshots, SQL y
-parámetros. `AncestorRaceState` y los PDO de pruebas capturan tablas enteras,
-incluidas `users` y `players`. Los extractores H2 decodifican y escriben esos
-objetos completos en `physical/{full,ancestral}/ancestral/*.json`.
-La emisión ya existía en E6/H-1; la copia decodificada es una exposición
-adicional de la herramienta H2, no un nuevo emisor PHP.
-
-Se contrastan en H-1 y H2-1a `full.stdout`: 1.939 apariciones bcrypt,
-1.939 claves `remember_token` y 54 claves `_token` en texto plano.
-En H2-1a hay 522 casos/436 esperas ancestrales por ejecución; los derivados
-`full` y `ancestral` contienen 20 valores distintos `gmrs1` cada uno y 36 en
-su unión. No se suman las copias como incidentes distintos. En el recorrido
-decodificado también se acreditan cabeceras `set-cookie` y campos de nombre,
-apellidos, email, nacimiento, DNI, alias y slug; pueden reaparecer en JSON
-embebido en `files[].bytes`, respuestas, sesiones y parámetros.
-
-| Datos | Procedencia y riesgo | Tratamiento |
-| --- | --- | --- |
-| Conexión, PID, transacción, tabla/índice/modo y aislamiento | Metadatos técnicos necesarios; correlacionables dentro de la ejecución. | Conservar los necesarios, con roles y ámbito de ejecución. |
-| Estados competitivos, digests y `gmrs1` | Evidencia técnica de integridad competitiva. `MatchWritePrecondition` deriva `gmrs1` del estado canónico mediante SHA-256 sin clave; es determinista, correlacionable y no es credencial de autenticación. | Conservar el literal cuando sea necesario para demostrar igualdad/desigualdad entre procesos y precondición obsoleta; conservar representación, algoritmo y correlación. No copiar el payload completo ni atribuir anonimato al digest (C-2). |
-| CSRF, `remember_token`, cookies/sesión | Emisión acreditada; `UserFactory` genera `remember_token` aleatorio y los workers capturan sesiones/cabeceras. Su carácter efímero es inferencia contextual, no prueba de revocación de cada valor. | Excluir valores en derivados e informes. |
-| Bearer | Recorrido actual de exposición condicionado a fallo: `CategoryEntryConcurrencyTest` pasa Sanctum por argv al worker con timeout Symfony Process de 40 s; su excepción puede incluir el comando y llegar a stdout del runner y a las colas de `record.py`. La auditoría no encontró filtración en las 112 colas examinadas, procedentes de ejecuciones correctas. | Prohibir propagación de argv, excepciones con secretos y colas a consola/derivados; control técnico pendiente de P-2 (C-3). |
-| Contraseñas de fixtures | Según la auditoría P-1, los dos hashes bcrypt distintos corresponden a ejecuciones distintas (uno por run, coste 04), con la contraseña por defecto pública de la factory cacheada en cada proceso. | Excluir contraseñas y hashes; ser fixture no los hace publicables. |
-| argv, SQL, parámetros, outcomes JSON y cuerpos HTTP | Copia íntegra acreditada; SQL interpolado, errores y parámetros pueden incluir identidad o secretos. F02 también puede imprimir outcome al fallar. | Lista permitida estructural, SQL normalizado y parámetros mínimos tipados. |
-| Campos de identidad | Factories Faker y creación de participantes trazadas en los fixtures revisados; incluye DNI y nacimientos con forma personal. | Excluir identidad; no certificar que todo archivo histórico o futuro carece de datos reales. |
-
-En las 158 líneas H2 de la suite H2-1a no se detectan los patrones sensibles
-contrastados. F15 ya elimina su argv, `trx_query`, `lock_data` y el sufijo
-outcome del diagnóstico normal; el error primario puede seguir mostrando el
-outcome. F16 conserva `H2-WORKER` con comando completo y stderr: en la muestra
-su payload sólo tiene IDs/estado/fecha de fixture. Ese patrón no es conforme
-para nuevos diagnósticos ni debe propagarse a W2–W6.
-
-**Clasificación P-1: MEDIUM heredado**, exposición local acreditada y
-reproducción adicional por extracción; impacto acotado por origen de fixtures,
-sin indicio encontrado de credenciales reales ni prueba de difusión externa.
-No se acredita ausencia global de secretos con una búsqueda de patrones.
-La vía Bearer por timeout ya existe; su materialización no se observó en la
-muestra auditada. Futuros harnesses o fallos pueden añadir otras exposiciones
-por argv, errores, payloads o sesiones sin cambiar el extractor.
-
-**C-1 — perímetro histórico ampliado (H-1 HIGH de la auditoría P-1).** La
-custodia incluye los cinco conjuntos anteriores a H-1/H2 y el material de
-traspaso D07–D10. Rutas relativas a `/home/robert/galotxas-e6-audit/`, todas
-las carpetas siguientes comprobadas accesibles en lectura:
-
-| Identificador / ubicación relativa | Archivos observados | Tipo conservado: originales y derivados | Integridad histórica comprobada |
-| --- | --- | --- | --- |
-| `E6-C1.2-B/` | 222 | Logs/streams, comandos, fuentes selladas, outcomes y pruebas FK/HTTP derivadas. | 220 entradas de `manifest.json` y su `manifest.sha256`, sin discrepancias. |
-| `E6-M1-final/` | 800 | Logs originales y fuentes; JSON decodificados en `focused-races/`, `full-races/`, `regression-races/`. | 798 entradas de `manifest.json` y su sello, sin discrepancias. |
-| `E6-C1.2-C/` | 43.888 | Streams con blobs E6, fuentes; derivados en `races/`, diagnósticos y resúmenes. | 43.886 entradas de `manifest.json` y su sello, sin discrepancias. |
-| `E6-C1.2-C-M1/` | 22.985 | Logs/blobs originales y fuentes; `races/`, diagnósticos de media y resúmenes derivados. | 22.983 entradas de `manifest.json` y su sello, sin discrepancias. |
-| `D07-D10-B1/` | 3.671 | Logs/blobs y fuentes B1/DP5/M1; `races-*`, resultados e informes derivados, incluidas las subcarpetas correctivas. | `SHA256SUMS` raíz, `DP5-correction/` y `M1-20261127/`: 1.260/1.135/1.267 entradas, sin discrepancias; no sumar como archivos únicos. |
-| `H-1-monotonic-clock/` | 1.504 | Logs originales/blobs y fuentes; 20 conjuntos `races-*`, índices y timings derivados. | 1.503 entradas de `SHA256SUMS`, sin discrepancias. |
-| `H-2-monotonic-clock/` sin `P-1/` | 4.318 | Logs/matrices, fuentes, blobs originales; `physical/`, informes y cualificaciones derivados. | `H2-0/`, `H2-1/`, `H2-1a/`: 103/1.960/2.244 entradas de `SHA256SUMS`, sin discrepancias. |
-| `galotxas_D07-D10_handoff_arquitectura_20261124/` | 6 | Dos informes de análisis/auditoría y metadatos de traspaso; no se presume que sean copias completas de los logs. | Dos entradas de `SHA256SUMS`, sin discrepancias; metadatos restantes inventariados por P-1C. |
-
-La auditoría estimó aproximadamente 71.600 archivos y 1,2 GB adicionales.
-P-1C cuenta 71.566 archivos en los cinco conjuntos: 970.581.794 bytes lógicos
-y 1.190.793.216 bytes de bloques asignados a archivos regulares. Son métricas
-distintas; no representan hechos únicos ni incluyen necesariamente todo el
-overhead de directorios. La estimación de auditoría sigue siendo aproximada.
-
-El ZIP `galotxas_D07-D10_handoff_arquitectura_20261124.zip` no está accesible
-en la ruta esperada de ese directorio base; sí existe su `:Zone.Identifier`.
-No se ha leído ni verificado contenido/hash del ZIP ni se infiere su borrado
-o la ausencia de copias externas. Forma parte del perímetro de custodia si se
-localiza; la limitación permanece abierta antes de acreditar custodia completa.
-
-Categorías potencialmente sensibles de los conjuntos de ejecución: bcrypt,
-`remember_token`, CSRF, cookies/sesiones, identidad sintética, payloads,
-argv, SQL/parámetros y outcomes; la auditoría acredita la misma emisión
-heredada en los cinco conjuntos. Las carpetas de traspaso y sus copias pueden
-contener referencias o extractos y quedan sujetas al mismo control, sin
-atribuir a cada archivo categorías no comprobadas. Los derivados históricos
-no conformes se custodian como **nivel 1**, junto con originales: no sanear,
-sobrescribir, eliminar ni redistribuir sin autorización; acceso por necesidad,
-revisión de retención y minimización obligatoria de toda nueva derivación.
-
-P-1 no había inventariado esos conjuntos archivo por archivo. P-1C aporta un
-inventario sellado de metadatos, SHA-256, tamaño y modo de los archivos locales
-accesibles y cotejo antes/después; no copia payloads. Distinguir este control
-actual de continuidad del cotejo con los sellos históricos de la tabla, que
-cubre sólo sus entradas declaradas. No acredita permisos efectivos adecuados,
-contenido del ZIP inaccesible ni custodia de todas las copias externas.
-
-### 31.3 Política de dos niveles
-
-**Nivel 1 — originales sellados.** Mantener íntegros logs, blobs, fuentes y
-manifiestos históricos, fuera de Git. No sanearlos, sobrescribirlos ni
-borrarlos. Acceso por necesidad de auditoría al custodio del proyecto y a
-revisores expresamente autorizados; no publicar, adjuntar ni reutilizar su
-contenido en informes públicos. Conservar hashes, procedencia, sellos de
-fuente, ejecución y relación con cada derivado. Un hash prueba integridad,
-no confidencialidad. El sellado lógico no acredita almacenamiento inmutable.
-
-La retención se vincula a la auditoría y a la cualificación local pendiente:
-revisar acceso y necesidad al cerrar P-1, cada ola y H-2/B4, registrando
-responsable, finalidad y siguiente revisión. No fijar una caducidad ficticia
-ni una purga automática: cualquier eliminación o traslado de originales
-requiere decisión expresa posterior del usuario y preservación de trazabilidad.
-
-**Nivel 2 — derivados y nuevos diagnósticos.** Excluir tokens de autenticación
-o sesión, CSRF, cookies,
-contraseñas y sus hashes; nunca registrar argv completo. No copiar payloads,
-resultados JSON, cuerpos, sesiones, headers ni streams completos por defecto.
-Aplicar lista de campos permitidos por tipo de registro, también a estructuras
-anidadas, JSON en strings y diagnósticos de fallo; una lista negra no basta.
-Conservar estado deportivo mínimo, conteos y relaciones de entidades necesarias
-para contrastar el resultado, con un digest de esa proyección versionada cuando
-proceda. No publicar hashes de campos sensibles ni del snapshot completo como
-sustituto de su eliminación; SHA-256 ordinario no garantiza anonimización.
-
-Conservar requester/blocker/observer y su correspondencia con el worker,
-conexiones/transacciones distintas, secuencia de sentencias y eventos,
-aislamiento, tabla/índice/modo, tiempos monotónicos y cadencias, estado físico
-y nivel transaccional, COMMIT/rollback/ACK/desconocido y códigos reales
-1205/1213. Minimizar SQL a operación, objetos y plantilla sin literales;
-retener sólo parámetros tipados imprescindibles para demostrar el lock o las
-relaciones. Si no se puede normalizar sin perder el predicado, bloquear el
-derivado y permitir contraste autorizado con el original; no inventar SQL.
-
-Etiquetar por separado **P0** (marker/discovery), **P1** (PROCESSLIST por
-conexión y doble observación cuando corresponda), **P2** (fila InnoDB),
-**P3** (MDL) y **P4** (error transaccional real/atomicidad). Un marker no
-acredita espera física; un timeout del harness no acredita 1205; un probe no
-acredita una carrera real. No elevar la categoría por sanear el registro.
-
-Si se necesitan seudónimos, asignar por ejecución y tipo un alias opaco
-estable mediante mapa privado o HMAC con clave aleatoria exclusiva de esa
-ejecución. Usar el mismo mapa para roles y referencias repetidas: el mismo
-connection ID debe resolver al mismo alias en requester/blocker/observer y
-worker. Separar dominios de conexiones, procesos, transacciones y entidades;
-conservar igualdad, desigualdad y enlaces, sin reordenar IDs cuando el orden
-sea parte de la prueba. Custodiar mapa/clave sólo en nivel 1, fuera del
-derivado; no compartir una clave entre ejecuciones ni presentar HMAC como
-anonimización absoluta. Credenciales, tokens de autenticación/sesión, CSRF,
-cookies y contraseñas se excluyen, no se seudonimizan.
-
-**C-2 — excepción probatoria para resúmenes competitivos.** `gmrs1` es un
-digest de estado y se distingue expresamente de las exclusiones anteriores,
-incluidos los hashes de contraseñas. Permitir su valor literal cuando la
-prueba necesite comparar el aportado antes de la carrera con el vigente bajo
-lock, dentro de un proceso o entre workers. Conservar el prefijo/formato,
-SHA-256 sin clave sobre el estado canónico y la correlación de cada valor con
-proceso, rol y momento; no recalcularlo sobre una proyección distinta ni
-redactarlo de forma que impida demostrar igualdad o desigualdad exacta.
-Un alias por run sólo es admisible si preserva esa relación de manera
-verificable y mantiene representación/algoritmo/procedencia documentados;
-no sustituye el literal cuando éste sea necesario para auditar la comparación.
-Otras huellas técnicas exigen valoración funcional específica de necesidad e
-información inferible. Esta excepción no autoriza publicar indiscriminadamente
-digests ni acredita anonimato o ausencia de información inferible.
-
-Los informes pueden incluir categorías, recuentos, rutas de campo, esquema,
-hashes de archivos y conclusiones con límites. No valores completos sensibles,
-extractos crudos, argv ni blobs comprimidos. Incluso un derivado se comparte
-sólo tras verificación y autorización de su destinatario/finalidad.
-
-### 31.4 Acceso observado y controles pendientes
-
-Todo el perímetro de C-1 está bajo `/home/robert/galotxas-e6-audit/`, con la
-limitación del ZIP indicada. En la muestra P-1 observada,
-home es 0750, directorios de evidencia 0755 y logs 0644, propietario/grupo
-1000/1000. Home limita el recorrido para otros usuarios; el grupo puede leer.
-No se ha verificado la composición del grupo, ACL efectivas, acceso root,
-montajes/copias Windows ni difusión histórica. No equivale a acceso exclusivo
-del custodio. P-1 no altera permisos históricos por estar fuera de allowlist.
-
-Antes de nuevas capturas, acreditar acceso restringido efectivo: directorio
-privado 0700/archivos 0600 o ACL equivalente, sin ruta de acceso más permisiva,
-y destinatarios autorizados. Resolver la protección de originales existentes
-mediante autorización separada si requiere cambiar permisos o ubicación.
-Los artefactos nuevos de P-1 se crean en 0700/0600. No se declara hecha una
-contención histórica ni una verificación de copias externas.
-
-La revisión de acceso/retención comprende **cada conjunto C-1**, originales
-y derivados históricos, y las copias de traspaso. P-1C observa carpetas de
-conjunto 0755, archivos 0644 y cinco cachés Pint H2 en 0666; los modos
-concretos están en su inventario, sin haberlos cambiado. La auditoría acredita
-pertenencia a grupos `docker`/`sudo` y `umask 0022`; señala `\\wsl$` como posible
-vía de acceso desde Windows con el mismo UID, sin comprobación directa de su
-habilitación o uso. No se afirma acceso habilitado, deshabilitado ni utilizado.
-0700/0600 no protege frente a procesos privilegiados o del propio UID.
-Ese residual y la identificación de custodio/finalidad/siguiente
-revisión son condiciones de custodia antes de W2, no mitigaciones implementadas.
-
-**C-3 — exposición Bearer por fallo actual.** La lectura estática confirma
-`CategoryEntryConcurrencyTest` → argv Sanctum → `Process(timeout: 40)` →
-`ProcessTimedOutException` con `getCommandLine()` → posible stdout de PHPUnit/
-runner → `record.py` imprime las últimas 16 líneas de cada stream en consola
-del agente. `ProcessFailedException` también incorpora comando y streams;
-no se presupone que se lance en toda salida no cero. **No observado:** la
-auditoría no encontró Bearer en las 112 colas examinadas, de runs correctos.
-**Riesgo:** una ejecución fallida futura puede materializar esta vía existente
-en logs y salidas derivadas, sin replicar el logger F16. **Control pendiente
-P-2:** impedir propagación de argv/secretos en excepciones, stderr y colas;
-cualquier material accidental sólo puede conservarse en nivel 1 restringido,
-nunca en consola ni en derivados. No se reproduce un timeout ni se recoge
-ningún token en P-1C. Corregir el paso del token por argv en origen requeriría
-otro bloque PHP autorizado; no se ha modificado ningún emisor ni Symfony.
-
-### 31.5 Extractores y corrección propuesta, no implementada
-
-`H-1-monotonic-clock/extract-final.py` escribe el objeto decodificado completo
-en `races-*`. Las dos copias `H2-1/extract-physical.py` y
-`H2-1a/extract-physical.py` son idénticas (SHA-256
-`e862bbae882d0a37ec1f54b6fe2f813da5a048a8edaf8d86d3e307884bcf0b44`):
-escriben todo el blob ancestral, copian registros H2 completos y preservan
-`command`/`stderr` en `workers.json`; no minimizan parámetros, payloads ni
-outcomes. Tampoco producen una proyección segura de los registros F02.
-`record.py` captura streams originales y vuelca sus últimas líneas a consola;
-graba argv de la invocación del host (distinto del argv de workers). No hay
-garantía de minimización ni de permisos privados por defecto.
-
-**Propuesta P-2, pendiente de autorización:** crear sucesores fuera de los
-paquetes históricos; no editar esas copias selladas ni sus derivados.
-
-| Archivo propuesto bajo `H-2-monotonic-clock/P-2/` | Cambio mínimo y prueba futura |
-| --- | --- |
-| `minimize-physical.py` | Leer formatos históricos; proyectar antes de escribir; parsear blobs y prefijos F02/H2 en memoria, incluidos JSON embebidos. Emitir esquema derivado v2 con versión de política, run/scenario, hash y localizador del original, campos permitidos, omisiones y categoría P0–P4. Aplicar rechazo del derivado completo y conservación de resultados según M-2; no descartar y continuar. |
-| `record-private.py` | Captura íntegra sólo al nivel 1 en destino nuevo privado, sin tail crudo a consola. Metadatos de invocación simbólicos permitidos y hashes de fuentes; no copiar argv arbitrario. No cambia runner ni streams originales. |
-| `test-minimization.py` | Casos sintéticos con secretos centinela en payload, argv, SQL interpolado/params, headers, sesiones, mensajes de error y JSON anidado/comprimido; asegurar cero escapes y rechazo cerrado de formatos desconocidos. |
-| `fixtures/` | Sólo fixtures sintéticos y centinelas reconocibles, sin derivarlos de secretos reales; requisito propuesto por la auditoría P-1, no creado en P-1C. |
-| `qualification.json`, `P-2-informe.md`, `SHA256SUMS`, subdirectorios nuevos `originals/` y `derived/` | Sellos antes/después; comparar lectura de logs existentes H-1/H2 y familias W2 sin repetir carreras. Probar permisos, ausencia de secretos, trazabilidad y conservación de hechos físicos/transaccionales. |
-
-Allowlist propuesta: exclusivamente esos archivos y salidas nuevas bajo P-2,
-y los cuatro documentos autorizados en P-1 para registrar resultado/gates.
-No incluye PHP, harnesses, Docker, runner ni herramientas/artefactos antiguos.
-Todo ello requiere autorización propia, incluidas las pruebas del extractor;
-P-1 no crea P-2 ni ejecuta sus pruebas.
-
-Compatibilidad: entrada histórica sin cambios; conservar nombres de colecciones
-útiles y summary/index cuando tengan la misma semántica. Marcar explícitamente
-v2, campos omitidos y consumidores adaptados; no prometer compatibilidad de
-consumidores que esperan snapshots/argv completos. Riesgo: una proyección
-excesiva puede ocultar orden SQL, víctima de deadlock, cascadas parciales o
-resultado de COMMIT. Validar igualdad de escenarios, categorías de prueba,
-522 casos/436 esperas ancestrales, 11 dobles PROCESSLIST, 21 observaciones/
-24 filas InnoDB en el piloto, enlaces por rol, 1205/1213 y outcomes donde
-existan. No exigir 1205/1213 al piloto donde no intervienen. Las familias W2
-requieren su propio cotejo, no heredar suficiencia de los conteos del piloto.
-
-**M-2 — condición pendiente de aceptación de P-2.** Cualquier registro
-desconocido, incompatible, malformado o error de parseo abortará **el derivado
-completo**, con salida no cero y sin publicar evidencia parcial como válida.
-Preparar sólo contenido minimizado en temporal privado 0700/0600 y publicar
-atómicamente tras validar todo; si falla, eliminar el temporal nuevo. Destino
-exclusivo (`O_EXCL` o equivalente), ninguna sobrescritura y contraprueba de
-segunda ejecución sobre el mismo destino sin alterarlo. No volcar registros,
-argv, excepciones con secretos ni variables locales: diagnóstico mínimo por
-tipo, prefijo, línea y hash del original, también en stderr.
-
-Transportar y cotejar el exit code original, resumen PHPUnit (tests,
-assertions, failures, errors, skipped), estado de ejecución y `phpunit_status`
-por escenario; conservar desconocido si falta información, nunca inferir PASS.
-El resultado del extractor no sustituye al de la prueba: una extracción válida
-de un run fallido debe seguir representándolo como fallido. Contabilizar por
-prefijo: líneas originales = registros proyectados + rechazados, con cero
-rechazados para aceptar; no silenciar fallos mediante minimización. Exigir
-centinelas de excepciones con argv/colas y equivalencia de comparaciones
-`gmrs1`, `classification.*`, commits, víctima/ganador, errno y P0–P4.
-
-**M-4 — inventario de herramientas pendiente de evaluación P-2.** Además de
-extractores/recorders, se comprueban las rutas reales de `finalize.py`,
-`review-privacy.py`, `evidence-final.py`, `monitor-final.py`,
-`historical-final.py` y `run-probes*.py` en
-[doc05](05-testing.md#inventario-m-4-para-evaluación-p-2).
-La lectura confirma escrituras sin comprobación de existencia en finalize y
-review-privacy; monitores actualizan logs/progreso y los drivers de probes
-pueden imprimir stderr íntegro al fallar. No se ha ejecutado ni modificado
-ninguna herramienta. P-2 determinará por consumidor qué necesita corrección,
-sustitución o sólo custodia/prohibición de reejecución; no se presume corregir
-todas. Sellar herramientas sucesoras y registrar intérprete/versión; la
-trazabilidad externa depende de manifiestos, sin versionado Git propio.
+P-1/P-1C adoptaron la política de privacidad tras comprobar que los harnesses
+ancestrales y directos podían emitir SQL y parámetros, sesiones, tokens,
+identidades sintéticas y estados completos. Algunos extractores reproducían
+esa salida en derivados o consola, incluso al fallar. Comprimir o codificar
+en base64 conserva la exposición. La muestra histórica tampoco acredita
+acceso exclusivo del custodio. El cierre documental no corrigió emisores ni
+extractores y P-2 quedó pendiente.
 
 ### 31.6 Gate W2 y riesgos residuales
 
-**W2 BLOQUEADO / NO-GO de ejecución.** Los extractores actuales incumplen
-nivel 2. Registrar la política no corrige ese comportamiento. Antes de W2:
+**W2 pendiente de habilitación técnica.** Incluye
+`AncestorRequestUnionLockTest`, `CategoryDestructiveWriterConcurrencyTest`,
+`CategoryProtectedDeletionConcurrencyTest`, `CompetitiveHistoryConcurrencyTest`
+y los workers `CategoryDeletionWorker` y `CategoryDestructiveRaceWorker`.
+La condición aplica también cuando una suite amplia incluye esas pruebas.
+Antes de ejecutarlas, acreditar P-2 o un equivalente proporcional:
 
-1. Autorizar, implementar y auditar P-2 o un bloque equivalente con allowlist
-   explícita; demostrar minimización y conservación de evidencia sin alterar
-   originales, cumplir M-2/M-4 y obtener **GO independiente**. Aprobar
-   compatibilidad de sus consumidores; grabador privado sin colas, permisos
-   explícitos y controles de excepciones/argv probados.
-2. Acreditar custodia/acceso y plan de revisión de todo el perímetro C-1,
-   incluidos derivados históricos y limitaciones/copias de traspaso. La emisión
-   heredada de fixtures sólo se admite como original de nivel 1 en capturas
-   autorizadas; no se acepta su copia íntegra a derivados o consola. Eliminar
-   esa emisión exigiría otro bloque expresamente autorizado para F02/H-1.
-3. Definir nuevos diagnósticos sin argv/payloads crudos, campos permitidos y
-   revisión de vías de fallo. W2 comprende F01/F02/F05/F07/F17/F18:
-   `AncestorRequestUnionLockTest`, `CategoryDestructiveWriterConcurrencyTest`,
-   `CategoryProtectedDeletionConcurrencyTest`, `CompetitiveHistoryConcurrencyTest`,
-   `CategoryDeletionWorker` y `CategoryDestructiveRaceWorker`. Sus consumidores
-   incluyen extracción física, revisión de P2/P4 y la futura cualificación B4.
-   Cotejar también 1452 en F05 donde interviene; tratar SQL crudo de PROCESSLIST
-   en la allowlist. No basta con heredar los conteos del piloto.
-4. Mantener las condiciones independientes de H2-1a: allowlist/autorización
-   por ola, matrices y runner en serie, SQL observacional nuevo aprobado por
-   ola; D-3 antes de inline, anclaje del listener antes de W4 y D12b/D12c en W5.
-   Tras revisión/aceptación, Git y el checkpoint limpio dependen del usuario.
-   P-1 tiene el cierre documental aceptado y C-4 cumplida; sólo falta el commit
-   local del usuario. Ni ese estado ni la auditoría P-1C autorizan W2.
+- Emisión mínima o captura privada de originales con acceso efectivo
+  restringido, temporales propios y ausencia de colas de logs crudos en
+  consola. Si se generan derivados, proyectar únicamente los campos
+  imprescindibles, evitar sobrescritura y fallar en cerrado ante formatos
+  desconocidos, errores de parseo o salidas parciales (M-2/M-4).
+- Mantener la capacidad de probar conexiones requester/blocker/observer, la
+  espera real de InnoDB, orden de transacciones y códigos SQL cuando correspondan,
+  rollback/COMMIT y el estado posterior. Conservar, cuando sea necesario,
+  la comparación exacta de precondiciones `gmrs1` sin exponer tokens de sesión,
+  identidades, argumentos o payloads. Distinguir carreras físicas de errores
+  inyectados. Controlar las esperas con reloj monotónico.
+- N1–N3 conservan su alcance abierto en otros caminos de diagnóstico y
+  sincronización. Corregir sólo los fallos que afecten a la cobertura
+  necesaria. H-1 ya corrigió el problema de plazos del harness ancestral.
+  Para B1, DP-5/M1 exige la causa original, el índice real, el rollback limpio
+  y el esquema esperado antes de presentar un 1062 como conflicto de pista.
+  La verificación anterior del formato del driver se limita a MariaDB
+  11.4.10 con mensajes en inglés.
 
-Permanecen riesgos de copias externas desconocidas, permisos históricos no
-endurecidos, secretos en fallos no muestreados, correlación de IDs/digests,
-deriva de esquemas y pérdida de prueba por redacción excesiva. N1, N2 y N3
-siguen OPEN; P-1 no los resuelve, no autoriza W2–W6/B2–B5 ni despliegues.
-Impacto coordinado: no cambia dominio/API/backend, frontend ni conocimiento
-canónico de `knowledge/`; sí cambia el procedimiento local de evidencia.
-Procedimiento operativo: [doc05](05-testing.md#p-1--custodia-y-generación-de-evidencias-derivadas).
-
+Los resultados previos quedan resumidos en
+[pruebas](05-testing.md#retiradas-estado-de-validación). La posibilidad de
+contrastar originales históricos depende de su disponibilidad. La garantía
+para nuevas pruebas se acredita con sus propios resultados y controles.
 
 ## 32. E6 D07–D10-B2 — Integración Copa estática / NOT VALIDATED
 
-**Estado tras SAN-3C.** B2 y E6 siguen **NOT_VALIDATED**. El perfil B2 del
-host se ha retirado. Su [custodia histórica](13-docker-environment-isolation.md#custodia-histórica-del-perfil-b2-del-host)
-conserva los resultados auxiliares con su alcance original. Permanecen
-vigentes D08–D10, la cobertura pendiente y los requisitos de aislamiento
-HIGH-1 y de evidencias W2/P-2 de §31.6.
-
-**B2-TEST-P2-DOC-CLOSE (2026-12-07): P2-C-REVIEW — GO STATIC.** Dictamen
-independiente de Claude aportado por el usuario; informe íntegro no localizado,
-sin SHA atribuido. **P2-A, P2-B, P2-C, N1 y N2 CLOSED estático; P2 preparado
-para checkpoint local NOT VALIDATED.** Fuente, inventario y observaciones no
-bloqueantes, con las limitaciones anteriores de custodia conservadas, en
-[doc13 §29 cierre P2](13-docker-environment-isolation.md#b2-test-p2-doc-close--go-static-para-checkpoint-local-not-validated).
-**41 sintéticos NOT_RUN; preflight operacional y PHPUnit/MariaDB NOT_RUN;
-HIGH-1 pendiente de cualificación operacional.** Código/pruebas intactos;
-solo cuatro documentos actualizados, mismos siete modificados e índice vacío.
-**GO para checkpoint local NOT VALIDATED; NO-GO operacional / LOCAL ONLY /
-NOT DEPLOYABLE.** No acredita aislamiento probado operacionalmente ni valida B2
-funcional. A0-R, W2/P-2 y B3–B5 mantienen sus restricciones; no se autorizan
-merge ni despliegues. Sin commit, checkpoint a cargo del usuario. Antecedentes
-siguientes históricos.
-
-**B2-TEST-P2-C (2026-12-07): corregida estáticamente, pendiente de auditoría
-diferencial limitada a P2-C.** Dictamen P2-FIX-REVIEW aportado: **GO STATIC;
-P2-A/P2-B/N1/N2 CLOSED estático**; informe íntegro no localizado. Se conserva
-el código observado y se permiten logs únicamente de IDs admitidos y
-revalidados, separando incertidumbre de aplicación de auxiliares pendientes,
-sin habilitar disposición/retirada ni perder clasificación original/79.
-Análisis de seguridad previo y cobertura en
-[doc13 §29 P2-C](13-docker-environment-isolation.md#b2-test-p2-c--evidencia-ante-terminación-anómala-sin-retirada).
-**41 sintéticos preparados, todos NOT_RUN**; preflight operacional y
-PHPUnit/MariaDB **NOT_RUN**. HIGH-1 sin cualificación; B2 funcional **NOT VALIDATED**.
-Runner, gate/guard/helper/Compose/Dockerfile y código deportivo/pruebas de Copa
-intactos respecto a la entrada; frontend y `knowledge/` sin impacto. Sin
-Composer/vendor, índice cambiado ni commits. **GO para revisión diferencial de
-P2-C; NO-GO operacional / LOCAL ONLY / NOT DEPLOYABLE**. Persisten A0-R, W2/P-2,
-B3–B5 y restricciones de ejecución, merge y despliegues. Antecedentes siguientes históricos.
-
-**B2-TEST-P2-FIX (2026-12-07): P2-A/P2-B corregidos estáticamente, pendientes
-de auditoría diferencial final.** P2-REVIEW de Claude según hallazgos aportados
-por el usuario, sin informe íntegro localizado: **N2 CLOSED estático; N1 PARTIAL
-hasta revisión de P2-B**. Rechazo conservador de todo exit host/app superior a
-128, sin retirada por recibo previo y sin nuevas consultas tras incertidumbre;
-P2-A discrimina los argumentos exactos de `finish`. Fuente y contrato en
-[doc13 §29 P2-FIX](13-docker-environment-isolation.md#b2-test-p2-fix--p2-a-y-p2-b-corregidos-pendientes-de-auditoría-diferencial).
-**40 sintéticos preparados, todos NOT_RUN**; preflight operacional y
-PHPUnit/MariaDB **NOT_RUN**. HIGH-1 sin cualificación operacional; B2 funcional
-**NOT VALIDATED**. Gate/guard/helper/Compose/Dockerfile y código deportivo y
-pruebas funcionales de Copa intactos; sin cambios en frontend o `knowledge/`.
-Sin provisionar vendor, sin commit ni modificación del índice. **GO para
-auditoría diferencial final; NO-GO operacional / LOCAL ONLY / NOT DEPLOYABLE.**
-Persisten A0-R, W2/P-2 y B3–B5 y las restricciones de ejecución, merge y
-despliegues. Los registros siguientes conservan el estado histórico del perfil.
-
-**B2-TEST-P2 (2026-12-07): N1/N2 del perfil B2 corregidos estáticamente;
-pendientes de auditoría diferencial de Claude.** El runner omite disposición y
-retirada para exits host 129/130/137/143 aun con recibo terminal, comunicando
-cleanup no cero. El diagnóstico protege write/flush de stderr sin perder
-`IntegrityUnknown`/79. Contrato y límites de señales en
-[doc13 §29 P2](13-docker-environment-isolation.md#b2-test-p2--n1-y-n2-corregidos-estáticamente).
-38 sintéticos preparados (cuatro nuevos), **todos NOT_RUN**, sobre copias y
-stubs, sin gate ni Docker reales. Preflight operacional y PHPUnit/MariaDB
-**NOT_RUN**; HIGH-1 sigue sin cualificación operacional. Sin cambios en código
-deportivo ni pruebas funcionales de Copa, frontend o `knowledge/`.
-Gate/guard/helper/Compose/Dockerfile intactos; sin provisionar vendor, sin
-commit ni modificación del índice. **GO para auditoría diferencial; NO-GO
-operacional / LOCAL ONLY / NOT DEPLOYABLE — NOT VALIDATED.** No habilita A0-R,
-W2/P-2, B3–B5, PHPUnit/MariaDB, merge ni despliegues. P2 sustituye los estados
-OPEN de N1/N2 del perfil B2 en los antecedentes siguientes; las incidencias
-homónimas de otros bloques conservan sus estados.
-
-**B2-TEST-P1-CHECKPOINT-DOC (2026-12-07): FIX2-REVIEW — GO STATIC para
-checkpoint local NOT VALIDATED.** **F1/F2/F3 y M2 CLOSED estático; N1/N2
-OPEN; NO-GO operacional**, según dictamen y hallazgos facilitados por el usuario.
-Registro, condiciones y hashes N3 íntegros en
-[doc13 §29 cierre documental](13-docker-environment-isolation.md#b2-test-p1-checkpoint-doc--go-static-para-checkpoint-local).
-N1 exige interrupción conservadora sin retirada automática para señales
-recibidas solo por Python; N2 protege la semántica de `IntegrityUnknown`
-frente al doble fallo de persistencia y stderr. Ambos deben corregirse antes
-de cualificación operacional, no necesariamente antes de sintéticos aislados
-y expresamente autorizados; no se cambia código ni se ejecutan pruebas aquí.
-**34 sintéticos NOT_RUN; preflight operacional NOT_RUN; PHPUnit y MariaDB
-NOT_RUN. HIGH-1 pendiente de cualificación operacional.** Persisten los bloqueos
-A0-R/HIGH-1, W2/P-2, B3–B5, PHPUnit/MariaDB, merge y despliegues. **NOT
-VALIDATED / LOCAL ONLY / NOT DEPLOYABLE**; no acredita validación funcional.
-
-**B2-TEST-P1-FIX2 (2026-12-07): F1/F2/F3 corregidos estáticamente.** Auditoría
-FIX-REVIEW, SHA y correcciones en
-[doc13 §29 FIX2](13-docker-environment-isolation.md#b2-test-p1-fix2--f1-f2-y-f3-corregidos-estáticamente).
-Propagación de incertidumbre y rechazo de recibos pendientes, con los límites
-N1/N2 registrados arriba. Negativos de entorno
-con categoría exacta y positivo de fixture. IDs de imágenes registrados antes
-y contrastados después de crear; Compose conserva referencias mutables y la
-quiescencia del daemon es precondición. **M2 CLOSED estático según FIX2-REVIEW**.
-34 sintéticos preparados **NOT_RUN**; preflight operacional y PHPUnit/MariaDB
-**NOT_RUN**. **GO STATIC para checkpoint local / NO-GO operacional / NOT
-VALIDATED / LOCAL ONLY / NOT DEPLOYABLE**. No cualifica el perfil ni lo declara
-listo para ejecutar; HIGH-1 sin cierre operacional, sin habilitar A0-R, W2/P-2
-o B3–B5. Código deportivo, gate y cuerpos ordinarios intactos.
-
-**B2-TEST-P1-FIX (2026-12-06): corrección estática del perfil.** Admisión
-local anterior al gate, mountpoint vacío, imágenes comprobadas antes de create,
-result/cleanup separados y plazo app específico. Sintéticos sobre copias y
-stubs, con guard real y retirada por IDs. Correspondencia completa en
-[doc13 §29](13-docker-environment-isolation.md#29-b2-test-p1-fix--admisión-resultado-y-retirada-separados).
-Informe íntegro P1-CODE-REVIEW leído y SHA facilitado verificado. No se toca
-código deportivo, gate ni recorrido ordinario. 31 sintéticos preparados,
-**NOT_RUN**. **GO para auditoría diferencial / NO-GO operacional / NOT VALIDATED
-/ LOCAL ONLY / NOT DEPLOYABLE**; no habilita W2/P-2, HIGH-1, A0-R ni B3–B5.
-
-**B2-TEST-P1 — continuación autorizada (2026-12-06).** Perfil cerrado preparado
-estáticamente tras ampliación específica a guard/helper, sin modificar gate
-ni el código deportivo. Par Compose fijo, preflights y dos modos limitados a
-cualificación sin PHPUnit o al primer método exacto; cleanup por IDs admitidos.
-Contrato y desviaciones en [doc13 §28](13-docker-environment-isolation.md#28-b2-test-p1--perfil-cerrado-implementado-estáticamente).
-Todos los sintéticos y operacionales **NOT_RUN**; vendor ausente. **GO para
-auditoría independiente del diff / NO-GO operacional / NOT VALIDATED / LOCAL
-ONLY / NOT DEPLOYABLE.** No habilita W2/P-2, HIGH-1, A0-R ni B3–B5.
-
-**Diagnóstico previo B2-TEST-P1, conservado como antecedente.** El perfil seguro
-de pruebas no se ha implementado: guard y cleanup no admiten el contexto
-base+override común requerido. Se detiene la integración sin alterar runner,
-gate, guard, cleanup ni pruebas deportivas. Compatibilidad de worktrees,
-vendor ausente, fuentes del perfil pendientes y condición de autorización
-específica en [doc13 §27](13-docker-environment-isolation.md#27-b2-test-p1--diagnóstico-estático-previo-bloqueado).
-No se crean preflights ni sintéticos; todas las ejecuciones permanecen
-**NOT_RUN**. Este diagnóstico no cambia el cierre estático de Copa ni
-desbloquea W2/P-2, A0-R/HIGH-1 o B3–B5. **LOCAL ONLY / NOT DEPLOYABLE.**
-
-**LOCAL ONLY / NOT DEPLOYABLE. IMPLEMENTACIÓN ESTÁTICA AUTORIZADA; NOT VALIDATED.**
-Baseline comprobado: `feature/withdrawals-e6-cup-b2 @
-f224ee8b69f9c47f2e9b00e7a780ddf028632c66`, árbol e índice inicialmente limpios.
-La autorización B2-IMPLEMENT conecta exclusivamente D08/D09/D10. No levanta
-W2/P-2, HIGH-1/A0-R ni los gates operacionales; no autoriza PHPUnit, MariaDB,
-Docker, Compose, gate, runner, reconcile, cleanup, Git de escritura o despliegue.
-Los registros anteriores de falta de autorización de B2 conservan su contexto
-histórico. Esta sección concreta el contrato B2 vigente y prevalece sobre las
-propuestas de conteo anteriores, sin modificar D07 ni las políticas pendientes.
+D08/D09/D10 están conectadas en el código local. Abarcan sólo Copa y conservan
+las reglas y precedencias existentes. La verificación funcional sigue
+pendiente en MariaDB aislada. El [plan de pruebas](05-testing.md#retiradas-estado-de-validación)
+parte del caso focal, con HIGH-1 y W2/P-2 o equivalente según la cobertura.
 
 ### 32.1 Fuentes y decisiones H1/H2
 
-Diseño original de Codex conservado íntegramente como texto UTF-8/LF, separado
-del informe de Claude, en el directorio privado persistente externo
-`/home/robert/galotxas-e6-design-20261206-B2-DESIGN-FIX/` (0700; copias 0600):
-
-| Fuente | Archivo y SHA-256 verificado |
-| --- | --- |
-| Diseño original, anterior a DESIGN-FIX | `B2-diseno-original-codex.txt`: `f3d5a75dfd14c1c6f8d1a446d7cc8f491f950572c6407856f3426bec6c1ee889` |
-| Auditoría B2-REVIEW de Claude, leída íntegramente | `galotxas_B2_auditoria_diseno_claude_20261206.md`: `557467854016ac47e0d8b9e08e036831b41b8af0a79d24487c1d1edfd9031518` |
-
-El original de Claude facilitado por el usuario bajo `galotxas-e6-audit/`
-coincide con ese hash; se conserva intacto y la copia es binaria. Los archivos
-de procedencia nuevos describen las representaciones/copias; no se modifican
-manifiestos ni evidencias históricas. La auditoría original no disponía del
-texto íntegro de Codex: no se le atribuye un cotejo que no realizó. Las
-condiciones de DESIGN-FIX y B2-IMPLEMENT son la autorización posterior aplicada.
+La revisión de diseño de Copa fue **GO WITH CONDITIONS**. H1 y H2 precisan la
+integración aprobada. El cotejo posterior confirmó que la copia de la
+auditoría correspondía al original. El diseño y la revisión son antecedentes
+estáticos.
 
 **H1 — Builder.** Se sustituye expresamente para B2 la propuesta de §29.6 de
 exigir `Round::delete() === true` y la captura posterior `ROW_COUNT()`.
@@ -5782,14 +5297,11 @@ completar y ejecutar la cobertura autorizada, incluidos esos pares y la matriz
 pendiente, una vez satisfechas las precondiciones operacionales y W2/P-2.
 No se presentan inyecciones como fallos físicos espontáneos ni fixtures SQL como writers c3.
 
-**NOT_RUN:** todo PHPUnit, HTTP integrado, preflight en ejecución, equivalencia
-Builder/modelo, conteos/FK/1062 reales, aislamiento, rollback/ACK, esperas
-InnoDB, 1205/1213, carreras y regresiones. W2 sigue obligatoria y bloqueada;
-las suites generales tampoco se ejecutan. La matriz B4 completa y los gates
-B5 no se dan por cubiertos por preparar estos casos. Solo se autorizan lint,
-Pint --test sin corrección y comprobaciones estáticas de diff/allowlist,
-compatibilidad PHP 8.2, contratos, locks y precedencia. Un PASS estático no
-constituye PASS funcional ni cierre operacional. **NOT VALIDATED.**
+**NOT_RUN:** PHPUnit, HTTP integrado, equivalencia Builder/modelo,
+conteos/FK/1062 reales, aislamiento, rollback/ACK, esperas InnoDB, 1205/1213,
+carreras y regresiones. La revisión de entonces sólo cubrió comprobaciones
+estáticas. Las carreras W2 requieren los controles de §31.6, incluso cuando
+se incluyen en suites generales.
 
 Regresión obligatoria sin cambios: AncestorDestructiveConcurrencyTest y su
 worker, CategoryDestructiveWriterConcurrencyTest y su worker (W2),
@@ -5798,12 +5310,9 @@ AdminCategoryOfficialResultTest, MatchParticipantConcurrencyTest,
 CompetitionWriterActions, B1 y las suites Liga/E6. No se elimina ninguna
 aserción para ocultar el endurecimiento transaccional.
 
-Para cierre integrado se requiere autorización de ejecución con MariaDB
-realmente aislada y captura conforme a §31, foco B2/B1 y regresiones, W2 tras
-sus gates, matriz de concurrencia pendiente y auditoría independiente. Este
-bloque solo entrega código para auditoría estática; no crea commit ni modifica
-el índice. **LOCAL ONLY / NOT DEPLOYABLE.**
-
+El cierre integrado requiere MariaDB aislada, el foco de Copa y las regresiones
+que comprueben B1, W2 y las carreras que faltan. La auditoría global se reserva
+para el final de la implementación y la validación local.
 
 ### 32.5 Resultado estático del bloque
 
@@ -5816,8 +5325,7 @@ por requerir seek; no constituye un resultado de estilo ni de pruebas.
 `git diff --check`, UTF-8/LF, ausencia de espacios finales y allowlist de
 15 archivos: **PASS**. Índice sin cambios preparados; HEAD y rama esperados.
 Los 37 archivos de modelos, generador/controlador Liga y concern compartido
-coinciden byte a byte con HEAD. Los hashes de ambos informes archivados
-coinciden con §32.1; no se modificaron sus originales.
+coinciden byte a byte con HEAD. En aquel bloque se verificaron los hashes de los dos informes de diseño.
 
 Al entregar B2-IMPLEMENT el código quedó disponible para auditoría independiente
 estática, todavía no realizada en ese momento. La revisión posterior y su
@@ -5829,12 +5337,9 @@ y el bloque **NOT VALIDATED / LOCAL ONLY / NOT DEPLOYABLE**.
 
 **2026-12-06. LOCAL ONLY / NOT DEPLOYABLE — NOT VALIDATED.** Auditoría estática
 independiente de Claude: **GO WITH CONDITIONS**, sin defectos de código
-bloqueantes conocidos. Informe leído íntegramente y conservado sin cambios:
-`/home/robert/galotxas-e6-b2-code-review-20261206/galotxas_B2_code_review_claude_20261206.md`.
-SHA-256 verificado contra el facilitado por el usuario:
-`987c823000de80b7d9724acb9dd5261bc57f6ae8336018aae69f7cc539ca7156`.
-No se le atribuye validación funcional, nueva ejecución Pint ni auditoría de
-estas correcciones documentales posteriores.
+bloqueantes conocidos. Informe leído íntegramente en su momento y SHA-256 cotejado
+(`987c823000de80b7d9724acb9dd5261bc57f6ae8336018aae69f7cc539ca7156`).
+Dictamen limitado al código y documentos revisados.
 
 Baseline de DOC-FIX: `feature/withdrawals-e6-cup-b2 @
 f224ee8b69f9c47f2e9b00e7a780ddf028632c66`, con los 12 archivos modificados y
@@ -5846,19 +5351,11 @@ tres nuevos de B2-IMPLEMENT, sin cambios preparados. El lote auditado comprende
 | B2CR-M1 MEDIUM | RESUELTA DOCUMENTALMENTE: ampliación expresa a docs/CURRENT_STATE.md, docs/13-docker-environment-isolation.md y docs/06-roadmap.md, además de este doc39. Los tres apuntan a §32 y distinguen la implementación estática D07–D10/B2 Copa de la ejecución bloqueada y de B3–B5 no desbloqueados. Se conservan las advertencias históricas con su alcance temporal. |
 | B2CR-L1 LOW | RESUELTA DOCUMENTALMENTE: §32.4 enumera los pares preparados y registra D08↔D10 y D10↔D10 sobre una misma Copa pendientes de preparar. No se crean tests ni se declara cerrada la cobertura. Todo NOT_RUN; el cierre operacional requiere completar y ejecutar la cobertura autorizada. |
 
-D08/D09/D10 ya están conectados en esta rama a código **NOT VALIDATED**.
-Pendiente de checkpoint local; el commit corresponde exclusivamente al usuario.
-El dictamen para ese checkpoint estático es **GO**, con etiqueta explícita
-NOT VALIDATED / LOCAL ONLY / NOT DEPLOYABLE. No es un checkpoint de traspaso
-limpio hasta que el usuario haga el commit y el árbol completo quede limpio,
-sin preparados, sin cambios sin preparar ni archivos sin seguimiento.
-
-D07–D10/B3–B5 y demás bloques posteriores conservan sus estados canónicos;
-este trabajo no los implementa ni autoriza y no cambia otros bloques llamados B2.
-A0-R/HIGH-1 y W2/P-2 mantienen sus restricciones. El PASS limitado de
-exclusion/docker no cualifica el runner ni autoriza PHPUnit o MariaDB; W2 no
-se ejecuta indirectamente mediante suites generales. Todas las pruebas,
-regresiones y cualificaciones operacionales permanecen **NOT_RUN**.
+D08/D09/D10 tienen ejecución, regresiones y cualificación operacional
+**NOT_RUN**. El **GO** histórico fue para un checkpoint estático. El árbol de
+partida comunicado posteriormente por el usuario incluye la implementación.
+Las garantías de aislamiento y privacidad se comprueban según el
+[procedimiento vigente](13-docker-environment-isolation.md#recuperación-del-entorno-local).
 
 Observaciones no bloqueantes de Claude conservadas **pendientes**, sin corrección
 de código ni ampliación de tests en DOC-FIX:

@@ -874,188 +874,75 @@ G4 no añade restricciones de esquema ni cambios en modelos, writer, API o
 frontend; la tolerancia legacy sigue presente en código. Evidencia de G3,
 pruebas locales y ejecuciones de G4 en ambos entornos: `05-testing.md`.
 
-#### G0.3-B2.c — Procedencia y evidencia: esquema local c2
+#### Retiradas de jugadores (G0)
 
-**Reorientación de la validación de Copa tras SAN-3C.** B2 y E6 continúan
-**NOT_VALIDATED**. El perfil B2 del host queda retirado y su itinerario de
-aislamiento se conserva en la
-[custodia histórica](13-docker-environment-isolation.md#custodia-histórica-del-perfil-b2-del-host).
-La estrategia operacional sigue pendiente de acreditar un aislamiento
-proporcionado. Se prioriza evaluar el entorno local y la VM queda aplazada
-como alternativa. El objetivo sigue siendo completar G0.3, G0.4 y G0.5.
+Objetivo: registrar la retirada de un jugador o pareja con trazabilidad y
+preservar la historia en calendarios, resultados y rankings. El contrato de
+[dominio](01-domain.md#retirada-competitiva-de-participantes-persistencia-g02a)
+aplica en backend. La [evidencia local](05-testing.md#retiradas-estado-de-validación)
+corresponde a los estados de código ensayados.
 
-**Actualización D07–D10/B2 — Copa (2026-12-06):** implementación estática
-realizada; auditoría independiente **GO WITH CONDITIONS**, sin defectos de
-código bloqueantes conocidos. Correcciones documentales B2CR-M1/L1 en
-[doc39 §32](39-competitive-history-deletion-guards.md#32-e6-d07d10-b2--integración-copa-estática--not-validated), §32.6. **NOT VALIDATED / LOCAL ONLY / NOT DEPLOYABLE**;
-pruebas operacionales **NOT_RUN**, pendiente de checkpoint local del usuario.
-D08↔D10 y D10↔D10 sobre una misma Copa siguen pendientes de preparación.
-D07–D10/B3–B5 y otros bloques posteriores no se implementan ni autorizan por
-este cierre. No cambia el significado de B2.c ni de otros bloques G0.3.
-A0-R/HIGH-1 y W2/P-2 mantienen sus restricciones: `exclusion/docker` no
-cualifica el runner ni autoriza PHPUnit/MariaDB o regresiones W2 indirectas
-mediante suites generales. Los registros fechados siguientes son antecedentes.
+| Bloque | Implementación y validación | Pendiente o dependencia |
+| --- | --- | --- |
+| G0.1 — Protección del histórico | Cerrado localmente. Blade/API de borrado de participantes conservan partidos, autoría y evidencia oficial, incluidos snapshots reabiertos. Hay cobertura de concurrencia y rechazo atómico. | Reutilizar las guardas. E6 cubre las cascadas y regeneraciones en servicios distintos. |
+| G0.2a — Persistencia | Cerrada localmente. Estado de entrada y tablas de retirada y evidencia previa, unicidad, CHECK/FK y preflight de migración. El servicio verifica la correspondencia estado/evidencia entre tablas. | Aplicar migraciones con pre/postflight en G0.5. |
+| G0.2b — Motor | Cerrado localmente. Preview de solo lectura y confirmación transaccional con huella, administrador, motivo, confirmación íntegra, verificación especial y reintento idempotente. Individual por entrada y dobles por pareja íntegra. Conserva partidos genuinos y documenta cada cancelación o anulación legacy explícita. | Integrar el servicio en G0.4. Resolver solicitudes pendientes y reportes huérfanos con evidencia y sin fabricar resultados. |
+| G0.2c — Escritores | Guardas locales de inscripciones, equipos, partidos, resultados, reportes, reprogramación y generación. El cierre M2/N1 registró 2.585 pruebas y 23.012 aserciones satisfactorias. Stage 2 añadió revisiones de los partidos modificados por la retirada. | Conservar el orden de locks y la frontera transaccional. Verificar los recorridos al integrar y ampliar únicamente ante una brecha concreta. |
+| G0.3-B1 — Rankings | Cobertura local de categoría/campeonato: excluir la entrada retirada y el partido completo de ambos rivales. Temporada/general mantienen los resultados genuinos y sus pesos. | Verificar conjuntamente API y presentación en G0.4/G0.5. |
+| G0.3-B2.a–b — Oficialización de Liga | Bloqueo v1 ante evidencia de retirada y clasificador interno de solo lectura. Pruebas sobre digest v1, integridad, clasificación y concurrencia. | Conservar el bloqueo hasta validar v2. El clasificador aún carece de cargador operacional. |
+| G0.3-B2.c1–c2b — Procedencia y revisiones | Diseño c1, esquema vacío c2, tabla de revisiones c2b etapa 1 y writers etapa 2 con validación local histórica. Revisión append-only, precondición administrativa y conservación de autoría para cambios sólo de horario. | Acreditar compatibilidad en el despliegue. Llevar a c3–c6 sólo la procedencia y evidencia que exige el contrato aprobado. |
+| G0.3-B2.c3–c6 y B3 — Liga v2 | Pendientes los writers de genesis/manifest/observación y preview v3, cargador con locks, persistencia oficial v2, reconstrucción/compatibilidad y activación verificable. | Resolver las decisiones E1–E5 que afecten al alcance. DM-2 aprobado, implementado y verificado precede a activar writers de manifests. Conservar v1 byte a byte. |
+| G0.3-B4 — Copa con retiradas | Generación de semifinales y finales mantiene el veto de retirada. D09 permite eliminar Copa intacta si el conjunto afectado es eliminable. Las guardas E6 de D08–D10 están en código. | Definir y validar la política deportiva de Copa con retiradas. Mientras tanto se conserva el rechazo vigente, incluida la prohibición de confirmar retirada si ya hay rondas de Copa. |
+| G0.3-E6 — Operaciones destructivas | D01–D06 integradas con evidencia local histórica. D07 conserva seguridad previa y le falta E6/DP-1. D08–D10 implementadas, revisión estática con condiciones, pruebas NOT_RUN. | Validar Copa y completar D07 y sus carreras. [Estado individual D01–D10](39-competitive-history-deletion-guards.md#estado-por-operación). |
+| G0.4 — Administración y frontend | Pendiente. Hay servicio interno y guards, con Blade como superficie de gestión y React como consumidor de estados públicos/privados. | Autorización de administrador activo, preview/confirmación, avisos y resolución auditada de bloqueos, adopción legacy cuando se apruebe, proyecciones API y presentación. |
+| G0.5 — Validación y puesta en funcionamiento | Pendiente. Las ejecuciones por bloque sirven como regresión histórica. | Recorrido integrado local, auditoría global, luego integración y aceptación controlada en staging y producción. Regularizar casos reales por el flujo aprobado. |
 
-**Gate local P-1, 2026-11-29:** política de privacidad de evidencias adoptada
-tras H2-1a, sobre `bf0a9ec0f8f4ce57b07e4991d5e1a710d563f4b0`.
-**P-1C auditado:** C-1/C-2/C-3 resueltos documentalmente; GO WITH CONDITIONS
-para commit local P-1 y C-4 cumplida. Cierre documental aceptado; pendiente
-exclusivamente del commit local del usuario (referencia y SHA en doc39 §31.1).
-**W2 BLOQUEADO**: falta autorizar, corregir y cualificar captura/extracción
-conforme a [doc39 §31](39-competitive-history-deletion-guards.md#31-p-1--privacidad-de-evidencias-y-control-previo-a-w2)
-y acreditar custodia/acceso de todo el perímetro histórico; procedimiento en doc05.
-**P-2 es el siguiente gate técnico**, no iniciado ni autorizado: incluye
-M-2/M-4 y requiere validación y GO independiente antes de W2.
-N1, N2 y N3 siguen OPEN;
-W2–W6 y D07–D10/B3–B5 no se autorizan. D07–D10/B2 solo dispone de la
-implementación estática posterior de [doc39 §32](39-competitive-history-deletion-guards.md#32-e6-d07d10-b2--integración-copa-estática--not-validated), con ejecución bloqueada.
-**LOCAL ONLY / NOT DEPLOYABLE.**
-Los registros B1/H-1 siguientes conservan su contexto histórico.
+Las decisiones E1–E6 están identificadas en el
+[contrato de procedencia](36-league-provenance-and-official-evidence.md#e1e5-pendientes-e6-approved).
+E6 incluye la contención temporal aprobada de D01–D06. La política final
+DE-1/DR-1/DE-2 y el lifecycle DM-2 requieren sus decisiones propias.
+La protección de revisiones ya escritas sigue vigente aunque E3 esté abierto.
 
-**Actualización B1 local, 2026-11-26:** sobre
-`develop @ f72f43753c5b60531adb3a3595c99d5d53f775bd`, implementados los seis
-archivos permitidos de prerrequisitos Eloquent, excepción/adaptador y pruebas
-con soporte PDO, **sin conexión operacional**. El foco conservador inicial
-registró 112 tests / 404 aserciones PASS; resultados posteriores DP-5/M1 y
-fallos de sincronización de las suites completas, en doc05. El bloqueo DP-5 (pérdida de acreditación del
-índice al traducir 1062) se corrigió el 2026-11-27 con autorización expresa
-que amplía la allowlist a VenueOccupancyService y
-VenueOccupancyConflictException (doc39 §30.7); no se cambió el núcleo E6. Regresión y suite oficial: registro de B1 en doc05.
-Auditoría independiente B1: **GO WITH CONDITIONS para commit LOCAL**, con M1
-aplicado (regex y contraprueba física; comprobación diferencial final pendiente).
-M2 mantiene la dependencia de formato/idioma, verificada sólo para MariaDB
-11.4.10 e inglés. M3 sigue siendo incidencia abierta de fiabilidad del harness:
-corrección separada obligatoria antes de cualificación B4; no se demuestra su
-causa ni se equiparan 16 datasets a 16 repeticiones del caso fallido. Los LOW
-no se cierran por documentación; registro canónico en doc39 §30.8.
-En aquel cierre B1, B2–B5 conservaban autorización separada y no se conectó
-Copa/Liga ni se implementó DP-1. La implementación estática posterior de
-D07–D10/B2 Copa está en [doc39 §32](39-competitive-history-deletion-guards.md#32-e6-d07d10-b2--integración-copa-estática--not-validated); no habilita ejecución ni B3–B5. A-H1 **OPEN / PENDING de
-implementación B3**. Detalle, límites y garantías de reauditoría Laravel:
-[doc39 §30](39-competitive-history-deletion-guards.md#30-e6-d07d10-b1--prerrequisitos-y-respuestas-sin-conexión-operacional).
-El inventario B0 siguiente conserva su estado histórico, anterior a esta
-autorización y ejecución B1. **LOCAL ONLY / NOT DEPLOYABLE.**
+##### Orden de continuación
 
-**Actualización local E6 D07–D10-B0, 2026-11-24:** baseline
-`develop @ 596a5aa2e49314206d62343352ae5cd288bac3a0`; C1.2-B y C1.2-C + M1
-commiteados, D01–D06 integrados localmente. Los estados de entrega anteriores
-citados más abajo conservan su contexto histórico. El contrato documental
-de calendario está en
-[doc39 §29](39-competitive-history-deletion-guards.md#29-e6-d07-d10-b0--contrato-documental-y-decisiones-ratificadas).
-**DP-1…DP-8 APROBADAS PARA IMPLEMENTACIÓN LOCAL (2026-11-24), sin implementar;
-A-H1 OPEN. LOCAL ONLY / NOT DEPLOYABLE.**
-
-| Subbloque D07–D10 | Alcance propuesto / estado |
-| --- | --- |
-| B0 | Consolidación documental de análisis/auditoría, matriz, decisiones, pruebas y allowlists. Sin implementación ni tests/SQL. Decisiones DP-1…DP-8 ratificadas por el usuario; listo para commit documental local. |
-| B1 | Estado histórico B0: prerrequisitos específicos, excepciones y adaptador Blade no conectado; pendiente entonces de autorización separada. Estado vigente: implementado localmente, auditoría GO WITH CONDITIONS y M1 aplicado; comprobación diferencial final pendiente (§30.8). Sin cambios de generadores/controladores/concern. |
-| D07–D10/B2 — Copa | Implementación estática D08/D09/D10 realizada; auditoría independiente GO WITH CONDITIONS, sin defectos de código bloqueantes conocidos. NOT VALIDATED / LOCAL ONLY / NOT DEPLOYABLE, pruebas NOT_RUN y checkpoint local pendiente. Contrato vigente: [doc39 §32](39-competitive-history-deletion-guards.md#32-e6-d07d10-b2--integración-copa-estática--not-validated), §32.6. No desbloquea ejecución ni B3–B5. |
-| B3 — Liga | D07 por campeonato, gate temporal sobre preparatory.geneses incluso para generación inicial, sin cambiar núcleo E6. Requiere decisiones/allowlist y autorización propia. |
-| B4 — cualificación | Carreras cruzadas, ancestros, writers, pistas y 1213/1205 reales con harness C1.2-C; no extrapolar fixtures sintéticos a c3. |
-| B5 — cierre local | Regresión oficial 256M, integridad y auditoría diferencial; ningún despliegue implícito. |
-
-Esta numeración B0–B5 es interna a D07–D10: no renombra c2/c2b/c3 ni los
-B3/B4 funcionales de G0.3. Copa y Liga no se mezclan con c3. Los rechazos
-actuales de estados/requests se mantienen sin extender N-1 A de D01–D06;
-DE-2 no aplica a calendarios. DP-1 no hace permanentemente indeleble una
-genesis ni cambia P1/P2 de contenedores. E3 y las políticas finales
-DE-1/DR-1/DE-2/DM-1/DM-2/DM-3 siguen PENDING. DM-2 conserva su HARD
-PREREQUISITE: lifecycle autorizado, implementado y verificado antes de
-activar writers c3. Remotos mantienen sus gates independientes de c2/c2b.
-Inventario de hallazgos A-H1/A-M0…A-M6/A-L1…A-L5 y condiciones: doc39 §29.
-
-B2.c1 fue revisado independientemente y commiteado en `a2af5d9`. Contrato:
-[36-league-provenance-and-official-evidence.md](36-league-provenance-and-official-evidence.md):
-genesis, manifests, observaciones de retirada, revisiones append-only y fuente
-oficial v2 con participantes relacionales. Preserva v1 byte por byte y separa
-adopción legacy del calendario original no demostrado. **E6 APPROVED** por
-ADR-063 el 2026-11-14, pendiente de implementación. E1–E5 permanecen pendientes
-de aprobación explícita de producto. **P1/P2 APPROVED** por el registro posterior
-E6-A en `07-decisions.md`; su diseño corregido está en documento 39 y permanece
-PROPOSED / NOT IMPLEMENTED. **B2.c2 autorizado e
-implementado sólo localmente**, sin writers ni despliegues; evidencia en documento 36.
-
-**C2b Stage 2, alcance local vigente y remediación de auditoría:** writers
-transaccionales y D1/D2 están implementados localmente. La remediación corrige
-presentación de errores, exposición de SQL, memoria del runner y respuestas GET
-ante cadenas dañadas. **Los nuevos guards E6 de borrado/regeneración siguen
-PENDING y fuera de Stage 2**, por decisión expresa del usuario: por ahora la FK
-protege un partido revisado devuelto a scheduled y el controlador devuelve un
-fallo técnico genérico con rollback íntegro. El rechazo preventivo de dominio
-E6 se reserva a una etapa futura autorizada, sin P1/P2 ni c3 implícitos.
-Contrato, impacto interino y evidencia: `38-result-revision-writers.md` y
-`05-testing.md`. Esta entrega no cierra la conformidad operacional E6.
-
-Secuencia única de implementación, sin autorización implícita:
-
-| Bloque | Alcance |
-| --- | --- |
-| B2.c1 | Arquitectura y contrato de producto. |
-| B2.c2 | Sólo esquema vacío de procedencia; sin guards operacionales ni writers. |
-| B2.c2b | Implementar guards administrativos E6 de historia legacy y revisiones, además del writer de revisiones y protección de regeneración. Núcleo legacy independiente de aprobar E3, que sigue pendiente. |
-| B2.c3 | Writers de genesis, generación, observaciones y preview v3; extender protección E6 y pruebas de concurrencia para manifests/observaciones operacionales. Activación de manifests bloqueada hasta DM-2 aprobado, implementado y verificado. |
-| B2.c4 | Loader de snapshot bloqueado, validación de procedencia e integración del clasificador. |
-| B2.c5 | Esquema oficial v2, payload canónico y participantes; integrar su evidencia en la protección histórica de borrados existente. |
-| B2.c6 | Reconstrucción histórica, integridad del agregado y verificación de compatibilidad. |
-| B3 | Oficialización operacional de Liga compatible con retiradas. |
-| B4 | Política de Copa. |
-| G0.4 | Activación administrativa de retirada y adopción legacy auditada. |
-
-E6 satisface sólo la decisión de producto previa a c2. ADR-063 sustituye
-expresamente la consecuencia de borrado de ADR-062; no reescribe el pasado ni
-cambia sus demás reglas deportivas. Genesis sola no protege; cualquier manifest
-y la historia real, incluso legacy sin procedencia, bloquean categoría y
-ancestros atómicamente, sin limpieza de media. El código aún conserva sus
-cascadas anteriores. La regeneración segura conserva procedencia; Copa comprueba
-los fixtures afectados; actores conservan atribución sin retención innecesaria
-de cuentas. No se autoriza purga excepcional ni anulación administrativa.
-
-Antes de implementar guards, validar el diseño de los permisos P1/P2 ya aprobados
-para inscripciones/entradas preparatorias y fixtures sin uso, y el catálogo de
-evidencia protegida. No equiparar inscripción e historia jugada,
-ni ausencia de manifests y ausencia histórica. Todos los puntos operacionales,
-incluidos Blade/API de categoría/campeonato/temporada, deben cumplir E6.
-
-**Actualización E6-A:** P1/P2 ya están aprobadas para configuración y fixtures
-sin evidencia protegida; la matriz del documento 39 concreta el alcance. DE-1,
-DR-1 (solicitudes submitted), DE-2 y DM-3 siguen pendientes. E6-B puede avanzar
-independientemente con el evaluador triestado, sin decidir la respuesta a
-DEFER_PRODUCT. **E6-A N-1: opción A APPROVED** por el usuario: rechazo temporal
-controlado de DE-1/DR-1/DE-2, sin borrar ni modificar registros, HTTP 409 en JSON
-administrativo y error visible Blade. No es clasificación protegida permanente.
-**E6-C1 no puede activar D01–D06 hasta implementar y verificar ese contrato**;
-implementación/pruebas pendientes y no autorizadas por esta aprobación documental.
-DEFER_PRODUCT no es HTTP ni permiso de borrar; detalles y T51 en documento 39.
-**Activar writers de manifests c3 tiene HARD PREREQUISITE DM-2:** lifecycle no
-destructivo aprobado expresamente, implementado y verificado bajo autorización
-propia. DM-2 final no está aprobado ni implementado; no se pospone su resolución
-para después de producir manifests operacionales. Las revisiones sólo de estado
-siguen protegidas; no se relajan FK ni append-only para satisfacer P2. E6-A es
-sólo documentación; E6-B recibió autorización separada para el núcleo interno
-de doc39 §16. C1/C2/D/E requieren autorización de implementación futura.
-Hay una brecha temporal con el código desplegado: producción no será descrita
-como conforme con E6 hasta implementar y verificar la protección exigida por
-toda evidencia que realmente se escriba. La aprobación documental no la cierra.
-
-**E6-B local, baseline `409eb22`:** núcleo compartido de transacción raíz RC,
-lector bloqueado y evaluador triestado implementados, sin conexión operacional.
-Verificación/auditoría de implementación en doc39 §16 y `05-testing.md`.
-No cambia borrados ni regeneración existentes. C1 integrará la opción A aprobada
-y T51 bajo autorización propia; C2 integrará preflight en generadores, D/E
-cerrarán concurrencia/regresión operacional. No se declaran implementados ni
-se activa E6, c3 o remotos por este núcleo.
-
-**B2.c2 local:** DDL revisado, ejecución PDO sin replay, journal configurable,
-harness histórico y matriz MariaDB 11.4; verificación en `05-testing.md`.
-El cierre de c1 y la autorización local de c2 están acreditados. La aceptación
-independiente de esta implementación y cualquier fase posterior conservan sus
-gates. C2 no contiene guards, revisiones ni tablas
-oficiales v2. C5 requiere formato/decisiones relevantes aprobados
-antes de su persistencia. C1/E6 no aprueban DDL final. B3 mantiene validación
-independiente antes de revisar el guard B2.a; B5 conserva el cierre integrado.
-C1 no activa retiradas ni reordena 5.7-G/G5.
-Validación documental y criterios futuros: `05-testing.md`, G0.3-B2.c1 y E6;
-aceptación exacta de c2: `36-league-provenance-and-official-evidence.md`.
+1. **Recuperar pruebas locales y validar Copa.** Comprobar el entorno habitual
+   con [HIGH-1](13-docker-environment-isolation.md#recuperación-del-entorno-local),
+   incluido el vendor efectivo frente a `composer.lock`. Ejecutar el caso de
+   recuento físico de Copa. Si pasa, ampliar a los casos escritos de D08–D10
+   y completar D08↔D10 y D10↔D10 sobre una misma Copa. Acreditar W2/P-2 o
+   equivalente para las carreras que lo necesitan, también si se incluyen en
+   una regresión general. Reservar la VM para un bloqueo concreto de aislamiento.
+2. **Completar integración competitiva.** Integrar D07 bajo raíz de campeonato,
+   con el gate temporal DP-1/A-H1 y las pruebas de rollback y concurrencia.
+   Resolver las decisiones de Liga v2, procedencia, adopción e identidad que
+   afectan a la activación y la política de Copa. Encadenar c3–c6 y la
+   oficialización con sus dependencias de integridad. Mantener el rechazo v1
+   hasta la validación de su sustituto.
+3. **Entregar el flujo de aplicación.** Preparar Blade y su autorización
+   usando el motor existente. Incluir la resolución auditada de incidencias,
+   la presentación de identidad y estados con los Resources correspondientes
+   y las vistas React. La activación queda condicionada a la integración
+   competitiva y a la validación integral.
+4. **Cerrar localmente y preparar la operación.** Probar altas, retirada
+   individual/dobles, evidencias, historial, rankings, Copa/Liga, revisión,
+   oficialización, concurrencia, rechazos y recorridos de interfaz. Ejecutar
+   la regresión oficial. Realizar una auditoría global con el modelo más
+   potente disponible. El usuario y ChatGPT gestionan la integración posterior.
+5. **Aceptar y regularizar por entorno.** Ensayar las migraciones, permisos,
+   historial y rollback operativo en staging antes del rollout autorizado.
+   Las migraciones c2 y c2b bloquean hoy staging y producción por código.
+   Resolver su procedimiento remoto y sus controles de identidad, journal,
+   DDL y recuperación antes de migrar. Mantener backup verificado,
+   pre/postflight, secuencia compatible con migraciones forward-only y
+   control de writers donde el cambio lo requiera.
+   Una restauración de producción se usa en un entorno separado con controles
+   de acceso y destino propio. PHPUnit sólo recibe datos sintéticos en una
+   MariaDB desechable. En producción, identificar casos reales por alcance
+   con revisión administrativa, preservar resultados genuinos y confirmar
+   individualmente mediante el flujo trazable. Los 10-0 artificiales exigen
+   identificación expresa y los casos ambiguos quedan para resolución
+   administrativa. Verificar evidencias, calendarios y rankings después de
+   cada regularización.
 
 #### 5.7-F — Contrato implementado y cierre productivo
 
