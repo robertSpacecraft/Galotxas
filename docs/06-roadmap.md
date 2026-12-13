@@ -876,6 +876,14 @@ pruebas locales y ejecuciones de G4 en ambos entornos: `05-testing.md`.
 
 #### G0.3-B2.c — Procedencia y evidencia: esquema local c2
 
+**Reorientación de la validación de Copa tras SAN-3C.** B2 y E6 continúan
+**NOT_VALIDATED**. El perfil B2 del host queda retirado y su itinerario de
+aislamiento se conserva en la
+[custodia histórica](13-docker-environment-isolation.md#custodia-histórica-del-perfil-b2-del-host).
+La estrategia operacional sigue pendiente de acreditar un aislamiento
+proporcionado. Se prioriza evaluar el entorno local y la VM queda aplazada
+como alternativa. El objetivo sigue siendo completar G0.3, G0.4 y G0.5.
+
 **Actualización D07–D10/B2 — Copa (2026-12-06):** implementación estática
 realizada; auditoría independiente **GO WITH CONDITIONS**, sin defectos de
 código bloqueantes conocidos. Correcciones documentales B2CR-M1/L1 en

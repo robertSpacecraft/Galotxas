@@ -5467,6 +5467,12 @@ Procedimiento operativo: [doc05](05-testing.md#p-1--custodia-y-generación-de-ev
 
 ## 32. E6 D07–D10-B2 — Integración Copa estática / NOT VALIDATED
 
+**Estado tras SAN-3C.** B2 y E6 siguen **NOT_VALIDATED**. El perfil B2 del
+host se ha retirado. Su [custodia histórica](13-docker-environment-isolation.md#custodia-histórica-del-perfil-b2-del-host)
+conserva los resultados auxiliares con su alcance original. Permanecen
+vigentes D08–D10, la cobertura pendiente y los requisitos de aislamiento
+HIGH-1 y de evidencias W2/P-2 de §31.6.
+
 **B2-TEST-P2-DOC-CLOSE (2026-12-07): P2-C-REVIEW — GO STATIC.** Dictamen
 independiente de Claude aportado por el usuario; informe íntegro no localizado,
 sin SHA atribuido. **P2-A, P2-B, P2-C, N1 y N2 CLOSED estático; P2 preparado

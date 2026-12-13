@@ -16,6 +16,20 @@ No debe contener secretos, credenciales, identificadores de infraestructura, rut
 
 ## Línea de trabajo actual
 
+**Retiradas de jugadores — SAN-3C. B2 NOT_VALIDATED / E6 NOT_VALIDATED.**
+Se ha retirado el perfil B2 del host. CONTEXT-FIX2, readiness R1–R5 y S1-R2
+quedan en la [custodia histórica](13-docker-environment-isolation.md#custodia-histórica-del-perfil-b2-del-host).
+READINESS terminó en **NO-GO** y S1-R2 permanece **NOT_RUN**. Los dictámenes
+estáticos conservan su alcance original y los identificadores consumidos
+quedan cerrados.
+
+La prioridad es completar G0.3, G0.4 y G0.5. La estrategia de validación
+operacional sigue pendiente. Se priorizará el entorno local si acredita
+aislamiento efectivo. La VM queda aplazada como alternativa. Se mantienen
+HIGH-1, W2/P-2 o equivalente y la cobertura pendiente de D08–D10.
+
+## Antecedentes
+
 **B2-TEST-P2-DOC-CLOSE — P2-C-REVIEW: GO STATIC (2026-12-07).** Dictamen de
 Claude facilitado por el usuario; informe íntegro no localizado, sin SHA
 atribuido. **P2-A/P2-B/P2-C/N1/N2 CLOSED estático; P2 preparado para checkpoint

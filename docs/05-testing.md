@@ -27,6 +27,16 @@ No debe emplearse para ejecutar `RefreshDatabase` ni `migrate:fresh`.
 
 ## Pruebas
 
+**Validación focal de Copa pendiente.** B2 y E6 siguen **NOT_VALIDATED**.
+El caso de entrada es `CupProtectedMutationTest::test_pure_cup_builder_deletes_have_exact_physical_counts`.
+Su ejecución requiere acreditar un destino MariaDB desechable y logs
+privados (HIGH-1). W2 mantiene sus requisitos de P-2 o equivalente.
+El perfil B2 del host y sus selectores están retirados. La
+[custodia histórica](13-docker-environment-isolation.md#custodia-histórica-del-perfil-b2-del-host)
+recoge los resultados anteriores.
+
+### Antecedentes del perfil B2 retirado
+
 **B2-TEST-P2-DOC-CLOSE (2026-12-07): P2-C-REVIEW — GO STATIC.** Dictamen de
 Claude facilitado por el usuario, sin informe íntegro localizado ni SHA
 atribuido. **P2-A, P2-B, P2-C, N1 y N2 CLOSED estático; P2 preparado para
@@ -141,8 +151,8 @@ ONLY / NOT DEPLOYABLE — NOT VALIDATED.** No se ejecutan suites generales ni W2
 **B2-TEST-P1 — continuación autorizada (2026-12-06): implementación estática
 preparada, NOT VALIDATED.** Contrato completo y desviaciones respecto a Claude
 en [doc13 §28](13-docker-environment-isolation.md#28-b2-test-p1--perfil-cerrado-implementado-estáticamente).
-El runner prepara exclusivamente `--b2-first-case --preflight-only` (sin
-PHPUnit) y `--b2-first-case` (método exacto siguiente), sin otros argumentos.
+El runner histórico admitía exclusivamente `--b2-first-case --preflight-only`
+(sin PHPUnit) y `--b2-first-case` (el método focal indicado arriba).
 No se ejecuta ninguno. El preflight exige vendor propio equivalente al lock;
 actualmente ausente. El nuevo `test-b2-test-preflights.py` prepara sintéticos
 de configuración/entorno, privacidad, mounts, censo e identidad, cleanup,

@@ -2,16 +2,12 @@
 
 set -euo pipefail
 
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-
-# B2 alone admits the canonical fixed pair and a receipted runner session.
-# The ordinary guard below is kept unchanged.
-if [[ "${2:-}" == "b2" ]]; then
-  [[ $# -eq 6 && "$1" == "verify" ]] || exit 64
-  exec /usr/bin/python3 -I -B "${SCRIPT_DIR}/b2-test-host-preflight.py" \
-    guard "$3" "$4" "$5" "$6"
+if [[ "${2:-}" == b2 ]]; then
+  printf '%s\n' 'El perfil B2 del host ha sido retirado.' >&2
+  exit 64
 fi
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 TEMP_CONFIG=""
 
 cleanup_temp_config() {

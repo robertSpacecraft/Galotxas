@@ -6,7 +6,7 @@ Este documento define la separación obligatoria entre desarrollo, tests backend
 
 La identidad de un entorno no depende de `APP_ENV` por sí sola. Queda determinada conjuntamente por el proyecto Compose, el archivo Compose, la red, el almacenamiento y la base.
 
-**Frontera vigente de D07–D10/B2 — Copa (2026-12-06).** Implementación estática
+**Antecedente de D07–D10/B2 — Copa (2026-12-06).** Implementación estática
 realizada; auditoría independiente **GO WITH CONDITIONS**, sin defectos de código
 bloqueantes conocidos, pendiente de checkpoint local. **NOT VALIDATED / LOCAL
 ONLY / NOT DEPLOYABLE**; pruebas operacionales **NOT_RUN**. Contrato y revisión:
@@ -20,12 +20,9 @@ generales. La implementación estática de Copa no levanta ninguna de estas rest
 
 ## 2. Entornos
 
-**B2-TEST-P1: implementación estática preparada, NOT VALIDATED.** El diagnóstico
-previo se conserva en [§27](#27-b2-test-p1--diagnóstico-estático-previo-bloqueado)
-y la continuación autorizada en [§28](#28-b2-test-p1--perfil-cerrado-implementado-estáticamente).
-Las correcciones posteriores P1-FIX se documentan en
-[§29](#29-b2-test-p1-fix--admisión-resultado-y-retirada-separados).
-Las recetas ordinarias de este documento no autorizan la ejecución de B2.
+El protocolo ordinario sigue vigente. El perfil B2 del host ha sido retirado.
+Su diagnóstico, implementación y correcciones se conservan como antecedentes
+en §§27–29. La validación funcional de B2 requiere cualificar su aislamiento.
 
 | Entorno | Proyecto Compose | Archivo | Contenedores generados | Red | Almacenamiento de base | Base | Limpieza |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -822,6 +819,25 @@ independiente; durante su ejecución y auditoría no se crearon commits ni se
 alteraron fuentes o estado operacional.
 **LOCAL ONLY / NOT DEPLOYABLE.**
 
+## Custodia histórica del perfil B2 del host
+
+CONTEXT-FIX2, readiness R1–R5 y S1-R2 son infraestructura histórica abandonada.
+**READINESS NO-GO / S1-R2 NOT_RUN / B2 NOT_VALIDATED / E6 NOT_VALIDATED.**
+El [índice histórico](/home/robert/galotxas-e6-audit/historico/B2-TEST-aislamiento-WSL-indice.md)
+identifica el archivo consolidado, sus evidencias y los identificadores
+consumidos. Estos identificadores, las autorizaciones y los procedimientos
+archivados quedan cerrados. Los resultados estáticos y los resultados
+interiores de las sondas conservan exclusivamente su alcance original.
+SAN-3C verificó el archivo y conservó los seis originales al comprobar que
+WSLg expone los mismos objetos por un montaje alternativo. Su retirada
+queda pendiente de resolver esa condición.
+
+Los §§27–29 documentan el perfil B2 retirado y sus comandos históricos. El
+par Compose de pruebas y el preflight del contenedor se conservan como piezas
+para evaluar. La estrategia operacional sigue pendiente. La VM queda
+aplazada como alternativa si el entorno local no acredita el aislamiento
+necesario. Se mantienen HIGH-1 y W2/P-2 o equivalente.
+
 ## 27. B2-TEST-P1 — Diagnóstico estático previo bloqueado
 
 **Actualización del encargo:** el usuario autoriza continuar P1 y ampliar
@@ -972,8 +988,8 @@ no las restricciones operacionales. No se ejecuta ningún modo ni los sintético
 La continuación parte de la misma rama y HEAD de §27, con exactamente los
 cuatro documentos de aquel diagnóstico modificados y el índice vacío. No se
 asume un árbol limpio ni se descartan sus cambios. Los informes recuperados
-se leen íntegros, sin copiarlos a los worktrees ni modificarlos, en la carpeta
-privada externa `B2-TEST-P0/` de evidencias E6:
+se leyeron íntegros. Se conservan bajo `B2-TEST-P0/` dentro del
+[archivo histórico de este documento](#custodia-histórica-del-perfil-b2-del-host).
 
 | Informe | SHA-256 calculado y cotejado antes/después de su uso |
 | --- | --- |
@@ -994,15 +1010,9 @@ el impacto entre capas: este perfil no cambia dominio, API o contenido.
 
 ### Contrato cerrado y contexto único
 
-Los dos únicos selectores B2 del runner son:
-
-```text
-bash backend/scripts/run-tests.sh --b2-first-case --preflight-only
-bash backend/scripts/run-tests.sh --b2-first-case
-```
-
-**Son interfaz preparada, no comandos autorizados para ejecutar en P1.** El
-primero cualifica el recorrido y preflight sin PHPUnit; el segundo fija el
+Los selectores históricos del runner eran `--b2-first-case --preflight-only`
+y `--b2-first-case`. El runner actual los rechaza con exit 64. En el diseño
+original, el primero correspondía al preflight sin PHPUnit y el segundo fijaba el
 archivo `tests/Feature/CupProtectedMutationTest.php` y exclusivamente
 `test_pure_cup_builder_deletes_have_exact_physical_counts`, con filtro de clase
 y método anclado, `--do-not-cache-result` y JUnit privado. No se aceptan más
@@ -1194,9 +1204,10 @@ según P2-C-REVIEW: GO STATIC para checkpoint local NOT VALIDATED. NO-GO operaci
 
 ### Fuente y correspondencia
 
-Informe íntegro B2-TEST-P1-CODE-REVIEW recuperado bajo
-`B2-TEST-P1/galotxas_B2-TEST-P1-CODE-REVIEW_auditoria_claude_20261206.md` en la
-raíz externa de evidencias E6, con SHA-256 facilitado por el usuario
+El informe íntegro B2-TEST-P1-CODE-REVIEW se conserva en el
+[archivo histórico](#custodia-histórica-del-perfil-b2-del-host), con ruta interna
+`B2-TEST-P1/galotxas_B2-TEST-P1-CODE-REVIEW_auditoria_claude_20261206.md` y SHA-256
+facilitado por el usuario
 `b63e871c6a364feb24c984cff01e42a20893029abfa60f8575cef04a20fee60b`.
 Archivo localizado, hash verificado antes de usarlo, leído íntegramente y
 cotejado de nuevo sin cambios. Dictamen del original: GO WITH CONDITIONS para
@@ -1205,7 +1216,7 @@ L1/L2 como condiciones de cualificación. Cada incidencia se contrasta con el
 código P1 y la corrección. La auditoría diferencial del FIX se registra en FIX2 abajo.
 
 La observación de custodia de §1 del informe se conserva: los directorios de
-referencia P0 y P1 están en 0755 y los informes en 0644. La expresión histórica
+referencia P0 y P1 tenían modo 0755 y los informes 0644. La expresión histórica
 «carpeta privada» de §28 no acredita custodia conforme a §31. No se corrigen
 permisos, ACL ni restos Zone.Identifier fuera de la allowlist; esta limitación
 no cambia el contrato 0700/0600 de las nuevas evidencias del perfil.
