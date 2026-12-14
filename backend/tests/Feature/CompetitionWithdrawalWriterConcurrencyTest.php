@@ -111,8 +111,8 @@ class CompetitionWithdrawalWriterConcurrencyTest extends TestCase
         $f = $this->writerFixture(withMatch: false);
         $withdrawal = $this->withdrawalPayload($f);
         $writer = ['operation' => 'league', 'category' => $f['category']->id];
-        DB::beginTransaction();
         if ($withdrawalFirst) {
+            DB::beginTransaction();
             $this->withdraw($withdrawal);
             $outcome = $this->race('CompetitionWithdrawalWriterRaceWorker.php', $writer);
             $this->assertSame(['status' => 'ok'], $outcome);
@@ -120,7 +120,11 @@ class CompetitionWithdrawalWriterConcurrencyTest extends TestCase
             $this->assertDatabaseMissing('game_matches', ['away_entry_id' => $f['entries'][0]->id]);
             $this->assertDatabaseCount('game_matches', 3);
         } else {
+            // Liga owns its E6 root. Hold the category after its commit while
+            // the withdrawal revalidates the original, obsolete preview.
             CompetitionWriterActions::run($writer);
+            DB::beginTransaction();
+            DB::table('categories')->where('id', $f['category']->id)->lockForUpdate()->first();
             $before = $this->writerSnapshot();
             $outcome = $this->race('CategoryEntryWithdrawalRaceWorker.php', $withdrawal, 'ambient');
             $this->assertSame(CategoryEntryIntegrityException::class, $outcome['class']);

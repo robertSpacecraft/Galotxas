@@ -5,11 +5,11 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\ChampionshipRegistrationStatus;
 use App\Enums\ChampionshipStatus;
 use App\Enums\ChampionshipType;
-use App\Http\Controllers\Concerns\HandlesScheduleMutationErrors;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreChampionshipRequest;
 use App\Http\Requests\Admin\UpdateChampionshipRequest;
 use App\Http\Responses\AncestorDeletionResponse;
+use App\Http\Responses\ScheduleMutationResponse;
 use App\Models\Championship;
 use App\Models\ChampionshipRegistrationRequest;
 use App\Models\Season;
@@ -18,11 +18,10 @@ use App\Services\GenerateLeagueScheduleService;
 use App\Services\OfficialResultProtectedDeletionService;
 use App\Services\Ranking\BuildChampionshipRankingService;
 use Illuminate\Http\Request;
+use Throwable;
 
 class ChampionshipController extends Controller
 {
-    use HandlesScheduleMutationErrors;
-
     public function index()
     {
         $championships = Championship::with('season')
@@ -84,12 +83,14 @@ class ChampionshipController extends Controller
         ]);
     }
 
-    public function generateLeague(Championship $championship, GenerateLeagueScheduleService $service)
+    public function generateLeague(Request $request, Championship $championship, GenerateLeagueScheduleService $service, ScheduleMutationResponse $response)
     {
         try {
             $service->generate($championship);
-        } catch (\Throwable $exception) {
-            return $this->scheduleMutationError($exception);
+        } catch (Throwable $failure) {
+            return $response->fromLeagueRootFailure($request, $failure, [
+                Championship::class => (int) $championship->id,
+            ], $service);
         }
 
         return back()->with('success', 'Calendario de liga del campeonato generado correctamente.');

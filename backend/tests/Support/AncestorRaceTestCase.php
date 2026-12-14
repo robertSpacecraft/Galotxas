@@ -327,11 +327,11 @@ abstract class AncestorRaceTestCase extends TestCase
         if ($waitingId !== null) {
             $this->assertWaitedRecord($locks[0], $waitingTable, $waitingId);
         }
-        if ($firstPayload['operation'] === 'delete' || str_starts_with($firstPayload['operation'], 'cup-')) {
+        if ($this->isE6Root($firstPayload['operation'])) {
             $this->assertSame('READ COMMITTED', $locks[0]['blocker_isolation']);
             $this->assertSame(1, $held['level'], 'Exactly one exclusive E6 root');
         }
-        if ($secondPayload['operation'] === 'delete' || str_starts_with($secondPayload['operation'], 'cup-')) {
+        if ($this->isE6Root($secondPayload['operation'])) {
             $this->assertSame('READ COMMITTED', $locks[0]['requester_isolation']);
         }
         $this->evidence['files_during_wait'] = AncestorRaceState::files($this->directory.'/media');
@@ -357,6 +357,11 @@ abstract class AncestorRaceTestCase extends TestCase
         $this->evidence += ['held' => $held, 'wait_observed_ns' => $observed, 'final' => $after, 'first' => $first, 'second' => $second];
 
         return [$first, $second, $before, $after, $locks];
+    }
+
+    protected function isE6Root(string $operation): bool
+    {
+        return in_array($operation, ['delete', 'league', 'league-regenerate'], true) || str_starts_with($operation, 'cup-');
     }
 
     protected function assertDelete(array $result, bool $deleted, string $http, ?string $decisionMessage = null): void

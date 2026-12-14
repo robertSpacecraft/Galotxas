@@ -343,6 +343,12 @@ de implementación en este bloque. DEFER_PRODUCT no es HTTP ni permiso de borrad
 Gate/T51 en documento 39 §12.2; P1/P2 APPROVED y ADR-063 conservada. Las políticas
 finales DE-1/DR-1/DE-2/DM-2/DM-3 siguen PENDING.
 
+**D07 y DP-1.** La generación y regeneración de Liga aplica un gate temporal
+exclusivo de D07: cualquier genesis en una categoría afectada rechaza el
+reemplazo, incluso en la primera generación. No cambia la regla de borrado:
+una categoría con genesis aislada sigue siendo eliminable. Implementación y
+pruebas en el [documento 39 §33](39-competitive-history-deletion-guards.md#33-e6-d07--integración-del-generador-de-liga-y-dp-1).
+
 Autoridad: ADR-063, 2026-11-14, alternativa B aprobada por delegación expresa del
 usuario. Sustituye **sólo** la consecuencia de ADR-062 que permite destruir
 evidencia de retirada mediante borrado de categoría/campeonato/temporada.

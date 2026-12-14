@@ -919,8 +919,8 @@ de sesión de pruebas. Los informes sólo incluyen recuentos, resultados y
 propiedades verificadas del bloqueo. El equivalente de W2/P-2 se delimita
 en el [registro de validación](05-testing.md#validación-concurrente-de-copa).
 
-La matriz de Copa y las regresiones acreditaron HIGH-1 para sus ejecuciones
-locales con este runner. El cierre del gate y el inventario independiente
+La matriz de Copa, la de Liga D07 y sus regresiones acreditaron HIGH-1 para
+sus ejecuciones locales con este runner. El cierre del gate y el inventario independiente
 dejaron cero contenedores, redes y volúmenes de testing. Los tres
 contenedores activos de desarrollo conservaron sus IDs, tiempo de arranque
 y contador de reinicios. E2E estaba inactivo en la admisión y al cierre.

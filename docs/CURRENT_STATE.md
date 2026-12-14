@@ -4,9 +4,10 @@
 
 **Objetivo vigente: gestionar retiradas desde la aplicación sin perder historia
 deportiva.** La referencia de partida comunicada por el usuario es
-`feature/withdrawals` en `6c2676c`. D08–D10 completaron la validación local
-de Copa en MariaDB desechable, incluidas **234 carreras** y la regresión
-dirigida. El cierre de Copa habilita continuar con D07.
+`feature/withdrawals` en `16256d9`. D08–D10 y D07 completaron su
+validación local en MariaDB desechable. D07 integra Liga como raíz E6 por
+campeonato con el gate temporal DP-1 y pasó 89 casos concurrentes y una
+regresión dirigida de **2.270 pruebas**.
 
 - **Cerrado localmente:** G0.1 protege el histórico de participantes. G0.2
   aporta persistencia, previsualización, confirmación y guardas de escritura.
@@ -14,10 +15,10 @@ dirigida. El cierre de Copa habilita continuar con D07.
   sobre MariaDB aislada en el estado de entonces.
 - **Parcial:** G0.3 tiene rankings vivos, bloqueo de oficialización Liga v1,
   clasificador interno, esquema de procedencia, revisiones y E6 para D01–D06
-  con validación local histórica. D08, D09 y D10 tienen validación local de
-  servicio, Blade, rollback y concurrencia. E6 sigue **NOT_VALIDATED**.
-  Quedan D07 de Liga y la aceptación integrada de E6. La oficialización y
-  la política competitiva con retiradas conservan sus dependencias.
+  con validación local histórica. D07–D10 tienen validación local de
+  servicio, Blade, rollback y concurrencia. E6 sigue **NOT_VALIDATED**
+  hasta la aceptación integrada. La oficialización y la política
+  competitiva con retiradas conservan sus dependencias.
 - **Pendiente:** G0.4, administración y presentación, y G0.5, validación
   integrada, puesta en funcionamiento y regularización de casos reales.
 
@@ -30,11 +31,11 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-Integrar D07 con E6/DP-1 y validar los casos de Liga. Después queda la
-aceptación integrada y la auditoría global antes de integrar o desplegar.
-El [estado por operación](39-competitive-history-deletion-guards.md#estado-por-operación)
-y el [procedimiento de aislamiento](13-docker-environment-isolation.md#recuperación-del-entorno-local)
-delimitan la evidencia W2/P-2 y HIGH-1 de Copa.
+Consolidar D07 y continuar con B2.c3–c6 y B3 según sus dependencias.
+La aceptación integrada de E6 y la auditoría global preceden a integrar o
+desplegar. El [estado por operación](39-competitive-history-deletion-guards.md#estado-por-operación)
+y el [registro de D07](05-testing.md#validación-de-liga-d07) delimitan la
+evidencia W2/P-2 y HIGH-1 de Copa y Liga.
 
 ## Otros bloques
 

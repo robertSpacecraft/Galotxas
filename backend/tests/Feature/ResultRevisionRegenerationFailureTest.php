@@ -59,7 +59,7 @@ class ResultRevisionRegenerationFailureTest extends TestCase
         $stage = match ($operation) {
             'league' => 'matchday', 'finals' => 'final', default => 'semifinal'
         };
-        // The spare must survive: Copa rejects before DML; Liga retains its legacy FK path.
+        // The spare must survive: Copa and Liga (D07) reject before any DML.
         $spare = $this->match($f, $this->round($f, $type, $stage), 2, 3);
         $f['match'] = $this->match($f, $this->round($f, $type, $stage), 0, 1);
         $service = app(MatchResultService::class);
@@ -70,18 +70,9 @@ class ResultRevisionRegenerationFailureTest extends TestCase
         }
         $this->assertDatabaseCount('game_match_result_revisions', 2);
         $before = $this->snapshot();
-        $deletes = [];
-        $cupPdo = null;
-        if ($operation === 'league') {
-            DB::listen(function ($event) use (&$deletes): void {
-                if (str_starts_with($event->sql, 'delete ')) {
-                    $deletes[] = $event->sql;
-                }
-            });
-        } else {
-            $cupPdo = new ScheduleMutationFaultPdo;
-            DB::connection()->setPdo($cupPdo)->setReadPdo($cupPdo);
-        }
+        // PDO capture without application listeners: DB::listen is not admitted by the E6 preflight.
+        $pdo = new ScheduleMutationFaultPdo;
+        DB::connection()->setPdo($pdo)->setReadPdo($pdo);
         Exceptions::fake([QueryException::class]);
         $page = $operation === 'league' ? route('admin.championships.show', $f['category']->championship) : route('admin.categories.show', $f['category']);
         $action = match ($operation) {
@@ -93,18 +84,13 @@ class ResultRevisionRegenerationFailureTest extends TestCase
         $response = $operation === 'delete-cup'
             ? $this->actingAs($f['admin'])->from($page)->delete($action)
             : $this->actingAs($f['admin'])->from($page)->post($action);
-        $message = $operation === 'league' ? CategoryController::SCHEDULE_FAILURE_MESSAGE
-            : ($operation === 'delete-cup' ? ScheduleMutationConflictException::PROTECTED_CUP : ScheduleMutationConflictException::PROTECTED_CALENDAR);
+        $message = $operation === 'delete-cup' ? ScheduleMutationConflictException::PROTECTED_CUP : ScheduleMutationConflictException::PROTECTED_CALENDAR;
         $response->assertRedirect($page)->assertSessionHas('error', $message)->assertSessionMissing('success');
-        if ($operation === 'league') {
-            Exceptions::assertReported(fn (QueryException $exception) => (int) $exception->errorInfo[1] === 1451 && str_contains($exception->getMessage(), 'fk_gmrr_match'));
-        } else {
-            Exceptions::assertNotReported(QueryException::class);
-            $this->assertSame([], array_filter($cupPdo->statements, fn ($statement) => preg_match('/^(delete|insert) /i', $statement['sql'])));
-            $this->assertSame([], $cupPdo->errors);
-            $this->assertSame(0, $cupPdo->commits);
-            $this->assertSame(1, $cupPdo->rollbacks);
-        }
+        Exceptions::assertNotReported(QueryException::class);
+        $this->assertSame([], array_filter($pdo->statements, fn ($statement) => preg_match('/^(delete|insert) /i', $statement['sql'])));
+        $this->assertSame([], $pdo->errors);
+        $this->assertSame(0, $pdo->commits);
+        $this->assertSame(1, $pdo->rollbacks);
         $this->assertSame($before, $this->snapshot());
         $this->assertSame(0, DB::transactionLevel());
         $this->assertDatabaseHas('game_matches', ['id' => $spare->id]);
@@ -188,15 +174,14 @@ class ResultRevisionRegenerationFailureTest extends TestCase
         Exceptions::fake();
         $page = route('admin.championships.show', $f['category']->championship);
         $before = $this->snapshot();
-        $message = $kind === 'expected' ? 'Jornada 1: '.$failure->getMessage() : CategoryController::SCHEDULE_FAILURE_MESSAGE;
+        // D07 uses the E6 Blade adapter: unexpected causes are technical, logged server-side, never retried.
+        $message = $kind === 'expected' ? 'Jornada 1: '.$failure->getMessage() : ScheduleMutationResponse::TECHNICAL;
 
         $this->actingAs($f['admin'])->from($page)->post(route('admin.championships.generate-league', $f['category']->championship))
-            ->assertRedirect($page)->assertSessionHas('error', $message)->assertSessionMissing('success');
+            ->assertRedirect($page)->assertSessionHas('error', $message)->assertSessionMissing('success')
+            ->assertHeader('X-Galotxas-Schedule-Outcome', $kind === 'expected' ? 'rolled_back' : 'unknown');
         $this->get($page)->assertOk()->assertSee($message)
             ->assertDontSee('SQLSTATE')->assertDontSee('private_table')->assertDontSee('private_constraint')->assertDontSee('stack details');
-        if ($kind !== 'expected') {
-            Exceptions::assertReported(get_class($failure));
-        }
         $this->assertSame($before, $this->snapshot());
         $this->assertSame(0, DB::transactionLevel());
     }

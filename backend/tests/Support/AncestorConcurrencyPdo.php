@@ -127,6 +127,8 @@ class AncestorConcurrencyStatement extends PDOStatement
             throw $error;
         }
         $this->owner->sql[$index]['ack_ns'] = hrtime(true);
+        // Physical PDO row count, so destructive batches are verified per statement.
+        $this->owner->sql[$index]['affected'] = $this->rowCount();
         ($this->owner->afterStatement)?->__invoke($this->queryString, $params, $this->owner);
 
         return $result;

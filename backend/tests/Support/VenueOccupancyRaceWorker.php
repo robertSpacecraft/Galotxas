@@ -28,7 +28,8 @@ $app->make(ConsoleKernel::class)->bootstrap();
 
 [, $action, $payloadJson, $barrierDirectory, $label, $holdAfterAction] = $_SERVER['argv'];
 $payload = json_decode($payloadJson, true, flags: JSON_THROW_ON_ERROR);
-$cupGeneration = in_array($action, ['generate_cup', 'generate_cup_finals'], true);
+// D07-D10 generators own their E6 root: no caller transaction or SET TRANSACTION.
+$cupGeneration = in_array($action, ['generate_league', 'generate_cup', 'generate_cup_finals'], true);
 $marker = static fn (string $name): string => $barrierDirectory.'/'.$label.'.'.$name;
 
 $signal = static function (string $name) use ($marker): void {
@@ -203,10 +204,12 @@ try {
         file_put_contents($marker('identity').'.tmp', json_encode($identity, JSON_THROW_ON_ERROR), LOCK_EX);
         rename($marker('identity').'.tmp', $marker('identity'));
         if ($cupGeneration) {
-            // Copa owns its root. Hold it after the second real INSERT.
+            // The generator owns its root. Hold it after a real INSERT, before COMMIT:
+            // Copa after its second match, Liga after its first replacement match.
             $inserted = 0;
-            $cupPdo->afterStatement = static function (string $sql) use (&$inserted, $signal, $wait, $holdAfterAction): void {
-                if ($holdAfterAction === '1' && str_starts_with($sql, 'insert into `game_matches`') && ++$inserted === 2) {
+            $holdAt = $action === 'generate_league' ? 1 : 2;
+            $cupPdo->afterStatement = static function (string $sql) use (&$inserted, $holdAt, $signal, $wait, $holdAfterAction): void {
+                if ($holdAfterAction === '1' && str_starts_with($sql, 'insert into `game_matches`') && ++$inserted === $holdAt) {
                     $signal('acted');
                     $wait('release');
                 }
@@ -224,9 +227,6 @@ try {
     } elseif ($action === 'delete_venue') {
         $runAction();
     } else {
-        if ($action === 'generate_league') {
-            DB::statement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
-        }
         DB::transaction($runAction);
     }
 } catch (Throwable $exception) {

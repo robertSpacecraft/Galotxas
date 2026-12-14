@@ -11,6 +11,7 @@ use App\Exceptions\VenueOccupancyConflictException;
 use App\Models\Category;
 use App\Models\Championship;
 use App\Services\GenerateCupService;
+use App\Services\GenerateLeagueScheduleService;
 use App\Services\MatchScheduleTimePolicy;
 use App\Services\VenueOccupancyService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -24,7 +25,7 @@ use InvalidArgumentException;
 use PDOException;
 use Throwable;
 
-/** Direct invocation only in B1. Accepts failures leaving E6, never success. */
+/** Blade adapter for D07-D10 E6 roots. Accepts failures leaving E6, never success. */
 final class ScheduleMutationResponse
 {
     // Presentation allowlist of existing sports messages, not a new guard order.
@@ -116,15 +117,26 @@ final class ScheduleMutationResponse
     /** Copa only: native absence needs an identity receipt issued by its E6 caller. */
     public function fromCupRootFailure(Request $request, Throwable $failure, array $requiredRoots, GenerateCupService $cup): RedirectResponse
     {
-        if ($cup->consumeConfirmedRootAbsence($failure, $requiredRoots)) {
+        return $this->fromCertifiedRootFailure($request, $failure, $cup->consumeConfirmedRootAbsence($failure, $requiredRoots));
+    }
+
+    /** Liga (D07): only the Championship lookup receipt may become a 404. */
+    public function fromLeagueRootFailure(Request $request, Throwable $failure, array $requiredRoots, GenerateLeagueScheduleService $league): RedirectResponse
+    {
+        return $this->fromCertifiedRootFailure($request, $failure, $league->consumeConfirmedRootAbsence($failure, $requiredRoots));
+    }
+
+    private function fromCertifiedRootFailure(Request $request, Throwable $failure, bool $certifiedAbsence): RedirectResponse
+    {
+        if ($certifiedAbsence) {
             if ($request->hasSession()) {
                 $request->session()->forget('success');
             }
             throw $failure;
         }
 
-        // Only the native, certified branch above may produce a Copa 404.
-        // B1's missingRoot vocabulary is not provenance for this command.
+        // Only the native, certified branch above may produce a 404.
+        // B1's missingRoot vocabulary is not provenance for these commands.
         return $this->fromRootFailure($request, $failure, []);
     }
 

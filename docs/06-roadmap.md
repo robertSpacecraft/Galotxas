@@ -893,7 +893,7 @@ corresponde a los estados de código ensayados.
 | G0.3-B2.c1–c2b — Procedencia y revisiones | Diseño c1, esquema vacío c2, tabla de revisiones c2b etapa 1 y writers etapa 2 con validación local histórica. Revisión append-only, precondición administrativa y conservación de autoría para cambios sólo de horario. | Acreditar compatibilidad en el despliegue. Llevar a c3–c6 sólo la procedencia y evidencia que exige el contrato aprobado. |
 | G0.3-B2.c3–c6 y B3 — Liga v2 | Pendientes los writers de genesis/manifest/observación y preview v3, cargador con locks, persistencia oficial v2, reconstrucción/compatibilidad y activación verificable. | Resolver las decisiones E1–E5 que afecten al alcance. DM-2 aprobado, implementado y verificado precede a activar writers de manifests. Conservar v1 byte a byte. |
 | G0.3-B4 — Copa con retiradas | Generación de semifinales y finales mantiene el veto de retirada. D09 permite eliminar Copa intacta si el conjunto afectado es eliminable. Las guardas E6 de D08–D10 están en código. | Definir y validar la política deportiva de Copa con retiradas. Mientras tanto se conserva el rechazo vigente, incluida la prohibición de confirmar retirada si ya hay rondas de Copa. |
-| G0.3-E6 — Operaciones destructivas | D01–D06 integradas con evidencia local histórica. D08/D09/D10 completaron la validación local de Copa con servicio, HTTP, rollback y 234 carreras, bajo los controles W2/P-2 y HIGH-1 del runner ordinario. | Integrar D07 con E6/DP-1 y completar la aceptación integrada. E6 sigue **NOT_VALIDATED**. [Estado individual D01–D10](39-competitive-history-deletion-guards.md#estado-por-operación). |
+| G0.3-E6 — Operaciones destructivas | D01–D06 integradas con evidencia local histórica. D08/D09/D10 y D07 completaron la validación local con servicio, HTTP, rollback y carreras, bajo los controles W2/P-2 y HIGH-1 del runner ordinario. D07 aplica el gate temporal DP-1 (A-H1). | Completar la aceptación integrada y la auditoría global. E6 sigue **NOT_VALIDATED**. [Estado individual D01–D10](39-competitive-history-deletion-guards.md#estado-por-operación). |
 | G0.4 — Administración y frontend | Pendiente. Hay servicio interno y guards, con Blade como superficie de gestión y React como consumidor de estados públicos/privados. | Autorización de administrador activo, preview/confirmación, avisos y resolución auditada de bloqueos, adopción legacy cuando se apruebe, proyecciones API y presentación. |
 | G0.5 — Validación y puesta en funcionamiento | Pendiente. Las ejecuciones por bloque sirven como regresión histórica. | Recorrido integrado local, auditoría global, luego integración y aceptación controlada en staging y producción. Regularizar casos reales por el flujo aprobado. |
 
@@ -905,9 +905,8 @@ La protección de revisiones ya escritas sigue vigente aunque E3 esté abierto.
 
 ##### Orden de continuación
 
-1. **Completar integración competitiva.** Integrar D07 bajo raíz de campeonato,
-   con el gate temporal DP-1/A-H1 y las pruebas de rollback y concurrencia.
-   Resolver las decisiones de Liga v2, procedencia, adopción e identidad que
+1. **Completar integración competitiva.** D07 ya opera bajo raíz de
+   campeonato con el gate temporal DP-1/A-H1. Resolver las decisiones de Liga v2, procedencia, adopción e identidad que
    afectan a la activación y la política de Copa. Encadenar c3–c6 y la
    oficialización con sus dependencias de integridad. Mantener el rechazo v1
    hasta la validación de su sustituto.

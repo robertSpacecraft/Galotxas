@@ -154,6 +154,9 @@ class VenueOccupancyConcurrencyTest extends TestCase
 
         $this->assertSame('ok', $firstOutcome['status']);
         $this->assertSame('ok', $secondOutcome['status']);
+        foreach ([$firstOutcome, $secondOutcome] as $leagueResult) {
+            $this->assertSame(['begins' => 1, 'commits' => 1, 'rollbacks' => 0, 'physical_active' => false, 'level' => 0], $leagueResult['root']);
+        }
         $occupying = GameMatch::query()
             ->whereIn('status', ['scheduled', 'submitted', 'under_review', 'validated'])
             ->get();
@@ -184,6 +187,8 @@ class VenueOccupancyConcurrencyTest extends TestCase
         $this->assertSame('ok', $winner['status']);
         $this->assertSame('exception', $loser['status']);
         $this->assertSame(ScheduleGenerationException::class, $loser['class']);
+        $this->assertSame(['begins' => 1, 'commits' => 1, 'rollbacks' => 0, 'physical_active' => false, 'level' => 0], $winner['root']);
+        $this->assertSame(['begins' => 1, 'commits' => 0, 'rollbacks' => 1, 'physical_active' => false, 'level' => 0], $loser['root']);
         $this->assertSame(0, $second->rounds()->count());
         $this->assertSame(45, GameMatch::query()->count());
     }
@@ -198,6 +203,9 @@ class VenueOccupancyConcurrencyTest extends TestCase
         );
         $this->assertSame('ok', $first['status']);
         $this->assertSame('ok', $second['status']);
+        foreach ([$first, $second] as $leagueResult) {
+            $this->assertSame(['begins' => 1, 'commits' => 1, 'rollbacks' => 0, 'physical_active' => false, 'level' => 0], $leagueResult['root']);
+        }
         $this->assertSame(3, $category->rounds()->count());
         $this->assertSame(6, GameMatch::count());
     }

@@ -39,8 +39,9 @@ delimita el runner ordinario, HIGH-1 y W2/P-2 o equivalente.
 | [G0.2c](#g02c--corrección-final-m2-y-observación-n1) | **2.585 pruebas / 23.012 aserciones PASS**, MariaDB aislada, exit 0. | No acredita automáticamente los cambios posteriores. |
 | [Rankings](#g03-b1--elegibilidad-de-rankings-competitivos-tras-retirada), [Liga v1](#g03-b2a--cierre-fail-closed-de-liga-v1-y-vector-fijo-de-digest) y [clasificador](#g03-b2b--clasificador-interno-read-only-de-liga) | Validación focal histórica. Rankings: **190 / 1.795 PASS**. Clasificador y regresiones dirigidas: **149 / 1.670 PASS** al cierre inicial. | Liga v2 y activación quedan pendientes. |
 | [Procedencia c2](#g03-b2c2--implementación-local-del-esquema-de-procedencia) y [revisiones c2b](#g03-b2c2b-stage-2--corrección-final-n-1) | Esquemas y writers verificados localmente. Stage 2 final: **3.399 / 27.832 PASS** en backend y cobertura frontend focal documentada. Bootstrap E2E c2/c2b PASS histórico. | El bootstrap terminó antes de seed y Playwright. La intermitencia de una carrera Stage 2 observada en otro intento sigue registrada. |
-| [E6 D01–D06](39-competitive-history-deletion-guards.md#estado-por-operación) | Validación local previa de borrado directo y ancestral. C1.2-C-M1: **4.492 / 67.722 PASS** en suite completa, incluida la corrección de portadas compartidas. Regresión posterior de B1+H-1: **4.637 / 68.506 PASS**. | Esos resultados son anteriores a la integración de Copa. La validación de D07 como operación E6 queda pendiente. |
-| [E6 D08–D10](39-competitive-history-deletion-guards.md#estado-por-operación) | **Copa B2 validada localmente.** Servicio, Blade, rollback, 234 carreras sobre MariaDB aislada y regresión dirigida. | GO para D07. E6 sigue **NOT_VALIDATED** hasta completar D07 y la aceptación integrada. |
+| [E6 D01–D06](39-competitive-history-deletion-guards.md#estado-por-operación) | Validación local previa de borrado directo y ancestral. C1.2-C-M1: **4.492 / 67.722 PASS** en suite completa, incluida la corrección de portadas compartidas. Regresión posterior de B1+H-1: **4.637 / 68.506 PASS**. | Esos resultados son anteriores a la integración de Copa y Liga. |
+| [E6 D08–D10](39-competitive-history-deletion-guards.md#estado-por-operación) | **Copa B2 validada localmente.** Servicio, Blade, rollback, 234 carreras sobre MariaDB aislada y regresión dirigida. | Cerrada localmente. Las ejecuciones de D07 la repiten como regresión. |
+| [E6 D07](39-competitive-history-deletion-guards.md#33-e6-d07--integración-del-generador-de-liga-y-dp-1) | **Liga validada localmente con DP-1.** Servicio, Blade, rollback, 89 casos concurrentes y regresión dirigida de **2.270 pruebas**. | E6 sigue **NOT_VALIDATED** hasta la aceptación integrada y la auditoría global. |
 | G0.4 y G0.5 | Pendientes. | Recorrido administrativo y React, integración competitiva, regresión local completa y aceptación posterior por entorno. |
 
 #### Primer caso de Copa
@@ -179,6 +180,52 @@ writer, rollback y ausencia de escrituras.
 El equivalente se aplica a las ejecuciones consignadas aquí. La
 cualificación histórica del gate y el cierre de E6 global tienen criterios
 propios. **GO para cerrar Copa y comenzar D07.**
+
+#### Validación de Liga D07
+
+Base comunicada `feature/withdrawals @ 16256d9`, árbol con los cambios de
+D07 sin commit. Runner ordinario con MariaDB 11.4.10 desechable y las opciones
+`--without-tty --fail-on-warning --fail-on-empty-test-suite --fail-on-skipped`.
+Cada intento guardó comando, salida y código en un directorio privado 0700
+con archivos 0600 bajo `tmp/galotxas-liga-d07.ksTnZq/`, fuera de Git.
+Todas las ejecuciones cerraron con `cleanup=0 gate=0` y sin advertencias,
+omisiones ni pruebas vacías de PHPUnit.
+
+| Selección | Resultado |
+| --- | ---: |
+| `GenerateLeagueScheduleServiceTest` (regresión previa del generador) | 34 / 198 |
+| `LeagueProtectedMutationTest`: generación, regeneración, precedencias, DP-1, rollback e inserciones fallidas | 28 / 239 |
+| `LeagueProtectedMutationHttpTest`: Blade, outcomes, 404 acreditado y autorización | 16 / 136 |
+| DP-7: `ResultRevisionRegenerationFailureTest`, `VenueOccupancyConcurrencyTest` y retirada de Liga | 32 / 539 |
+| Matriz concurrente D07 | 89 / 6.949 |
+| Regresión dirigida, 56 clases | **2.270 / 69.958** |
+
+La matriz suma 42 casos de `LeagueProtectedMutationConcurrencyTest`, 18 de
+`AncestorGeneratorBoundaryConcurrencyTest`, 16 de
+`AncestorDestructiveConcurrencyTest`, 8 de
+`CategoryDestructiveWriterConcurrencyTest`, 3 de ocupación y 2 de retirada.
+Las 76 carreras con evidencia del harness ancestral registraron tres
+conexiones distintas con la misma identidad de servidor y 76 esperas InnoDB
+en PRIMARY: 39 de Championship, 36 de Category y una de Venue. El
+participante D07 estaba en READ COMMITTED en todas. Hubo dos 1213 físicos,
+uno natural con víctima de slug y otro con D07 como víctima, y un 1205
+físico de D07. D07 terminó `rolled_back` con un solo BEGIN y cero COMMIT.
+El estado final coincidió con el último commit en cada carrera.
+
+La regresión incluyó Liga, Copa D08–D10, ancestros D01–D06, retirada,
+escritores, revisiones, oficialización, ocupación, adaptador Blade,
+prerrequisitos y los consumidores del PDO instrumental. Terminó con
+`result=0 cleanup=0 gate=0` en 594,6 s.
+
+Tres intentos previos fallaron por expectativas de prueba, sin cambio de
+contrato. Una fuente oficial de otro campeonato es integridad fail-closed, no
+DENY (1 de 27). La rama D09 de revisiones mantiene el mensaje de Copa
+(8 de 52). La instantánea inicial de la prueba de timeout se tomaba antes de
+crear el jugador del escritor (1 de 42).
+
+HIGH-1: los tres contenedores de desarrollo conservaron ID, arranque y
+contador de reinicios. Al cierre no quedaban contenedores, redes ni
+volúmenes de testing de Galotxas. **GO para consolidar D07.**
 
 Los resultados sintéticos, de readiness y del smoke limitado del gate están
 resumidos en [aislamiento](13-docker-environment-isolation.md#custodia-histórica-del-perfil-b2-del-host).

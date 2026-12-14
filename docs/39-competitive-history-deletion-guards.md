@@ -15,14 +15,15 @@ estado en el [documento 36](36-league-provenance-and-official-evidence.md#e1e5-p
 | D04 | Borrar campeonato por API con la misma raíz y garantías. | E6 integrada, pruebas locales C1.2 incluidas HTTP y concurrencia. Aceptación integrada pendiente. |
 | D05 | Borrar temporada en Blade de forma atómica en todos sus campeonatos. Limpieza de media tras commit. | E6 integrada, pruebas locales C1.2 y corrección de portadas compartidas validada. Aceptación integrada pendiente. |
 | D06 | Borrar temporada por API con las mismas garantías y diagnóstico HTTP. | E6 integrada, pruebas locales C1.2 incluidas HTTP y concurrencia. Aceptación integrada pendiente. |
-| D07 | Generar o regenerar Liga como una unidad por campeonato. Incorporar preflight E6 y DP-1 sobre genesis, antes de destruir el calendario reemplazable. | Generador y guardas anteriores ya existen. E6/DP-1 (A-H1) pendientes de implementación y de pruebas de D07. La FK sigue siendo la última barrera para revisiones. |
+| D07 | Generar o regenerar Liga como una unidad por campeonato. Incorporar preflight E6 y DP-1 sobre genesis, antes de destruir el calendario reemplazable. | **PASS local.** Raíz E6 por Championship, DP-1 (A-H1) temporal, recuentos exactos, Blade, rollback y relectura de guardas bajo concurrencia (§33). |
 | D08 | Generar semifinales y reemplazar toda Copa. Preservar Liga y su procedencia. Mantener el veto por retirada de la generación. | **PASS local.** Reemplazo completo, vetos, recuentos, Blade, rollback y relectura de guardas bajo concurrencia. |
 | D09 | Eliminar Copa intacta, incluida Copa pura. Admitir conjunto vacío con categoría viva. Mantener guardas sobre el conjunto afectado. | **PASS local.** Borrado físico, no-op con categoría viva, conservación causal, 404 concurrente y rollback ante recuento discordante o conflicto físico. |
 | D10 | Regenerar final y tercer puesto preservando semifinales, resultados, reportes y revisiones. | **PASS local.** Reemplazo acotado y atómico, rollback tras inserciones y por concurrencia, relectura de semifinales y serialización en la misma Copa. |
 
 El [registro de validación](05-testing.md#retiradas-estado-de-validación)
 vincula los resultados con sus versiones históricas. E6 global sigue
-**NOT_VALIDATED**. §29 contiene DP-1…DP-8 y §32 el alcance de Copa.
+**NOT_VALIDATED**. §29 contiene DP-1…DP-8, §32 el alcance de Copa y §33 el
+de Liga.
 Los diagnósticos de los primeros apartados describen sus baselines históricos.
 
 ## 1. Estado, autoridad y resultado propuesto
@@ -4285,7 +4286,7 @@ contradicción documental efectiva de §11.3, no su harness todavía intacto.
 
 | ID | Hallazgo y tratamiento documental B0 | Estado / dependencia |
 | --- | --- | --- |
-| A-H1 HIGH | ALLOW_CORE de D07 no expresa procedencia. DP-1 añade gate del llamador sobre preparatory.geneses, sin cambiar lector/evaluador. | OPEN — corrección ejecutable pendiente. DP-1 aprobada como diseño; el gate no existe hasta implementarlo y verificarlo en B3. |
+| A-H1 HIGH | ALLOW_CORE de D07 no expresa procedencia. DP-1 añade gate del llamador sobre preparatory.geneses, sin cambiar lector/evaluador. | Gate DP-1 implementado y verificado localmente en D07 (§33). Cierre sujeto a la auditoría global. |
 | A-M0 MEDIUM | Informes ausentes de su ruta inicial y dependencia de historial privado. Paquete persistente leído y SHA256SUMS verificado (§29.1). | Persistencia/integridad acreditadas en B0; no equivale a aprobar el diseño. |
 | A-M1 MEDIUM | Manifest solo no cubre frontera genesis/observación. DP-1 usa genesis y registra el coste de bloquear primera generación. | OPEN; DP-1 aprobada, implementación y pruebas B3 pendientes. |
 | A-M2 MEDIUM | Sobreextensión a Copa. DP-2 limita procedencia a Liga y mantiene los 16 éxitos sintéticos de Copa. | OPEN; DP-2/DP-7 aprobadas, pruebas B2 pendientes. |
@@ -5412,3 +5413,88 @@ La prueba de Liga jugada vuelve a exigir los totales de partidos y rondas
 estrictamente las filas de Liga y sus revisiones. Los resultados de la matriz
 y los controles operacionales de W2/P-2 y HIGH-1 se registran en
 [testing](05-testing.md#validación-concurrente-de-copa).
+
+## 33. E6 D07 — Integración del generador de Liga y DP-1
+
+**PASS local de D07.** Base comunicada `feature/withdrawals @ 16256d9`.
+La generación y regeneración de Liga forman una sola raíz E6 por
+Championship. E6 global sigue **NOT_VALIDATED** hasta la aceptación
+integrada y la auditoría global.
+
+### 33.1 Contrato implementado
+
+`GenerateLeagueScheduleService::generate()` ejecuta el preflight DP-8 de
+`ScheduleGenerationPrerequisites`, abre
+`CompetitionDestructiveTransaction::run(..., reportPreflightFailure: true)`
+con el ámbito `CompetitionDestructionScope::league` y traduce la ocupación
+dentro de la raíz. Se eliminaron el `SET TRANSACTION` y el
+`DB::transaction` propios. Rechaza una transacción ambiental sin efectos.
+
+Orden DP-3 dentro de la raíz:
+
+1. Prefijo ancestral con Championship y categorías actuales bajo lock, guarda
+   oficial de estructura de Liga y bloqueo por resultados oficiales.
+2. Guardas deportivas existentes sin DML: rondas y partidos, entradas y
+   equipos, evidencia de retirada, Copa o estructura dependiente, partidos
+   jugados, participantes, grupo de edad, ventana y semanas.
+3. Lectura E6 y evaluación de las rondas de Liga de todas las categorías.
+4. Bloqueo de todas las pistas y comprobación de pistas requeridas.
+5. DENY → `PROTECTED_CALENDAR`. DEFER inesperado → integridad.
+6. **DP-1 (A-H1):** cualquier genesis en una categoría afectada rechaza con
+   `LEAGUE_PROVENANCE`, también en la primera generación. Un recuento
+   ilegible es fallo técnico. El gate es exclusivo de D07 y no modifica
+   lector, evaluador ni gate compartido. No activa writers de genesis,
+   manifest u observación.
+7. Comparación exacta de IDs y evidencia, DELETE por categoría con
+   cardinalidad exacta de partidos y rondas, ausencia de residuos, altas
+   verificadas fila a fila y relectura final del conjunto.
+
+Los mensajes deportivos vigentes se conservan. La historia protegida precede
+a DP-1. Una fuente oficial de otra categoría que referencia un partido
+afectado es integridad fail-closed, sin DML. DP-1 no es un veto permanente:
+borrar la categoría con genesis aislada deja generar el resto.
+
+DP-4: la ausencia del Championship sólo produce 404 con la acreditación de
+un solo uso ligada al objeto `ModelNotFoundException` exacto, confirmada con
+lectura raw bajo lock y propagada tras rollback limpio. Un Championship vivo
+sin categorías mantiene el error deportivo. DP-6: `ChampionshipController`
+usa `ScheduleMutationResponse::fromLeagueRootFailure`, que comparte la
+lógica certificada de Copa. `HandlesScheduleMutationErrors` queda sin
+llamadores de producción y sólo lo usa la prueba legacy del adaptador.
+
+### 33.2 DP-7 y soporte de pruebas
+
+- `ResultRevisionRegenerationFailureTest`: rechazo E6 sin DELETE, sin 1451
+  reportado y captura con `ScheduleMutationFaultPdo` sin `DB::listen`.
+  Los fallos del asignador son técnicos con su outcome.
+- `AncestorGeneratorBoundaryConcurrencyTest`: revisiones de Liga rechazadas
+  por E6, manifests de Liga por DP-1, los 16 éxitos de Copa intactos y 404
+  de Championship tras la desaparición ancestral.
+- `VenueOccupancyRaceWorker` y `CompetitionWithdrawalWriterRaceWorker`:
+  Liga como raíz propia, sin transacción ni `SET` externos, con barrera PDO
+  tras la primera alta de partido.
+- `AncestorRaceTestCase::isE6Root` incluye Liga. `AncestorConcurrencyPdo`
+  añade el recuento físico de filas por sentencia, de forma aditiva.
+
+El resultado de las pruebas está en
+[testing](05-testing.md#validación-de-liga-d07).
+
+### 33.3 Matriz concurrente y límites
+
+| Cruce | Resultado que comprueba la prueba |
+| --- | --- |
+| D07→D07 en el mismo campeonato | Espera en Championship y dos reemplazos completos sucesivos con recuentos exactos. Ningún ID del primer commit sobrevive al segundo. |
+| D07 con confirmación de retirada | Ambos órdenes, con y sin calendario previo. Retirada primero: sin calendario genera sin la entrada retirada. Con calendario la evidencia causal mantiene su mensaje deportivo sin DML. D07 primero: la retirada rechaza la previsualización caducada. |
+| D07 con resultados, reportes y reprogramación | Corrección, reset, validación, conflicto, reporte, propuesta y confirmación en ambos órdenes. Con historia previa D07 revierte sin DML. Si D07 gana, el escritor pierde la ronda reemplazada y revierte sin escrituras. |
+| D07 con oficialización y reapertura | Ambos órdenes. El calendario y las fuentes oficiales se conservan y D07 revierte sin DML. |
+| D07 con altas de entrada, inscripción y equipo | Ambos órdenes con éxito serializado. El calendario usa las entradas aprobadas visibles al bloquear. |
+| D07 con borrado de categoría, campeonato y temporada | Borrado directo de una categoría hermana y desaparición de la última categoría con error visible en Blade, no 404. Los casos de Liga de `CategoryDestructiveWriterConcurrencyTest`, `AncestorDestructiveConcurrencyTest` y `AncestorGeneratorBoundaryConcurrencyTest` incluyen el 404 de Championship tras borrado ancestral. |
+| D07 con D08 y D09 | Ambos órdenes en el mismo campeonato. Una Copa existente bloquea la regeneración de Liga sin DML. D09 primero libera la regeneración. |
+| D07 por pistas entre campeonatos | Dos campeonatos sin colisiones, fallo de capacidad sin altas parciales y confirmación que libera un horario en otro campeonato, en ambos órdenes. |
+| D07 con slug y timeout | Cambio de slug en ambos órdenes. 1213 natural con víctima de slug y 1213 con D07 como víctima, rollback y un solo BEGIN. 1205 físico con rollback de D07 antes de liberar el bloqueante. |
+
+D07 no reintenta una raíz destructiva fallida. DP-1 bloquea también la
+primera generación de una categoría con genesis. Ningún writer actual crea
+genesis ni manifests, por lo que la restricción sólo afecta a fixtures
+sintéticos hasta B2.c3–c6. La política futura de Copa con retiradas y las
+decisiones E1–E5 no cambian.
