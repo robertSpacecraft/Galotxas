@@ -679,8 +679,9 @@ En la propuesta v2, las filas oficiales existentes representarán elegibles y
 los snapshots conservarán todos los resultados genuinos, incluidos los
 excluidos de standings. Una adopción legacy sólo acredita estado observado,
 no necesariamente el calendario histórico original. **E6 APPROVED** por ADR-063
-(2026-11-14), pendiente de implementación; E1–E5 siguen pendientes de aprobación
-explícita de producto.
+(2026-11-14), pendiente de implementación. E1–E5 están aprobadas como
+decisiones de producto desde el 2026-12-14, sin implementación. E1 excluye la
+adopción legacy de este alcance.
 B2.c2 incorpora localmente las tres tablas vacías de procedencia, sin writers,
 bajo autorización expresa; DDL, journal y pruebas en el documento 36.
 B2.c2b conserva la protección necesaria frente a regeneración después de
@@ -904,7 +905,8 @@ inventa ni persiste una acreditación administrativa.
 compatibilidad v1 byte por byte, tipos de procedencia y límites de adopción,
 relación S/A/E/P, evidencia oficial, loader bloqueado y responsabilidades de
 integridad. No acredita retrospectivamente el calendario original ni autoriza
-ninguna fase posterior a B2.c2 local. E1–E5 siguen pendientes; P1/P2 están
+ninguna fase posterior a B2.c2 local. E1–E5 están aprobadas desde el
+2026-12-14; P1/P2 están
 aprobadas en el registro E6-A posterior de `07-decisions.md`. E6
 está aprobada por ADR-063, sin implementación operacional completa. C2 crea
 sólo tres tablas vacías: no hay atestación ni procedencia retroactiva nueva.
@@ -1172,11 +1174,31 @@ ausencia de histórico. Una retirada protege aunque carezca de partidos.
   categorías, incluida la generación inicial. La genesis sola sigue siendo
   eliminable con su contenedor si se cumplen P1/P2.
 
-D01–D06 ya usan E6 y tienen validación local histórica. D08–D10 están
-implementadas y revisadas estáticamente, pendientes de validación operacional.
-D07 conserva las guardas previas y tiene pendiente E6/DP-1. El
+D01–D10 usan E6 y tienen validación local; D07 incluye el gate DP-1. E6
+global sigue pendiente de aceptación integrada. El
 [contrato y estado por operación](39-competitive-history-deletion-guards.md#estado-por-operación)
 recogen precedencias, errores, transacciones y pruebas.
+
+### Composición, regeneración y Liga v2 (decisiones aprobadas)
+
+Aprobadas el 2026-12-14 como decisiones de producto, todavía sin
+implementación ([registro](07-decisions.md#g03--continuidad-de-liga-v2-dp-1-dm-2-y-e1e5)):
+
+- **Frontera de composición (E4):** el primer resultado validado de la
+  categoría. Antes, se pueden incorporar y quitar participantes y (re)generar
+  Liga sin destruir evidencia ni dejar cohorte y calendario incoherentes.
+  Después, no hay altas ordinarias ni bajas destructivas: se usa la retirada.
+  Un reset posterior no elimina la frontera. Igual para individuales y
+  parejas.
+- **Regeneración (E3):** se veta si los fixtures afectados tienen revisiones
+  o evidencia protegida, aunque hayan vuelto a `scheduled`. Las correcciones
+  auditadas siguen disponibles.
+- **Liga v2:** mínimo de dos participantes elegibles para oficializar, también
+  tras retiradas. Con cero o uno no hay oficialización automática. Los
+  retirados no tienen posición oficial (E5). Copa conserva sus requisitos
+  hasta B4.
+- **Archivo de categoría (DM-2):** salida administrativa no destructiva y
+  reversible. Diseño en el [documento 40](40-category-administrative-archive.md).
 
 ## Retirada competitiva de participantes: persistencia (G0.2a)
 

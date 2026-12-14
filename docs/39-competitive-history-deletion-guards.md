@@ -5,7 +5,7 @@
 E6 es la decisión aprobada de proteger la historia competitiva en bajas y
 regeneraciones. El núcleo usa transacción raíz, lectura bajo locks y evaluación
 triestado. Las decisiones E1–E5 del contrato de oficialización tienen su propio
-estado en el [documento 36](36-league-provenance-and-official-evidence.md#e1e5-pendientes-e6-approved).
+estado en el [documento 36](36-league-provenance-and-official-evidence.md#e1e6-decisiones-aprobadas).
 
 | Operación | Alcance de protección | Estado y cierre pendiente |
 | --- | --- | --- |
@@ -25,6 +25,16 @@ vincula los resultados con sus versiones históricas. E6 global sigue
 **NOT_VALIDATED**. §29 contiene DP-1…DP-8, §32 el alcance de Copa y §33 el
 de Liga.
 Los diagnósticos de los primeros apartados describen sus baselines históricos.
+
+**Estado vigente de las decisiones (2026-12-14).** E1–E5 están aprobadas como
+decisiones de producto y DM-2 tiene dirección aprobada: archivo
+administrativo preservador, con diseño mínimo propuesto en el
+[documento 40](40-category-administrative-archive.md). E3 aprobada coincide
+con la protección E6 ya implementada para revisiones. DP-1 se mantiene hasta
+el relevo instrumentado de c3. Siguen PENDING DE-1, DR-1, DE-2, DM-1 y DM-3.
+Las menciones posteriores de E1–E5, E3 o DM-2 como PENDING son registro
+histórico. El Gate H-1 sigue vigente. Registro canónico en
+[decisiones](07-decisions.md#g03--continuidad-de-liga-v2-dp-1-dm-2-y-e1e5).
 
 ## 1. Estado, autoridad y resultado propuesto
 
@@ -495,7 +505,10 @@ esa ruta especial en E6; mantener categoría/manifests y tratar su lifecycle
 en un bloque propio coordinado con c3. No bloquear por este pendiente el caso A
 ni operaciones sobre Copa ajena que no destruyen esa procedencia.
 
-**DM-2 PENDING — HARD PREREQUISITE de activación c3/manifests:** para cumplir el objetivo práctico B4,
+**DM-2 — dirección APPROVED el 2026-12-14; diseño en el [documento 40](40-category-administrative-archive.md).**
+El texto siguiente conserva el contrato de partida.
+
+**DM-2 — HARD PREREQUISITE de activación c3/manifests:** para cumplir el objetivo práctico B4,
 aprobar una alternativa de archivo administrativo que conserve filas,
 participantes, manifests y evidencia, y describir visibilidad, acceso histórico,
 reversibilidad, actor y auditoría. Si se denomina «anulación», requiere adenda
@@ -1122,7 +1135,7 @@ resultado. El gate global de activación de D01–D06 está en §12.2.
 | **DR-1**: solicitud de reprogramación submitted | A: protegerla hasta resolución auditada futura G0.4; B: permitir cancelación/resolución preservadora expresamente diseñada; C: clasificarla como preparatoria eliminable mediante decisión explícita sobre ese alcance de ADR-063. Recomendar A, **sin aprobar clase 1 provisionalmente**. | A puede impedir borrar durante tiempo indefinido porque G0.4 no existe; B necesita flujo nuevo, sin forzar resultados; C perdería la propuesta por CASCADE y requiere decisión consciente. Bloquea sólo D01–D06 cuyo permiso dependería de eliminar la submitted como única señal. La validated ya está protegida; los generadores ya rechazan ambas, independientemente de esta clasificación pendiente. |
 | **DE-2**: registros de pago y desconocidos | A: considerarlos preparatorios para E6; B: proteger paid/refunded/failed, permitir pending/not_required y rechazar valor desconocido; C: retención externa/lifecycle propio con autorización separada. Recomendar B con locks de §9.6; no presumir obligación legal ni ledger inexistente. | Con B el ancestro no se podría eliminar y mostraría motivo de pago/revisión de datos, no historia deportiva. Desconocidos no se convierten a pending. Bloquea la rama nueva D03–D06 que destruiría paid/refunded/failed o desconocidos sujetos a la regla propuesta. Pending/not_required conocidos mantienen el trato preparatorio sin otra historia; no añadir un veto financiero allí. D01/D02 conserva la solicitud/pago y sólo anula la sugerencia. |
 | **DM-3**: borrado puro de Liga conservando categoría | A: crear operación explícita por categoría, sin regenerar; B: borrado puro por campeonato completo; C: aceptar que sólo pueda borrarse la categoría y perder su configuración. Recomendar A con el mismo predicado de calendario intacto; ruta, UI/API y validación requieren aprobación propia. | A permitiría retirar primero la Liga sin uso y después quitar un participante por G0.1; D07 no lo permite con menos de 2 o más de 10 aprobados ni es por categoría. C obliga hoy a borrar la categoría para abandonar la Liga sin regenerarla. Bloquea sólo esta operación nueva, inexistente en D01–D15; no P1/P2 de borrado de categoría ni regeneraciones existentes. |
-| **DM-2**: lifecycle final de categorías manifestadas | Archivo preservador, cancelación lógica con conservación, u otra salida explícita sin destrucción. Recomendar archivo administrativo con acceso histórico, permisos, trazabilidad y reversibilidad definidos; el contenido final sigue PENDING. Anulación requiere adenda explícita a ADR-063; no se aprueba aquí. | Sin lifecycle, el primer manifest mantiene la categoría físicamente indeleble aunque no se juegue. **HARD PREREQUISITE:** bloquea activar operacionalmente cualquier writer de manifests c3 hasta aprobación, implementación y verificación autorizadas de la salida no destructiva. No bloquea el núcleo E6 sin manifests ni la protección B1 actual. No se satisface ocultando is_public o marcando pending. |
+| **DM-2**: lifecycle final de categorías manifestadas | **Dirección APPROVED el 2026-12-14: archivo administrativo preservador y reversible.** Diseño mínimo y decisiones restantes en el [documento 40](40-category-administrative-archive.md). Anulación requiere adenda explícita a ADR-063; no se aprueba aquí. | Sin lifecycle, el primer manifest mantiene la categoría físicamente indeleble aunque no se juegue. **HARD PREREQUISITE:** bloquea activar operacionalmente cualquier writer de manifests c3 hasta aprobación, implementación y verificación autorizadas de la salida no destructiva. No bloquea el núcleo E6 sin manifests ni la protección B1 actual. No se satisface ocultando is_public o marcando pending. |
 | **DM-1**: fixtures manifestadas sin reposición | Retener manifest histórico por valor con comando de lifecycle explícito, o diferir la operación. Recomendar no introducir ese comando en el núcleo; coordinarlo con DM-2/c3 y, para Liga, DM-3. | Sólo bloquea esa nueva retirada de fixtures manifestadas y su UX; no convierte IDs por valor en FK ni permite destruir la categoría/manifest. |
 
 ### 12.1 Etapas listas y etapas bloqueadas
@@ -4288,8 +4301,8 @@ contradicción documental efectiva de §11.3, no su harness todavía intacto.
 | --- | --- | --- |
 | A-H1 HIGH | ALLOW_CORE de D07 no expresa procedencia. DP-1 añade gate del llamador sobre preparatory.geneses, sin cambiar lector/evaluador. | Gate DP-1 implementado y verificado localmente en D07 (§33). Cierre sujeto a la auditoría global. |
 | A-M0 MEDIUM | Informes ausentes de su ruta inicial y dependencia de historial privado. Paquete persistente leído y SHA256SUMS verificado (§29.1). | Persistencia/integridad acreditadas en B0; no equivale a aprobar el diseño. |
-| A-M1 MEDIUM | Manifest solo no cubre frontera genesis/observación. DP-1 usa genesis y registra el coste de bloquear primera generación. | OPEN; DP-1 aprobada, implementación y pruebas B3 pendientes. |
-| A-M2 MEDIUM | Sobreextensión a Copa. DP-2 limita procedencia a Liga y mantiene los 16 éxitos sintéticos de Copa. | OPEN; DP-2/DP-7 aprobadas, pruebas B2 pendientes. |
+| A-M1 MEDIUM | Manifest solo no cubre frontera genesis/observación. DP-1 usa genesis y registra el coste de bloquear primera generación. | OPEN. D07 cubre genesis sola y genesis con manifest (§33). Falta cobertura de una observación de retirada con genesis y sin manifest. |
+| A-M2 MEDIUM | Sobreextensión a Copa. DP-2 limita procedencia a Liga y mantiene los 16 éxitos sintéticos de Copa. | Verificado localmente: la adaptación DP-7 se ejecutó en Copa B2 y D07 conservando los 16 éxitos de Copa ([testing](05-testing.md#validación-de-liga-d07)). Cierre sujeto a la auditoría global. |
 | A-M3 MEDIUM | Precedencia de mensajes no fijada. DP-3 separa lectura/evaluación de lanzamiento y no extiende N-1 A ni DE-2. | OPEN; DP-3 aprobada, pruebas de coexistencia de motivos pendientes. |
 | A-M4 MEDIUM | El latch convierte 1062 de ocupación en fallo E6; el handler genérico pierde su texto. DP-5/DP-6 exigen outcome primero y causa identificada. | OPEN; DP-5/DP-6 aprobadas, adaptador B1 e integración B2/B3 pendientes. |
 | A-M5 MEDIUM | Ranking alcanza User con traits adicionales; no copiar prerrequisitos ancestrales. DP-8 enumera grafo y conductas. | OPEN; DP-8 aprobada, preflight y pruebas B1 pendientes. |

@@ -5,8 +5,8 @@
 B2.c1 establece el contrato. B2.c2 implementa y valida localmente el esquema
 vacío de tres tablas. B2.c2b implementa localmente la tabla de revisiones,
 writers y precondiciones. Los writers de procedencia, loader y agregado
-oficial v2 de c3–c6 siguen pendientes. E1–E5 conservan su estado pendiente de
-decisión. E6 está aprobada por ADR-063, con avances y validación por operación
+oficial v2 de c3–c6 siguen pendientes. E1–E5 quedaron aprobadas como
+decisiones de producto el 2026-12-14, sin implementación. E6 está aprobada por ADR-063, con avances y validación por operación
 en el [documento 39](39-competitive-history-deletion-guards.md#estado-por-operación).
 P1/P2 fueron aprobadas por el [registro E6-A](07-decisions.md#g03-e6--p1p2-aprobadas-y-condiciones-de-diseño-e6-a).
 Las secciones de diseño y autorizaciones históricas se leen en su contexto.
@@ -300,28 +300,51 @@ conservan los flujos administrativos ejecutables del baseline.
   `category_official_result_match_snapshots` exige tanteos no nulos. Sirve para
   resultados genuinos, no para cancelaciones con scores inventados.
 
-El mínimo de tres de la readiness vigente y la comprobación descriptiva de
+El mínimo de tres de la readiness v1 vigente y la comprobación descriptiva de
 elegibles en B2.b no son E1–E6. Tampoco lo es la compatibilidad con autoría
 legacy anulable. c1 no cambia esos contratos ni las fórmulas deportivas.
+**Liga v2, aprobado el 2026-12-14:** el mínimo deportivo pasa a **dos
+elegibles**, también cuando se llega a dos tras retiradas. Con cero o uno no
+se oficializa automáticamente. v1 conserva su mínimo para sus versiones
+históricas y nunca actúa como fallback de una fuente v2 ausente, incoherente
+o dañada. Copa no cambia hasta B4.
 
-## E1–E5 pendientes; E6 APPROVED
+## E1–E6: decisiones aprobadas
 
-E1–E5 conservan numeración, significado y recomendaciones de c1, **sin aprobación**.
-E6 se aprobó posteriormente por delegación expresa del usuario en ADR-063;
-sólo esa decisión sustituye la consecuencia conflictiva de borrado de ADR-062.
+E1–E5 conservan su numeración de c1 y quedaron **APPROVED como decisiones de
+producto el 2026-12-14** ([registro](07-decisions.md#g03--continuidad-de-liga-v2-dp-1-dm-2-y-e1e5)).
+La aprobación no acredita implementación ni aceptación. E6 se aprobó antes por
+delegación expresa del usuario en ADR-063; sólo esa decisión sustituye la
+consecuencia conflictiva de borrado de ADR-062.
 
-| ID | Decisión de producto | Recomendación o política aprobada | Estado y gate futuro |
-| --- | --- | --- | --- |
-| E1 — Oficialización de calendarios legacy adoptados | Si v2 puede oficializar un calendario sustentado en adopción auditada, en lugar de generación instrumentada. | Sólo después de que G0.4 defina y apruebe un procedimiento auditable de adopción. | Producto aprueba E1 y el procedimiento G0.4; B3 no acepta adopción por mera existencia de un manifest. |
-| E2 — Retiradas anteriores al calendario en categorías legacy | Si una retirada observada sin fixtures, pero sin procedencia fiable, puede admitir v2. | Fallar cerrado hasta disponer de evidencia suficiente. | Aprobación de producto; ausencia de fixtures, fechas o adopción posterior no suplen evidencia perdida. |
-| E3 — Regeneración después de revisiones de resultado | Si puede regenerarse un campeonato cuando algún partido afectado tiene historia de revisiones, incluso un validado devuelto a programado. | Prohibir regeneración por defecto, conservando las correcciones administrativas auditadas. | Aprobación de producto y protección B2.c2b antes de aceptar como seguro el writer instrumentado. Corregir no permite borrar. |
-| E4 — Altas después de generar el calendario | Si se permiten nuevas entradas aprobadas después de generar. | Mantener por ahora el comportamiento de inscripción; bloquear oficialización si un elegible falta en la cohorte acreditada. | Aprobación de producto; c1 no cierra inscripciones ni modifica sus writers. |
-| E5 — Identidad histórica de retirados | Cómo representar a los retirados en evidencia oficial y presentación pública. | Preservar identidad histórica mínima y reglas existentes de anonimización, sin inventar posiciones clasificatorias. | Aprobación de producto; B3/G0.4 delimitan consumo oficial y presentación. Sin acción nueva de anonimización. |
-| E6 — Borrado de categorías, campeonatos y temporadas con manifests o revisiones de resultado | Alternativa B aprobada: genesis aislada no protege; procedencia registrada e historia deportiva sí. | Categoría vacía, incluso con sólo genesis, eliminable; cualquier manifest generado/adoptado o historia real, también legacy, bloquea el borrado ordinario directo y ancestral. | **APPROVED — ADR-063**. C2 implementa sólo el esquema local; guards y conformidad operacional pendientes. DDL y evidencia: apartado de implementación c2. |
+| ID | Política aprobada | Consecuencia para c3–c6, B3 y G0.4 |
+| --- | --- | --- |
+| E1 — Perímetro de Liga v2 | El único campeonato real finalizado se conserva sin regularización retroactiva. Los campeonatos futuros usan procedencia instrumentada y v2. | No se desarrolla adopción legacy en este alcance. B3 no acepta adopción por mera existencia de un manifest. Antes de desplegar, confirmar que Liga y Copa de ese campeonato están cerradas. |
+| E2 — Evidencia legacy insuficiente | Sin reconstrucción por inferencia ni conversión automática de resultados asignados anteriormente. | Una retirada legacy sin evidencia suficiente no es admisible para v2. Ausencia de fixtures, fechas o adopción posterior no suplen evidencia. Los resultados históricos no se modifican. |
+| E3 — Regeneración | Veto de la regeneración destructiva con revisiones o evidencia protegida de los fixtures afectados. | Correcciones auditadas disponibles. E6 se conserva aunque el partido vuelva a `scheduled`. Corregir no permite borrar. |
+| E4 — Composición | Frontera: primer resultado validado de la categoría. Un reset posterior no la elimina. | Antes de ella: altas, bajas y (re)generación si respetan E3, E6, restricciones oficiales e integridad. Después: sin altas ordinarias ni bajas destructivas; se usa la retirada. Ver [recorrido instrumentado](#e4--recorrido-instrumentado-de-composición). |
+| E5 — Identidad histórica | Identidad interna minimizada y separada de la proyección pública. | Los retirados no tienen posición oficial. Se preservan las autorizaciones de identidad pública y la privacidad de menores. Presentación en G0.4. |
+| E6 — Borrado con manifests o revisiones | Alternativa B: genesis aislada no protege; procedencia registrada e historia deportiva sí. | **APPROVED — ADR-063**. Categoría vacía, incluso con sólo genesis, eliminable. Manifest o historia real bloquean el borrado ordinario directo y ancestral. |
 
-Hasta resolver cada gate no hay fallback permisivo. Guardar evidencia no la
-convierte en admisible para oficializar. C1 no aprobó E1–E6; la aprobación
-posterior de E6 no aprueba E1–E5 ni autoriza c2.
+Hasta implementar cada política no hay fallback permisivo. Guardar evidencia
+no la convierte en admisible para oficializar.
+
+### E4 — Recorrido instrumentado de composición
+
+Requisito para c3 y c4, sin diseño cerrado:
+
+- La frontera se detecta por el estado vivo `validated` o por cualquier
+  revisión que lo haya registrado. Sin revisiones, un validado legacy
+  reseteado no se infiere (E2).
+- Antes de la frontera, un cambio de cohorte y la regeneración de Liga del
+  campeonato forman una sola unidad transaccional que conserva genesis y
+  manifests anteriores y registra una nueva generación (c3). Quitar una
+  entrada con fixtures no puede depender de borrar antes la Liga con
+  pérdida de procedencia.
+- Mientras la cohorte acreditada no coincida con los elegibles, la categoría
+  no es oficializable. El recorrido debe permitir resolverlo regenerando o
+  revirtiendo el cambio, sin bloqueos administrativos sin salida.
+- Individual y dobles siguen las mismas reglas, con la pareja como unidad.
 
 ### E6 APPROVED — contrato normativo de borrado
 
@@ -331,8 +354,10 @@ es por sí sola evidencia protegida. Esos permisos no destruyen manifests,
 revisiones (incluidas las de sólo estado), reportes, oficiales ni retiradas.
 ADR-063 mantiene su protección. El diseño corregido sigue
 [especificado y con implementación parcial](39-competitive-history-deletion-guards.md#estado-por-operación).
-Las recomendaciones DE-1, DR-1 (requests submitted), DE-2, DM-2 y DM-3 siguen
-PENDING y no se presentan como políticas aprobadas.
+Las recomendaciones DE-1, DR-1 (requests submitted), DE-2 y DM-3 siguen
+PENDING y no se presentan como políticas aprobadas. DM-2 tiene dirección de
+producto aprobada (archivo preservador) y diseño propuesto en el
+[documento 40](40-category-administrative-archive.md).
 E6-B puede implementar independientemente el evaluador interno triestado, sin
 definir respuesta operacional a DEFER_PRODUCT. **E6-A N-1: opción A APPROVED**
 por el usuario: rechazo temporal de DE-1/DR-1/DE-2 sin borrar ni modificar
@@ -341,12 +366,16 @@ permanente como historia protegida. E6-C1 D01–D06 sólo podrá activarse tras
 implementar y verificar el contrato aprobado, aún pendiente y sin autorización
 de implementación en este bloque. DEFER_PRODUCT no es HTTP ni permiso de borrado.
 Gate/T51 en documento 39 §12.2; P1/P2 APPROVED y ADR-063 conservada. Las políticas
-finales DE-1/DR-1/DE-2/DM-2/DM-3 siguen PENDING.
+finales DE-1/DR-1/DE-2/DM-3 siguen PENDING.
 
 **D07 y DP-1.** La generación y regeneración de Liga aplica un gate temporal
 exclusivo de D07: cualquier genesis en una categoría afectada rechaza el
 reemplazo, incluso en la primera generación. No cambia la regla de borrado:
-una categoría con genesis aislada sigue siendo eliminable. Implementación y
+una categoría con genesis aislada sigue siendo eliminable. **Relevo aprobado
+el 2026-12-14:** el propio generador evoluciona hacia la generación
+instrumentada de c3. DP-1 se retira sólo cuando ese recorrido acredite y
+confirme calendario, genesis y manifests en la misma unidad transaccional.
+Los writers de genesis no se activan antes. Implementación y
 pruebas en el [documento 39 §33](39-competitive-history-deletion-guards.md#33-e6-d07--integración-del-generador-de-liga-y-dp-1).
 
 Autoridad: ADR-063, 2026-11-14, alternativa B aprobada por delegación expresa del
@@ -434,11 +463,12 @@ Cada bloque debe acreditar la protección de sus fuentes antes de activar esos
 writers, con rechazo atómico de ancestros y cero limpieza parcial de media.
 
 **HARD PREREQUISITE c3/manifests (H-1):** antes de activar operacionalmente los
-writers de manifests debe estar cerrado DM-2 por aprobación expresa y disponer
-del lifecycle no destructivo implementado y verificado bajo autorización propia.
+writers de manifests, el archivo DM-2 debe estar implementado y verificado.
+Su dirección de producto está aprobada desde el 2026-12-14 y su diseño mínimo
+está propuesto en el [documento 40](40-category-administrative-archive.md).
 Mientras no exista, no activar esos writers ni usar un manifest como simple
-metadata sin consecuencias de retención. DM-2 sigue siendo una decisión pendiente,
-no una autorización de archivo/anulación; ADR-063 y los SQL protegidos no cambian.
+metadata sin consecuencias de retención. La anulación sigue NO AUTORIZADA;
+ADR-063 y los SQL protegidos no cambian.
 
 **Integridad DB esperada, sin FK definitivas:** genesis aislada no debe impedir
 el borrado permitido. Las relaciones de manifests, observaciones y revisiones

@@ -134,6 +134,21 @@ Reglas de bloque y traspaso:
 - Integrar en `develop` o `main` únicamente tras completar la implementación,
   la validación local y la auditoría global.
 
+### Metodología Git
+
+- Los agentes implementan y validan en local. No ejecutan operaciones Git de
+  escritura salvo instrucción expresa del usuario para ese bloque.
+- El usuario y ChatGPT consolidan cada checkpoint coherente como commit y lo
+  publican en la rama `feature/*` correspondiente.
+- ChatGPT puede revisar directamente la rama publicada y contrastarla con
+  `develop` y `main`.
+- Publicar una rama no implica aceptar sus cambios ni integrarlos.
+- `develop` queda reservado para integración y staging, y `main` para
+  producción.
+- No se realizan force-push ni merges automáticos.
+- No se incorporan al repositorio evidencias privadas, credenciales ni copias
+  de bases de datos, tampoco anonimizadas.
+
 ---
 
 ## Contexto canónico del proyecto

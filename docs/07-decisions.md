@@ -3367,3 +3367,102 @@ la aprobación documental. Esta aprobación no autoriza implementación E6-C1,
 despliegue ni operaciones remotas. P1/P2 conservan su aprobación.
 
 Diseño y correspondencia de auditoría: [documento 39](39-competitive-history-deletion-guards.md).
+
+## G0.3 — Continuidad de Liga v2: DP-1, DM-2 y E1–E5
+
+Estado: **APPROVED como decisiones de producto** por instrucción expresa del
+usuario el 2026-12-14. Este registro no acredita diseño técnico cerrado,
+implementación, validación ni aceptación. Cada bloque conserva su propia
+autorización de implementación y su evidencia. Sustituye las menciones
+anteriores de E1–E5 como PENDING y el estado PENDING de la dirección de DM-2.
+
+| Nivel | Alcance de este registro |
+| --- | --- |
+| Aprobación de producto | DP-1 evolutivo, dirección DM-2, E1–E5, mínimo de Liga v2 y futura simplificación de reportes. |
+| Diseño técnico | DM-2 mínimo propuesto en el [documento 40](40-category-administrative-archive.md). c3–c6 y B3 conservan su contrato en el [documento 36](36-league-provenance-and-official-evidence.md). |
+| Implementación | Ninguna nueva. D01–D10 conservan su estado local en el [documento 39](39-competitive-history-deletion-guards.md#estado-por-operación). |
+| Aceptación | Pendiente. E6 global sigue **NOT_VALIDATED**. |
+
+**DP-1 — relevo controlado.** `GenerateLeagueScheduleService` evoluciona hacia
+la generación instrumentada de c3; no se crea un generador paralelo. El gate
+temporal DP-1 se mantiene hasta que ese recorrido acredite y confirme
+calendario, genesis y manifests en la misma unidad transaccional. Los writers
+de genesis no se activan por separado de ese relevo, porque DP-1 dejaría a D07
+sin poder generar Liga. Se conservan las reglas deportivas, la asignación de
+pistas y las garantías E6.
+
+**DM-2 — archivo administrativo preservador.** Dirección aprobada: archivo no
+destructivo y reversible que conserva categoría, participantes, resultados,
+manifests, retiradas y demás evidencia protegida. Distingue trabajo
+administrativo activo de consulta histórica, con permisos, actor, motivo y
+trazabilidad. No equivale a oficializar, retirar jugadores, anular resultados
+ni ocultar mediante `is_public`. Las operaciones permitidas, la reactivación y
+el tratamiento de reservas de pistas se concretan en su contrato detallado.
+**Gate H-1 vigente:** no activar manifests hasta implementar y verificar DM-2.
+ADR-063 no cambia y la anulación sigue NO AUTORIZADA.
+
+**E1 — perímetro de Liga v2.** El único campeonato real finalizado se conserva
+sin regularización retroactiva dentro del alcance ordinario de este
+desarrollo. Los campeonatos futuros usarán procedencia instrumentada y
+oficialización v2. No se desarrolla ahora un procedimiento de adopción legacy.
+Antes del despliegue se confirma que Liga y Copa de ese campeonato están
+efectivamente cerradas.
+
+**E2 — evidencia legacy insuficiente.** No se reconstruyen cronologías por
+inferencia ni se convierten automáticamente resultados asignados
+anteriormente. Una retirada legacy sin evidencia suficiente no es admisible
+para oficialización v2. Los resultados históricos del campeonato anterior no
+se modifican.
+
+**E3 — regeneración.** Se veta la regeneración destructiva cuando existan
+revisiones o evidencia protegida de los fixtures afectados. Las correcciones
+auditadas siguen disponibles. E6 se conserva aunque un partido vuelva a
+`scheduled`.
+
+**E4 — composición de la competición.** El punto de corte deportivo es el
+primer resultado validado de la categoría. Un reset posterior del estado del
+partido no elimina esa frontera.
+
+- Antes de la frontera se permite incorporar y quitar participantes y generar
+  o regenerar Liga si se respetan E3, E6, las restricciones oficiales y la
+  integridad del calendario. Una modificación de participantes no debe dejar
+  una cohorte y un calendario incoherentes utilizables como competición
+  válida. El recorrido instrumentado resuelve esa dependencia sin destruir
+  evidencia ni dejar bloqueos administrativos sin salida.
+- Después de la frontera no se incorporan participantes por el procedimiento
+  ordinario ni se eliminan destruyendo su historia. Se usa la retirada y se
+  mantienen las correcciones auditadas.
+- Los reportes y revisiones anteriores a la validación conservan sus
+  protecciones independientes. Las reglas se aplican a la entrada individual y
+  a la pareja de dobles como unidad.
+
+**E5 — identidad histórica.** Se conserva la identidad histórica interna
+minimizada, separada de su proyección pública. Los retirados pertenecen a la
+evidencia histórica, pero no tienen posición en la clasificación oficial. Se
+preservan las autorizaciones de identidad pública y el sistema de privacidad
+de menores. La presentación concreta de retirados corresponde a G0.4.
+
+**Oficialización de Liga v2.** Tras la activación aceptada de B3, las nuevas
+oficializaciones ordinarias usan v2. Se conservan lectores, serializers y
+verificaciones v1 para las versiones históricas, sin convertir ni reescribir
+resultados oficiales existentes. v1 nunca es fallback de una fuente v2
+ausente, incoherente o dañada. El mínimo deportivo de Liga v2 pasa de tres a
+**dos participantes elegibles**, tanto en categorías constituidas por dos como
+en las que terminan con dos tras retiradas. Con cero o un elegible no se
+oficializa automáticamente. Los requisitos de Copa no cambian y se tratan en
+B4.
+
+**Simplificación futura de reportes de resultado.** Decisión de producto para
+un bloque posterior al cierre de retiradas, sin implementación ni cambios de
+writers o eventos de revisión ahora. El resultado introducido por un único
+jugador autorizado de cualquiera de los lados, incluidos los miembros
+autorizados de una pareja, podrá quedar validado sin confirmación del
+contrario. Condiciones en el [roadmap](06-roadmap.md#simplificación-futura-de-reportes-de-resultado).
+La validación de un partido es distinta de la oficialización versionada de
+una Liga o Copa.
+
+**Validación y despliegue.** Se distinguen cuatro niveles: PHPUnit y
+concurrencia sobre MariaDB desechable con datos sintéticos; aceptación local
+sobre copia anonimizada de producción y escenarios sintéticos; aceptación de
+staging sobre copia equivalente; despliegue controlado de producción. Reglas
+en el [registro de pruebas](05-testing.md#niveles-de-validación-de-retiradas).

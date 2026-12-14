@@ -1234,7 +1234,8 @@ Después de modificar un lock son obligatorias una nueva auditoría, la validaci
 La dirección futura de procedencia de Liga y evidencia oficial v2 se recoge en
 [36-league-provenance-and-official-evidence.md](36-league-provenance-and-official-evidence.md)
 (G0.3-B2.c1, revisado independientemente y commiteado en `a2af5d9`).
-Distingue invariantes vigentes, estructuras propuestas y E1–E5 pendientes.
+Distingue invariantes vigentes, estructuras propuestas y E1–E5, aprobadas
+como decisiones de producto el 2026-12-14.
 **E6 APPROVED** por ADR-063 (2026-11-14) sustituye sólo la consecuencia de
 ADR-062 que permite perder evidencia de retirada al borrar categoría/ancestros;
 el texto histórico y las demás reglas deportivas de ADR-062 se preservan.

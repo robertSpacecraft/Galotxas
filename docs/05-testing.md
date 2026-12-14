@@ -44,6 +44,34 @@ delimita el runner ordinario, HIGH-1 y W2/P-2 o equivalente.
 | [E6 D07](39-competitive-history-deletion-guards.md#33-e6-d07--integración-del-generador-de-liga-y-dp-1) | **Liga validada localmente con DP-1.** Servicio, Blade, rollback, 89 casos concurrentes y regresión dirigida de **2.270 pruebas**. | E6 sigue **NOT_VALIDATED** hasta la aceptación integrada y la auditoría global. |
 | G0.4 y G0.5 | Pendientes. | Recorrido administrativo y React, integración competitiva, regresión local completa y aceptación posterior por entorno. |
 
+#### Niveles de validación de retiradas
+
+Aprobados por el usuario el 2026-12-14. Cada nivel tiene su propia evidencia y
+ninguno sustituye al anterior.
+
+| Nivel | Datos | Alcance |
+| --- | --- | --- |
+| 1. PHPUnit y concurrencia | MariaDB desechable y datos sintéticos. Nunca datos reales. | Contratos de servicio, HTTP, rollback y carreras. |
+| 2. Aceptación funcional local | Copia anonimizada de producción y escenarios sintéticos complementarios. | Recorridos administrativos y de jugador sobre relaciones reales. |
+| 3. Aceptación de staging | Copia equivalente anonimizada y escenarios sintéticos. | Migraciones, permisos, recorridos y rollback operativo. |
+| 4. Producción | Despliegue controlado. | Tras los niveles anteriores y la auditoría global. |
+
+Reglas de las copias de producción:
+
+- Preservan relaciones deportivas y evidencias relevantes sin exponer datos
+  personales innecesarios. No se incorporan al repositorio.
+- Correos y notificaciones dirigidos a usuarios reales quedan deshabilitados.
+- Los menores procedentes de producción no participan en los recorridos
+  manuales de autorización de identidad pública. Se conservan
+  preferentemente sus registros anonimizados y relaciones deportivas, sin
+  eliminaciones que alteren la representatividad de la competición.
+- No se repiten flujos de autorización de representantes ni de conformidad de
+  menores para mostrar nombres públicos. La regresión automatizada de
+  privacidad existente se mantiene.
+
+El procedimiento remoto de las migraciones c2 y c2b sigue pendiente y
+bloquea staging y producción por código.
+
 #### Primer caso de Copa
 
 `CupProtectedMutationTest::test_pure_cup_builder_deletes_have_exact_physical_counts`

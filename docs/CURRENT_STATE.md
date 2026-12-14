@@ -3,8 +3,8 @@
 ## Retiradas de jugadores
 
 **Objetivo vigente: gestionar retiradas desde la aplicación sin perder historia
-deportiva.** La referencia de partida comunicada por el usuario es
-`feature/withdrawals` en `16256d9`. D08–D10 y D07 completaron su
+deportiva.** Rama `feature/withdrawals`, publicada para revisión en `d833e67`.
+D08–D10 y D07 completaron su
 validación local en MariaDB desechable. D07 integra Liga como raíz E6 por
 campeonato con el gate temporal DP-1 y pasó 89 casos concurrentes y una
 regresión dirigida de **2.270 pruebas**.
@@ -22,6 +22,12 @@ regresión dirigida de **2.270 pruebas**.
 - **Pendiente:** G0.4, administración y presentación, y G0.5, validación
   integrada, puesta en funcionamiento y regularización de casos reales.
 
+**Decisiones de producto del 2026-12-14:** relevo DP-1 hacia la generación
+instrumentada, dirección DM-2 de archivo preservador, E1–E5, mínimo de dos
+elegibles en Liga v2, simplificación futura de reportes y niveles de
+validación. [Registro canónico](07-decisions.md#g03--continuidad-de-liga-v2-dp-1-dm-2-y-e1e5).
+Aprobar no equivale a implementar ni a aceptar.
+
 La [hoja de ruta](06-roadmap.md#retiradas-de-jugadores-g0) recoge el estado por
 funcionalidad y el orden de continuación. El [dominio](01-domain.md#retirada-competitiva-de-participantes-persistencia-g02a)
 y las [decisiones ADR-062/063](07-decisions.md) definen las reglas.
@@ -31,7 +37,12 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-Consolidar D07 y continuar con B2.c3–c6 y B3 según sus dependencias.
+Cerrar las tres decisiones de DM-2 e implementar el
+[archivo de categorías](40-category-administrative-archive.md). Después
+continuar con c3+c4, c5+c6 y B3 según el
+[orden de continuación](06-roadmap.md#orden-de-continuación). El Gate H-1
+impide activar manifests antes de verificar DM-2. Cobertura pendiente A-M1:
+observación de retirada con genesis y sin manifest.
 La aceptación integrada de E6 y la auditoría global preceden a integrar o
 desplegar. El [estado por operación](39-competitive-history-deletion-guards.md#estado-por-operación)
 y el [registro de D07](05-testing.md#validación-de-liga-d07) delimitan la
@@ -47,5 +58,5 @@ evidencia W2/P-2 y HIGH-1 de Copa y Liga.
   [34](34-responsive-backfill-apply-design.md) y
   [35](35-responsive-backfill-reconciliation.md).
 
-El usuario y ChatGPT gestionan Git. Las reglas de trabajo y traspaso viven en
-[AGENTS.md](../AGENTS.md).
+El usuario y ChatGPT gestionan Git y publican los checkpoints en la rama
+feature. Las reglas de trabajo, traspaso y Git viven en [AGENTS.md](../AGENTS.md).

@@ -891,25 +891,33 @@ corresponde a los estados de código ensayados.
 | G0.3-B1 — Rankings | Cobertura local de categoría/campeonato: excluir la entrada retirada y el partido completo de ambos rivales. Temporada/general mantienen los resultados genuinos y sus pesos. | Verificar conjuntamente API y presentación en G0.4/G0.5. |
 | G0.3-B2.a–b — Oficialización de Liga | Bloqueo v1 ante evidencia de retirada y clasificador interno de solo lectura. Pruebas sobre digest v1, integridad, clasificación y concurrencia. | Conservar el bloqueo hasta validar v2. El clasificador aún carece de cargador operacional. |
 | G0.3-B2.c1–c2b — Procedencia y revisiones | Diseño c1, esquema vacío c2, tabla de revisiones c2b etapa 1 y writers etapa 2 con validación local histórica. Revisión append-only, precondición administrativa y conservación de autoría para cambios sólo de horario. | Acreditar compatibilidad en el despliegue. Llevar a c3–c6 sólo la procedencia y evidencia que exige el contrato aprobado. |
-| G0.3-B2.c3–c6 y B3 — Liga v2 | Pendientes los writers de genesis/manifest/observación y preview v3, cargador con locks, persistencia oficial v2, reconstrucción/compatibilidad y activación verificable. | Resolver las decisiones E1–E5 que afecten al alcance. DM-2 aprobado, implementado y verificado precede a activar writers de manifests. Conservar v1 byte a byte. |
+| G0.3-DM-2 — Archivo de categorías | Dirección de producto aprobada. Diseño mínimo propuesto en el [documento 40](40-category-administrative-archive.md). | Tres decisiones del usuario: reservas de pista, visibilidad pública y archivo con resultados. Implementar y verificar antes de activar cualquier manifest (Gate H-1). |
+| G0.3-B2.c3–c6 y B3 — Liga v2 | Pendientes los writers de genesis/manifest/observación y preview v3, cargador con locks, persistencia oficial v2, reconstrucción/compatibilidad y activación verificable. E1–E5 aprobadas. | c3 evoluciona D07 y retira DP-1 sólo con calendario, genesis y manifests en la misma unidad. Recorrido E4 de composición. Mínimo v2 de dos elegibles. Conservar v1 byte a byte, sin fallback. |
 | G0.3-B4 — Copa con retiradas | Generación de semifinales y finales mantiene el veto de retirada. D09 permite eliminar Copa intacta si el conjunto afectado es eliminable. Las guardas E6 de D08–D10 están en código. | Definir y validar la política deportiva de Copa con retiradas. Mientras tanto se conserva el rechazo vigente, incluida la prohibición de confirmar retirada si ya hay rondas de Copa. |
 | G0.3-E6 — Operaciones destructivas | D01–D06 integradas con evidencia local histórica. D08/D09/D10 y D07 completaron la validación local con servicio, HTTP, rollback y carreras, bajo los controles W2/P-2 y HIGH-1 del runner ordinario. D07 aplica el gate temporal DP-1 (A-H1). | Completar la aceptación integrada y la auditoría global. E6 sigue **NOT_VALIDATED**. [Estado individual D01–D10](39-competitive-history-deletion-guards.md#estado-por-operación). |
 | G0.4 — Administración y frontend | Pendiente. Hay servicio interno y guards, con Blade como superficie de gestión y React como consumidor de estados públicos/privados. | Autorización de administrador activo, preview/confirmación, avisos y resolución auditada de bloqueos, adopción legacy cuando se apruebe, proyecciones API y presentación. |
 | G0.5 — Validación y puesta en funcionamiento | Pendiente. Las ejecuciones por bloque sirven como regresión histórica. | Recorrido integrado local, auditoría global, luego integración y aceptación controlada en staging y producción. Regularizar casos reales por el flujo aprobado. |
 
 Las decisiones E1–E6 están identificadas en el
-[contrato de procedencia](36-league-provenance-and-official-evidence.md#e1e5-pendientes-e6-approved).
+[contrato de procedencia](36-league-provenance-and-official-evidence.md#e1e6-decisiones-aprobadas).
+E1–E5 están aprobadas desde el 2026-12-14 ([registro](07-decisions.md#g03--continuidad-de-liga-v2-dp-1-dm-2-y-e1e5)).
 E6 incluye la contención temporal aprobada de D01–D06. La política final
-DE-1/DR-1/DE-2 y el lifecycle DM-2 requieren sus decisiones propias.
+DE-1/DR-1/DE-2 y DM-1/DM-3 requieren sus decisiones propias.
 La protección de revisiones ya escritas sigue vigente aunque E3 esté abierto.
 
 ##### Orden de continuación
 
 1. **Completar integración competitiva.** D07 ya opera bajo raíz de
-   campeonato con el gate temporal DP-1/A-H1. Resolver las decisiones de Liga v2, procedencia, adopción e identidad que
-   afectan a la activación y la política de Copa. Encadenar c3–c6 y la
-   oficialización con sus dependencias de integridad. Mantener el rechazo v1
-   hasta la validación de su sustituto.
+   campeonato con el gate temporal DP-1/A-H1. Secuencia:
+   1. **DM-2:** archivo preservador, tras las decisiones del documento 40.
+   2. **c3+c4:** generación instrumentada desde D07 con genesis, manifests y
+      observaciones en la misma unidad. Retirada de DP-1, recorrido E4,
+      cobertura A-M1 y cargador con locks.
+   3. **c5+c6:** persistencia oficial v2 con mínimo de dos elegibles,
+      reconstrucción y compatibilidad v1 byte a byte.
+   4. **B3:** activar la oficialización v2 y revisar el guard B2.a. v1 queda
+      para versiones históricas, sin fallback.
+   La política de Copa sigue en B4.
 2. **Entregar el flujo de aplicación.** Preparar Blade y su autorización
    usando el motor existente. Incluir la resolución auditada de incidencias,
    la presentación de identidad y estados con los Resources correspondientes
@@ -927,14 +935,35 @@ La protección de revisiones ya escritas sigue vigente aunque E3 esté abierto.
    DDL y recuperación antes de migrar. Mantener backup verificado,
    pre/postflight, secuencia compatible con migraciones forward-only y
    control de writers donde el cambio lo requiera.
-   Una restauración de producción se usa en un entorno separado con controles
-   de acceso y destino propio. PHPUnit sólo recibe datos sintéticos en una
-   MariaDB desechable. En producción, identificar casos reales por alcance
-   con revisión administrativa, preservar resultados genuinos y confirmar
-   individualmente mediante el flujo trazable. Los 10-0 artificiales exigen
-   identificación expresa y los casos ambiguos quedan para resolución
-   administrativa. Verificar evidencias, calendarios y rankings después de
-   cada regularización.
+   Los niveles de validación y sus reglas de datos están en el
+   [registro de pruebas](05-testing.md#niveles-de-validación-de-retiradas).
+   Por E1, el campeonato finalizado se conserva sin regularización
+   retroactiva. Antes de desplegar, confirmar que su Liga y su Copa están
+   cerradas. Las retiradas de campeonatos futuros se registran por el flujo
+   trazable, preservando resultados genuinos. Verificar evidencias,
+   calendarios y rankings después de cada operación.
+
+##### Simplificación futura de reportes de resultado
+
+Decisión de producto aprobada el 2026-12-14 para un bloque posterior al cierre
+de retiradas. **No se implementa ahora** ni se modifican los writers actuales
+o los eventos de revisión.
+
+El resultado introducido por un único jugador autorizado de cualquiera de los
+lados, incluidos los miembros autorizados de una pareja de dobles, podrá
+quedar validado sin confirmación del contrario. El bloque deberá:
+
+- mantener autenticación, pertenencia al partido y validación deportiva del
+  tanteo;
+- conservar la autoría real y las revisiones append-only, sin atribuir al
+  contrario una confirmación inexistente;
+- integrarse con rankings, oficialización, retirada y la frontera E4;
+- conservar la rectificación administrativa y resolver explícitamente las
+  discrepancias posteriores;
+- definir el tratamiento de reportes pendientes y conflictos legacy;
+- adaptar API, Blade y React cuando corresponda.
+
+Validar un partido no equivale a oficializar una versión de Liga o Copa.
 
 #### 5.7-F — Contrato implementado y cierre productivo
 
@@ -1000,7 +1029,8 @@ No se implementarán hasta recibir una decisión explícita:
 
 - edición avanzada/completa de perfil y semántica de sus campos;
 - resumen directo de equipo;
-- borrado, archivo o soft delete de datos competitivos;
+- borrado, archivo o soft delete de datos competitivos fuera de E6 y del
+  archivo de categorías DM-2;
 - resultados sin tanteo por walkover, abandono o descalificación;
 - terminología o política de `official_ranking`;
 - cancelación, rechazo, expiración o corrección de reprogramaciones;
