@@ -41,7 +41,9 @@ backend/scripts/run-tests.sh
 backend/scripts/run-tests.sh --filter=School
 ```
 
-El runner valida el entorno, limpia sólo residuos previos de su propio proyecto, ejecuta PHPUnit y desmonta sus recursos incluso si la suite falla.
+El runner admite un proyecto vacío. Etiqueta los contenedores y la red con
+la sesión del gate, comprueba el destino antes de PHPUnit y retira por ID
+los recursos acreditados de esa sesión, incluso si la suite falla.
 
 ## 5. Proyecto E2E
 
@@ -75,7 +77,9 @@ Sólo desarrollo declara un volumen Docker persistente de base de datos,
 y no admiten volúmenes de DB persistentes. E2E sí dispone del volumen propio
 `e2e-media` para fixtures multimedia, retirado por su cleanup; no almacena
 MariaDB ni sirve como journal de migración. El journal E2E usa su tmpfs
-independiente en app.
+independiente en app. PHPUnit monta en solo lectura el código y vendor, y
+escribe en tmpfs privados de su contenedor. Su MariaDB y su red llevan la
+etiqueta de sesión del gate.
 
 La guarda rechaza tanto el nombre lógico de desarrollo como el nombre físico histórico `docker_galotxas_db_data`. La limpieza de pruebas puede solicitar `--volumes`, pero en esos proyectos no existe un volumen de base persistente que compartir.
 
@@ -159,7 +163,11 @@ Tampoco se permite ejecutar `down`, `rm -v`, migraciones destructivas o seeders 
 - ausencia de nombres fijos de contenedor;
 - prefijo correcto de cualquier contenedor, red o volumen ya etiquetado para el proyecto.
 
-`safe-compose-down.sh` exige entorno, proyecto y archivo como tres argumentos obligatorios, vuelve a ejecutar la guarda y sólo entonces llama a `down --volumes --remove-orphans`.
+`safe-compose-down.sh` exige entorno, proyecto y archivo como tres argumentos
+obligatorios. En PHPUnit vuelve a validar el Compose y comprueba la etiqueta
+de sesión y la pertenencia de cada recurso antes de retirar contenedores y
+red por ID. Los residuos de otra sesión, los volúmenes o una atribución
+incierta bloquean la limpieza. E2E conserva su `down --volumes --remove-orphans`.
 
 `test-compose-isolation-guard.sh` acredita configuraciones seguras y fallos ante proyecto de desarrollo, volumen local, base incorrecta, entorno incorrecto, nombres fijos, archivo inesperado y cleanup sin proyecto.
 
@@ -178,11 +186,15 @@ Tampoco se permite ejecutar `down`, `rm -v`, migraciones destructivas o seeders 
 ## 14. Flujo de tests backend
 
 1. Resolver `docker-compose.test.yml` y `galotxas-test`.
-2. Validar configuración y recursos.
-3. Limpiar residuos del mismo proyecto.
-4. Iniciar `test-db` sobre `tmpfs`.
-5. Ejecutar `php artisan test` con los argumentos recibidos.
-6. Validar de nuevo y desmontar sólo `galotxas-test`.
+2. Comprobar el socket Unix local, entrar en el gate y validar el Compose
+   resuelto. Exigir proyecto vacío y mantener E2E fuera de ejecución.
+3. Iniciar `test-db` sobre `tmpfs`. Comprobar salud, red efectiva, pertenencia
+   de la instancia, ausencia de puertos y filesystem de datos.
+4. En el mismo contenedor que ejecutará PHPUnit, comprobar rutas y montajes,
+   vendor frente al lock y la identidad de Laravel y del PDO de Copa sobre
+   el esquema vacío. Sólo entonces ejecutar `php artisan test`.
+5. Validar de nuevo y retirar únicamente los IDs de la sesión. El gate
+   conserva el resultado del runner y el de la limpieza por separado.
 
 ## 15. Limpieza segura
 
@@ -193,7 +205,8 @@ backend/docker/safe-compose-down.sh e2e galotxas-e2e backend/docker/docker-compo
 backend/docker/safe-compose-down.sh test galotxas-test backend/docker/docker-compose.test.yml
 ```
 
-El helper resuelve la ruta real antes de actuar. Un archivo alternativo, un proyecto modificado o una guarda fallida impiden el `down`.
+El helper resuelve la ruta real antes de actuar. Un archivo alternativo, un
+proyecto modificado o una guarda fallida impiden la limpieza.
 
 ## 16. Verificación previa
 
@@ -815,8 +828,13 @@ alteraron fuentes o estado operacional.
 
 ## Recuperación del entorno local
 
-Priorizar el runner ordinario y sus guardas. Antes de ejecutar la primera prueba
-funcional, acreditar las siguientes condiciones sobre el recorrido efectivo.
+Usar Docker Desktop con integración WSL y el cliente Linux conectado al
+socket local. El puente interno usa el modo de gateway `isolated`, disponible
+desde [Docker Engine 28](https://docs.docker.com/engine/release-notes/28/).
+Los apartados 24–26 y el doble de Docker de `test-test-stack-gate.py`
+describen el recorrido histórico con limpieza inicial. El caso focal
+operacional completó siete aserciones y la limpieza. Queda por repetirlo
+tras corregir la advertencia de arranque.
 
 1. **Destino desechable y limpieza acotada (HIGH-1).** Identificar daemon,
    proyecto, archivos Compose resueltos, red, servicio, conexión efectiva de
@@ -825,19 +843,18 @@ funcional, acreditar las siguientes condiciones sobre el recorrido efectivo.
    en tmpfs. Comprobar ausencia de redirección por URL, socket, cache o
    credenciales heredadas. Verificar los recursos y etiquetas que la guarda
    y la limpieza admitirán antes de permitir cualquier acción destructiva.
-   Mantener exclusión con E2E y respetar los fallos cerrados del gate,
-   incluyendo incertidumbre de propiedad o una sesión pendiente.
-2. **Código, dependencias y secretos.** El Compose ordinario monta el backend
-   de trabajo con escritura. Revisar qué mounts y rutas usa realmente el
-   contenedor. Delimitar escrituras a destinos temporales y revisar, antes y
-   después del primer caso, los archivos y datos persistentes de desarrollo
-   que podrían quedar expuestos. Excluir credenciales de despliegue y copias
-   reales del runtime. Comprobar PHP/MariaDB y comparar dependencias
-   instaladas en el vendor efectivo frente a `composer.lock`, incluidas las
-   de desarrollo. Laravel Boost pudo añadir paquetes a ese vendor y el
-   lock actual por sí solo no acredita correspondencia. Si difieren,
-   resolverlo en un encargo autorizado antes de atribuir pruebas al runtime
-   del proyecto.
+   El runner exige un proyecto vacío, comprueba que E2E esté inactivo
+   durante la admisión y la comprobación de MariaDB, e impide la conexión
+   si el contenedor ve rutas ajenas a la subred de pruebas. Mantener E2E
+   fuera de ejecución durante toda la prueba.
+2. **Código, dependencias y secretos.** El runner monta rutas seleccionadas
+   del backend en solo lectura. El único archivo de entorno permitido es
+   `.env.testing`, un montaje en solo lectura del archivo vacío
+   `backend/docker/phpunit.env`. Compose y PHPUnit suministran las
+   variables. El `.env`, las cachés y los datos de desarrollo quedan fuera
+   del contenedor. Laravel usa tmpfs privados para almacenamiento, cachés y
+   journals. El preflight coteja vendor con `composer.lock` y requiere las
+   dependencias de desarrollo.
 3. **Salida privada y resultado verificable.** Limitar acceso a logs y
    temporales, impedir volcado de secretos y registrar de forma mínima
    selección, caso realmente ejecutado, aserciones y código de salida.
@@ -851,6 +868,35 @@ funcional, acreditar las siguientes condiciones sobre el recorrido efectivo.
    requiere un destino propio, privado y separado de los stacks desechables
    de PHPUnit y E2E. El Compose y el preflight de contenedor conservados
    pueden servir como referencia de controles, con el perfil host retirado.
+
+Tras [recuperar vendor](../backend/README.md#recuperar-una-instalación-local-existente),
+ejecutar desde la raíz con E2E inactivo. El archivo temporal conserva la
+salida original con acceso del operador. El resumen de cierre del gate
+registra `result`, `cleanup` y `gate` como valores independientes.
+Pasa `--without-tty` primero para que Collision conserve las opciones
+de PHPUnit. `--fail-on-warning` se aplica a las advertencias contabilizadas
+por PHPUnit. Collision puede mostrar también advertencias PHP que el
+código emisor suprime con `@`, como la lectura del entorno ausente.
+
+```bash
+(
+  umask 077
+  log="$(mktemp /tmp/galotxas-copa.XXXXXX)" || exit
+  result=0
+  backend/scripts/run-tests.sh --without-tty --fail-on-warning --fail-on-empty-test-suite --fail-on-skipped \
+    --filter='CupProtectedMutationTest::test_pure_cup_builder_deletes_have_exact_physical_counts$' \
+    >"${log}" 2>&1 || result=$?
+  printf 'Salida privada en %s\n' "${log}"
+  rg -o 'test-stack-gate: result=[0-9]+ cleanup=[0-9]+ gate=[0-9]+' "${log}" || :
+  exit "${result}"
+)
+```
+
+Confirmar en la salida privada un caso superado, siete aserciones y ausencia
+de advertencias. El gate
+comprueba el inventario final de testing. Si informa recursos pendientes,
+verificar su titularidad antes de cualquier intervención. El estado de
+Copa B2 y E6 permanece **NOT_VALIDATED**.
 
 ## Custodia histórica del perfil B2 del host
 

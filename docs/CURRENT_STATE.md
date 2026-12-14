@@ -4,8 +4,9 @@
 
 **Objetivo vigente: gestionar retiradas desde la aplicación sin perder historia
 deportiva.** La referencia de partida comunicada por el usuario es
-`feature/withdrawals` en `6ba147e`, con la implementación funcional de
-`fbd1dd4`. La revisión de esta entrega se hizo por lectura de archivos.
+`feature/withdrawals` en `758f9d3`. El runner ordinario ejecutó el caso
+focal de Copa con siete aserciones, una advertencia de arranque y limpieza
+correcta.
 
 - **Cerrado localmente:** G0.1 protege el histórico de participantes. G0.2
   aporta persistencia, previsualización, confirmación y guardas de escritura.
@@ -13,8 +14,8 @@ deportiva.** La referencia de partida comunicada por el usuario es
   sobre MariaDB aislada en el estado de entonces.
 - **Parcial:** G0.3 tiene rankings vivos, bloqueo de oficialización Liga v1,
   clasificador interno, esquema de procedencia, revisiones y E6 para D01–D06
-  con validación local histórica. D08–D10 de Copa están conectados, con
-  revisión estática y pruebas **NOT_RUN**. Falta integrar D07 de Liga y
+  con validación local histórica. D08–D10 de Copa están conectados. El
+  bloque sigue **NOT_VALIDATED** y falta integrar D07 de Liga y
   completar la oficialización y la política competitiva con retiradas.
 - **Pendiente:** G0.4, administración y presentación, y G0.5, validación
   integrada, puesta en funcionamiento y regularización de casos reales.
@@ -28,9 +29,8 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-Comprobar el destino del runner ordinario, la privacidad de la salida y la
-correspondencia del vendor efectivo con `composer.lock`. Con esas garantías
-y autorización de ejecución, correr un único caso en MariaDB desechable:
+Repetir el caso focal en MariaDB desechable, con el archivo de entorno
+sintético vacío y salida privada, para confirmar que desaparece la advertencia:
 `CupProtectedMutationTest::test_pure_cup_builder_deletes_have_exact_physical_counts`.
 El [aislamiento](13-docker-environment-isolation.md#recuperación-del-entorno-local)
 define HIGH-1 y W2/P-2 o equivalente. El perfil B2 del host, CONTEXT-FIX2,

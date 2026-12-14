@@ -40,7 +40,7 @@ delimita el runner ordinario, HIGH-1 y W2/P-2 o equivalente.
 | [Rankings](#g03-b1--elegibilidad-de-rankings-competitivos-tras-retirada), [Liga v1](#g03-b2a--cierre-fail-closed-de-liga-v1-y-vector-fijo-de-digest) y [clasificador](#g03-b2b--clasificador-interno-read-only-de-liga) | Validación focal histórica. Rankings: **190 / 1.795 PASS**. Clasificador y regresiones dirigidas: **149 / 1.670 PASS** al cierre inicial. | Liga v2 y activación quedan pendientes. |
 | [Procedencia c2](#g03-b2c2--implementación-local-del-esquema-de-procedencia) y [revisiones c2b](#g03-b2c2b-stage-2--corrección-final-n-1) | Esquemas y writers verificados localmente. Stage 2 final: **3.399 / 27.832 PASS** en backend y cobertura frontend focal documentada. Bootstrap E2E c2/c2b PASS histórico. | El bootstrap terminó antes de seed y Playwright. La intermitencia de una carrera Stage 2 observada en otro intento sigue registrada. |
 | [E6 D01–D06](39-competitive-history-deletion-guards.md#estado-por-operación) | Validación local previa de borrado directo y ancestral. C1.2-C-M1: **4.492 / 67.722 PASS** en suite completa, incluida la corrección de portadas compartidas. Regresión posterior de B1+H-1: **4.637 / 68.506 PASS**. | Esos resultados son anteriores a la integración de Copa. La validación de D07 como operación E6 queda pendiente. |
-| [E6 D08–D10](39-competitive-history-deletion-guards.md#32-e6-d07d10-b2--integración-copa-estática--not-validated) | Revisión estática **GO WITH CONDITIONS**. Casos escritos de servicio, HTTP y concurrencia. | **NOT_RUN / NOT_VALIDATED**. D08↔D10 y D10↔D10 sobre una misma Copa pendientes de preparar. |
+| [E6 D08–D10](39-competitive-history-deletion-guards.md#32-e6-d07d10-b2--integración-copa-estática--not-validated) | Revisión estática **GO WITH CONDITIONS**. Caso focal D09 ejecutado con siete aserciones y una advertencia de arranque. | Bloque **NOT_VALIDATED**. Resto de casos sin ejecutar. D08↔D10 y D10↔D10 sobre una misma Copa pendientes de preparar. |
 | G0.4 y G0.5 | Pendientes. | Recorrido administrativo y React, integración competitiva, regresión local completa y aceptación posterior por entorno. |
 
 #### Primer caso de Copa
@@ -52,6 +52,14 @@ DELETE con recuentos físicos 2 y 1, un commit, y la conservación de categoría
 cuatro entradas. Es una verificación pequeña de la interacción Laravel/PDO/MariaDB
 en D09. Ampliar después a servicio, HTTP, rollback y carreras de D08–D10.
 El caso focal por sí solo acredita ese camino de D09.
+
+El runner ordinario comprueba el esquema vacío y la identidad de MariaDB
+en Laravel y en `ScheduleMutationFaultPdo` antes de iniciar PHPUnit. Así, la
+verificación precede a `DatabaseTruncation`. La ejecución operacional del
+14 de diciembre de 2026 usó MariaDB 11.4.10 y registró siete aserciones,
+una advertencia de lectura de `.env` y `result=0 cleanup=0 gate=0`.
+Queda por repetirla con el archivo sintético vacío. Consultar la salida privada en
+[aislamiento](13-docker-environment-isolation.md#recuperación-del-entorno-local).
 
 Los resultados sintéticos, de readiness y del smoke limitado del gate están
 resumidos en [aislamiento](13-docker-environment-isolation.md#custodia-histórica-del-perfil-b2-del-host).

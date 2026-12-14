@@ -893,7 +893,7 @@ corresponde a los estados de código ensayados.
 | G0.3-B2.c1–c2b — Procedencia y revisiones | Diseño c1, esquema vacío c2, tabla de revisiones c2b etapa 1 y writers etapa 2 con validación local histórica. Revisión append-only, precondición administrativa y conservación de autoría para cambios sólo de horario. | Acreditar compatibilidad en el despliegue. Llevar a c3–c6 sólo la procedencia y evidencia que exige el contrato aprobado. |
 | G0.3-B2.c3–c6 y B3 — Liga v2 | Pendientes los writers de genesis/manifest/observación y preview v3, cargador con locks, persistencia oficial v2, reconstrucción/compatibilidad y activación verificable. | Resolver las decisiones E1–E5 que afecten al alcance. DM-2 aprobado, implementado y verificado precede a activar writers de manifests. Conservar v1 byte a byte. |
 | G0.3-B4 — Copa con retiradas | Generación de semifinales y finales mantiene el veto de retirada. D09 permite eliminar Copa intacta si el conjunto afectado es eliminable. Las guardas E6 de D08–D10 están en código. | Definir y validar la política deportiva de Copa con retiradas. Mientras tanto se conserva el rechazo vigente, incluida la prohibición de confirmar retirada si ya hay rondas de Copa. |
-| G0.3-E6 — Operaciones destructivas | D01–D06 integradas con evidencia local histórica. D07 conserva seguridad previa y le falta E6/DP-1. D08–D10 implementadas, revisión estática con condiciones, pruebas NOT_RUN. | Validar Copa y completar D07 y sus carreras. [Estado individual D01–D10](39-competitive-history-deletion-guards.md#estado-por-operación). |
+| G0.3-E6 — Operaciones destructivas | D01–D06 integradas con evidencia local histórica. D07 conserva seguridad previa y le falta E6/DP-1. D08–D10 implementadas. El caso focal D09 completó siete aserciones con una advertencia de arranque. | Validar Copa y completar D07 y sus carreras. [Estado individual D01–D10](39-competitive-history-deletion-guards.md#estado-por-operación). |
 | G0.4 — Administración y frontend | Pendiente. Hay servicio interno y guards, con Blade como superficie de gestión y React como consumidor de estados públicos/privados. | Autorización de administrador activo, preview/confirmación, avisos y resolución auditada de bloqueos, adopción legacy cuando se apruebe, proyecciones API y presentación. |
 | G0.5 — Validación y puesta en funcionamiento | Pendiente. Las ejecuciones por bloque sirven como regresión histórica. | Recorrido integrado local, auditoría global, luego integración y aceptación controlada en staging y producción. Regularizar casos reales por el flujo aprobado. |
 
@@ -907,8 +907,8 @@ La protección de revisiones ya escritas sigue vigente aunque E3 esté abierto.
 
 1. **Recuperar pruebas locales y validar Copa.** Comprobar el entorno habitual
    con [HIGH-1](13-docker-environment-isolation.md#recuperación-del-entorno-local),
-   incluido el vendor efectivo frente a `composer.lock`. Ejecutar el caso de
-   recuento físico de Copa. Si pasa, ampliar a los casos escritos de D08–D10
+   incluido el vendor efectivo frente a `composer.lock`. Repetir el caso de
+   recuento físico de Copa tras corregir la advertencia. Si pasa, ampliar a los casos escritos de D08–D10
    y completar D08↔D10 y D10↔D10 sobre una misma Copa. Acreditar W2/P-2 o
    equivalente para las carreras que lo necesitan, también si se incluyen en
    una regresión general. Reservar la VM para un bloqueo concreto de aislamiento.

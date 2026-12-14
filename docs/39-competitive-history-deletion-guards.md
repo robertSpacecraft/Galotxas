@@ -17,7 +17,7 @@ estado en el [documento 36](36-league-provenance-and-official-evidence.md#e1e5-p
 | D06 | Borrar temporada por API con las mismas garantías y diagnóstico HTTP. | E6 integrada, pruebas locales C1.2 incluidas HTTP y concurrencia. Aceptación integrada pendiente. |
 | D07 | Generar o regenerar Liga como una unidad por campeonato. Incorporar preflight E6 y DP-1 sobre genesis, antes de destruir el calendario reemplazable. | Generador y guardas anteriores ya existen. E6/DP-1 (A-H1) pendientes de implementación y de pruebas de D07. La FK sigue siendo la última barrera para revisiones. |
 | D08 | Generar semifinales y reemplazar toda Copa. Preservar Liga y su procedencia. Mantener el veto por retirada de la generación. | E6 integrada, revisión estática con condiciones. Pruebas **NOT_RUN**, incluida cobertura pendiente D08↔D10. |
-| D09 | Eliminar Copa intacta, incluida Copa pura. Admitir conjunto vacío con categoría viva. Mantener guardas sobre el conjunto afectado. | E6 integrada, revisión estática con condiciones. Pruebas **NOT_RUN**, con el recuento físico como primer caso. |
+| D09 | Eliminar Copa intacta, incluida Copa pura. Admitir conjunto vacío con categoría viva. Mantener guardas sobre el conjunto afectado. | E6 integrada, revisión estática con condiciones. El caso de recuento físico completó siete aserciones con una advertencia de arranque. Resto de casos pendientes. |
 | D10 | Regenerar final y tercer puesto preservando semifinales, resultados, reportes y revisiones. | E6 integrada, revisión estática con condiciones. Pruebas **NOT_RUN**, incluida cobertura pendiente D10↔D10. |
 
 El [registro de validación](05-testing.md#retiradas-estado-de-validación)
@@ -5127,9 +5127,9 @@ para nuevas pruebas se acredita con sus propios resultados y controles.
 ## 32. E6 D07–D10-B2 — Integración Copa estática / NOT VALIDATED
 
 D08/D09/D10 están conectadas en el código local. Abarcan sólo Copa y conservan
-las reglas y precedencias existentes. La verificación funcional sigue
-pendiente en MariaDB aislada. El [plan de pruebas](05-testing.md#retiradas-estado-de-validación)
-parte del caso focal, con HIGH-1 y W2/P-2 o equivalente según la cobertura.
+las reglas y precedencias existentes. La verificación funcional del bloque
+sigue pendiente. El [registro de pruebas](05-testing.md#primer-caso-de-copa)
+recoge la primera ejecución focal y el alcance de su evidencia.
 
 ### 32.1 Fuentes y decisiones H1/H2
 

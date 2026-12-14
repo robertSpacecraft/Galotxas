@@ -18,7 +18,111 @@ backend/scripts/run-tests.sh
 backend/scripts/run-tests.sh --filter=School
 ```
 
-El runner valida con `docker compose config` el proyecto, archivo, entorno, base, red, volúmenes y nombres de contenedor antes de limpiar. Su MariaDB usa `tmpfs` y el cleanup sólo puede actuar sobre `galotxas-test`. El diseño, los comandos de desarrollo y la recuperación tras el incidente de 6C se mantienen en [`docs/13-docker-environment-isolation.md`](../docs/13-docker-environment-isolation.md).
+El runner ordinario comprueba el Compose y la MariaDB aislada antes de
+ejecutar PHPUnit. Requiere un proyecto vacío y retira por ID los recursos
+de su sesión. El contrato de aislamiento y la recuperación tras el incidente
+de 6C se mantienen en [aislamiento Docker](../docs/13-docker-environment-isolation.md).
+
+### Recuperar una instalación local existente
+
+Arranca Docker Desktop con integración WSL. Desde Bash/WSL, confirma el
+volumen existente antes de arrancar la base. Si falta o su titularidad
+difiere, detén este recorrido para decidir qué datos usar.
+
+```bash
+cd /home/robert/galotxas
+dev=(docker compose --env-file /dev/null --project-name galotxas --file backend/docker/docker-compose.yml)
+(
+  set -e
+  backend/docker/compose-isolation-guard.sh local-daemon
+  test "$(docker volume inspect --format '{{index .Labels "com.docker.compose.project"}} {{index .Labels "com.docker.compose.volume"}}' galotxas_galotxas_db_data)" = 'galotxas galotxas_db_data'
+  lock_checksum="$(sha256sum backend/composer.lock)"
+  "${dev[@]}" run --rm --build --no-deps --user "$(id -u):$(id -g)" app \
+    composer install --no-interaction --prefer-dist
+  sha256sum --check <<< "${lock_checksum}"
+  python3 - <<'PY'
+import json
+from pathlib import Path
+
+backend = Path("backend")
+lock = json.loads((backend / "composer.lock").read_text())
+installed = json.loads((backend / "vendor/composer/installed.json").read_text())
+extras = {"laravel/boost", "laravel/mcp", "laravel/roster", "composer/semver", "orchestra/sidekick"}
+manifest = (backend / "bootstrap/cache/packages.php").read_text()
+if ({(p["name"], p["version"]) for p in installed["packages"]}
+        != {(p["name"], p["version"]) for p in lock["packages"] + lock["packages-dev"]}
+        or not installed["dev"]
+        or any((backend / "vendor" / name).exists() or name in manifest for name in extras)):
+    raise SystemExit("Vendor o el manifiesto de Laravel aún difieren del lock.")
+print("Vendor coincide con el lock y se retiraron los cinco paquetes adicionales.")
+PY
+  "${dev[@]}" up -d
+)
+```
+
+Confirma el montaje real de la base y el destino efectivo de Laravel. La
+consulta identifica la instancia antes de pedir el estado de migraciones.
+
+```bash
+(
+  set -e
+  db_id="$("${dev[@]}" ps -q db)"
+  test "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/mysql"}}{{.Type}} {{.Name}}{{end}}{{end}}' "${db_id}")" = 'volume galotxas_galotxas_db_data'
+  db_hostname="$(docker inspect --format '{{.Config.Hostname}}' "${db_id}")"
+  "${dev[@]}" exec -T --user laravel -e "EXPECTED_LOCAL_DB_HOSTNAME=${db_hostname}" app php <<'PHP'
+<?php
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$config = $app['config'];
+$connection = $config->get('database.connections.mariadb');
+if (!$app->environment('local') || $config->get('database.default') !== 'mariadb'
+    || $connection['driver'] !== 'mariadb' || $connection['host'] !== 'db'
+    || (string) $connection['port'] !== '3306' || $connection['database'] !== 'galotxas'
+    || !empty($connection['url']) || !empty($connection['unix_socket'])
+    || !empty($connection['read']) || !empty($connection['write'])) {
+    fwrite(STDERR, "Destino Laravel ajeno a la instalación local.\n");
+    exit(1);
+}
+$db = $app['db']->connection();
+$who = $db->getPdo()->query('SELECT DATABASE(), @@hostname, VERSION()')->fetch(PDO::FETCH_NUM);
+if ($who[0] !== 'galotxas' || $who[1] !== getenv('EXPECTED_LOCAL_DB_HOSTNAME')
+    || !str_contains($who[2], 'MariaDB')) {
+    fwrite(STDERR, "MariaDB ajena a la instalación local.\n");
+    exit(1);
+}
+echo "MariaDB local y volumen de desarrollo verificados.\n";
+PHP
+  "${dev[@]}" exec -T --user laravel app php artisan migrate:status
+)
+```
+
+Para preparar ambos journals antes de una migración posterior, conserva el
+`.env` y su clave. Comprueba cualquier ruta ya declarada antes de añadir
+la que falte.
+
+```bash
+(
+  set -e
+  while IFS= read -r setting; do
+    key="${setting%%=*}"
+    if rg -q "^[[:space:]]*${key}=" backend/.env; then
+      rg -qxF "${setting}" backend/.env
+    else
+      printf '\n%s\n' "${setting}" >> backend/.env
+    fi
+  done <<'ENV'
+LEAGUE_PROVENANCE_MIGRATION_JOURNAL_DIRECTORY=/var/www/storage/logs/league-provenance-migration
+RESULT_REVISION_MIGRATION_JOURNAL_DIRECTORY=/var/www/storage/logs/result-revision-migration
+ENV
+  install -d -m 0700 backend/storage/logs/{league-provenance-migration,result-revision-migration}
+)
+curl -fsS http://localhost:8080/up
+(cd frontend && node --version && npm run dev)
+```
+
+Vite requiere Node 22.12 o posterior dentro de la rama 22. Abre
+`http://localhost:5173` para usar el origen CORS y de sesión local.
 
 ## Preparación local del journal de migración B2.c2
 

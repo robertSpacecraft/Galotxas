@@ -1,9 +1,37 @@
 name: galotxas-test
 
+x-isolated-service: &isolated-service
+  labels:
+    org.galotxas.test.session: ${GALOTXAS_TEST_STACK_SESSION:-}
+  dns: [127.0.0.1]
+  sysctls:
+    net.ipv6.conf.all.disable_ipv6: "1"
+  logging:
+    driver: none
+  networks: [test]
+
+x-test-bind: &test-bind
+  type: bind
+  read_only: true
+  bind:
+    create_host_path: false
+
+x-no-proxy: &no-proxy
+  HTTP_PROXY: ""
+  HTTPS_PROXY: ""
+  ALL_PROXY: ""
+  NO_PROXY: ""
+  http_proxy: ""
+  https_proxy: ""
+  all_proxy: ""
+  no_proxy: ""
+
 services:
   test-db:
+    <<: *isolated-service
     image: mariadb:11.4
     environment:
+      <<: *no-proxy
       MARIADB_DATABASE: galotxas_testing
       MARIADB_USER: galotxas_test
       MARIADB_PASSWORD: galotxas_test
@@ -15,32 +43,73 @@ services:
       interval: 2s
       timeout: 5s
       retries: 30
-    networks:
-      - test
 
   test:
+    <<: *isolated-service
     build:
       context: ..
       dockerfile: docker/app/Dockerfile
     working_dir: /var/www
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     volumes:
-      - ..:/var/www
+      - {<<: *test-bind, source: ./phpunit.env, target: /var/www/.env.testing}
+      - {<<: *test-bind, source: ../app, target: /var/www/app}
+      - {<<: *test-bind, source: ../artisan, target: /var/www/artisan}
+      - {<<: *test-bind, source: ../bootstrap/app.php, target: /var/www/bootstrap/app.php}
+      - {<<: *test-bind, source: ../bootstrap/providers.php, target: /var/www/bootstrap/providers.php}
+      - {<<: *test-bind, source: ../composer.json, target: /var/www/composer.json}
+      - {<<: *test-bind, source: ../composer.lock, target: /var/www/composer.lock}
+      - {<<: *test-bind, source: ../config, target: /var/www/config}
+      - {<<: *test-bind, source: ../database, target: /var/www/database}
+      - {<<: *test-bind, source: ../Dockerfile, target: /var/www/Dockerfile}
+      - {<<: *test-bind, source: ./app/nginx/default.conf, target: /var/www/docker/app/nginx/default.conf}
+      - {<<: *test-bind, source: ./production, target: /var/www/docker/production}
+      - {<<: *test-bind, source: ../phpunit.xml, target: /var/www/phpunit.xml}
+      - {<<: *test-bind, source: ../public/css, target: /var/www/public/css}
+      - {<<: *test-bind, source: ../public/js, target: /var/www/public/js}
+      - {<<: *test-bind, source: ../railway.json, target: /var/www/railway.json}
+      - {<<: *test-bind, source: ../resources, target: /var/www/resources}
+      - {<<: *test-bind, source: ../routes, target: /var/www/routes}
+      - {<<: *test-bind, source: ../tests, target: /var/www/tests}
+      - {<<: *test-bind, source: ../vendor, target: /var/www/vendor}
+    tmpfs:
+      - /tmp:mode=0700,uid=1000,gid=1000,nosuid,nodev
+      - /var/www/bootstrap/cache:mode=0700,uid=1000,gid=1000,nosuid,nodev
+      - /var/www/storage:mode=0700,uid=1000,gid=1000,nosuid,nodev
     environment:
+      <<: *no-proxy
       APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      APP_URL: http://localhost
+      HOME: /tmp
       SPA_SESSION_AUTH_ENABLED: "false"
       DB_CONNECTION: mariadb
       DB_HOST: test-db
       DB_PORT: 3306
       DB_DATABASE: galotxas_testing
+      DB_URL: ""
+      DB_SOCKET: ""
       DB_USERNAME: galotxas_test
       DB_PASSWORD: galotxas_test
+      LOG_CHANNEL: single
+      MAIL_MAILER: array
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
     depends_on:
       test-db:
         condition: service_healthy
-    command: php artisan test
-    networks:
-      - test
 
 networks:
   test:
     driver: bridge
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+    labels:
+      org.galotxas.test.session: ${GALOTXAS_TEST_STACK_SESSION:-}
