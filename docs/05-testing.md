@@ -40,26 +40,49 @@ delimita el runner ordinario, HIGH-1 y W2/P-2 o equivalente.
 | [Rankings](#g03-b1--elegibilidad-de-rankings-competitivos-tras-retirada), [Liga v1](#g03-b2a--cierre-fail-closed-de-liga-v1-y-vector-fijo-de-digest) y [clasificador](#g03-b2b--clasificador-interno-read-only-de-liga) | Validación focal histórica. Rankings: **190 / 1.795 PASS**. Clasificador y regresiones dirigidas: **149 / 1.670 PASS** al cierre inicial. | Liga v2 y activación quedan pendientes. |
 | [Procedencia c2](#g03-b2c2--implementación-local-del-esquema-de-procedencia) y [revisiones c2b](#g03-b2c2b-stage-2--corrección-final-n-1) | Esquemas y writers verificados localmente. Stage 2 final: **3.399 / 27.832 PASS** en backend y cobertura frontend focal documentada. Bootstrap E2E c2/c2b PASS histórico. | El bootstrap terminó antes de seed y Playwright. La intermitencia de una carrera Stage 2 observada en otro intento sigue registrada. |
 | [E6 D01–D06](39-competitive-history-deletion-guards.md#estado-por-operación) | Validación local previa de borrado directo y ancestral. C1.2-C-M1: **4.492 / 67.722 PASS** en suite completa, incluida la corrección de portadas compartidas. Regresión posterior de B1+H-1: **4.637 / 68.506 PASS**. | Esos resultados son anteriores a la integración de Copa. La validación de D07 como operación E6 queda pendiente. |
-| [E6 D08–D10](39-competitive-history-deletion-guards.md#32-e6-d07d10-b2--integración-copa-estática--not-validated) | Revisión estática **GO WITH CONDITIONS**. Caso focal D09 ejecutado con siete aserciones y una advertencia de arranque. | Bloque **NOT_VALIDATED**. Resto de casos sin ejecutar. D08↔D10 y D10↔D10 sobre una misma Copa pendientes de preparar. |
+| [E6 D08–D10](39-competitive-history-deletion-guards.md#estado-por-operación) | D08, D09 y D10 con servicio, HTTP y rollback no concurrente validados localmente. **161 pruebas / 1.065 aserciones PASS**, incluidas regresiones dirigidas. | B2 y E6 siguen **NOT_VALIDATED**. Quedan W2/P-2 o equivalente, las carreras y la regresión integrada. |
 | G0.4 y G0.5 | Pendientes. | Recorrido administrativo y React, integración competitiva, regresión local completa y aceptación posterior por entorno. |
 
 #### Primer caso de Copa
 
 `CupProtectedMutationTest::test_pure_cup_builder_deletes_have_exact_physical_counts`
-es el primer caso recomendado tras comprobar el entorno y contar con autorización
-de ejecución. Su fixture crea semifinales, elimina Copa pura y comprueba dos
-DELETE con recuentos físicos 2 y 1, un commit, y la conservación de categoría y
-cuatro entradas. Es una verificación pequeña de la interacción Laravel/PDO/MariaDB
-en D09. Ampliar después a servicio, HTTP, rollback y carreras de D08–D10.
-El caso focal por sí solo acredita ese camino de D09.
+comprueba D09 en Copa pura, con recuentos físicos de 2 partidos y 1 ronda,
+un commit y la conservación de la categoría y sus cuatro entradas. En la
+ejecución definitiva del usuario el 14 de diciembre de 2026 pasó **1 prueba /
+7 aserciones / 0 advertencias de PHPUnit**. La prueba duró 0,63 s y PHPUnit
+0,99 s. Se verificó la identidad de Laravel y `ScheduleMutationFaultPdo` en
+MariaDB 11.4.10 y se ejecutaron las migraciones c2 y c2b sobre el esquema
+desechable. `COPA_FOCAL_EXIT=0`, `result=0 cleanup=0 gate=0` y ausencia de
+recursos de testing verificada por el usuario. Las ejecuciones con
+advertencia de Dotenv son antecedentes.
 
-El runner ordinario comprueba el esquema vacío y la identidad de MariaDB
-en Laravel y en `ScheduleMutationFaultPdo` antes de iniciar PHPUnit. Así, la
-verificación precede a `DatabaseTruncation`. La ejecución operacional del
-14 de diciembre de 2026 usó MariaDB 11.4.10 y registró siete aserciones,
-una advertencia de lectura de `.env` y `result=0 cleanup=0 gate=0`.
-Queda por repetirla con el archivo sintético vacío. Consultar la salida privada en
-[aislamiento](13-docker-environment-isolation.md#recuperación-del-entorno-local).
+#### Validación no concurrente de Copa
+
+Sobre la base comunicada `148567f`, el runner ordinario confirmó MariaDB
+11.4.10 para Laravel y el PDO de Copa y ejecutó c2 y c2b. La salida se
+capturó en un archivo privado con permisos 0600. Se aplicaron
+`--without-tty --fail-on-warning --fail-on-empty-test-suite --fail-on-skipped`.
+
+| Selección | Casos PASS |
+| --- | ---: |
+| `CupProtectedMutationTest`, `CupProtectedMutationHttpTest`, `GenerateCupServiceTest` | 30 + 25 + 42 |
+| `ScheduleMutationResponseTest` | 51 |
+| `ResultRevisionRegenerationFailureTest`, datasets de Copa | 7 |
+| `CompetitionWithdrawalWritersTest` y `OfficialResultMutationGuardTest`, casos relacionados con Copa | 4 + 2 |
+| **Total** | **161** |
+
+Resultado final de **1.065 aserciones**, 0 errores, 0 advertencias de PHPUnit
+y 0 omisiones. `result=0 cleanup=0 gate=0`, con inventario de recursos vacío
+al cierre. MariaDB informó del uso de libaio tras fallar la inicialización de
+io_uring. En el primer lote, 14 de 84 casos fallaron al comparar la identidad
+de objetos de consultas independientes. Los snapshots ordenan las filas por
+ID y comparan de forma estricta el valor y tipo de cada columna.
+
+La [cobertura por operación y las carreras que faltan](39-competitive-history-deletion-guards.md#estado-por-operación)
+delimitan este resultado. Los fallos inyectados acreditan el comportamiento
+ante esas causas. Quedan por acreditar las esperas, fallos y órdenes de
+transacciones concurrentes, W2/P-2 o equivalente y el cierre global de
+HIGH-1, B2 y E6.
 
 Los resultados sintéticos, de readiness y del smoke limitado del gate están
 resumidos en [aislamiento](13-docker-environment-isolation.md#custodia-histórica-del-perfil-b2-del-host).

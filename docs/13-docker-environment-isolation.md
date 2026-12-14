@@ -832,9 +832,11 @@ Usar Docker Desktop con integración WSL y el cliente Linux conectado al
 socket local. El puente interno usa el modo de gateway `isolated`, disponible
 desde [Docker Engine 28](https://docs.docker.com/engine/release-notes/28/).
 Los apartados 24–26 y el doble de Docker de `test-test-stack-gate.py`
-describen el recorrido histórico con limpieza inicial. El caso focal
-operacional completó siete aserciones y la limpieza. Queda por repetirlo
-tras corregir la advertencia de arranque.
+describen el recorrido histórico con limpieza inicial. El 14 de diciembre
+de 2026 el caso focal terminó con siete aserciones, sin advertencias de
+PHPUnit y con `result=0 cleanup=0 gate=0`. Se verificó la identidad de
+Laravel y del PDO instrumental en MariaDB 11.4.10. El alcance acreditado y
+las comprobaciones de Copa figuran en el [registro de pruebas](05-testing.md#retiradas-estado-de-validación).
 
 1. **Destino desechable y limpieza acotada (HIGH-1).** Identificar daemon,
    proyecto, archivos Compose resueltos, red, servicio, conexión efectiva de
@@ -892,8 +894,8 @@ código emisor suprime con `@`, como la lectura del entorno ausente.
 )
 ```
 
-Confirmar en la salida privada un caso superado, siete aserciones y ausencia
-de advertencias. El gate
+Si se necesita reproducir el resultado, comprobar en la salida privada un
+caso superado, siete aserciones y ausencia de advertencias de PHPUnit. El gate
 comprueba el inventario final de testing. Si informa recursos pendientes,
 verificar su titularidad antes de cualquier intervención. El estado de
 Copa B2 y E6 permanece **NOT_VALIDATED**.

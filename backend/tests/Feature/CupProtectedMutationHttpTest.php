@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesWithdrawalWriterFixtures;
@@ -25,7 +26,6 @@ use Tests\Support\ScheduleMutationFaultPdo;
 use Tests\TestCase;
 use Throwable;
 
-/** B2 prepared only: NOT_RUN, including HTTP and injected root failures. */
 class CupProtectedMutationHttpTest extends TestCase
 {
     use CleansTruncatedDatabase;
@@ -178,16 +178,63 @@ class CupProtectedMutationHttpTest extends TestCase
     public function test_all_cup_actions_preserve_authorization(string $operation): void
     {
         $f = $this->writerFixture(withMatch: false);
-        $route = match ($operation) {
-            'generateSemifinals' => 'admin.categories.generate-cup',
-            'generateFinals' => 'admin.categories.generate-finals',
-            default => 'admin.categories.delete-cup',
-        };
-        $method = $operation === 'deleteCup' ? 'delete' : 'post';
+        [$method, $action] = $this->cupAction($operation, $f['category']);
         $before = $this->writerSnapshot();
-        $this->$method(route($route, $f['category']))->assertRedirect(route('admin.login'));
-        $this->actingAs($f['players'][0]->user)->$method(route($route, $f['category']))->assertForbidden();
+        $this->$method($action)->assertRedirect(route('admin.login'));
+        $this->actingAs($f['players'][0]->user)->$method($action)->assertForbidden();
+        $f['admin']->update(['active' => false]);
+        $this->actingAs($f['admin'])->$method($action)
+            ->assertRedirect(route('admin.login'))->assertSessionHasErrors(['email' => 'Tu usuario está inactivo.']);
         $this->assertSame($before, $this->writerSnapshot());
+    }
+
+    #[DataProvider('actions')]
+    public function test_absent_category_returns_a_real_404_before_and_after_binding(string $operation): void
+    {
+        $f = $this->writerFixture(withMatch: false);
+        $category = $f['category'];
+        [$method, $action] = $this->cupAction($operation, $category);
+        $category->newQuery()->whereKey($category->id)->delete();
+        $before = $this->writerSnapshot();
+        $this->actingAs($f['admin'])->$method($action)->assertNotFound()->assertSessionMissing('success');
+
+        // Supply the previously bound model so the real controller must handle its absence under the lock.
+        Route::bind('category', static fn () => $category);
+        $pdo = new ScheduleMutationFaultPdo;
+        DB::connection()->setPdo($pdo)->setReadPdo($pdo);
+        $this->$method($action)->assertNotFound()->assertSessionMissing('success');
+        $this->assertSame(1, $pdo->rollbacks);
+        $this->assertSame(0, $pdo->commits);
+        $this->assertSame([], array_filter($pdo->statements, fn ($statement) => preg_match('/^(delete|insert) /i', $statement['sql'])));
+        $this->assertSame($before, $this->writerSnapshot());
+    }
+
+    public function test_d09_deletes_intact_cup_even_with_an_unrelated_withdrawal(): void
+    {
+        $f = $this->writerFixture(withMatch: false);
+        $this->withdraw($this->withdrawalPayload($f));
+        $before = $this->writerSnapshot();
+        $round = Round::factory()->create([
+            'category_id' => $f['category']->id, 'type' => 'cup', 'phase' => 'cup', 'stage' => 'semifinal',
+        ]);
+        GameMatch::factory()->create([
+            'round_id' => $round->id, 'home_entry_id' => $f['entries'][1]->id, 'away_entry_id' => $f['entries'][2]->id,
+            'status' => 'scheduled', 'home_score' => null, 'away_score' => null, 'winner_entry_id' => null,
+            'submitted_by' => null, 'validated_by' => null, 'venue_id' => null, 'scheduled_date' => null,
+        ]);
+        $page = route('admin.categories.show', $f['category']);
+        $this->actingAs($f['admin'])->from($page)->delete(route('admin.categories.delete-cup', $f['category']))
+            ->assertRedirect($page)->assertSessionHas('success', 'Copa eliminada correctamente.')->assertSessionMissing('error');
+        $this->assertSame($before, $this->writerSnapshot());
+    }
+
+    private function cupAction(string $operation, Category $category): array
+    {
+        return match ($operation) {
+            'generateSemifinals' => ['post', route('admin.categories.generate-cup', $category)],
+            'generateFinals' => ['post', route('admin.categories.generate-finals', $category)],
+            'deleteCup' => ['delete', route('admin.categories.delete-cup', $category)],
+        };
     }
 
     public function test_stale_parent_membership_is_integrity_failure_and_never_certified_absence(): void

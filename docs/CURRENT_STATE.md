@@ -4,9 +4,10 @@
 
 **Objetivo vigente: gestionar retiradas desde la aplicación sin perder historia
 deportiva.** La referencia de partida comunicada por el usuario es
-`feature/withdrawals` en `758f9d3`. El runner ordinario ejecutó el caso
-focal de Copa con siete aserciones, una advertencia de arranque y limpieza
-correcta.
+`feature/withdrawals` en `148567f`. El 14 de diciembre de 2026 el caso focal
+D09 pasó con siete aserciones y sin advertencias PHPUnit. El lote posterior
+de Copa y regresiones dirigidas pasó con **161 pruebas y 1.065 aserciones**
+en MariaDB desechable.
 
 - **Cerrado localmente:** G0.1 protege el histórico de participantes. G0.2
   aporta persistencia, previsualización, confirmación y guardas de escritura.
@@ -14,9 +15,10 @@ correcta.
   sobre MariaDB aislada en el estado de entonces.
 - **Parcial:** G0.3 tiene rankings vivos, bloqueo de oficialización Liga v1,
   clasificador interno, esquema de procedencia, revisiones y E6 para D01–D06
-  con validación local histórica. D08–D10 de Copa están conectados. El
-  bloque sigue **NOT_VALIDATED** y falta integrar D07 de Liga y
-  completar la oficialización y la política competitiva con retiradas.
+  con validación local histórica. D08, D09 y D10 tienen validación local de
+  servicio, Blade y rollback no concurrente. E6 sigue **NOT_VALIDATED**.
+  Quedan la concurrencia de Copa, D07 de Liga, la oficialización y la
+  política competitiva con retiradas.
 - **Pendiente:** G0.4, administración y presentación, y G0.5, validación
   integrada, puesta en funcionamiento y regularización de casos reales.
 
@@ -29,12 +31,12 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-Repetir el caso focal en MariaDB desechable, con el archivo de entorno
-sintético vacío y salida privada, para confirmar que desaparece la advertencia:
-`CupProtectedMutationTest::test_pure_cup_builder_deletes_have_exact_physical_counts`.
-El [aislamiento](13-docker-environment-isolation.md#recuperación-del-entorno-local)
-define HIGH-1 y W2/P-2 o equivalente. El perfil B2 del host, CONTEXT-FIX2,
-readiness R1–R5 y S1-R2 quedan fuera del itinerario.
+Completar los casos concurrentes de D08 frente a D10 en ambos órdenes y de
+D10 frente a D10 sobre la misma Copa. Acreditar W2/P-2 o equivalente antes
+de ejecutar las carreras y regresiones concurrentes de Copa. Después,
+integrar D07 con E6/DP-1. El [estado por operación](39-competitive-history-deletion-guards.md#estado-por-operación)
+y el [procedimiento de aislamiento](13-docker-environment-isolation.md#recuperación-del-entorno-local)
+recogen los requisitos pendientes.
 
 ## Otros bloques
 

@@ -16,9 +16,9 @@ estado en el [documento 36](36-league-provenance-and-official-evidence.md#e1e5-p
 | D05 | Borrar temporada en Blade de forma atómica en todos sus campeonatos. Limpieza de media tras commit. | E6 integrada, pruebas locales C1.2 y corrección de portadas compartidas validada. Aceptación integrada pendiente. |
 | D06 | Borrar temporada por API con las mismas garantías y diagnóstico HTTP. | E6 integrada, pruebas locales C1.2 incluidas HTTP y concurrencia. Aceptación integrada pendiente. |
 | D07 | Generar o regenerar Liga como una unidad por campeonato. Incorporar preflight E6 y DP-1 sobre genesis, antes de destruir el calendario reemplazable. | Generador y guardas anteriores ya existen. E6/DP-1 (A-H1) pendientes de implementación y de pruebas de D07. La FK sigue siendo la última barrera para revisiones. |
-| D08 | Generar semifinales y reemplazar toda Copa. Preservar Liga y su procedencia. Mantener el veto por retirada de la generación. | E6 integrada, revisión estática con condiciones. Pruebas **NOT_RUN**, incluida cobertura pendiente D08↔D10. |
-| D09 | Eliminar Copa intacta, incluida Copa pura. Admitir conjunto vacío con categoría viva. Mantener guardas sobre el conjunto afectado. | E6 integrada, revisión estática con condiciones. El caso de recuento físico completó siete aserciones con una advertencia de arranque. Resto de casos pendientes. |
-| D10 | Regenerar final y tercer puesto preservando semifinales, resultados, reportes y revisiones. | E6 integrada, revisión estática con condiciones. Pruebas **NOT_RUN**, incluida cobertura pendiente D10↔D10. |
+| D08 | Generar semifinales y reemplazar toda Copa. Preservar Liga y su procedencia. Mantener el veto por retirada de la generación. | **PASS local no concurrente.** Reemplazo completo, vetos, recuentos, Blade y rollback tras DELETE e INSERT. Pendiente concurrencia, incluida D08↔D10. |
+| D09 | Eliminar Copa intacta, incluida Copa pura. Admitir conjunto vacío con categoría viva. Mantener guardas sobre el conjunto afectado. | **PASS local no concurrente.** Focal limpio (1 prueba, 7 aserciones), borrado con retirada ajena al conjunto, no-op, Blade y rollback ante recuento discordante. Pendiente concurrencia. |
+| D10 | Regenerar final y tercer puesto preservando semifinales, resultados, reportes y revisiones. | **PASS local no concurrente.** Reemplazo acotado, vetos, Blade y rollback tras inserción parcial o de la pareja completa. Pendiente concurrencia, incluida D10↔D10. |
 
 El [registro de validación](05-testing.md#retiradas-estado-de-validación)
 vincula los resultados con sus versiones históricas. E6 global sigue
@@ -5127,9 +5127,9 @@ para nuevas pruebas se acredita con sus propios resultados y controles.
 ## 32. E6 D07–D10-B2 — Integración Copa estática / NOT VALIDATED
 
 D08/D09/D10 están conectadas en el código local. Abarcan sólo Copa y conservan
-las reglas y precedencias existentes. La verificación funcional del bloque
-sigue pendiente. El [registro de pruebas](05-testing.md#primer-caso-de-copa)
-recoge la primera ejecución focal y el alcance de su evidencia.
+las reglas y precedencias existentes. La validación no concurrente pasó en
+MariaDB aislada. El [registro de pruebas](05-testing.md#retiradas-estado-de-validación)
+recoge los resultados. El estado integrado de B2 sigue **NOT_VALIDATED**.
 
 ### 32.1 Fuentes y decisiones H1/H2
 
@@ -5152,7 +5152,8 @@ B1, incluidos hashes, ausencia de scopes globales, hooks y listeners no
 revisados. No se modifican modelos, observers, eventos, scopes ni preflight;
 no se silencian eventos. No se exige `exists=false` a un modelo borrado por
 Builder. `assertRoundDeleted` permanece como contrato B1 previo sin uso en B2.
-Equivalencia física y conteos: **NOT_RUN**, pendientes de MariaDB aislada.
+Recuentos físicos verificados para los tres scopes en MariaDB aislada.
+La aceptación integrada de las carreras queda pendiente.
 
 **H2 — Procedencia comprobable, excepción B1 acotada.** No basta una coincidencia
 de clase/modelo/ID. El servicio captura el objeto nativo exacto únicamente en
@@ -5176,7 +5177,8 @@ Copa pasa un mapa de raíces vacío: un missingRoot de B1 lanzado desde ranking
 u otra relación tampoco puede eludir la acreditación, ni siquiera coincidiendo
 con el modelo/ID requerido. Ninguna incertidumbre se convierte en 404. La comprobación de identidad y de procedencia tiene
 pruebas preparadas, incluidas inyecciones negativas posteriores al preflight;
-no son listeners permitidos del recorrido operacional. **Todas NOT_RUN.**
+no son listeners permitidos del recorrido operacional. El estado de
+ejecución se recoge en §32.4.
 
 ### 32.2 M1–M5, alcance y persistencia
 
@@ -5271,12 +5273,19 @@ a CURRENT_STATE, doc13 y doc06 para B2CR-M1 (§32.6), sin ampliar código ni pru
 reglas de negocio en React. No se tocan Liga, rutas, modelos, esquema, núcleo
 E6, lector/evaluador, preflight, Stage 2, multimedia o infraestructura.
 
-Se preparan casos de revisiones tras reset por stage, historial retenido en
-semifinales/Liga, procedencia ajena, Copa pura/vacía, firmas legacy, conteos,
-rollback tras DELETE, discrepancia de conteos y alta no persistida; L1,
-autorización, procedencia/identidad/consumo único de ausencias, callback ajeno
-y rollback fallido, cinco outcomes HTTP. La concurrencia preparada se limita
-a los casos siguientes; no representa la matriz completa D08/D09/D10:
+El lote no concurrente del 14 de diciembre de 2026 pasó **161 pruebas y
+1.065 aserciones** en MariaDB 11.4.10. Incluye revisiones tras reset, historia
+en semifinales y Liga, veto de retirada, procedencia de Liga, firmas legacy,
+conteos físicos y rollback tras DELETE, alta no persistida y primer o
+segundo INSERT de partido. También cubre el rechazo basado en una fuente
+oficial, las tres rutas Blade con 404 de Category y control de administrador
+activo, y las regresiones de procedencia del 404, clasificación de 1062 y
+outcomes del adaptador. El 1062 se ejercitó con el índice real en pruebas del
+adaptador y los errores 1205/1213 se inyectaron para probar su clasificación.
+Los snapshots se corrigen para comparar valores de fila en vez de identidad
+de los objetos de consultas independientes.
+
+Carreras que existen en el código y siguen pendientes de ejecución:
 
 | Carreras preparadas en código | Alcance / fuente |
 | --- | --- |
@@ -5285,33 +5294,31 @@ a los casos siguientes; no representa la matriz completa D08/D09/D10:
 | Cada D08/D09/D10 frente a report/admin/reset/validate/conflict/request/confirm, en ambos órdenes | `matchWriters`; los resultados esperados dependen del historial inicial, sin exigir dos éxitos universales. |
 | Cada D08/D09/D10 frente a oficializar/reabrir Copa, en ambos órdenes | `officialWriters`; conservación de fuentes oficiales. |
 | D09 frente a altas ensure/register/team, en ambos órdenes | `participantWriters`; no se atribuye esa matriz a D08 o D10. |
-| D09/D10 tras borrado de Championship o Season | `disappearingRoutes`, borrado ancestral primero; no cubre el recorrido HTTP real de Category ausente. |
+| D09/D10 tras borrado de Championship o Season | `disappearingRoutes`, borrado ancestral primero y 404 vía Blade. |
+| D08/D09/D10 frente a borrado de Championship o Season, con ambos órdenes | `AncestorDestructiveConcurrencyTest`. `AncestorGeneratorBoundaryConcurrencyTest` añade revisión/manifest para D08/D09 y desaparición en Blade para D08. |
+| D08/D10 frente a borrado directo de Category | `CategoryDestructiveWriterConcurrencyTest`, regresión W2. |
 | Reporte frente a D08, en ambos órdenes | Prueba específica adicional en CupProtectedMutationConcurrencyTest. |
 | Ocupación por D08 o D10 entre campeonatos distintos; retirada frente a D08 en ambos órdenes | Pruebas/workers existentes de VenueOccupancyConcurrencyTest y CompetitionWithdrawalWriterConcurrencyTest, adaptados a raíz propia y barreras PDO. |
 
-**Pendientes de preparar: D08↔D10 y D10↔D10 sobre una misma Copa.** El caso de
-ocupación con dos D10 en categorías/campeonatos distintos no cubre la
-regeneración concurrente del mismo scope. Todas las carreras preparadas y las
-regresiones siguen **NOT_RUN**. El cierre operacional de D07–D10/B2 requiere
-completar y ejecutar la cobertura autorizada, incluidos esos pares y la matriz
-pendiente, una vez satisfechas las precondiciones operacionales y W2/P-2.
-No se presentan inyecciones como fallos físicos espontáneos ni fixtures SQL como writers c3.
+**Pendientes de preparar:** D08→D10, D10→D08 y D10→D10 sobre la misma
+Copa. Quedan por completar los cruces directos D09 y D10 con confirmación
+de retirada, y el 404 bajo espera real tras borrado directo de Category.
+La matriz de Category requiere también el caso de D09. El caso de ocupación
+con dos D10 usa categorías y campeonatos distintos. Los cruces ya preparados
+con resultados, ancestros, retirada y ocupación siguen **NOT_RUN** en esta
+validación. Para ejecutarlos se requieren las condiciones operacionales y la
+evidencia W2/P-2 de §31.6, incluidas las esperas reales de InnoDB, los
+outcomes de transacción y los errores físicos de concurrencia cuando procedan.
 
-**NOT_RUN:** PHPUnit, HTTP integrado, equivalencia Builder/modelo,
-conteos/FK/1062 reales, aislamiento, rollback/ACK, esperas InnoDB, 1205/1213,
-carreras y regresiones. La revisión de entonces sólo cubrió comprobaciones
-estáticas. Las carreras W2 requieren los controles de §31.6, incluso cuando
-se incluyen en suites generales.
-
-Regresión obligatoria sin cambios: AncestorDestructiveConcurrencyTest y su
+Regresión integrada obligatoria: AncestorDestructiveConcurrencyTest y su
 worker, CategoryDestructiveWriterConcurrencyTest y su worker (W2),
 CompetitionWithdrawalWritersTest, OfficialResultMutationGuardTest,
 AdminCategoryOfficialResultTest, MatchParticipantConcurrencyTest,
 CompetitionWriterActions, B1 y las suites Liga/E6. No se elimina ninguna
 aserción para ocultar el endurecimiento transaccional.
 
-El cierre integrado requiere MariaDB aislada, el foco de Copa y las regresiones
-que comprueben B1, W2 y las carreras que faltan. La auditoría global se reserva
+El cierre integrado requiere MariaDB aislada y completar las regresiones
+pendientes de B1, W2 y las carreras de Copa. La auditoría global se reserva
 para el final de la implementación y la validación local.
 
 ### 32.5 Resultado estático del bloque
@@ -5329,8 +5336,8 @@ coinciden byte a byte con HEAD. En aquel bloque se verificaron los hashes de los
 
 Al entregar B2-IMPLEMENT el código quedó disponible para auditoría independiente
 estática, todavía no realizada en ese momento. La revisión posterior y su
-GO WITH CONDITIONS se registran en §32.6. Todas las pruebas siguen **NOT_RUN**
-y el bloque **NOT VALIDATED / LOCAL ONLY / NOT DEPLOYABLE**.
+GO WITH CONDITIONS se registran en §32.6. En ese checkpoint todas las pruebas
+estaban **NOT_RUN** y el bloque **NOT VALIDATED / LOCAL ONLY / NOT DEPLOYABLE**.
 
 
 ### 32.6 B2-DOC-FIX — Auditoría independiente y condiciones documentales
@@ -5351,22 +5358,21 @@ tres nuevos de B2-IMPLEMENT, sin cambios preparados. El lote auditado comprende
 | B2CR-M1 MEDIUM | RESUELTA DOCUMENTALMENTE: ampliación expresa a docs/CURRENT_STATE.md, docs/13-docker-environment-isolation.md y docs/06-roadmap.md, además de este doc39. Los tres apuntan a §32 y distinguen la implementación estática D07–D10/B2 Copa de la ejecución bloqueada y de B3–B5 no desbloqueados. Se conservan las advertencias históricas con su alcance temporal. |
 | B2CR-L1 LOW | RESUELTA DOCUMENTALMENTE: §32.4 enumera los pares preparados y registra D08↔D10 y D10↔D10 sobre una misma Copa pendientes de preparar. No se crean tests ni se declara cerrada la cobertura. Todo NOT_RUN; el cierre operacional requiere completar y ejecutar la cobertura autorizada. |
 
-D08/D09/D10 tienen ejecución, regresiones y cualificación operacional
-**NOT_RUN**. El **GO** histórico fue para un checkpoint estático. El árbol de
-partida comunicado posteriormente por el usuario incluye la implementación.
-Las garantías de aislamiento y privacidad se comprueban según el
+En ese checkpoint, la ejecución, las regresiones y la cualificación
+operacional de D08/D09/D10 estaban **NOT_RUN**. El **GO** histórico fue para
+un checkpoint estático. La validación posterior figura en §32.4. Las
+garantías de aislamiento y privacidad se comprueban según el
 [procedimiento vigente](13-docker-environment-isolation.md#recuperación-del-entorno-local).
 
-Observaciones no bloqueantes de Claude conservadas **pendientes**, sin corrección
-de código ni ampliación de tests en DOC-FIX:
+Observaciones no bloqueantes de Claude al cierre de DOC-FIX y su seguimiento:
 
 | ID del informe | Observación para revisión posterior |
 | --- | --- |
 | L-a | Defensa adicional del conjunto vacío: comprobar `suggestions_set_null = []`; hoy está vacío por construcción del scope no contenedor. |
 | L-b | Rama muerta SET TRANSACTION para generate_cup* y señal acted duplicada en VenueOccupancyRaceWorker. |
 | L-c | Aserciones PHPUnit dentro del hook PDO de retirada; los wrappers pueden enmascarar el diagnóstico aunque el test falle. |
-| L-d | Falta cobertura HTTP real de Category ausente; la adaptación se prueba directamente con Request sintético. |
-| L-e | Faltan administrador inactivo en las tres rutas, DENY solo por official_sources, fallo tras primer/segundo INSERT con restauración y D08 conservando Liga jugada. |
+| L-d | Cubierto posteriormente por las tres rutas Blade. Se prueba la ausencia antes del binding y se simula el binding que entrega un modelo cuya fila se ha borrado. Falta la desaparición concurrente bajo espera. |
+| L-e | Cubierto posteriormente con administrador inactivo en las tres rutas, rechazo por `official_sources`, fallo tras primer/segundo INSERT y conservación de Liga jugada. |
 | L-f | Dependencia Responses → GenerateCupService y método de consumo de acreditación con semántica HTTP; alternativa opcional fuera del bloque. |
 | L-g | Captura heredada de SQL/params y payload por argv en el harness; ejecución sujeta a minimización de §31, sin subsanarla por documentación. |
 
