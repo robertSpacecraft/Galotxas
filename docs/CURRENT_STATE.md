@@ -4,10 +4,9 @@
 
 **Objetivo vigente: gestionar retiradas desde la aplicación sin perder historia
 deportiva.** La referencia de partida comunicada por el usuario es
-`feature/withdrawals` en `148567f`. El 14 de diciembre de 2026 el caso focal
-D09 pasó con siete aserciones y sin advertencias PHPUnit. El lote posterior
-de Copa y regresiones dirigidas pasó con **161 pruebas y 1.065 aserciones**
-en MariaDB desechable.
+`feature/withdrawals` en `6c2676c`. D08–D10 completaron la validación local
+de Copa en MariaDB desechable, incluidas **234 carreras** y la regresión
+dirigida. El cierre de Copa habilita continuar con D07.
 
 - **Cerrado localmente:** G0.1 protege el histórico de participantes. G0.2
   aporta persistencia, previsualización, confirmación y guardas de escritura.
@@ -16,9 +15,9 @@ en MariaDB desechable.
 - **Parcial:** G0.3 tiene rankings vivos, bloqueo de oficialización Liga v1,
   clasificador interno, esquema de procedencia, revisiones y E6 para D01–D06
   con validación local histórica. D08, D09 y D10 tienen validación local de
-  servicio, Blade y rollback no concurrente. E6 sigue **NOT_VALIDATED**.
-  Quedan la concurrencia de Copa, D07 de Liga, la oficialización y la
-  política competitiva con retiradas.
+  servicio, Blade, rollback y concurrencia. E6 sigue **NOT_VALIDATED**.
+  Quedan D07 de Liga y la aceptación integrada de E6. La oficialización y
+  la política competitiva con retiradas conservan sus dependencias.
 - **Pendiente:** G0.4, administración y presentación, y G0.5, validación
   integrada, puesta en funcionamiento y regularización de casos reales.
 
@@ -31,12 +30,11 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-Completar los casos concurrentes de D08 frente a D10 en ambos órdenes y de
-D10 frente a D10 sobre la misma Copa. Acreditar W2/P-2 o equivalente antes
-de ejecutar las carreras y regresiones concurrentes de Copa. Después,
-integrar D07 con E6/DP-1. El [estado por operación](39-competitive-history-deletion-guards.md#estado-por-operación)
+Integrar D07 con E6/DP-1 y validar los casos de Liga. Después queda la
+aceptación integrada y la auditoría global antes de integrar o desplegar.
+El [estado por operación](39-competitive-history-deletion-guards.md#estado-por-operación)
 y el [procedimiento de aislamiento](13-docker-environment-isolation.md#recuperación-del-entorno-local)
-recogen los requisitos pendientes.
+delimitan la evidencia W2/P-2 y HIGH-1 de Copa.
 
 ## Otros bloques
 

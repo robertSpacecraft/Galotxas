@@ -10,6 +10,7 @@ use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\CategoryDeletionFaultPdo;
+use Tests\Support\MonotonicDeadline;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
@@ -28,9 +29,9 @@ if ($payload['hold_after_delete'] ?? false) {
     $pdo = new CategoryDeletionFaultPdo;
     $pdo->afterDelete = static function () use ($signal, $payload): void {
         $signal('holding', true);
-        $deadline = microtime(true) + 15;
+        $deadline = MonotonicDeadline::start(15);
         while (! is_file($payload['directory'].'/release')) {
-            if (microtime(true) > $deadline) {
+            if ($deadline->isAtOrAfter()) {
                 throw new RuntimeException('Timed out waiting for test release');
             }
             usleep(10000);

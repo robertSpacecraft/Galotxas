@@ -139,8 +139,18 @@ abstract class AncestorRaceTestCase extends TestCase
         $this->until(fn () => is_file($directory.'/ready'), 'worker ready', $directory);
         $ready = json_decode(file_get_contents($directory.'/ready'), true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame('256M', $ready['memory_limit']);
+        $this->assertDatabaseIdentity($ready['identity'], 'galotxas_test');
 
         return [$process, $directory, $ready['connection']];
+    }
+
+    protected function assertDatabaseIdentity(array $identity, string $user): void
+    {
+        $this->assertSame('galotxas_testing', $identity['db']);
+        $this->assertSame($user, explode('@', $identity['account'], 2)[0]);
+        $this->assertSame(getenv('GALOTXAS_TEST_DB_HOSTNAME'), $identity['server']);
+        $this->assertSame(3306, (int) $identity['port']);
+        $this->assertMatchesRegularExpression('/^11\.4\..*MariaDB/i', $identity['version']);
     }
 
     protected function release(string $directory, string $name): void
@@ -258,9 +268,7 @@ abstract class AncestorRaceTestCase extends TestCase
         $this->assertNotSame($requester, $blocker);
         $rows = [];
         $this->until(function () use ($pdo, $requester, $blocker, &$rows): bool {
-            $query = $pdo->prepare('SELECT r.trx_mysql_thread_id requester,b.trx_mysql_thread_id blocker,r.trx_id requesting_trx,b.trx_id blocking_trx,r.trx_isolation_level requester_isolation,b.trx_isolation_level blocker_isolation,r.trx_query,rl.lock_table,rl.lock_index,rl.lock_mode,rl.lock_data,bl.lock_mode blocking_mode FROM information_schema.INNODB_LOCK_WAITS w JOIN information_schema.INNODB_TRX r ON r.trx_id=w.requesting_trx_id JOIN information_schema.INNODB_TRX b ON b.trx_id=w.blocking_trx_id JOIN information_schema.INNODB_LOCKS rl ON rl.lock_id=w.requested_lock_id JOIN information_schema.INNODB_LOCKS bl ON bl.lock_id=w.blocking_lock_id WHERE r.trx_mysql_thread_id=? AND b.trx_mysql_thread_id=?');
-            $query->execute([$requester, $blocker]);
-            $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+            $rows = AncestorConcurrencyPdo::lockWaits($pdo, $requester, $blocker);
 
             return $rows !== [];
         }, "InnoDB wait {$requester} -> {$blocker}", $directory);
@@ -276,6 +284,7 @@ abstract class AncestorRaceTestCase extends TestCase
     protected function outcome(Process $process, string $directory): array
     {
         $this->assertSame(0, $process->wait(), $process->getErrorOutput());
+        $this->assertFalse($process->isRunning());
         $this->assertFileExists($directory.'/outcome');
         $result = json_decode(file_get_contents($directory.'/outcome'), true, flags: JSON_THROW_ON_ERROR);
         $this->assertFalse($result['physical_active_on_exit']);
@@ -286,9 +295,25 @@ abstract class AncestorRaceTestCase extends TestCase
         return $result;
     }
 
-    protected function race(array $firstPayload, array $secondPayload, string $holdingTable, ?string $waitingTable = null): array
+    protected function assertWaitedRecord(array $lock, string $table, int $id): void
+    {
+        $this->assertSame('`galotxas_testing`.`'.$table.'`', $lock['lock_table']);
+        $this->assertSame($lock['lock_table'], $lock['blocking_table']);
+        $this->assertSame('PRIMARY', $lock['lock_index']);
+        $this->assertSame('PRIMARY', $lock['blocking_index']);
+        $this->assertSame('RECORD', $lock['lock_type']);
+        $this->assertSame((string) $id, $lock['lock_data']);
+        $this->assertSame($lock['lock_data'], $lock['blocking_data']);
+        $this->assertNotSame($lock['requesting_trx'], $lock['blocking_trx']);
+        $this->assertStringStartsWith('X', $lock['blocking_mode']);
+    }
+
+    protected function race(array $firstPayload, array $secondPayload, string $holdingTable, ?string $waitingTable = null, ?int $waitingId = null): array
     {
         $pdo = $this->observer();
+        $observer = AncestorConcurrencyPdo::identity($pdo);
+        $this->assertDatabaseIdentity($observer, 'root');
+        $this->evidence['observer'] = $observer;
         $before = $this->snapshot($pdo);
         $this->evidence['initial'] = $before;
         [$a, $ad, $aid] = $this->start([...$firstPayload, 'barriers' => $firstPayload['barriers'] ?? [['contains' => 'from `'.$holdingTable.'`']]]);
@@ -297,11 +322,16 @@ abstract class AncestorRaceTestCase extends TestCase
         [$b, $bd, $bid] = $this->start($secondPayload);
         $this->release($bd, 'start');
         $locks = $this->waiting($pdo, $bid, $aid, $bd, $waitingTable);
-        if ($firstPayload['operation'] === 'delete') {
+        $observed = hrtime(true);
+        $this->assertNotContains((int) $observer['connection'], [$aid, $bid]);
+        if ($waitingId !== null) {
+            $this->assertWaitedRecord($locks[0], $waitingTable, $waitingId);
+        }
+        if ($firstPayload['operation'] === 'delete' || str_starts_with($firstPayload['operation'], 'cup-')) {
             $this->assertSame('READ COMMITTED', $locks[0]['blocker_isolation']);
             $this->assertSame(1, $held['level'], 'Exactly one exclusive E6 root');
         }
-        if ($secondPayload['operation'] === 'delete') {
+        if ($secondPayload['operation'] === 'delete' || str_starts_with($secondPayload['operation'], 'cup-')) {
             $this->assertSame('READ COMMITTED', $locks[0]['requester_isolation']);
         }
         $this->evidence['files_during_wait'] = AncestorRaceState::files($this->directory.'/media');
@@ -309,8 +339,22 @@ abstract class AncestorRaceTestCase extends TestCase
         $this->release($ad, 'release0');
         $first = $this->outcome($a, $ad);
         $second = $this->outcome($b, $bd);
+        $this->assertSame($aid, $first['connection']);
+        $this->assertSame($bid, $second['connection']);
+        $this->assertNotSame($first['pid'], $second['pid']);
+        if ($waitingId !== null) {
+            $resolved = array_values(array_filter($first['events'], static fn ($event) => in_array($event['event'], ['commit_ack', 'rollback_ack'], true)));
+            $this->assertCount(1, $resolved);
+            $this->assertFalse($resolved[0]['physical']);
+            $this->assertGreaterThan($observed, $resolved[0]['sent_ns']);
+            $request = array_values(array_filter($second['sql'], static fn ($row) => isset($row['sent_ns'], $row['ack_ns'])
+                && $row['sent_ns'] <= $observed && $row['ack_ns'] >= $resolved[0]['sent_ns']));
+            $this->assertCount(1, $request);
+            $this->assertStringContainsString('from `'.$waitingTable.'`', $request[0]['sql']);
+            $this->assertStringContainsString('for update', $request[0]['sql']);
+        }
         $after = $this->snapshot($pdo);
-        $this->evidence += ['held' => $held, 'final' => $after, 'first' => $first, 'second' => $second];
+        $this->evidence += ['held' => $held, 'wait_observed_ns' => $observed, 'final' => $after, 'first' => $first, 'second' => $second];
 
         return [$first, $second, $before, $after, $locks];
     }

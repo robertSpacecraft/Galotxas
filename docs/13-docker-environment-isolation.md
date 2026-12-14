@@ -897,8 +897,34 @@ código emisor suprime con `@`, como la lectura del entorno ausente.
 Si se necesita reproducir el resultado, comprobar en la salida privada un
 caso superado, siete aserciones y ausencia de advertencias de PHPUnit. El gate
 comprueba el inventario final de testing. Si informa recursos pendientes,
-verificar su titularidad antes de cualquier intervención. El estado de
-Copa B2 y E6 permanece **NOT_VALIDATED**.
+verificar su titularidad antes de cualquier intervención.
+
+### Aislamiento y custodia de las carreras de Copa
+
+El caso focal D08→D10 de diciembre de 2026 usó el runner ordinario,
+Docker Engine 29.10.1 y MariaDB 11.4.10. La guarda hizo la admisión bajo la
+sesión del gate, comprobó el proyecto vacío y E2E inactivo, y verificó la
+red interna aislada, la pertenencia por etiquetas, la ausencia de puertos
+publicados y el tmpfs de MariaDB. El preflight verificó el driver, esquema,
+usuario, hostname, ruta de red, montajes, entorno y dependencias antes de
+las migraciones. Los workers identificaron sus propios PDO y el observador
+abrió una conexión independiente al mismo servidor.
+
+El runner se invocó con `umask 077`, archivo nuevo por intento y
+`stdout`/`stderr` redirigidos. La custodia local de los originales usa
+directorios 0700 y archivos 0600. Los temporales de los workers viven en el
+tmpfs privado del contenedor y el driver de logs de Docker es `none`. Las
+capturas heredadas pueden contener vínculos SQL, datos sintéticos o tokens
+de sesión de pruebas. Los informes sólo incluyen recuentos, resultados y
+propiedades verificadas del bloqueo. El equivalente de W2/P-2 se delimita
+en el [registro de validación](05-testing.md#validación-concurrente-de-copa).
+
+La matriz de Copa y las regresiones acreditaron HIGH-1 para sus ejecuciones
+locales con este runner. El cierre del gate y el inventario independiente
+dejaron cero contenedores, redes y volúmenes de testing. Los tres
+contenedores activos de desarrollo conservaron sus IDs, tiempo de arranque
+y contador de reinicios. E2E estaba inactivo en la admisión y al cierre.
+La cualificación histórica del gate compartido mantiene su alcance propio.
 
 ## Custodia histórica del perfil B2 del host
 

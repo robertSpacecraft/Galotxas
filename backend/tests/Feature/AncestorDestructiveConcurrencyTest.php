@@ -109,7 +109,8 @@ class AncestorDestructiveConcurrencyTest extends AncestorRaceTestCase
         }
         $deletion = ['operation' => 'delete', 'kind' => $kind, 'root' => $h['root']->id, 'admin' => $f['admin']->id, 'http' => $http];
         [$first, $second, $before, $after, $locks] = $this->race($writerFirst ? $payload : $deletion,
-            $writerFirst ? $deletion : $payload, 'categories', $generator ? 'championships' : 'categories');
+            $writerFirst ? $deletion : $payload, 'categories', $generator ? 'championships' : 'categories',
+            str_starts_with($operation, 'cup-') ? $h['championship']->id : null);
         [$writer, $delete] = $writerFirst ? [$first, $second] : [$second, $first];
         $protectedInitially = in_array($operation, ['reset', 'validate', 'conflict'], true) || $official || $cupHistory;
         $protectedAfterWriter = in_array($operation, ['report', 'admin', 'reset', 'validate', 'conflict', 'withdraw', 'confirm'], true) || $official || $cupHistory;

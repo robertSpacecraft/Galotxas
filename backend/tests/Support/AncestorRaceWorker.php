@@ -112,6 +112,15 @@ $hook = static function (string $sql, ?array $params, AncestorConcurrencyPdo $pi
     if (! str_contains($sql, $rule['contains']) || (($rule['for_update'] ?? true) && ! str_contains($sql, 'for update'))) {
         return;
     }
+    if (isset($rule['weight_categories'])) {
+        // Test-only transaction weight. The actual slug update still requests
+        // the FK lock and InnoDB chooses the victim of the real cycle.
+        $ids = implode(',', array_map('intval', $rule['weight_categories']));
+        if ($pinned->exec("UPDATE categories SET description = 'Test transaction weight' WHERE id IN ({$ids})")
+            !== count($rule['weight_categories'])) {
+            throw new RuntimeException('Unexpected fixture weight');
+        }
+    }
     $number = $held++;
     $signal('holding'.$number, ['sql' => $sql, 'params' => $params, 'physical' => $pinned->inTransaction(), 'level' => DB::transactionLevel()]);
     $wait('release'.$number);
@@ -123,7 +132,8 @@ $pdo->beforeStatement = static function ($sql, $params) use ($signal): void {
 if ($payload['controlled_lost_ack'] ?? false) {
     $pdo->afterCommit = static fn () => throw new RuntimeException('Controlled lost COMMIT acknowledgment, not a network proof');
 }
-$connection = (int) $pdo->query('SELECT CONNECTION_ID()')->fetchColumn();
+$identity = AncestorConcurrencyPdo::identity($pdo);
+$connection = (int) $identity['connection'];
 $performHttp = static function (string $uri, string $method, array $data, string $accept) use ($app): array {
     $request = Request::create($uri, $method, $data, server: ['HTTP_ACCEPT' => $accept]);
     $kernel = $app->make(HttpKernel::class);
@@ -150,7 +160,7 @@ $performHttp = static function (string $uri, string $method, array $data, string
 $outcome = [];
 try {
     $signal('ready', ['connection' => $connection, 'pid' => getmypid(), 'php' => PHP_VERSION,
-        'memory_limit' => ini_get('memory_limit'), 'server' => $pdo->query('SELECT VERSION()')->fetchColumn()]);
+        'memory_limit' => ini_get('memory_limit'), 'server' => $identity['version'], 'identity' => $identity]);
     $wait('start');
     $signal('running', true);
     if (isset($payload['admin'])) {

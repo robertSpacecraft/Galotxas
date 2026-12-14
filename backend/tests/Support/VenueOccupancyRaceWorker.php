@@ -28,6 +28,7 @@ $app->make(ConsoleKernel::class)->bootstrap();
 
 [, $action, $payloadJson, $barrierDirectory, $label, $holdAfterAction] = $_SERVER['argv'];
 $payload = json_decode($payloadJson, true, flags: JSON_THROW_ON_ERROR);
+$cupGeneration = in_array($action, ['generate_cup', 'generate_cup_finals'], true);
 $marker = static fn (string $name): string => $barrierDirectory.'/'.$label.'.'.$name;
 
 $signal = static function (string $name) use ($marker): void {
@@ -78,6 +79,7 @@ try {
         $action,
         $payload,
         $holdAfterAction,
+        $cupGeneration,
         $signal,
         $wait,
         &$outcome,
@@ -167,17 +169,18 @@ try {
                 'class' => $exception::class,
                 'message' => $exception->getMessage(),
             ];
-            if (in_array($action, ['generate_cup', 'generate_cup_finals'], true) && $exception instanceof CompetitionTransactionFailureException) {
+            if ($cupGeneration && $exception instanceof CompetitionTransactionFailureException) {
                 $outcome += ['transaction_outcome' => $exception->outcome, 'database_error' => $exception->databaseError,
                     'database_error_source' => $exception->databaseErrorSource,
                     'operation_failures' => array_map(static fn (Throwable $failure): string => $failure::class, $exception->operationFailures)];
             }
         }
 
-        $signal('acted');
-
-        if ($holdAfterAction === '1' && ! in_array($action, ['generate_cup', 'generate_cup_finals'], true)) {
-            $wait('release');
+        if (! $cupGeneration) {
+            $signal('acted');
+            if ($holdAfterAction === '1') {
+                $wait('release');
+            }
         }
     };
 
@@ -193,27 +196,35 @@ try {
             }
         });
         $runAction();
-    } elseif (in_array($action, ['generate_cup', 'generate_cup_finals'], true)) {
-        // B2 owns its root. Pause on its actual second INSERT before COMMIT,
-        // never in a caller-owned transaction or an application SQL listener.
+    } elseif ($cupGeneration || ($action === 'lock_venues' && ($payload['cup_barrier'] ?? false))) {
         $cupPdo = new AncestorConcurrencyPdo;
         DB::connection()->setPdo($cupPdo)->setReadPdo($cupPdo);
-        $inserted = 0;
-        $cupPdo->afterStatement = static function (string $sql) use (&$inserted, $signal, $wait, $holdAfterAction): void {
-            if (str_starts_with($sql, 'insert into `game_matches`') && ++$inserted === 2) {
-                $signal('acted');
-                if ($holdAfterAction === '1') {
+        $identity = AncestorConcurrencyPdo::identity($cupPdo);
+        file_put_contents($marker('identity').'.tmp', json_encode($identity, JSON_THROW_ON_ERROR), LOCK_EX);
+        rename($marker('identity').'.tmp', $marker('identity'));
+        if ($cupGeneration) {
+            // Copa owns its root. Hold it after the second real INSERT.
+            $inserted = 0;
+            $cupPdo->afterStatement = static function (string $sql) use (&$inserted, $signal, $wait, $holdAfterAction): void {
+                if ($holdAfterAction === '1' && str_starts_with($sql, 'insert into `game_matches`') && ++$inserted === 2) {
+                    $signal('acted');
                     $wait('release');
                 }
-            }
-        };
-        $runAction();
+            };
+            $runAction();
+        } else {
+            DB::statement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+            DB::transaction($runAction);
+        }
         $outcome['root'] = ['begins' => $cupPdo->begins, 'commits' => $cupPdo->commits,
             'rollbacks' => $cupPdo->rollbacks, 'physical_active' => $cupPdo->inTransaction(), 'level' => DB::transactionLevel()];
+        $outcome['identity'] = $identity;
+        $outcome['events'] = $cupPdo->events;
+        $outcome['locks'] = array_values(array_filter($cupPdo->sql, static fn ($row) => str_contains($row['sql'], 'for update')));
     } elseif ($action === 'delete_venue') {
         $runAction();
     } else {
-        if (in_array($action, ['generate_league', 'generate_cup', 'generate_cup_finals'], true)) {
+        if ($action === 'generate_league') {
             DB::statement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         }
         DB::transaction($runAction);

@@ -16,9 +16,9 @@ estado en el [documento 36](36-league-provenance-and-official-evidence.md#e1e5-p
 | D05 | Borrar temporada en Blade de forma atómica en todos sus campeonatos. Limpieza de media tras commit. | E6 integrada, pruebas locales C1.2 y corrección de portadas compartidas validada. Aceptación integrada pendiente. |
 | D06 | Borrar temporada por API con las mismas garantías y diagnóstico HTTP. | E6 integrada, pruebas locales C1.2 incluidas HTTP y concurrencia. Aceptación integrada pendiente. |
 | D07 | Generar o regenerar Liga como una unidad por campeonato. Incorporar preflight E6 y DP-1 sobre genesis, antes de destruir el calendario reemplazable. | Generador y guardas anteriores ya existen. E6/DP-1 (A-H1) pendientes de implementación y de pruebas de D07. La FK sigue siendo la última barrera para revisiones. |
-| D08 | Generar semifinales y reemplazar toda Copa. Preservar Liga y su procedencia. Mantener el veto por retirada de la generación. | **PASS local no concurrente.** Reemplazo completo, vetos, recuentos, Blade y rollback tras DELETE e INSERT. Pendiente concurrencia, incluida D08↔D10. |
-| D09 | Eliminar Copa intacta, incluida Copa pura. Admitir conjunto vacío con categoría viva. Mantener guardas sobre el conjunto afectado. | **PASS local no concurrente.** Focal limpio (1 prueba, 7 aserciones), borrado con retirada ajena al conjunto, no-op, Blade y rollback ante recuento discordante. Pendiente concurrencia. |
-| D10 | Regenerar final y tercer puesto preservando semifinales, resultados, reportes y revisiones. | **PASS local no concurrente.** Reemplazo acotado, vetos, Blade y rollback tras inserción parcial o de la pareja completa. Pendiente concurrencia, incluida D10↔D10. |
+| D08 | Generar semifinales y reemplazar toda Copa. Preservar Liga y su procedencia. Mantener el veto por retirada de la generación. | **PASS local.** Reemplazo completo, vetos, recuentos, Blade, rollback y relectura de guardas bajo concurrencia. |
+| D09 | Eliminar Copa intacta, incluida Copa pura. Admitir conjunto vacío con categoría viva. Mantener guardas sobre el conjunto afectado. | **PASS local.** Borrado físico, no-op con categoría viva, conservación causal, 404 concurrente y rollback ante recuento discordante o conflicto físico. |
+| D10 | Regenerar final y tercer puesto preservando semifinales, resultados, reportes y revisiones. | **PASS local.** Reemplazo acotado y atómico, rollback tras inserciones y por concurrencia, relectura de semifinales y serialización en la misma Copa. |
 
 El [registro de validación](05-testing.md#retiradas-estado-de-validación)
 vincula los resultados con sus versiones históricas. E6 global sigue
@@ -5321,6 +5321,9 @@ El cierre integrado requiere MariaDB aislada y completar las regresiones
 pendientes de B1, W2 y las carreras de Copa. La auditoría global se reserva
 para el final de la implementación y la validación local.
 
+La sección [32.7](#327-b2--validación-concurrente-local-de-copa) recoge la
+validación posterior al inventario histórico de este apartado.
+
 ### 32.5 Resultado estático del bloque
 
 Lint `php -l`: **PASS en los 14 PHP modificados/nuevos**, host PHP 8.3.6.
@@ -5385,3 +5388,27 @@ rama, código, pruebas, gate, state.json, bases de datos ni evidencias. No se
 repiten lint/Pint ni pruebas: se conserva el resultado estático histórico de
 §32.5 sin presentarlo como ejecución nueva. `git diff --check`, UTF-8/LF y
 comprobación de allowlist documental forman la validación de este cierre.
+
+### 32.7 B2 — Validación concurrente local de Copa
+
+**PASS local de D08–D10. GO para comenzar D07.** Se ejecutaron 234 casos
+concurrentes de Copa con MariaDB real y regresión dirigida. E6 global
+sigue **NOT_VALIDATED** hasta completar D07 y la aceptación integrada.
+
+| Cruce | Resultado que comprueba la prueba |
+| --- | --- |
+| D08→D08, D08→D09, D09→D08 y D09→D09 | Éxitos serializados y recuentos exactos. El segundo D09 con Category viva admite el conjunto vacío. |
+| D08→D10, D10→D08 y D10→D10 | D10 relee las semifinales recién creadas y aún sin validar. En orden inverso D08 rechaza el reemplazo de semifinales ya jugadas. Dos D10 sustituyen sucesivamente la final y el tercer puesto y conservan semifinales y revisiones. |
+| D09↔D10 | D09 revierte sin destruir las semifinales validadas. D10 sustituye sólo final y tercer puesto. |
+| D08/D09/D10 con confirmación de retirada | D08 y retirada se excluyen conforme a quién confirma primero. D09 libera la Copa intacta para permitir una retirada posterior y admite su no-op tras una retirada confirmada. Con semifinales presentes D10 puede generar y la retirada se rechaza bajo el mutex. Con Copa vacía la retirada puede confirmar y D10 termina por ausencia de semifinales. |
+| D08/D09/D10 con resultados, reportes, reprogramación, oficiales y altas | Ambos órdenes contra corrección, validación, reset, conflicto, reporte, propuesta y confirmación de reprogramación, oficialización, reapertura y altas de entrada, inscripción y equipo. El calendario anterior o la evidencia ya confirmada se conserva según el desenlace. |
+| D08/D09/D10 con categoría, campeonato y temporada | Ambos órdenes con borrado directo y ancestral. Las rutas Blade de Copa esperan por el bloqueo efectivo antes del 404 de Category tras borrado directo. Tras borrado ancestral la ausencia corresponde al Championship. Se conserva el historial protegido según el alcance. |
+| D08 y D10 por pistas entre campeonatos | D08 asigna slots distintos. En D10 sólo una operación adquiere el slot reglamentario y la otra revierte la pareja completa. El worker de ocupación retiene una fila de Venue del lote, el primer generador espera físicamente por ella y el segundo generador espera por el primero. En MariaDB 11.4.10 el segundo se bloqueó antes en `category_entries`, al recorrer PRIMARY. |
+| D08 y D10 con confirmación que libera un horario en otro campeonato (C12) | En ambos órdenes se reevalúa la ocupación. D08 elige las primeras horas disponibles. D10 ocupa el único slot elegible tras el commit de la confirmación y revierte sin escrituras parciales cuando el slot sigue ocupado. Se conservan las solicitudes validadas y el horario confirmado. |
+| D08/D09/D10 con slug y timeout | Cambio de slug real en ambos órdenes. Con Category primero se observó el 1213 físico con víctima de slug. El lote complementario aumentó el peso transaccional del escritor con filas sintéticas y confirmó el 1213 físico con cada raíz de Copa como víctima, sin replay destructivo. Un 1205 físico por cada operación revierte la raíz antes de liberar la transacción bloqueante, sin mutaciones parciales. |
+
+La prueba de Liga jugada vuelve a exigir los totales de partidos y rondas
+**3/2** para D08, **1/1** para D09 y **5/4** para D10, además de comparar
+estrictamente las filas de Liga y sus revisiones. Los resultados de la matriz
+y los controles operacionales de W2/P-2 y HIGH-1 se registran en
+[testing](05-testing.md#validación-concurrente-de-copa).

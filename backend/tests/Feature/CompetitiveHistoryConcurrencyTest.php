@@ -23,6 +23,8 @@ use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesLeagueProvenanceFixtures;
 use Tests\Concerns\CreatesResultRevisionFixtures;
 use Tests\Concerns\CreatesWithdrawalWriterFixtures;
+use Tests\Support\AncestorConcurrencyPdo;
+use Tests\Support\MonotonicDeadline;
 use Tests\TestCase;
 
 class CompetitiveHistoryConcurrencyTest extends TestCase
@@ -76,30 +78,31 @@ class CompetitiveHistoryConcurrencyTest extends TestCase
 
     private function until(callable $condition, string $description): void
     {
-        $deadline = microtime(true) + 12;
+        $deadline = MonotonicDeadline::start(12);
         do {
             if ($condition()) {
                 return;
             }
             usleep(150000); // allow I_S cache refresh; success still requires the observed wait
-        } while (microtime(true) < $deadline);
+        } while ($deadline->isBefore());
         $this->fail('Timeout: '.$description);
     }
 
     private function waiting(PDO $monitor, int $requester, int $blocker): void
     {
         $this->assertNotSame($requester, $blocker);
+        $this->assertNotContains((int) $monitor->query('SELECT CONNECTION_ID()')->fetchColumn(), [$requester, $blocker]);
+        $locks = [];
         try {
-            $this->until(function () use ($monitor, $requester, $blocker) {
+            $this->until(function () use ($monitor, $requester, $blocker, &$locks) {
                 foreach ($this->directories as $dir) {
                     if (is_file($dir.'/connection') && (int) json_decode(file_get_contents($dir.'/connection')) === $requester && is_file($dir.'/outcome')) {
                         $this->fail('Worker completed before lock wait: '.file_get_contents($dir.'/outcome'));
                     }
                 }
-                $q = $monitor->prepare('SELECT COUNT(*) FROM information_schema.INNODB_LOCK_WAITS w JOIN information_schema.INNODB_TRX r ON r.trx_id=w.requesting_trx_id JOIN information_schema.INNODB_TRX b ON b.trx_id=w.blocking_trx_id WHERE r.trx_mysql_thread_id=? AND b.trx_mysql_thread_id=?');
-                $q->execute([$requester, $blocker]);
+                $locks = AncestorConcurrencyPdo::lockWaits($monitor, $requester, $blocker);
 
-                return (int) $q->fetchColumn() > 0;
+                return $locks !== [];
             }, "InnoDB wait $requester -> $blocker");
         } catch (\Throwable $e) {
             foreach ([
@@ -111,8 +114,8 @@ class CompetitiveHistoryConcurrencyTest extends TestCase
             }
             throw $e;
         }
-        fwrite(STDERR, "\nE6 verified wait: requester=$requester blocker=$blocker\n");
-        $this->addToAssertionCount(1);
+        $this->assertNotEmpty($locks);
+        fwrite(STDERR, "\nE6 verified wait ".json_encode($locks, JSON_THROW_ON_ERROR)."\n");
     }
 
     private function outcome(Process $worker, string $directory): array

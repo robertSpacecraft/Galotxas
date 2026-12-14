@@ -64,7 +64,7 @@ class AncestorGeneratorBoundaryConcurrencyTest extends AncestorRaceTestCase
         $writer = ['operation' => $operation, 'category' => $category->id];
         $delete = ['operation' => 'delete', 'kind' => $kind, 'root' => $h['root']->id, 'admin' => $f['admin']->id, 'http' => $http];
         [$first, $second, $before, $after] = $this->race($writerFirst ? $writer : $delete,
-            $writerFirst ? $delete : $writer, 'categories', 'championships');
+            $writerFirst ? $delete : $writer, 'categories', 'championships', $operation === 'league' ? null : $h['championship']->id);
         [$generation, $deletion] = $writerFirst ? [$first, $second] : [$second, $first];
         $this->assertDelete($deletion, false, $http);
         $this->assertSame($before['league_generation_manifests'], $after['league_generation_manifests']);
@@ -105,7 +105,9 @@ class AncestorGeneratorBoundaryConcurrencyTest extends AncestorRaceTestCase
             'route' => $operation === 'league' ? '/admin/championships/'.$h['championship']->id.'/generate-league'
                 : '/admin/categories/'.$f['category']->id.'/generate-cup'];
         $delete = ['operation' => 'delete', 'kind' => $kind, 'root' => $h['root']->id, 'admin' => $f['admin']->id, 'http' => 'api'];
-        [$deletion, $generation, $before, $after] = $this->race($delete, $writer, 'categories', 'championships');
+        [$deletion, $generation, $before, $after] = $this->race(
+            $delete, $writer, 'categories', 'championships', $operation === 'cup' ? $h['championship']->id : null,
+        );
         $this->assertDelete($deletion, true, 'api');
         $this->assertSame($operation === 'league' ? 302 : 404, $generation['http']);
         if ($operation === 'league') {

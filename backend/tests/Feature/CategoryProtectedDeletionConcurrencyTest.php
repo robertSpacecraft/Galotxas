@@ -12,6 +12,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
 use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesResultRevisionFixtures;
+use Tests\Support\AncestorConcurrencyPdo;
+use Tests\Support\MonotonicDeadline;
 use Tests\TestCase;
 
 /** Basic DELETE atomicity only, not the C1.1-C D01/D02 writer matrix. */
@@ -52,7 +54,7 @@ class CategoryProtectedDeletionConcurrencyTest extends TestCase
         $blocker = (int) DB::selectOne('SELECT CONNECTION_ID() id')->id;
         [$worker, $directory, $requester] = $this->start(['action' => 'delete', 'category' => $category->id]);
         try {
-            $this->waiting($monitor, $requester, $blocker);
+            $this->waiting($monitor, $requester, $blocker, $category->id);
             if ($action === 'evidence') {
                 // Controlled competing SQL writer, not the full Stage 2 race matrix.
                 DB::table('game_matches')->where('id', $match->id)->update(['home_score' => 0]);
@@ -93,7 +95,7 @@ class CategoryProtectedDeletionConcurrencyTest extends TestCase
             'action' => 'sql', 'sql' => 'INSERT INTO rounds (category_id, name, type, phase, stage) VALUES (?, ?, ?, ?, ?)',
             'bindings' => [$category->id, 'Late round', 'league', 'league', 'matchday'],
         ]);
-        $this->waiting($monitor, $requester, $blocker);
+        $this->waiting($monitor, $requester, $blocker, $category->id);
         file_put_contents($deletionDirectory.'/release', '1');
         $this->assertSame(['status' => 'ok'], $this->outcome($deletion, $deletionDirectory));
         $result = $this->outcome($insertion, $insertionDirectory);
@@ -122,27 +124,33 @@ class CategoryProtectedDeletionConcurrencyTest extends TestCase
         return [$worker, $directory, (int) json_decode(file_get_contents($directory.'/connection'))];
     }
 
-    private function waiting(PDO $monitor, int $requester, int $blocker): void
+    private function waiting(PDO $monitor, int $requester, int $blocker, int $category): void
     {
         $this->assertNotSame($requester, $blocker);
-        $this->until(function () use ($monitor, $requester, $blocker): bool {
-            $statement = $monitor->prepare('SELECT COUNT(*) FROM information_schema.INNODB_LOCK_WAITS w JOIN information_schema.INNODB_TRX r ON r.trx_id=w.requesting_trx_id JOIN information_schema.INNODB_TRX b ON b.trx_id=w.blocking_trx_id WHERE r.trx_mysql_thread_id=? AND b.trx_mysql_thread_id=?');
-            $statement->execute([$requester, $blocker]);
+        $this->assertNotContains((int) $monitor->query('SELECT CONNECTION_ID()')->fetchColumn(), [$requester, $blocker]);
+        $locks = [];
+        $this->until(function () use ($monitor, $requester, $blocker, &$locks): bool {
+            $locks = AncestorConcurrencyPdo::lockWaits($monitor, $requester, $blocker);
 
-            return (int) $statement->fetchColumn() > 0;
+            return $locks !== [];
         }, "InnoDB wait {$requester} -> {$blocker}");
-        fwrite(STDERR, "\nC1.1-B verified DELETE wait: requester={$requester} blocker={$blocker}\n");
+        $lock = $locks[0];
+        $this->assertSame('`galotxas_testing`.`categories`', $lock['lock_table']);
+        $this->assertSame('PRIMARY', $lock['lock_index']);
+        $this->assertSame((string) $category, $lock['lock_data']);
+        $this->assertSame($lock['lock_data'], $lock['blocking_data']);
+        fwrite(STDERR, "\nC1.1-B verified DELETE wait ".json_encode($lock, JSON_THROW_ON_ERROR)."\n");
     }
 
     private function until(callable $condition, string $description): void
     {
-        $deadline = microtime(true) + 12;
+        $deadline = MonotonicDeadline::start(12);
         do {
             if ($condition()) {
                 return;
             }
             usleep(150000);
-        } while (microtime(true) < $deadline);
+        } while ($deadline->isBefore());
         $this->fail('Timeout: '.$description);
     }
 

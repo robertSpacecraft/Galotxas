@@ -36,6 +36,30 @@ class AncestorConcurrencyPdo extends PDO
         ]);
     }
 
+    public static function identity(PDO $pdo): array
+    {
+        return $pdo->query('SELECT CONNECTION_ID() AS connection, DATABASE() AS db, CURRENT_USER() AS account,
+            @@hostname AS server, @@port AS port, VERSION() AS version')->fetch(PDO::FETCH_ASSOC);
+    }
+
+    public static function lockWaits(PDO $observer, int $requester, int $blocker): array
+    {
+        $query = $observer->prepare('SELECT r.trx_mysql_thread_id requester, b.trx_mysql_thread_id blocker,
+            r.trx_id requesting_trx, b.trx_id blocking_trx, r.trx_isolation_level requester_isolation,
+            b.trx_isolation_level blocker_isolation, r.trx_query, rl.lock_table, rl.lock_index, rl.lock_type,
+            rl.lock_mode, rl.lock_data, bl.lock_table blocking_table, bl.lock_index blocking_index,
+            bl.lock_mode blocking_mode, bl.lock_data blocking_data
+            FROM information_schema.INNODB_LOCK_WAITS w
+            JOIN information_schema.INNODB_TRX r ON r.trx_id = w.requesting_trx_id
+            JOIN information_schema.INNODB_TRX b ON b.trx_id = w.blocking_trx_id
+            JOIN information_schema.INNODB_LOCKS rl ON rl.lock_id = w.requested_lock_id
+            JOIN information_schema.INNODB_LOCKS bl ON bl.lock_id = w.blocking_lock_id
+            WHERE r.trx_mysql_thread_id = ? AND b.trx_mysql_thread_id = ?');
+        $query->execute([$requester, $blocker]);
+
+        return $query->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     public function beginTransaction(): bool
     {
         $this->begins++;
@@ -55,10 +79,11 @@ class AncestorConcurrencyPdo extends PDO
     public function commit(): bool
     {
         $snapshot = AncestorRaceState::snapshot($this);
+        $sent = hrtime(true);
         $result = parent::commit();
         $this->commits++;
         $this->snapshots[] = $snapshot;
-        $this->events[] = ['event' => 'commit_ack', 'physical' => $this->inTransaction()];
+        $this->events[] = ['event' => 'commit_ack', 'physical' => $this->inTransaction(), 'sent_ns' => $sent, 'ack_ns' => hrtime(true)];
         ($this->afterCommit)?->__invoke($this);
 
         return $result;
@@ -66,9 +91,10 @@ class AncestorConcurrencyPdo extends PDO
 
     public function rollBack(): bool
     {
+        $sent = hrtime(true);
         $this->rollbacks++;
         $result = parent::rollBack();
-        $this->events[] = ['event' => 'rollback_ack', 'physical' => $this->inTransaction()];
+        $this->events[] = ['event' => 'rollback_ack', 'physical' => $this->inTransaction(), 'sent_ns' => $sent, 'ack_ns' => hrtime(true)];
 
         return $result;
     }
@@ -92,6 +118,7 @@ class AncestorConcurrencyStatement extends PDOStatement
         $index = count($this->owner->sql);
         $this->owner->sql[] = ['sql' => $this->queryString, 'params' => $params ?? $this->bindings];
         ($this->owner->beforeStatement)?->__invoke($this->queryString, $params, $this->owner);
+        $this->owner->sql[$index]['sent_ns'] = hrtime(true);
         try {
             $result = parent::execute($params);
         } catch (PDOException $error) {
@@ -99,6 +126,7 @@ class AncestorConcurrencyStatement extends PDOStatement
                 'physical_on_statement_error' => $this->owner->inTransaction()];
             throw $error;
         }
+        $this->owner->sql[$index]['ack_ns'] = hrtime(true);
         ($this->owner->afterStatement)?->__invoke($this->queryString, $params, $this->owner);
 
         return $result;

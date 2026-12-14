@@ -40,7 +40,7 @@ delimita el runner ordinario, HIGH-1 y W2/P-2 o equivalente.
 | [Rankings](#g03-b1--elegibilidad-de-rankings-competitivos-tras-retirada), [Liga v1](#g03-b2a--cierre-fail-closed-de-liga-v1-y-vector-fijo-de-digest) y [clasificador](#g03-b2b--clasificador-interno-read-only-de-liga) | Validación focal histórica. Rankings: **190 / 1.795 PASS**. Clasificador y regresiones dirigidas: **149 / 1.670 PASS** al cierre inicial. | Liga v2 y activación quedan pendientes. |
 | [Procedencia c2](#g03-b2c2--implementación-local-del-esquema-de-procedencia) y [revisiones c2b](#g03-b2c2b-stage-2--corrección-final-n-1) | Esquemas y writers verificados localmente. Stage 2 final: **3.399 / 27.832 PASS** en backend y cobertura frontend focal documentada. Bootstrap E2E c2/c2b PASS histórico. | El bootstrap terminó antes de seed y Playwright. La intermitencia de una carrera Stage 2 observada en otro intento sigue registrada. |
 | [E6 D01–D06](39-competitive-history-deletion-guards.md#estado-por-operación) | Validación local previa de borrado directo y ancestral. C1.2-C-M1: **4.492 / 67.722 PASS** en suite completa, incluida la corrección de portadas compartidas. Regresión posterior de B1+H-1: **4.637 / 68.506 PASS**. | Esos resultados son anteriores a la integración de Copa. La validación de D07 como operación E6 queda pendiente. |
-| [E6 D08–D10](39-competitive-history-deletion-guards.md#estado-por-operación) | D08, D09 y D10 con servicio, HTTP y rollback no concurrente validados localmente. **161 pruebas / 1.065 aserciones PASS**, incluidas regresiones dirigidas. | B2 y E6 siguen **NOT_VALIDATED**. Quedan W2/P-2 o equivalente, las carreras y la regresión integrada. |
+| [E6 D08–D10](39-competitive-history-deletion-guards.md#estado-por-operación) | **Copa B2 validada localmente.** Servicio, Blade, rollback, 234 carreras sobre MariaDB aislada y regresión dirigida. | GO para D07. E6 sigue **NOT_VALIDATED** hasta completar D07 y la aceptación integrada. |
 | G0.4 y G0.5 | Pendientes. | Recorrido administrativo y React, integración competitiva, regresión local completa y aceptación posterior por entorno. |
 
 #### Primer caso de Copa
@@ -82,7 +82,103 @@ La [cobertura por operación y las carreras que faltan](39-competitive-history-d
 delimitan este resultado. Los fallos inyectados acreditan el comportamiento
 ante esas causas. Quedan por acreditar las esperas, fallos y órdenes de
 transacciones concurrentes, W2/P-2 o equivalente y el cierre global de
-HIGH-1, B2 y E6.
+HIGH-1, B2 y E6. Ese estado corresponde al lote no concurrente.
+
+#### Validación concurrente de Copa
+
+Base comunicada por el usuario `feature/withdrawals @ 6c2676c`. El caso
+focal D08→D10 pasó **1 prueba / 68 aserciones** con MariaDB
+11.4.10-MariaDB-ubu2404, Docker Engine 29.10.1 y el runner ordinario.
+La salida contiene los recibos de PHPUnit y `result=0 cleanup=0 gate=0`.
+Las tres conexiones tenían el mismo servidor y esquema. InnoDB vinculó
+los IDs de ambas transacciones en READ COMMITTED a la fila esperada de
+`championships` en PRIMARY, con el bloqueo X del primer participante y su
+COMMIT previo a la relectura. D10 vio las semifinales recién creadas y
+revirtió porque seguían sin validar. Los dos workers terminaron con exit 0.
+
+El foco de pistas terminó con **2 pruebas / 167 aserciones**. En cada caso
+se observaron dos esperas físicas. El primer generador esperó al titular
+de la fila de `venues` y el segundo esperó en PRIMARY de
+`category_entries`, sobre una entrada del primer campeonato. Se contrastó
+cada espera con los ACK y el estado de ambos calendarios. D08 asignó cuatro
+slots distintos. En D10 hubo un COMMIT y un rollback por capacidad, con un
+solo partido en el slot reglamentario y ninguna alta parcial del perdedor.
+
+| Selección concurrente | Casos PASS |
+| --- | ---: |
+| `CupProtectedMutationConcurrencyTest` | 105 |
+| `AncestorDestructiveConcurrencyTest`, datasets de Copa | 56 |
+| `AncestorGeneratorBoundaryConcurrencyTest`, límites y rutas de Copa | 34 |
+| `CategoryDestructiveWriterConcurrencyTest`, servicio y desaparición Blade de Copa | 30 |
+| `VenueOccupancyConcurrencyTest`, semifinales y finales | 2 |
+| **Matriz** | **227 / 17.841 aserciones** |
+
+El registro de eventos de PHPUnit 11.5.55 confirma **0 errores, 0
+advertencias y 0 omisiones**. Se observaron **229 esperas** de InnoDB en
+PRIMARY, 103 de campeonato, 122 de categoría, dos de pista y dos de entrada
+de categoría. Los tres 1205 fueron físicos, con rollback de Copa y un solo
+BEGIN. En las tres carreras naturales con slug, MariaDB eligió al escritor
+de categoría como víctima del 1213. Se completó su reintento no destructivo.
+
+El lote complementario de **3 pruebas / 207 aserciones** acreditó D08, D09 y
+D10 como víctimas físicas del 1213. Se aumentó el peso de la transacción
+del escritor de slug mediante actualizaciones de filas sintéticas de otro
+campeonato. El ciclo se produjo con los servicios reales. El diagnóstico de
+InnoDB contiene los IDs de ambos PDO y los locks de Category y Championship.
+Cada raíz destructiva empezó una vez, terminó `rolled_back`, hizo cero
+COMMIT y conservó el calendario previo. Matriz y complemento cerraron con
+`result=0 cleanup=0 gate=0`.
+
+La regresión dirigida terminó con **950 pruebas / 28.529 aserciones**.
+Incluyó los recuentos restaurados de Copa, servicio y Blade, prerrequisitos
+y adaptador B1, W2, ancestros, escritores y revisiones, retirada, Liga,
+oficialización, ocupación y los consumidores del PDO instrumental.
+PHPUnit 11.5.55 contabilizó cero errores, advertencias y omisiones.
+El estado de salida fue `result=0 cleanup=0 gate=0`.
+
+El lote final W2/C12 terminó con **36 pruebas / 505 aserciones** y
+`result=0 cleanup=0 gate=0`, con cero errores, advertencias y omisiones.
+Incluyó 32 regresiones de W2 tras trasladar sus plazos de espera a
+`MonotonicDeadline` y cuatro carreras nuevas de D08/D10 con confirmación
+de reprogramación en otro campeonato. En el orden Copa→confirmación se
+observó la espera sobre Venue. En el inverso ocurrió sobre la entrada
+bloqueada del partido reprogramado. D08 adaptó sus dos horarios al commit
+que liberó la pista. D10 sólo ocupó la hora reglamentaria cuando la
+confirmación había liberado la pista y revirtió sin altas en el otro orden.
+
+Los originales, los comandos, los manifiestos SHA-256, los recibos y los
+casos exactos de PHPUnit quedan en la custodia local privada
+`tmp/galotxas-copa-concurrente.eKbMf7/`. La regresión de 950 casos y el
+refuerzo W2 comparten 32 casos. Los focos anteriores repiten parte de
+la matriz.
+
+Los intentos previos quedan en la custodia privada con sus códigos de
+salida. El primer lote detectó 36 fallos de aserción en 112 casos
+(7.044 aserciones). La prueba esperaba el ID en un parámetro PDO aunque
+algunas consultas lo incorporaban al SQL y comparaba objetos de fila
+distintos. El lote técnico detectó dos fixtures de dobles con el tanteo de
+individuales (36 casos, 2.232 aserciones). El primer lote completo detectó
+diez expectativas de ausencia del modelo `GameMatch` cuando el writer
+real falla al bloquear primero la ronda eliminada, y dos esperas que
+ocurrían en `category_entries` antes de llegar a pistas (227 casos,
+17.598 aserciones). El foco de ausencia y pistas pasó los once casos de
+ausencia y falló los dos de pista (807 aserciones). Añadir entradas al
+fixture aún dejaba la espera en el mismo sitio (dos casos, 34 aserciones).
+El worker de ocupación aportó la prueba física de Venue y la corrección
+de ausencia verifica el ID exacto de la ronda que intenta bloquear el
+writer, rollback y ausencia de escrituras.
+
+| Requisito de W2/P-2 (§31.6) | Control aplicado |
+| --- | --- |
+| Custodia y minimización (M-2/M-4) | Originales en directorios 0700 y archivos 0600 creados por intento. Workers y logs Laravel en tmpfs privado, logger Docker `none` y fixtures sintéticos. Se conservan SQL, respuestas y snapshots sólo en el original restringido. Los resúmenes verifican el formato y el cierre del intento antes de publicar recuentos. |
+| Identidad y espera física | `CONNECTION_ID()`, esquema, cuenta, puerto, hostname y versión contrastados con el servidor admitido. Observer separado. `INNODB_LOCK_WAITS`, `INNODB_TRX` y `INNODB_LOCKS` vinculan requester, blocker, transacciones, aislamiento, tabla, índice, modos y clave. |
+| Orden y durabilidad | Barrera posterior a SQL real y snapshot externo durante la espera. Se contrasta el envío de COMMIT o ROLLBACK con la consulta que se reanuda, los ACK del PDO y las filas visibles después. Los escenarios con `gmrs1` mantienen la comprobación exacta de precondiciones dentro del test. |
+| Fallos físicos y plazos | Esperas con reloj monotónico en las carreras de Copa. Se distinguen errno físicos 1205/1213 de los errores inyectados. DP-5 conserva su prueba del índice real y de la causa original. Supervisión de Symfony Process y demás rutas históricas N1–N3 conservan su propio alcance. |
+| Terminación e aislamiento | Exit de participantes, estado PDO/Laravel, callbacks y persistencia al finalizar. El gate registra por separado el resultado PHPUnit, cleanup y su propio resultado. El alcance HIGH-1 de estos ensayos está descrito en [aislamiento](13-docker-environment-isolation.md#aislamiento-y-custodia-de-las-carreras-de-copa). |
+
+El equivalente se aplica a las ejecuciones consignadas aquí. La
+cualificación histórica del gate y el cierre de E6 global tienen criterios
+propios. **GO para cerrar Copa y comenzar D07.**
 
 Los resultados sintéticos, de readiness y del smoke limitado del gate están
 resumidos en [aislamiento](13-docker-environment-isolation.md#custodia-histórica-del-perfil-b2-del-host).

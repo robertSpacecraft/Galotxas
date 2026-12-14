@@ -15,6 +15,7 @@ use Symfony\Component\Process\Process;
 use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesAncestorDeletionFixtures;
 use Tests\Support\AncestorDeletionFaultPdo;
+use Tests\Support\MonotonicDeadline;
 use Tests\TestCase;
 
 /** Bounded reader-lock proof only; not C1.2-C destructive race qualification. */
@@ -126,13 +127,13 @@ class AncestorRequestUnionLockTest extends TestCase
 
     private function until(callable $condition, string $description): void
     {
-        $deadline = microtime(true) + 10;
+        $deadline = MonotonicDeadline::start(10);
         do {
             if ($condition()) {
                 return;
             }
             usleep(150000);
-        } while (microtime(true) < $deadline);
+        } while ($deadline->isBefore());
         $this->fail('Bounded union proof timed out: '.$description);
     }
 }

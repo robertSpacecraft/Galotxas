@@ -288,6 +288,13 @@ class CupProtectedMutationTest extends TestCase
         $this->assertSame($league, $f['match']->fresh()->getRawOriginal());
         $this->assertSame($leagueRound, $f['match']->round()->firstOrFail()->getRawOriginal());
         $this->assertSame($revisions, $this->rows(DB::table('game_match_result_revisions')));
+        [$matches, $rounds] = match ($operation) {
+            'generateSemifinals' => [3, 2],
+            'deleteCup' => [1, 1],
+            'generateFinals' => [5, 4],
+        };
+        $this->assertDatabaseCount('game_matches', $matches);
+        $this->assertDatabaseCount('rounds', $rounds);
     }
 
     public static function replacements(): array

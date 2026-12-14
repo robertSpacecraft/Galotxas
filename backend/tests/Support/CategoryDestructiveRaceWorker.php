@@ -25,8 +25,10 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\AncestorConcurrencyPdo;
 use Tests\Support\CategoryConcurrencyPdo;
 use Tests\Support\CompetitionWriterActions;
+use Tests\Support\MonotonicDeadline;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
@@ -42,9 +44,9 @@ $signal = static function (string $name, mixed $value) use ($directory): void {
     rename($directory.'/'.$name.'.tmp', $directory.'/'.$name);
 };
 $wait = static function (string $name) use ($directory): void {
-    $deadline = microtime(true) + 20;
+    $deadline = MonotonicDeadline::start(20);
     while (! is_file($directory.'/'.$name)) {
-        if (microtime(true) > $deadline) {
+        if ($deadline->isAtOrAfter()) {
             throw new RuntimeException('Bounded worker wait expired: '.$name);
         }
         usleep(10000);
@@ -83,7 +85,8 @@ Log::listen(static function ($event) use (&$operationalDiagnostics, &$reportedEx
         ];
     }
 });
-$id = (int) $pdo->query('SELECT CONNECTION_ID()')->fetchColumn();
+$identity = AncestorConcurrencyPdo::identity($pdo);
+$id = (int) $identity['connection'];
 $held = false;
 $pdo->afterStatement = static function ($sql) use ($payload, $signal, $wait, &$held): void {
     if (($payload['hold'] ?? false) && ! $held && ((str_contains($sql, 'from `'.($payload['barrier_table'] ?? 'categories').'`') && str_contains($sql, 'for update'))
@@ -105,7 +108,7 @@ app(ExceptionHandler::class)->respondUsing(static function ($response, $exceptio
     return $response;
 });
 try {
-    $signal('ready', ['connection' => $id]);
+    $signal('ready', $identity);
     $wait('start');
     if ($payload['operation'] === 'writer-http') {
         config(['app.debug' => false]);
@@ -165,6 +168,8 @@ try {
         app($service)->reopen($payload['category'], User::findOrFail($payload['user']), 'Reapertura solicitada por administración');
     } elseif ($payload['operation'] === 'cup-finals') {
         app(GenerateCupService::class)->generateFinals(Category::findOrFail($payload['category']));
+    } elseif ($payload['operation'] === 'cup-delete') {
+        app(GenerateCupService::class)->deleteCup(Category::findOrFail($payload['category']));
     } elseif (in_array($payload['operation'], ['cup-regenerate', 'cup-preparatory', 'cup-regenerate-preparatory', 'league-regenerate'], true)) {
         CompetitionWriterActions::run([...$payload, 'operation' => $payload['operation'] === 'league-regenerate' ? 'league' : 'cup']);
     } elseif ($payload['operation'] === 'foreign-fk') {
