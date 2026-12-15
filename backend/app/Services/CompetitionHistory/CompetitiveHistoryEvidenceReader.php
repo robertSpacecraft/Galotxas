@@ -6,6 +6,7 @@ use App\Exceptions\CompetitionScopeIntegrityException;
 use App\Models\Category;
 use App\Models\Championship;
 use App\Models\Season;
+use App\Services\CategoryArchiveProjection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
@@ -16,7 +17,8 @@ final class CompetitiveHistoryEvidenceReader
     private const COLUMNS = [
         'seasons' => ['id'],
         'championships' => ['id', 'season_id'],
-        'categories' => ['id', 'championship_id'],
+        'categories' => ['id', 'championship_id', 'archived_at'],
+        'category_archive_events' => ['id', 'category_id'],
         'category_official_results' => ['id', 'category_id', 'status', 'competition_part'],
         'category_official_result_match_snapshots' => ['id', 'official_result_id', 'source_game_match_id', 'source_round_id', 'home_entry_id', 'away_entry_id', 'winner_entry_id'],
         'category_official_league_rows' => ['id', 'official_result_id', 'source_entry_id', 'source_team_id'],
@@ -55,6 +57,7 @@ final class CompetitiveHistoryEvidenceReader
         [$categories, $championships] = $this->prefix($tx, $scope);
         $c = $categories->pluck('id')->map(fn ($id) => (int) $id)->all();
         $h = $championships->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $archiveEvents = $scope->isContainer() ? $this->rows($tx, 'category_archive_events', 'category_id', $c) : collect();
         $coordinates = [];
         foreach ($categories as $category) {
             $championship = $championships->firstWhere('id', $category->championship_id);
@@ -77,6 +80,17 @@ final class CompetitiveHistoryEvidenceReader
         $teams = $this->rows($tx, 'teams', 'category_id', $c, ['category_id', 'id']);
         $members = $this->rows($tx, 'team_members', 'team_id', $teams->pluck('id')->all(), ['team_id', 'id']);
         $this->assertLocalReferences($tx, $matches, $rounds, $entries, $teams);
+        $incidentArchiveReleases = $tx->connection->table('category_archive_event_matches as release')
+            ->join('category_archive_events as events', 'events.id', '=', 'release.archive_event_id')
+            ->join('game_matches as games', 'games.id', '=', 'release.game_match_id')
+            ->join('rounds as fixture_rounds', 'fixture_rounds.id', '=', 'games.round_id')
+            ->where(fn (Builder $query) => $query->whereIn('release.game_match_id', $matches->pluck('id')->all())
+                ->orWhereIn('release.archive_event_id', $archiveEvents->pluck('id')->all()))
+            ->where(fn (Builder $query) => $query->whereColumn('fixture_rounds.category_id', '!=', 'events.category_id')
+                ->orWhere('events.action', '!=', 'archived'));
+        if ($incidentArchiveReleases->exists()) {
+            throw new CompetitionScopeIntegrityException('archive_release_category_mismatch');
+        }
         $selectedRounds = $rounds->filter(fn ($r) => match ($scope->purpose) {
             'container' => true,
             'league_replace' => $r->type === 'league',
@@ -90,7 +104,7 @@ final class CompetitiveHistoryEvidenceReader
         $t = $scope->isContainer() ? $teams->pluck('id')->all() : [];
         // All reverse edges are inspected without locking the foreign row. Our
         // locked FK parents prevent new incoming edges; never chase another mutex.
-        $this->assertNoIncomingMatch($tx, $matches, $e);
+        $this->assertNoIncomingMatch($tx, $matches, $scope->purpose === 'league_replace' ? $entries->pluck('id')->all() : $e);
         $this->assertNoIncomingEntry($tx, $entries, $t);
         $registrations = $this->rows($tx, 'category_registrations', 'category_id', $c);
         [$requests, $suggestions] = $this->registrationRequests($tx,
@@ -144,6 +158,7 @@ final class CompetitiveHistoryEvidenceReader
                 $set[$reason] = $count;
             }
         };
+        $add($protected, 'archive_events', $archiveEvents->count());
         $add($protected, 'official_current', $scope->isContainer() ? $officials->where('status', 'official')->count() : 0);
         $add($protected, 'official_history', $scope->isContainer() ? $officials->where('status', 'reopened')->count() : 0);
         $add($protected, 'official_sources', $officialSources['count']);
@@ -193,6 +208,7 @@ final class CompetitiveHistoryEvidenceReader
             'category_entries' => [$entries, fn ($row) => $row->category_id],
             'teams' => [$teams, fn ($row) => $row->category_id],
             'team_members' => [$members, fn ($row) => $teams->firstWhere('id', $row->team_id)->category_id],
+            'category_archive_events' => [$archiveEvents, fn ($row) => $row->category_id],
             'category_registrations' => [$registrations, fn ($row) => $row->category_id],
             'category_official_results' => [$officials, fn ($row) => $row->category_id],
             'match_result_reports' => [$reports, fn ($row) => $matchCategory($row->game_match_id)],
@@ -269,6 +285,11 @@ final class CompetitiveHistoryEvidenceReader
             if (! $db->table('seasons')->where('id', $championship->season_id)->exists()) {
                 throw new CompetitionScopeIntegrityException;
             }
+        }
+
+        CategoryArchiveProjection::assertCurrent($db, $categories);
+        if ($scope->purpose === 'league_replace') {
+            $categories = $categories->whereNull('archived_at')->values();
         }
 
         return [$categories, $championships];

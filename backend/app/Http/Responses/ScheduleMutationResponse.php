@@ -4,6 +4,7 @@ namespace App\Http\Responses;
 
 use App\Exceptions\CompetitionTransactionFailureException;
 use App\Exceptions\OfficialResultHistoryDeletionBlockedException;
+use App\Exceptions\CategoryArchivedException;
 use App\Exceptions\OfficialResultMutationBlockedException;
 use App\Exceptions\ScheduleGenerationException;
 use App\Exceptions\ScheduleMutationConflictException;
@@ -31,6 +32,7 @@ final class ScheduleMutationResponse
     // Presentation allowlist of existing sports messages, not a new guard order.
     private const SPORTS_MESSAGES = [
         'El campeonato no tiene categorías para generar la liga.',
+        'El campeonato no tiene categorías sin archivar para generar la liga.',
         'No se puede regenerar la liga: existe historial de resultados oficiales.',
         'No se puede regenerar la liga: existe Copa u otra estructura dependiente. Revisa el campeonato.',
         'No se puede regenerar la liga: hay resultados o cambios de estado con historia que debe conservarse.',
@@ -183,6 +185,7 @@ final class ScheduleMutationResponse
         // 1062 branch above, never through ordinary propagation.
         if (($cause::class === VenueOccupancyConflictException::class && $cause->getMessage() === VenueOccupancyConflictException::MESSAGE
             && $cause->databaseCause === null)
+            || ($cause::class === CategoryArchivedException::class && $cause->getMessage() === CategoryArchivedException::MESSAGE)
             || ($cause::class === OfficialResultMutationBlockedException::class && $cause->getMessage() === OfficialResultMutationBlockedException::MESSAGE)
             || ($cause::class === OfficialResultHistoryDeletionBlockedException::class && $cause->getMessage() === OfficialResultHistoryDeletionBlockedException::MESSAGE)
             || (in_array($cause::class, [ScheduleGenerationException::class, InvalidArgumentException::class], true)

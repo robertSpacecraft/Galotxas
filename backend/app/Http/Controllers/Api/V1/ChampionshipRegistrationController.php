@@ -64,6 +64,7 @@ class ChampionshipRegistrationController extends Controller
         if (isset($validated['suggested_category_id'])) {
             abort_unless(
                 $championship->categories()
+                    ->whereNull('archived_at')
                     ->effectivelyPublic()
                     ->whereKey($validated['suggested_category_id'])
                     ->exists(),

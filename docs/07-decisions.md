@@ -3401,6 +3401,9 @@ el tratamiento de reservas de pistas se concretan en su contrato detallado.
 **Gate H-1 vigente:** no activar manifests hasta implementar y verificar DM-2.
 ADR-063 no cambia y la anulación sigue NO AUTORIZADA.
 
+La aprobación posterior de D1–D3 se registra en
+[DM-2 · Decisiones finales](#dm-2--decisiones-finales-de-archivo-administrativo).
+
 **E1 — perímetro de Liga v2.** El único campeonato real finalizado se conserva
 sin regularización retroactiva dentro del alcance ordinario de este
 desarrollo. Los campeonatos futuros usarán procedencia instrumentada y
@@ -3466,3 +3469,29 @@ concurrencia sobre MariaDB desechable con datos sintéticos; aceptación local
 sobre copia anonimizada de producción y escenarios sintéticos; aceptación de
 staging sobre copia equivalente; despliegue controlado de producción. Reglas
 en el [registro de pruebas](05-testing.md#niveles-de-validación-de-retiradas).
+
+
+## DM-2 — Decisiones finales de archivo administrativo
+
+El usuario aprobó D1–D3 y autorizó su implementación local el 2026-12-15.
+Este registro completa la decisión de producto sobre DM-2. Su aceptación
+se apoya en [el contrato efectivo](40-category-administrative-archive.md)
+y [la evidencia local](05-testing.md#dm-2--archivo-administrativo-de-categorías).
+
+- **D1:** el archivo aplaza partidos futuros programados y sin disputar cuando
+  las guardas permiten liberar su reserva. El conjunto se confirma atómicamente
+  con el evento, la proyección y las revisiones. Un impedimento rechaza el
+  conjunto. Reactivar preserva el aplazamiento y sus revisiones y no recobra
+  reservas. E3 protege esos fixtures de la regeneración destructiva.
+- **D2:** el archivo es independiente de visibilidad y estado editorial. Las
+  categorías públicas siguen consultables como históricas, con indicación de archivo.
+- **D3:** se admite archivo con resultados validados, también con Liga o Copa
+  oficiales, cuando las restantes guardas lo permiten. Se conserva la condición
+  oficial o no oficial de cada clasificación y toda su evidencia.
+- E6 conserva los eventos incluso después de reactivar. D07 excluye las
+  archivadas del alcance de reemplazo bajo el prefijo ancestral existente.
+  DP-1 sigue vigente en todo el conjunto afectado.
+
+Para el futuro sistema de validación unilateral se aprueba mantener una vía
+de reclamación accesible a las personas participantes afectadas. Su plazo,
+tramitación y efecto sobre el resultado se concretarán en ese bloque.

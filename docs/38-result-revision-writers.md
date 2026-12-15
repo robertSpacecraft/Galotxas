@@ -588,3 +588,15 @@ presenta como corregida. **GO WITH CONDITIONS para commit de Stage 2:** mantener
 su seguimiento explícito. L-1 conserva además la comprobación APP_DEBUG=false
 antes de cualquier activación productiva futura, que no está autorizada aquí.
 Ninguna observación amplía este bloque a E6 ni a etapas posteriores.
+
+
+## Extensión DM-2 de `admin_status_changed`
+
+El archivo registra cambios `scheduled → postponed` con el writer existente.
+El payload causal identifica el evento de archivo real y conserva las
+coordenadas de calendario. El writer comprueba el motivo de revisión, acción,
+UUID, actor, categoría, partido y valores anteriores contra el evento y sus
+partidos. La retirada conserva su causalidad propia. La validación sigue
+aceptando los formatos de revisiones anteriores y sus bytes se conservan.
+La confirmación escribe estado, evento, evidencia y revisiones en una sola
+raíz. [Contrato DM-2](40-category-administrative-archive.md).

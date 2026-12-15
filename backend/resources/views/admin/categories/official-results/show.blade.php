@@ -21,7 +21,7 @@
                         </div>
 
                         <div class="d-flex flex-wrap gap-2">
-                            @if ($isOfficial)
+                            @if ($isOfficial && !$category->archived_at)
                                 <a
                                     href="{{ route('admin.categories.official-results.reopen.form', [$category, $officialResult]) }}"
                                     class="btn btn-outline-danger"

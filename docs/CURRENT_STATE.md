@@ -3,7 +3,7 @@
 ## Retiradas de jugadores
 
 **Objetivo vigente: gestionar retiradas desde la aplicación sin perder historia
-deportiva.** Rama `feature/withdrawals`, publicada para revisión en `d833e67`.
+deportiva.** Base comunicada de DM-2: `feature/withdrawals` en `1635d46`.
 D08–D10 y D07 completaron su
 validación local en MariaDB desechable. D07 integra Liga como raíz E6 por
 campeonato con el gate temporal DP-1 y pasó 89 casos concurrentes y una
@@ -37,12 +37,12 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-Cerrar las tres decisiones de DM-2 e implementar el
-[archivo de categorías](40-category-administrative-archive.md). Después
-continuar con c3+c4, c5+c6 y B3 según el
-[orden de continuación](06-roadmap.md#orden-de-continuación). El Gate H-1
-impide activar manifests antes de verificar DM-2. Cobertura pendiente A-M1:
-observación de retirada con genesis y sin manifest.
+El [archivo de categorías DM-2](40-category-administrative-archive.md) y A-M1
+tienen **PASS local**. El [registro de pruebas](05-testing.md#dm-2--archivo-administrativo-de-categorías)
+acredita Gate H-1 local. Tras revisar el checkpoint, continuar con c3+c4,
+c5+c6 y B3 según el
+[orden de continuación](06-roadmap.md#orden-de-continuación). D07 conserva
+DP-1 hasta acreditar el relevo mediante generación instrumentada.
 La aceptación integrada de E6 y la auditoría global preceden a integrar o
 desplegar. El [estado por operación](39-competitive-history-deletion-guards.md#estado-por-operación)
 y el [registro de D07](05-testing.md#validación-de-liga-d07) delimitan la

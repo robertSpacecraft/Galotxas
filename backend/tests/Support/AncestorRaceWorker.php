@@ -207,6 +207,14 @@ try {
             'season-update' => app(SeasonService::class)->update(Season::findOrFail($payload['season']), $data, $image),
         };
         $outcome += ['created' => $result->id, 'image_path' => $result->image_path];
+    } elseif (in_array($operation, ['archive', 'reactivate'], true)) {
+        app(\App\Services\CategoryArchiveService::class)->confirm(
+            Category::findOrFail($payload['category']),
+            $operation === 'archive' ? 'archived' : 'reactivated',
+            User::findOrFail($payload['user']),
+            'Operación concurrente de archivo',
+            $payload['digest'],
+        );
     } elseif ($operation === 'withdraw') {
         $args = $payload['withdrawal'];
         $args['actor'] = User::findOrFail($args['actor']);

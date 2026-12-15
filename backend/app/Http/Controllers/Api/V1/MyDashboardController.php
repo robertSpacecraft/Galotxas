@@ -65,6 +65,7 @@ class MyDashboardController extends Controller
     private function resolvePlayerMatches(Player $player): Collection
     {
         return GameMatch::query()
+            ->whereHas('round.category', fn ($query) => $query->whereNull('archived_at'))
             ->with([
                 'round.category.championship',
                 'venue',

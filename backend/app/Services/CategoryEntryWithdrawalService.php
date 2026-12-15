@@ -28,7 +28,7 @@ class CategoryEntryWithdrawalService
 {
     private const RESULT_FIELDS = ['home_score', 'away_score', 'winner_entry_id', 'submitted_by', 'validated_by'];
 
-    private const SCHEDULE_TIMEZONE = 'Europe/Madrid';
+    public const SCHEDULE_TIMEZONE = 'Europe/Madrid';
 
     public function __construct(
         private readonly CategoryEntryService $entries,

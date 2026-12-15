@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AuthController;
+use App\Http\Controllers\Admin\CategoryArchiveController;
 use App\Http\Controllers\Admin\CategoryCompetitionExportController;
 use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Http\Controllers\Admin\CategoryOfficialResultController;
@@ -297,6 +298,10 @@ Route::prefix('admin')->group(function () {
 
         Route::get('/categories/{category}/export', CategoryCompetitionExportController::class)
             ->name('admin.categories.export');
+        Route::get('/categories/{category}/archive/{action}', [CategoryArchiveController::class, 'preview'])
+            ->whereIn('action', ['archived', 'reactivated'])->name('admin.categories.archive.preview');
+        Route::post('/categories/{category}/archive/{action}', [CategoryArchiveController::class, 'confirm'])
+            ->whereIn('action', ['archived', 'reactivated'])->name('admin.categories.archive.confirm');
         Route::get('/categories/{category}', [AdminCategoryController::class, 'show'])
             ->name('admin.categories.show');
         Route::post(

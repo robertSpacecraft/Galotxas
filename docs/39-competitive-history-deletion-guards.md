@@ -36,6 +36,15 @@ Las menciones posteriores de E1–E5, E3 o DM-2 como PENDING son registro
 histórico. El Gate H-1 sigue vigente. Registro canónico en
 [decisiones](07-decisions.md#g03--continuidad-de-liga-v2-dp-1-dm-2-y-e1e5).
 
+**DM-2 (2026-12-15).** El archivo aporta historia administrativa duradera a
+D01–D06, incluso después de reactivar. D07 bloquea todas las categorías para
+decidir pertenencia, comprueba la proyección de archivo y excluye las
+archivadas de sus fixtures, evidencia de reemplazo y DP-1. El lector conserva
+las comprobaciones de integridad incidentes y rechaza relaciones
+transversales discordantes. D08–D10 rechazan la mutación de una categoría
+archivada. [Contrato de archivo](40-category-administrative-archive.md) y
+[evidencia local](05-testing.md#dm-2--archivo-administrativo-de-categorías).
+
 ## 1. Estado, autoridad y resultado propuesto
 
 **PROPOSED / NOT IMPLEMENTED — E6-A, revisión 2026-11-21 del diseño de 2026-11-16.** Baseline inspeccionado:

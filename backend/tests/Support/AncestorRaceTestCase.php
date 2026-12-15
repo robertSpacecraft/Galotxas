@@ -361,7 +361,7 @@ abstract class AncestorRaceTestCase extends TestCase
 
     protected function isE6Root(string $operation): bool
     {
-        return in_array($operation, ['delete', 'league', 'league-regenerate'], true) || str_starts_with($operation, 'cup-');
+        return in_array($operation, ['delete', 'league', 'league-regenerate', 'archive', 'reactivate'], true) || str_starts_with($operation, 'cup-');
     }
 
     protected function assertDelete(array $result, bool $deleted, string $http, ?string $decisionMessage = null): void

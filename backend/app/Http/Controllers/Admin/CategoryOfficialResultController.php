@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\OfficialResultCompetitionPart;
 use App\Enums\OfficialResultStatus;
+use App\Exceptions\CategoryArchivedException;
 use App\Exceptions\CupAlreadyOfficialException;
 use App\Exceptions\CupOfficializationNotReadyException;
 use App\Exceptions\InvalidOfficialResultActorException;
@@ -125,8 +126,12 @@ class CategoryOfficialResultController extends Controller
     public function reopenForm(
         Category $category,
         CategoryOfficialResult $officialResult,
-    ): View {
+    ): View|RedirectResponse {
         $this->assertCurrentOfficialResult($category, $officialResult);
+        if ($category->archived_at !== null) {
+            return redirect()->route('admin.categories.show', $category)
+                ->with('error', CategoryArchivedException::MESSAGE);
+        }
         $category->loadMissing('championship.season');
 
         return view('admin.categories.official-results.reopen', [

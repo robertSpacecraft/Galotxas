@@ -237,6 +237,21 @@ class LeagueProtectedMutationTest extends TestCase
         $this->assertProtected($f, 'league_provenance');
     }
 
+    public function test_dp1_rejects_genesis_with_a_pre_generation_withdrawal_observation_and_no_manifest(): void
+    {
+        [$f, $category] = $this->twoCategories();
+        $genesis = $this->genesis($category);
+        $observation = $this->observation($genesis);
+        $entryId = DB::table('category_entry_withdrawals')->where('id', $observation['withdrawal_id'])->value('category_entry_id');
+        DB::table('category_entries')->where('id', $entryId)->update(['status' => 'withdrawn']);
+
+        $this->assertDatabaseCount('league_generation_manifests', 0);
+        $this->assertDatabaseHas('category_entry_withdrawal_observations', [
+            'id' => $observation['id'], 'generation_context' => 'before_first_generation', 'manifest_id' => null,
+        ]);
+        $this->assertProtected($f, 'league_provenance');
+    }
+
     public function test_dp1_is_not_a_permanent_veto_on_deleting_a_category_with_isolated_genesis(): void
     {
         [$f, $second] = $this->twoCategories();

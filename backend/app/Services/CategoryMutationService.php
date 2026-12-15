@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\CategoryArchivedException;
 use App\Models\Category;
 use App\Models\Championship;
 use Illuminate\Http\UploadedFile;
@@ -37,6 +38,9 @@ class CategoryMutationService
                 'age_group' => $attributes['age_group'],
                 'status' => $attributes['status'],
             ]);
+            if ($category->isDirty(['level', 'gender', 'age_group', 'status'])) {
+                CategoryArchivedException::assertActive($category);
+            }
             $category->is_public = (bool) $attributes['is_public'];
             $this->covers->saveWithImage($category, $newKey, $removeImage, $obsolete);
 

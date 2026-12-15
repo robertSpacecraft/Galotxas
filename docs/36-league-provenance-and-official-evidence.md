@@ -355,8 +355,8 @@ revisiones (incluidas las de sólo estado), reportes, oficiales ni retiradas.
 ADR-063 mantiene su protección. El diseño corregido sigue
 [especificado y con implementación parcial](39-competitive-history-deletion-guards.md#estado-por-operación).
 Las recomendaciones DE-1, DR-1 (requests submitted), DE-2 y DM-3 siguen
-PENDING y no se presentan como políticas aprobadas. DM-2 tiene dirección de
-producto aprobada (archivo preservador) y diseño propuesto en el
+PENDING y no se presentan como políticas aprobadas. Las decisiones finales y
+el alcance de la implementación DM-2 constan en el
 [documento 40](40-category-administrative-archive.md).
 E6-B puede implementar independientemente el evaluador interno triestado, sin
 definir respuesta operacional a DEFER_PRODUCT. **E6-A N-1: opción A APPROVED**
@@ -464,11 +464,10 @@ writers, con rechazo atómico de ancestros y cero limpieza parcial de media.
 
 **HARD PREREQUISITE c3/manifests (H-1):** antes de activar operacionalmente los
 writers de manifests, el archivo DM-2 debe estar implementado y verificado.
-Su dirección de producto está aprobada desde el 2026-12-14 y su diseño mínimo
-está propuesto en el [documento 40](40-category-administrative-archive.md).
-Mientras no exista, no activar esos writers ni usar un manifest como simple
-metadata sin consecuencias de retención. La anulación sigue NO AUTORIZADA;
-ADR-063 y los SQL protegidos no cambian.
+El contrato efectivo y su evidencia se enlazan desde el
+[documento 40](40-category-administrative-archive.md). La activación de los
+writers conserva los requisitos de cobertura y relevo DP-1. La anulación
+sigue fuera del alcance y se mantiene ADR-063.
 
 **Integridad DB esperada, sin FK definitivas:** genesis aislada no debe impedir
 el borrado permitido. Las relaciones de manifests, observaciones y revisiones

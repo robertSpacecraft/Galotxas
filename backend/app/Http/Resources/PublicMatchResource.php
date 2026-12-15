@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Services\CompetitionScheduleDateTimeFormatter;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -48,6 +49,8 @@ class PublicMatchResource extends JsonResource
                         ? [
                             'id' => $this->round->category->id,
                             'name' => $this->round->category->name,
+                            'archived_at' => $this->round->category->archived_at
+                                ? CarbonImmutable::parse($this->round->category->archived_at, 'UTC')->toISOString() : null,
                             'slug' => $this->round->category->slug,
                             'level' => $this->round->category->level,
                             'gender' => $this->round->category->gender?->value ?? $this->round->category->gender,

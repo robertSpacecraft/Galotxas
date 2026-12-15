@@ -135,6 +135,17 @@ describe('MatchWorkflow', () => {
     expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
   });
 
+  it('shows the archive blocker without offering a result action', () => {
+    useMatchWorkflow.mockReturnValue(createHookState({
+      workflow: { can_report: false, blocked_reason: 'category_archived' },
+    }));
+
+    renderWithProviders(<MatchWorkflow matchId="25" />);
+
+    expect(screen.getByText('La categoría está archivada.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Enviar resultado' })).not.toBeInTheDocument();
+  });
+
   it('submits numeric scores and a null optional comment', async () => {
     const user = userEvent.setup();
     const hookState = createHookState();

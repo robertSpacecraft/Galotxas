@@ -12,6 +12,7 @@ const statusLabels = {
 };
 
 const blockedReasonLabels = {
+  category_archived: 'La categoría está archivada.',
   match_closed: 'El partido ya está cerrado y no admite nuevos reportes.',
   under_review: 'El partido está en revisión por discrepancia de resultados.',
   already_reported_by_you: 'Ya has enviado tu resultado para este partido.',

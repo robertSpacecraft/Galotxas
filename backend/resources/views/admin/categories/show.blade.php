@@ -14,6 +14,9 @@
                     <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
                         <div>
                             <h1 class="h3 mb-2">Detalle de categoría</h1>
+                            @if ($category->archived_at)
+                                <p class="badge text-bg-secondary">Archivada</p>
+                            @endif
                             <p class="text-secondary mb-0">
                                 Gestión de inscripciones, equipos, calendario y resultados
                             </p>
@@ -171,6 +174,7 @@
             </div>
         </div>
 
+        @include('admin.categories._archive-history')
         @include('admin.categories._official-results')
 
         {{-- Inscripciones --}}
@@ -179,6 +183,7 @@
                 <div class="card-body">
                     <h2 class="h4 section-title">Inscripciones</h2>
 
+                    @if (!$category->archived_at)
                     <form method="POST" action="{{ route('admin.categories.registrations.store', $category) }}" class="row g-3 align-items-end mb-4">
                         @csrf
 
@@ -198,6 +203,7 @@
                             <button type="submit" class="btn btn-primary">Inscribir jugador</button>
                         </div>
                     </form>
+                    @endif
 
                     <div class="table-responsive">
                         <table class="table table-bordered table-striped align-middle mb-0">
@@ -222,6 +228,7 @@
                                         <span class="badge text-bg-secondary">{{ $registration->status }}</span>
                                     </td>
                                     <td class="text-center">
+                                        @if (!$category->archived_at)
                                         <form
                                             method="POST"
                                             action="{{ route('admin.categories.registrations.destroy', [$category, $registration]) }}"
@@ -231,6 +238,7 @@
                                             @method('DELETE')
                                             <button type="submit" class="btn btn-sm btn-outline-danger">Eliminar</button>
                                         </form>
+                                        @endif
                                     </td>
                                 </tr>
                             @empty
@@ -252,6 +260,7 @@
                     <div class="card-body">
                         <h2 class="h4 section-title">Equipos</h2>
 
+                        @if (!$category->archived_at)
                         <form method="POST" action="{{ route('admin.categories.teams.store', $category) }}" class="row g-3 align-items-end mb-4">
                             @csrf
 
@@ -288,6 +297,7 @@
                                 <button type="submit" class="btn btn-primary">Crear equipo</button>
                             </div>
                         </form>
+                        @endif
 
                         <div class="table-responsive">
                             <table class="table table-bordered table-striped align-middle mb-0">
@@ -316,6 +326,7 @@
                                             {{ $backPlayer ? ($backPlayer->nickname ?: ($backPlayer->user->name . ' ' . $backPlayer->user->lastname)) : '-' }}
                                         </td>
                                         <td class="text-center">
+                                            @if (!$category->archived_at)
                                             <form
                                                 method="POST"
                                                 action="{{ route('admin.categories.teams.destroy', [$category, $team]) }}"
@@ -325,6 +336,7 @@
                                                 @method('DELETE')
                                                 <button type="submit" class="btn btn-sm btn-outline-danger">Eliminar</button>
                                             </form>
+                                            @endif
                                         </td>
                                     </tr>
                                 @empty
@@ -399,6 +411,7 @@
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
                         <h2 class="h4 section-title mb-0">Copa</h2>
 
+                        @if (!$category->archived_at)
                         <div class="d-flex gap-2">
                             <form method="POST" action="{{ route('admin.categories.generate-cup', $category) }}">
                                 @csrf
@@ -427,6 +440,7 @@
                                 </button>
                             </form>
                         </div>
+                        @endif
                     </div>
 
                     @forelse ($cupRounds as $round)
@@ -444,11 +458,15 @@
                                         <th>Marcador</th>
                                         <th>Visitante</th>
                                         <th>Status</th>
-                                        <th class="text-center">Guardar</th>
+                                        <th class="text-center">{{ $category->archived_at ? "Consulta" : "Guardar" }}</th>
                                     </tr>
                                     </thead>
                                     <tbody>
                                     @foreach ($round->matches->sortBy('id') as $match)
+                                        @if ($category->archived_at)
+                                            @include('admin.categories._archived-match-row', ['match' => $match])
+                                            @continue
+                                        @endif
                                         @php
                                             $formId = 'cup-match-form-' . $match->id;
                                         @endphp
@@ -610,11 +628,15 @@
                                         <th>Marcador</th>
                                         <th>Visitante</th>
                                         <th>Status</th>
-                                        <th class="text-center">Guardar</th>
+                                        <th class="text-center">{{ $category->archived_at ? "Consulta" : "Guardar" }}</th>
                                     </tr>
                                     </thead>
                                     <tbody>
                                     @foreach ($round->matches->sortBy('scheduled_date') as $match)
+                                        @if ($category->archived_at)
+                                            @include('admin.categories._archived-match-row', ['match' => $match])
+                                            @continue
+                                        @endif
                                         @php
                                             $formId = 'match-form-' . $match->id;
                                         @endphp

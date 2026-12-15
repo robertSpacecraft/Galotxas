@@ -4,10 +4,9 @@
 
 | Nivel | Estado |
 | --- | --- |
-| Producto | **Dirección APPROVED** el 2026-12-14: archivo no destructivo y reversible ([registro](07-decisions.md#g03--continuidad-de-liga-v2-dp-1-dm-2-y-e1e5)). |
-| Diseño técnico | **PROPOSED.** Este documento concreta una implementación mínima. Las decisiones abiertas están en [Decisiones pendientes](#decisiones-pendientes-del-usuario). |
-| Implementación | No iniciada. Sin PHP, migraciones ni pruebas. |
-| Aceptación | Pendiente. **Gate H-1 vigente:** ningún writer de manifests se activa hasta implementar y verificar este archivo. |
+| Producto | Dirección aprobada el 2026-12-14. D1, D2 y D3 aprobadas el 2026-12-15 ([registro](07-decisions.md#dm-2--decisiones-finales-de-archivo-administrativo)). |
+| Implementación | Archivo y reactivación operacionales en local. |
+| Aceptación | **PASS local de DM-2 y Gate H-1.** [Evidencia](05-testing.md#dm-2--archivo-administrativo-de-categorías). La aceptación integrada de E6 y el procedimiento remoto conservan sus propios gates. |
 
 Contrato de partida: [documento 39 §8](39-competitive-history-deletion-guards.md#8-reconciliación-de-adr-063-y-manifests),
 caso B4 y comparación de mecanismos, y su tabla de decisiones de §12.
@@ -21,7 +20,7 @@ aunque no se haya jugado ningún partido. Sin una salida preservadora, una
 categoría abandonada seguiría en el trabajo activo, retendría pistas y, como
 D07 opera por campeonato, podría bloquear la Liga de sus categorías hermanas.
 
-## Propuesta mínima
+## Contrato implementado
 
 ### Alcance
 
@@ -41,20 +40,30 @@ D07 opera por campeonato, podría bloquear la Liga de sus categorías hermanas.
   `action` (`archived`/`reactivated`), actor administrador conocido, motivo
   obligatorio, huella de la previsualización confirmada y `recorded_at` UTC.
   Sin `updated_at` ni borrado ordinario.
-- Si se aprueba la liberación de reservas (decisión 1), una tabla hija
-  `category_archive_event_matches` registra cada partido liberado, con su
-  estado, fecha y pista anteriores por valor.
-- Cada cambio de estado de un partido reutiliza el evento existente
-  `admin_status_changed` de `game_match_result_revisions`, con un motivo que
-  referencia el evento de archivo. **No hay ALTER** sobre la tabla de
-  revisiones ni sobre sus CHECK.
-- El servicio verifica la coherencia: `archived_at` no nulo si y sólo si el
-  último evento es `archived`.
+- `category_archive_event_matches` registra cada partido aplazado, con su
+  estado, fecha y pista anteriores por valor. Su FK al partido impide perder
+  esa referencia por borrado. Las dos tablas tienen triggers contra UPDATE y DELETE
+  ordinarios. ID y nombre de actor se preservan por valor.
+- Cada aplazamiento añade una revisión `admin_status_changed` con motivo,
+  evento real y UUID de operación común. El writer valida actor, categoría,
+  partido, transición y fechas/pista contra la evidencia del evento. El
+  esquema y las revisiones anteriores de partidos se conservan.
+- El servicio verifica la alternancia de acciones. `archived_at` coincide
+  exactamente con el instante del último archivo vigente. E6 y D07 comprueban
+  la proyección bajo bloqueo antes de decidir.
 - Los eventos de archivo son historia administrativa durable. El lector E6 los
   clasifica como evidencia protegida y el borrado ancestral los respeta.
 
-DDL CREATE-only más un ADD COLUMN nullable sobre `categories`, con preflight y
-recuperación de ADR-041. Su procedimiento remoto se trata junto al de c2/c2b.
+El DDL local es aditivo. Crea las tablas y triggers y añade la proyección
+nullable con `ALGORITHM=INSTANT`. Usa un PDO dedicado, lock asesor por esquema,
+límite de espera de metadata y el journal durable de revisiones con identidad
+DM-2 propia. Un DDL parcial o un esquema presente sin registro de Laravel
+requiere inspección y recuperación manual forward-only conforme a ADR-041.
+No se reejecuta ni se compensa automáticamente. El procedimiento remoto
+queda pendiente junto al de c2/c2b. La activación debe cubrir todos los
+writers: un binario anterior ignora el archivo y no reconoce las revisiones
+con causa de archivo. El rollout debe impedir escrituras mixtas y preservar
+el esquema y la evidencia si hay que volver temporalmente a un binario previo.
 
 ### Operaciones
 
@@ -64,9 +73,15 @@ en una raíz transaccional propia.
 
 | Operación | Archivar | Reactivar |
 | --- | --- | --- |
-| Precondiciones | Categoría viva no archivada. Sin reportes pendientes (`submitted`/`under_review`), conflictos ni reprogramaciones `submitted`: se resuelven antes por los flujos existentes. | Categoría archivada. Campeonato y temporada vivos. |
-| Efecto | Fija `archived_at` y escribe el evento. Reservas según la decisión 1. | Limpia `archived_at` y escribe el evento. No restaura automáticamente partidos liberados: se reprograman por la edición administrativa, que vuelve a adquirir ocupación. |
-| Locks | Prefijo E6: Championship → Category → partidos. Liberar ocupación no necesita locks de pista. | Mismo prefijo. Sin adquisición de pistas. |
+| Precondiciones | Categoría viva no archivada. Sin partidos en `submitted`/`under_review`, reportes pendientes o en conflicto ni reprogramaciones `submitted`: se resuelven antes por los flujos existentes. | Categoría archivada. Campeonato y temporada vivos. |
+| Efecto | Fija `archived_at` y escribe el evento. Aplaza el conjunto de partidos futuros `scheduled` sin historia que impida el cambio y libera su ocupación mediante el índice existente. Un impedimento rechaza el archivo completo. | Limpia `archived_at` y escribe el evento. No restaura automáticamente partidos liberados: se reprograman por la edición administrativa, que vuelve a adquirir ocupación. |
+| Locks | Prefijo E6 y locks de competición. Después se bloquean en orden las pistas de los partidos a aplazar y se valida el actor. La liberación usa el índice de ocupación vigente. | Mismo prefijo de competición. La reactivación no toma locks de pista. |
+
+MariaDB 11.4 puede esperar en la referencia a `Venue` al cambiar el estado
+del partido. El archivo usa los locks ordenados del servicio de ocupación
+para que adquisición y liberación compartan la misma disciplina. Tras
+bloquear las pistas, la captura adicional de revisiones lee las filas de
+competición que la raíz ya bloqueó y verifica su contexto en READ COMMITTED.
 
 ### Guardas mientras la categoría está archivada
 
@@ -87,19 +102,25 @@ categoría, con un rechazo estable («La categoría está archivada»).
 
 ### Resultados y rankings
 
-Archivar no modifica partidos con resultado ni sus revisiones. Los rankings de
-temporada e histórico siguen incluyendo los resultados validados genuinos,
-como ahora. La clasificación de la categoría archivada se calcula igual, pero
-no es oficial. E4 y E5 no cambian.
+Archivar admite resultados validados, categorías con Liga oficial, con Copa
+oficial o con ambas si las restantes guardas permiten la operación.
+Los resultados y versiones oficiales conservan su estado, snapshots y digest.
+Una clasificación no oficial sigue sin oficializarse. Se conservan las
+contribuciones genuinas a categoría, campeonato, temporada e histórico, según
+las reglas vigentes. E4 y E5 conservan su alcance.
 
 ### Lectores y superficies
 
 - Blade: el listado separa categorías activas y archivadas. Vista histórica de
   solo lectura con eventos, actor y motivo. Acciones de archivar y reactivar,
   ambas con previsualización.
-- API pública y privada: campo `archived_at` en los Resources de categoría. Las
-  acciones de jugador sobre partidos de una categoría archivada no se ofrecen.
-- React: indicador de archivo y ausencia de acciones, según la decisión 2.
+- API pública y privada: `archived_at` UTC o nulo en las representaciones de
+  categoría. Los workflows de participante devuelven `category_archived`; el
+  calendario de participación y las acciones pendientes excluyen las archivadas.
+  Los partidos históricos permanecen accesibles y la visibilidad efectiva sigue
+  dependiendo de los tres niveles editoriales.
+- React: indicador «Archivada» en categoría, listado de campeonato y partido,
+  con navegación histórica y sin controles deportivos incompatibles.
 - Permisos: administrador activo (`auth` + `IsAdmin`). Sin API administrativa
   en la versión mínima.
 
@@ -108,8 +129,7 @@ no es oficial. E4 y E5 no cambian.
 Sobre MariaDB desechable con datos sintéticos:
 
 1. Archivar y reactivar con y sin manifests, resultados, retiradas y versión
-   oficial. Todas las filas se conservan, con recuentos exactos antes y
-   después.
+   oficial. Comparación de la evidencia y de sus relaciones antes y después.
 2. Rechazo de cada writer de la tabla de guardas, sin DML.
 3. Liberación de ocupación y nueva reserva de esos horarios por otra
    categoría. Una reactivación no recupera el horario.
@@ -127,13 +147,10 @@ Sobre MariaDB desechable con datos sintéticos:
    ordinario sobre los eventos.
 10. Regresión de Resources públicos, privacidad de menores y rankings.
 
-## Decisiones pendientes del usuario
+## Decisiones aprobadas el 2026-12-15
 
-| # | Decisión | Opciones | Recomendación |
-| --- | --- | --- | --- |
-| 1 | Reservas de pista de partidos sin disputar | A: archivar pasa a `postponed` los `scheduled` con fecha futura y sin evidencia, con revisión `admin_status_changed`, y libera la ocupación. B: archivar no toca partidos y las reservas siguen ocupando. C: exigir antes la eliminación del calendario, imposible con manifests. | **A.** Es una sola operación trazada y libera las pistas. Coste: crea revisiones durables, la reactivación no restaura horarios y, por E3, esos partidos ya no se regeneran: se reprograman uno a uno. |
-| 2 | Visibilidad pública | A: visible como histórica, marcada «Archivada», con `is_public` como control editorial. B: oculta al público mientras esté archivada. | **A.** Conserva la consulta histórica sin crear una segunda vía de ocultación. |
-| 3 | Archivar categorías con resultados validados sin oficializar | A: permitido, con clasificación visible como no oficial. B: sólo sin resultados validados. | **A.** Cubre el abandono a mitad de competición sin anular resultados. Con B, esa categoría se quedaría sin salida. |
-
-El resto de la propuesta deriva de decisiones ya aprobadas y no requiere
-aprobación adicional antes de implementar.
+| Decisión | Contrato |
+| --- | --- |
+| D1 · Reservas | Alternativa A. Aplazar el conjunto autorizado en la misma transacción que evento, revisiones y proyección. La reactivación no recupera ocupación. Las revisiones protegen los fixtures frente a regeneración destructiva según E3. |
+| D2 · Visibilidad | Alternativa A. Consultar la categoría archivada como histórica, con el indicador «Archivada» y la visibilidad efectiva habitual. |
+| D3 · Resultados | Alternativa A. Admitir archivo con resultados validados, oficiales o no, bajo las demás guardas. Conservar la oficialidad y el histórico íntegros. |

@@ -109,6 +109,7 @@ export default function MatchDetails() {
             <header className={styles.header}>
                 <div className={styles.matchMeta}>
                     {championship?.name || 'Campeonato'} · {category?.name || 'Categoría'} · {match.round?.name || 'Jornada'}
+                    {category?.archived_at ? ' · Archivada' : ''}
                 </div>
 
                 <div className={styles.scoreboard}>
@@ -138,7 +139,7 @@ export default function MatchDetails() {
                 </div>
             </header>
 
-            {isAuthenticated ? (
+            {!category?.archived_at && (isAuthenticated ? (
                 <MatchWorkflow matchId={matchId} onMatchChange={handleWorkflowMatchChange} />
             ) : (
                 <section className={styles.workflowPrompt}>
@@ -148,7 +149,7 @@ export default function MatchDetails() {
                     </p>
                     <Link to="/login" className={styles.loginLink}>Iniciar sesión</Link>
                 </section>
-            )}
+            ))}
 
             <section className={styles.detailsSection}>
                 <h2 className={styles.sectionTitle}>Detalles de la partida</h2>

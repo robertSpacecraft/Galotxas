@@ -17,6 +17,7 @@ use App\Models\Championship;
 use App\Models\ChampionshipRegistrationRequest;
 use App\Models\Venue;
 use App\Services\Admin\CategoryOfficialResultsPresentationService;
+use App\Services\CategoryArchiveService;
 use App\Services\CategoryMutationService;
 use App\Services\GenerateCupService;
 use App\Services\MatchWritePrecondition;
@@ -33,7 +34,10 @@ class CategoryController extends Controller
     public function index(Championship $championship)
     {
         $championship->loadMissing('season');
-        $categories = $championship->categories()->orderBy('level')->get();
+        $categories = $championship->categories()
+            ->addSelect(['has_archive_history' => \Illuminate\Support\Facades\DB::table('category_archive_events')
+                ->select('id')->whereColumn('category_id', 'categories.id')->limit(1)])
+            ->orderBy('level')->get();
 
         return view('admin.categories.index', compact('championship', 'categories'));
     }
@@ -71,6 +75,7 @@ class CategoryController extends Controller
         Category $category,
         BuildCategoryRankingService $rankingService,
         CategoryOfficialResultsPresentationService $officialResults,
+        CategoryArchiveService $archive,
     ) {
         $category->load([
             'championship.season',
@@ -85,14 +90,16 @@ class CategoryController extends Controller
             'rounds.matches.venue',
         ]);
 
-        $forms = app(MatchWritePrecondition::class)->forms(
-            $category->rounds->flatMap(fn ($round) => $round->matches->modelKeys()),
-            ['homeEntry.player.user', 'homeEntry.team.players.user', 'awayEntry.player.user', 'awayEntry.team.players.user', 'venue'],
-        );
-        foreach ($category->rounds as $round) {
-            $round->setRelation('matches', new Collection(
-                $round->matches->map(fn ($match) => $forms->get($match->id)?->match)->filter()->all(),
-            ));
+        if ($category->archived_at === null) {
+            $forms = app(MatchWritePrecondition::class)->forms(
+                $category->rounds->flatMap(fn ($round) => $round->matches->modelKeys()),
+                ['homeEntry.player.user', 'homeEntry.team.players.user', 'awayEntry.player.user', 'awayEntry.team.players.user', 'venue'],
+            );
+            foreach ($category->rounds as $round) {
+                $round->setRelation('matches', new Collection(
+                    $round->matches->map(fn ($match) => $forms->get($match->id)?->match)->filter()->all(),
+                ));
+            }
         }
 
         $registrations = $category->registrations;
@@ -166,6 +173,7 @@ class CategoryController extends Controller
             'cupRounds' => $cupRounds,
             'hasCompetitionMatches' => $hasCompetitionMatches,
             'officialResults' => $officialResults->prepare($category),
+            'archiveEvents' => $archive->historyFor($category),
         ]);
     }
 

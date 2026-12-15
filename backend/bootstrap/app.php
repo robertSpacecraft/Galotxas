@@ -1,5 +1,6 @@
 <?php
 
+use App\Exceptions\CategoryArchivedException;
 use App\Exceptions\CategoryEntryIntegrityException;
 use App\Exceptions\CompetitiveHistoryDeletionBlockedException;
 use App\Exceptions\OfficialResultHistoryDeletionBlockedException;
@@ -64,7 +65,7 @@ return Application::configure(basePath: dirname(__DIR__))
             return back()->with('error', $exception->getMessage());
         });
         $exceptions->render(function (
-            OfficialResultMutationBlockedException|OfficialResultHistoryDeletionBlockedException|CompetitiveHistoryDeletionBlockedException $exception,
+            CategoryArchivedException|OfficialResultMutationBlockedException|OfficialResultHistoryDeletionBlockedException|CompetitiveHistoryDeletionBlockedException $exception,
             Request $request
         ) {
             if ($request->expectsJson()) {

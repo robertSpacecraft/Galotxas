@@ -1285,3 +1285,23 @@ excepcionales ni anulación administrativa, ni aprueban E1–E5 o política de C
 ## Mantenimiento
 
 Cuando cambie la arquitectura del proyecto o se adopte un nuevo patrón estructural, este documento deberá actualizarse.
+
+
+## Archivo administrativo de categorías (DM-2)
+
+`CategoryArchiveService` usa la raíz transaccional E6 y la lectura de
+evidencia existente. Bloquea primero el campeonato y luego la categoría.
+Relee la oficialidad, los fixtures y la evidencia competitiva antes de
+confirmar la huella. Persiste proyección, evento, partidos aplazados y
+revisiones en la misma unidad. Adquisición y liberación ordenan los locks de
+pista después de competición con el servicio de ocupación común. El índice
+vigente libera las reservas con el aplazamiento.
+
+Los guards deportivos consultan la proyección bloqueada; las operaciones
+de contenedor incluyen la historia de archivo en E6. D07 determina el
+conjunto afectado tras bloquear todas sus categorías y aplica E6, DP-1 y
+las comprobaciones de cardinalidad sólo a las categorías no archivadas.
+Las FK, los triggers de inmutabilidad y la verificación de pertenencia
+previenen pérdida de evidencia y referencias transversales. API y Blade
+exponen el contrato correspondiente a su audiencia.
+[Contrato de DM-2](40-category-administrative-archive.md).

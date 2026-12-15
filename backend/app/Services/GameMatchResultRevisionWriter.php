@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\ResultRevisionIntegrityException;
 use App\Models\GameMatch;
 use App\Models\User;
+use App\Services\CompetitionHistory\CompetitionTransactionContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -102,6 +103,7 @@ class GameMatchResultRevisionWriter
             sort($changed, SORT_STRING);
             $this->require($changed !== [] && ($causal['changed_fields'] ?? null) === $changed);
             $this->assertEvent($row['event_kind'], $before, $after, $causal, $row['actor_source_user_id']);
+            $this->assertArchiveCause($before, $after, $causal['details'], $categoryId, $row['actor_source_user_id'], $row['operation_id'], $row['reason']);
             $this->assertWithdrawalCause($match, $row['event_kind'], $before, $after, $causal, $row['cause_withdrawal_id'], $row['actor_source_user_id'], $lock);
             $expected = $row;
             unset($expected['id'], $expected['revision_digest']);
@@ -113,25 +115,41 @@ class GameMatchResultRevisionWriter
         return $previous;
     }
 
-    public function append(GameMatch $match, array $before, string $event, User $actor, array $details = [], ?string $operationId = null): void
-    {
+    public function append(
+        GameMatch $match,
+        array $before,
+        string $event,
+        User $actor,
+        array $details = [],
+        ?string $operationId = null,
+        ?CompetitionTransactionContext $archiveTransaction = null,
+    ): void {
         $this->require(DB::transactionLevel() > 0 && in_array($event, self::EVENTS, true) && $actor->id > 0);
-        $head = $this->head($match, $before);
-        $after = $this->state($match);
+        $this->require(($archiveTransaction !== null) === isset($details['archive_event_id']));
+        $archiveTransaction?->assertActive();
+        // The archive root already holds this container's competition locks
+        // before locking Venue. Additional projections use its pinned RC view.
+        $lock = $archiveTransaction === null;
+        $head = $this->head($match, $before, $lock);
+        $after = $this->state($match, $lock);
         $this->require($before !== $after);
         $changed = array_keys(array_filter($after, fn ($value, $key) => $before[$key] !== $value, ARRAY_FILTER_USE_BOTH));
         sort($changed, SORT_STRING);
         $causal = ['schema' => 'game-match-result-cause-v1', 'changed_fields' => $changed, 'details' => $details];
         $this->assertEvent($event, $before, $after, $causal, (int) $actor->id);
         $withdrawalId = $details['withdrawal_id'] ?? null;
-        $this->assertWithdrawalCause($match, $event, $before, $after, $causal, $withdrawalId, (int) $actor->id, true);
+        $this->assertWithdrawalCause($match, $event, $before, $after, $causal, $withdrawalId, (int) $actor->id, $lock);
+        $categoryId = $this->categoryId($after['round_id'], $lock);
+        $operationId ??= (string) Str::uuid();
+        $reason = isset($details['archive_event_id']) ? 'Archivo administrativo #'.$details['archive_event_id'].'.' : null;
+        $this->assertArchiveCause($before, $after, $details, $categoryId, (int) $actor->id, $operationId, $reason);
         $row = [
-            'category_id' => $this->categoryId($after['round_id'], true), 'game_match_id' => (int) $match->id,
+            'category_id' => $categoryId, 'game_match_id' => (int) $match->id,
             'revision_sequence' => ($head['revision_sequence'] ?? 0) + 1,
             'previous_revision_sequence' => $head['revision_sequence'] ?? null,
             'previous_revision_digest' => $head['revision_digest'] ?? null,
             'coverage_kind' => $head === null ? 'first_observed' : 'continuous', 'event_kind' => $event,
-            'operation_id' => $operationId ?? (string) Str::uuid(),
+            'operation_id' => $operationId,
             'command_digest' => $this->commandDigest($event, (int) $actor->id, $after, $causal),
             // c3 has no operational fixture-membership verifier yet. Category
             // membership or a synthetic manifest cannot prove fixture provenance.
@@ -139,7 +157,7 @@ class GameMatchResultRevisionWriter
             'cause_withdrawal_id' => $withdrawalId, 'cause_game_match_id' => $withdrawalId === null ? null : (int) $match->id,
             'recorded_at' => CarbonImmutable::now('UTC')->format('Y-m-d H:i:s.u'), 'schema_version' => 1,
             'writer_version' => self::WRITER, 'actor_kind' => 'user', 'actor_source_user_id' => (int) $actor->id,
-            'actor_system_key' => null, 'reason' => null,
+            'actor_system_key' => null, 'reason' => $reason,
             'before_state_payload' => ResultRevisionCanonicalJson::encode($before),
             'after_state_payload' => ResultRevisionCanonicalJson::encode($after),
             'causal_payload' => ResultRevisionCanonicalJson::encode($causal),
@@ -190,6 +208,11 @@ class GameMatchResultRevisionWriter
         $details = $cause['details'];
         if (str_starts_with($event, 'admin_')) {
             $this->require($event === $this->classify($before, $after) && $before['reports'] === $after['reports']);
+            if (array_key_exists('archive_event_id', $details)) {
+                $this->require($event === 'admin_status_changed' && is_int($details['archive_event_id']) && $details['archive_event_id'] > 0);
+                unset($details['archive_event_id']);
+                $this->require(count($details) === 2);
+            }
             $this->require($details === [] || array_keys($details) === ['calendar_after', 'calendar_before'] || array_keys($details) === ['calendar_before', 'calendar_after']);
             foreach ($details as $calendar) {
                 $keys = array_keys($calendar);
@@ -290,6 +313,30 @@ class GameMatchResultRevisionWriter
         }
 
         return $state;
+    }
+
+    private function assertArchiveCause(array $before, array $after, array $details, int $categoryId, int $actor, string $operation, ?string $reason): void
+    {
+        if (! isset($details['archive_event_id'])) {
+            return;
+        }
+
+        // Immutable evidence can be read without taking a new parent lock.
+        $event = DB::table('category_archive_events as events')
+            ->join('category_archive_event_matches as fixtures', 'fixtures.archive_event_id', '=', 'events.id')
+            ->where('events.id', $details['archive_event_id'])
+            ->where('fixtures.game_match_id', $before['game_match_id'])
+            ->first(['events.action', 'events.category_id', 'events.operation_id', 'events.actor_user_id',
+                'fixtures.previous_status', 'fixtures.previous_scheduled_date', 'fixtures.previous_venue_id']);
+        $calendar = $details['calendar_before'];
+        $this->require($event !== null && $event->action === 'archived' && (int) $event->category_id === $categoryId
+            && $event->operation_id === $operation && (int) $event->actor_user_id === $actor
+            && $reason === 'Archivo administrativo #'.$details['archive_event_id'].'.'
+            && $event->previous_status === $before['status'] && $before['status'] === 'scheduled'
+            && $after === array_replace($before, ['status' => 'postponed']) && $before['reports'] === []
+            && $calendar['scheduled_date'] === $event->previous_scheduled_date
+            && $calendar['venue_id'] === ($event->previous_venue_id === null ? null : (int) $event->previous_venue_id)
+            && $calendar === $details['calendar_after']);
     }
 
     private function assertWithdrawalCause(GameMatch $match, string $event, array $before, array $after, array $cause, ?int $withdrawalId, int $actor, bool $lock): void

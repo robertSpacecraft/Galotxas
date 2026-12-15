@@ -114,6 +114,11 @@ class GenerateLeagueScheduleService
         if ($categories->isEmpty()) {
             throw new ScheduleGenerationException('El campeonato no tiene categorías para generar la liga.');
         }
+        CategoryArchiveProjection::assertCurrent($tx->connection, $categories);
+        $categories = $categories->whereNull('archived_at')->values();
+        if ($categories->isEmpty()) {
+            throw new ScheduleGenerationException('El campeonato no tiene categorías sin archivar para generar la liga.');
+        }
         $ids = $categories->modelKeys();
         $this->mutationGuard->lockAndGuardCategories($ids, OfficialResultMutationImpact::LEAGUE_STRUCTURE);
         if (CategoryOfficialResult::query()->whereIn('category_id', $ids)

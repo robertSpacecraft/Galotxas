@@ -262,6 +262,95 @@ identifican registros de su momento. La retirada de originales auxiliares
 limita la revisión retrospectiva al resumen documentado. Un nuevo resultado debe
 vincularse al código, dependencias, destino y casos efectivamente ejecutados.
 
+
+## DM-2 — Archivo administrativo de categorías
+
+Validación local del 2026-12-15 mediante el runner ordinario
+`backend/scripts/run-tests.sh` y MariaDB 11.4.10 desechable. El contrato de
+aceptación sigue en el [documento 40](40-category-administrative-archive.md).
+Las ejecuciones usaron `--without-tty --fail-on-warning --fail-on-empty-test-suite --fail-on-skipped`.
+La regresión se limita a las superficies afectadas.
+
+### Cobertura de aceptación
+
+- **Lifecycle e integridad.** Archivo y reactivación, actor y motivo, huella
+  caducada, repetición, proyección discordante, impedimentos simultáneos e
+  inmutabilidad SQL de eventos y partidos liberados. Preservación exacta de
+  manifests sintéticos, retiradas, resultados y snapshots de Liga y Copa. Las
+  clasificaciones no oficializadas permanecen sin oficializar.
+- **Ocupación y atomicidad.** Aplazamiento, fecha y pista previas, enlace de
+  revisión con su evento, y nueva ocupación en otro campeonato. La
+  reactivación conserva la evidencia aunque la pista esté reservada. Se
+  inyectó un fallo después de cada escritura, incluido el segundo
+  aplazamiento de un lote. Se comparó el estado completo anterior y posterior.
+- **E6 y DP-1.** Borrados Blade y API de categoría, campeonato y temporada
+  rechazan la historia del archivo después de reactivar. D07 genera las
+  hermanas sin tocar la evidencia excluida, rechaza referencias transversales
+  discordantes y responde de forma controlada cuando todas están archivadas.
+  A-M1 usa una retirada sintética coherente con genesis y observación
+  `before_first_generation`, sin manifest. D07 devuelve `LEAGUE_PROVENANCE`,
+  hace cero DML y conserva la instantánea completa.
+- **Lectores y guardas.** Blade activo/histórico, Resources públicos y
+  privados, workflows de jugador, calendario de participación y React.
+  Se contrastaron la visibilidad efectiva, la clasificación y la identidad
+  pública de un menor antes y después. Los recorridos de escritura sobre
+  categorías archivadas quedan bloqueados en backend.
+- **Concurrencia.** Workers existentes de las carreras ancestrales,
+  instrumentación PDO y observador independiente. Matriz de archivo con
+  reportes, correcciones administrativas, retirada, reprogramación, alta de
+  entrada y sugerencia de inscripción. Ambos órdenes con D07, Copa
+  D08–D10, borrado directo y ancestral y la operación inversa de archivo.
+  La liberación y la adquisición administrativa prueban espera física sobre
+  la misma pista en ambos órdenes. El primero que obtiene el lock decide con
+  la ocupación que puede ver. Las capturas contrastan el índice de ocupación
+  vigente y la relectura tras el COMMIT o el rollback anterior.
+
+### Resultados locales
+
+| Ejecución | PHPUnit / Vitest | Limpieza y gate |
+| --- | --- | --- |
+| Regresión dirigida de D01–D10, retirada, participantes, resultados y revisiones, oficialización, ocupación, rankings, Resources y privacidad | 2.161 de 2.163 casos, 58.390 aserciones. Se corrigieron la lista de campos del contrato público y la espera de pista de otro campeonato. | `result=1 cleanup=0 gate=0` |
+| Repetición dirigida de las superficies afectadas, incluida la carrera de ocupación con los nuevos locks | 809 de 811 casos, 11.058 aserciones. Los dos fallos restantes fueron expectativas de fixture de Copa: el tercer puesto programado podía ser futuro. Se fijó la fecha y se verificó su aplazamiento aislado con los snapshots oficiales intactos. | `result=1 cleanup=0 gate=0` |
+| Aceptación final de DM-2, D07/A-M1 y contrato de categoría | **107 pruebas y 3.122 aserciones**, 32,06 s. 22 casos funcionales, HTTP y rollback de DM-2, 32 carreras, 29 casos D07 y 24 de contrato de categoría. | **`result=0 cleanup=0 gate=0`** |
+| React | **69 pruebas en 9 archivos**. ESLint dirigido PASS. | Sin E2E. |
+
+Las 32 carreras de aceptación observaron esperas reales de InnoDB en
+`PRIMARY`: 18 de Championship, 12 de Category y dos de Venue. Dos workers
+y un observador con conexiones independientes identificaron cada bloqueo
+y contrastaron estados antes, durante y después. Se verificaron 36 commits
+y 28 rollbacks de participantes, incluidas las dos precedencias de pista:
+archivo primero, la adquisición ve el horario liberado; adquisición primero,
+encuentra la ocupación anterior y revierte antes de que el archivo libere.
+Las raíces E6 estuvieron en READ COMMITTED. Cuatro participantes de los
+writers existentes conservaron REPEATABLE READ.
+
+La evidencia final de W2/P-2 equivalente está en un archivo privado 0600
+(`galotxas-dm2-acceptance.XMqDqp`, SHA-256
+`b8f2356f47445c4e1f065bc6a7f6b0bce845c2386bad7d5f810573bb44cd219c`).
+Se usaron fixtures sintéticos, tmpfs del runner, identificación de conexiones,
+plazos monotónicos y recibos de transacciones. El inventario independiente
+de HIGH-1 confirmó los mismos ID, arranques y contadores de reinicio de los
+tres contenedores de desarrollo. Al cierre quedaron cero contenedores, redes
+y volúmenes de testing y E2E.
+
+**PASS local de DM-2 y A-M1.** Gate H-1 cuenta con evidencia de implementación
+y validación local. E6 global sigue pendiente de aceptación integrada y
+auditoría. El despliegue y la recuperación remota del DDL conservan su propio
+procedimiento. No se ejecutó la suite general ni E2E completo.
+
+### Inventario del bloque
+
+| Capa | Archivos |
+| --- | --- |
+| Persistencia | `backend/database/migrations/2026_12_15_000000_add_category_administrative_archive.php`, `Support/Migrations/CategoryArchiveMigration.php`. |
+| Servicios y excepciones | `CategoryArchiveService`, `CategoryArchiveProjection`, `CategoryArchivedException`, `CompetitiveHistoryEvidenceReader`, `GenerateLeagueScheduleService`, `OfficialResultMutationGuard`, los dos servicios `Officialize*ResultService` y los dos `Reopen*ResultService`, `GameMatchResultRevisionWriter`, `CategoryEntryWithdrawalService`, `CategoryMutationService` y `ChampionshipRegistrationRequestService`. |
+| HTTP | `Admin/CategoryArchiveController`, `Admin/CategoryController`, `Admin/CategoryOfficialResultController`, los controladores API `ChampionshipRegistrationController`, `MatchController`, `MyDashboardController`, `ConfirmCategoryArchiveRequest`, `ScheduleMutationResponse`, `AdminCategoryResource`, `CategoryPublicResource`, `ChampionshipPublicResource`, `ParticipantMatchResource`, `PublicMatchResource`, excepciones de `bootstrap/app.php` y rutas Blade de `routes/web.php`. |
+| Blade | `admin/categories/` aporta `archive`, `_archive-history` y `_archived-match-row`, con cambios en `index`, `show`, `_official-results` y `official-results/show`. |
+| React | `CategoryDetail`, `TournamentDetail`, `MatchDetails` y `MatchWorkflow`, con pruebas de `CategoryDetail`, `MatchDetails` y `MatchWorkflow`. |
+| Pruebas backend | `CategoryArchiveTest`, `CategoryArchiveConcurrencyTest`, A-M1 en `LeagueProtectedMutationTest`, contrato en `AdminCategoryTest` y adaptaciones aditivas en `AncestorRaceState`, `AncestorRaceTestCase`, `AncestorRaceWorker` y `ScheduleMutationFaultPdo`. |
+| Documentación | `CURRENT_STATE` y documentos 01, 02, 03, 05, 06, 07, 36, 38, 39 y 40. |
+
+
 ---
 
 # 3. Tecnologías

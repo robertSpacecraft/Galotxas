@@ -195,6 +195,16 @@ Los endpoints de registro en campeonato forman parte del inicio de una operació
 
 Las rutas `/me/*` y los workflows en los que el usuario participa son contextos personales: no aplican el scope público a sus partidos, calendario, rankings o solicitudes. El fallback de lectura de `/matches/{gameMatch}/workflow` para un usuario no participante sí exige que el partido sea público. Las rutas administrativas mantienen acceso a entidades privadas y gestionan `is_public` sin aplicar scopes públicos.
 
+Las representaciones de categoría incluyen `archived_at` como instante UTC
+ISO 8601 o nulo. El archivo conserva la visibilidad efectiva y la consulta
+histórica. `/me/calendar` y `/me/matches/pending-actions` excluyen categorías
+archivadas. `/me/matches` conserva su historial. Los workflows de resultado
+y reprogramación informan `blocked_reason: category_archived` para el
+participante y deshabilitan sus acciones. Las rutas de escritura revalidan
+el estado bajo bloqueo. Actor, motivo y eventos de archivo son datos de
+administración Blade.
+
+
 ### API administrativa
 
 Todas las rutas `/api/v1/admin/*` exigen `auth:sanctum` (sesión SPA en el uso normal), usuario activo y `IsAdmin`.

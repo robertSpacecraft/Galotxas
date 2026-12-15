@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Exceptions\CategoryArchivedException;
+
 use App\Enums\OfficialResultCompetitionPart;
 use App\Enums\OfficialResultStatus;
 use App\Exceptions\NoCurrentLeagueOfficialResultException;
@@ -33,6 +35,7 @@ class ReopenLeagueResultService
 
         return DB::transaction(function () use ($category, $actor, $reason, $expectedResultId): CategoryOfficialResult {
             $categoryLock = $this->locks->lockCategoryAndCurrentOfficialResults($category);
+            CategoryArchivedException::assertActive($categoryLock->category);
             $leagueResults = $categoryLock->currentOfficialResults
                 ->filter(fn (CategoryOfficialResult $result): bool => $result->competition_part === OfficialResultCompetitionPart::LEAGUE)
                 ->values();

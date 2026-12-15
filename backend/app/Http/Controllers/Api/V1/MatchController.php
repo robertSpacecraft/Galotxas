@@ -106,6 +106,7 @@ class MatchController extends Controller
         }
 
         $matches = $this->basePlayerMatchesQuery($player)
+            ->whereHas('round.category', fn ($query) => $query->whereNull('archived_at'))
             ->with('resultReports')
             ->orderBy('scheduled_date')
             ->orderBy('id')
@@ -220,7 +221,9 @@ class MatchController extends Controller
             $oppositeReport = $gameMatch->resultReports
                 ->first(fn ($report) => $report->side === $oppositeSide);
 
-            if (
+            if ($gameMatch->round?->category?->archived_at !== null) {
+                $blockedReason = 'category_archived';
+            } elseif (
                 $gameMatch->status === GameMatchStatus::VALIDATED
                 || $gameMatch->status === GameMatchStatus::CANCELLED
                 || $gameMatch->status === GameMatchStatus::POSTPONED
@@ -484,7 +487,9 @@ class MatchController extends Controller
         $canConfirm = false;
         $blockedReason = null;
 
-        if (
+        if ($gameMatch->round?->category?->archived_at !== null) {
+            $blockedReason = 'category_archived';
+        } elseif (
             $gameMatch->status === GameMatchStatus::VALIDATED
             || $gameMatch->status === GameMatchStatus::CANCELLED
             || $gameMatch->status === GameMatchStatus::POSTPONED

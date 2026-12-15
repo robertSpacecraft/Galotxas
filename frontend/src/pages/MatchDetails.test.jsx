@@ -51,6 +51,27 @@ describe('MatchDetails', () => {
       .toHaveAttribute('href', '/categories/4/schedule');
   });
 
+  it('keeps an archived match available without prompting for result actions', async () => {
+    matchesService.getMatch.mockResolvedValue({
+      id: 18,
+      status: 'postponed',
+      home_entry: { entry_type: 'player', public_display_name: 'Local RC' },
+      away_entry: { entry_type: 'player', public_display_name: 'Visitante RC' },
+      round: { name: 'Jornada RC', category: { id: 4, name: 'Histórica', archived_at: '2026-12-15T08:00:00Z' } },
+    });
+
+    renderWithProviders(<MatchDetails />, {
+      route: '/matches/18',
+      routePath: '/matches/:matchId',
+      authValue: { isAuthenticated: false },
+    });
+
+    expect(await screen.findByText(/Archivada/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Iniciar sesión' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '← Volver al calendario de la categoría' }))
+      .toHaveAttribute('href', '/categories/4/schedule');
+  });
+
   it('allows a failed direct access to retry or return to Campeonatos', async () => {
     const user = userEvent.setup();
     matchesService.getMatch

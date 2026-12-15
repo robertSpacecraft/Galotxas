@@ -1149,6 +1149,23 @@ borrados de categoría/campeonato/temporada. SQL directo, borrados Eloquent que
 omitan estos servicios y las cascadas de esas otras operaciones conservan sus
 acciones FK previas y quedan fuera de esta garantía.
 
+## Archivo administrativo de categorías (DM-2)
+
+Archivar y reactivar requieren un administrador activo, previsualización y
+confirmación con motivo. La categoría se conserva con sus participantes,
+identidades, resultados, retiradas, procedencia, clasificación y oficialidad.
+Se aplazan atómicamente los partidos futuros programados cuya modificación
+esté autorizada. Un impedimento, reporte pendiente, conflicto o reprogramación
+abierta impide el archivo. La reactivación conserva las fechas, pistas y
+estados resultantes. La corrección deportiva vuelve a estar disponible con las
+guardas vigentes después de reactivar.
+
+El archivo es independiente de `CategoryStatus` e `is_public`. Las categorías
+visibles siguen consultables como historia. Los recorridos de participación
+activa las excluyen. La historia de archivo impide el borrado ordinario
+aunque se reactive la categoría. D07 genera exclusivamente las categorías no
+archivadas del campeonato. [Contrato y evidencia](40-category-administrative-archive.md).
+
 ## Borrado de categoría, ancestros y calendarios (E6)
 
 ADR-063 sustituye la consecuencia de ADR-062 que permitía perder evidencia de

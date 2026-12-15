@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\OfficialResultMutationImpact;
+use App\Exceptions\CategoryArchivedException;
 use App\Exceptions\OfficialResultMutationBlockedException;
 use App\Models\Category;
 use App\Models\GameMatch;
@@ -60,6 +61,8 @@ class OfficialResultMutationGuard
             (int) $coordinates->category_id
         );
 
+        CategoryArchivedException::assertActive($categoryLock->category);
+
         /** @var Round $lockedRound */
         $lockedRound = Round::query()
             ->whereKey((int) $coordinates->round_id)
@@ -92,6 +95,15 @@ class OfficialResultMutationGuard
         OfficialResultLock $lock,
         OfficialResultMutationImpact $impact,
     ): void {
+        if ($impact !== OfficialResultMutationImpact::CATEGORY_DELETE) {
+            CategoryArchivedException::assertActive($lock->category);
+        }
+
+        $this->assertOfficialAllows($lock, $impact);
+    }
+
+    public function assertOfficialAllows(OfficialResultLock $lock, OfficialResultMutationImpact $impact): void
+    {
         $blockingParts = $impact->blockingParts();
 
         $blocked = $lock->currentOfficialResults->contains(
@@ -103,7 +115,7 @@ class OfficialResultMutationGuard
         }
     }
 
-    private function classifyMatchImpact(Round $round): ?OfficialResultMutationImpact
+    public function classifyMatchImpact(Round $round): ?OfficialResultMutationImpact
     {
         if ($round->type === 'league') {
             return OfficialResultMutationImpact::LEAGUE_RESULT;

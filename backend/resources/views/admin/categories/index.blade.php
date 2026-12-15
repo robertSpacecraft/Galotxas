@@ -54,14 +54,16 @@
                     </thead>
 
                     <tbody>
-                    @forelse ($categories as $category)
+                    @foreach ([false => 'Trabajo activo', true => 'Archivo histórico'] as $archived => $heading)
+                        <tr class="table-light"><th colspan="8" scope="rowgroup">{{ $heading }}</th></tr>
+                    @forelse ($categories->filter(fn ($row) => (int) ($row->archived_at !== null) === $archived) as $category)
                         <tr>
                             <td>{{ $category->id }}</td>
                             <td class="fw-semibold">{{ $category->name }}</td>
                             <td>{{ $category->level }}</td>
                             <td>{{ $category->gender?->label() }}</td>
                             <td>{{ $category->age_group?->label() ?? 'Sin clasificar' }}</td>
-                            <td><span class="badge text-bg-secondary">{{ $category->status }}</span></td>
+                            <td><span class="badge text-bg-secondary">{{ $category->archived_at ? 'Archivada' : $category->status }}</span></td>
                             <td>
                                 <span class="badge {{ $category->is_public ? 'text-bg-success' : 'text-bg-secondary' }}">
                                     {{ $category->is_public ? 'Pública' : 'Privada' }}
@@ -79,6 +81,7 @@
                                         Editar
                                     </a>
 
+                                    @unless ($category->has_archive_history)
                                     <form
                                         method="POST"
                                         action="{{ route('admin.categories.destroy', $category) }}"
@@ -91,16 +94,18 @@
                                             Eliminar
                                         </button>
                                     </form>
+                                    @endunless
                                 </div>
                             </td>
                         </tr>
                     @empty
                         <tr>
                             <td colspan="8" class="text-center text-secondary py-4">
-                                No hay categorías registradas en este campeonato.
+                                No hay categorías en este listado.
                             </td>
                         </tr>
                     @endforelse
+                    @endforeach
                     </tbody>
                 </table>
             </div>
