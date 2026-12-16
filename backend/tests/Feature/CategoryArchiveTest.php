@@ -176,7 +176,7 @@ class CategoryArchiveTest extends TestCase
     {
         $f = $this->writerFixture();
         $this->withdraw($this->withdrawalPayload($f));
-        $this->manifest($this->genesis($f['category']));
+        $this->manifest((array) DB::table('league_category_geneses')->where('category_id', $f['category']->id)->sole());
         $before = $this->provenanceSnapshot();
         $this->confirm($f);
         $this->confirm($f, 'reactivated');
@@ -218,19 +218,20 @@ class CategoryArchiveTest extends TestCase
 
     public function test_d07_excludes_archived_protected_category_and_preserves_every_row(): void
     {
-        $f = $this->writerFixture();
-        $sibling = $this->writerFixture(withMatch: false);
-        $sibling['category']->update(['championship_id' => $f['category']->championship_id]);
-        $this->manifest($this->genesis($f['category']));
-        $this->confirm($f);
-        $before = $this->provenanceSnapshot();
+        $f = $this->writerFixture(withMatch: false);
         $generator = app(GenerateLeagueScheduleService::class);
         $generator->generate($f['category']->championship);
+        $this->confirm($f);
+        $sibling = $this->writerFixture(withMatch: false);
+        $sibling['category']->update(['championship_id' => $f['category']->championship_id]);
+        $before = $this->provenanceSnapshot();
+        $generator->generate($f['category']->championship);
         $after = $this->provenanceSnapshot();
-        foreach (array_diff(array_keys($before), ['rounds', 'game_matches']) as $table) {
+        $extended = ['rounds', 'game_matches', 'league_category_geneses', 'league_generation_manifests'];
+        foreach (array_diff(array_keys($before), $extended) as $table) {
             $this->assertSame($before[$table], $after[$table], $table);
         }
-        foreach (['rounds', 'game_matches'] as $table) {
+        foreach ($extended as $table) {
             $this->assertSame($before[$table], array_values(array_intersect($before[$table], $after[$table])));
         }
         $this->assertSame(3, $sibling['category']->rounds()->count());

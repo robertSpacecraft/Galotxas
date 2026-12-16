@@ -55,7 +55,8 @@ class AncestorDestructiveConcurrencyTest extends AncestorRaceTestCase
             $f['category']->update(['age_group' => 'open', 'gender' => 'female', 'level' => 2]);
             $f['category']->championship->update(['start_date' => '2027-07-02', 'end_date' => '2027-09-10']);
         } else {
-            $f = $this->writerFixture($operation === 'team' ? 'doubles' : 'singles');
+            $f = $this->writerFixture($operation === 'team' ? 'doubles' : 'singles',
+                withMatch: ! in_array($operation, ['ensure', 'register', 'team'], true));
         }
         $h = $this->hierarchy($kind, $f['category'], ! $generator);
         $category = $f['category'];
@@ -112,8 +113,8 @@ class AncestorDestructiveConcurrencyTest extends AncestorRaceTestCase
             $writerFirst ? $deletion : $payload, 'categories', $generator ? 'championships' : 'categories',
             str_starts_with($operation, 'cup-') ? $h['championship']->id : null);
         [$writer, $delete] = $writerFirst ? [$first, $second] : [$second, $first];
-        $protectedInitially = in_array($operation, ['reset', 'validate', 'conflict'], true) || $official || $cupHistory;
-        $protectedAfterWriter = in_array($operation, ['report', 'admin', 'reset', 'validate', 'conflict', 'withdraw', 'confirm'], true) || $official || $cupHistory;
+        $protectedInitially = in_array($operation, ['reset', 'validate', 'conflict', 'league-regenerate'], true) || $official || $cupHistory;
+        $protectedAfterWriter = in_array($operation, ['report', 'admin', 'reset', 'validate', 'conflict', 'withdraw', 'confirm', 'league', 'league-regenerate'], true) || $official || $cupHistory;
         $deferred = $operation === 'request' && $writerFirst || $operation === 'confirm' && ! $writerFirst;
         $deleted = ! $protectedInitially && ! $deferred && (! $writerFirst || ! $protectedAfterWriter);
         $this->assertDelete($delete, $deleted, $http, $deferred ? CategoryDeletionConflictException::DEFERRED_MESSAGE : null);

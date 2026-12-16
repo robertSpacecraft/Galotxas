@@ -46,6 +46,10 @@ class CompetitionWriterActions
                 app(GenerateLeagueScheduleService::class)->generate($category->championship);
             } elseif ($payload['operation'] === 'cup') {
                 app(GenerateCupService::class)->generateSemifinals($category);
+            } elseif ($payload['operation'] === 'ensure') {
+                $entries = app(CategoryEntryService::class);
+                app(GenerateLeagueScheduleService::class)->changeComposition($category,
+                    fn ($lock) => $entries->ensureForPlayer($lock, $payload['player']), newPlayerIds: [$payload['player']]);
             } elseif ($payload['operation'] === 'team') {
                 $request = Request::create('/', 'POST', [
                     'name' => 'Pareja nueva', 'front_player_id' => $payload['player'],
@@ -60,7 +64,6 @@ class CompetitionWriterActions
                     $entries = app(CategoryEntryService::class);
                     $lock = $entries->lockForParticipantMutation($category);
                     match ($payload['operation']) {
-                        'ensure' => $entries->ensureForPlayer($lock, $payload['player']),
                         'delete-entry' => $entries->deleteForPlayer($lock, $payload['player']),
                         'delete-team' => $entries->deleteForTeam($lock, $payload['team']),
                     };

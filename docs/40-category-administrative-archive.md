@@ -154,3 +154,12 @@ Sobre MariaDB desechable con datos sintéticos:
 | D1 · Reservas | Alternativa A. Aplazar el conjunto autorizado en la misma transacción que evento, revisiones y proyección. La reactivación no recupera ocupación. Las revisiones protegen los fixtures frente a regeneración destructiva según E3. |
 | D2 · Visibilidad | Alternativa A. Consultar la categoría archivada como histórica, con el indicador «Archivada» y la visibilidad efectiva habitual. |
 | D3 · Resultados | Alternativa A. Admitir archivo con resultados validados, oficiales o no, bajo las demás guardas. Conservar la oficialidad y el histórico íntegros. |
+
+
+## Interacción local con B2.c3+c4
+
+D07 instrumentado mantiene el mismo filtro bajo bloqueo. Conserva íntegros
+los manifests y demás evidencia de las categorías excluidas. Una revisión de
+archivo de un fixture acreditado puede guardar el manifest y conserva
+`archive_event_id` como causa. El loader reconoce el archivo como impedimento
+para una nueva oficialización. [Contrato operativo](36-league-provenance-and-official-evidence.md#b2c3c4--implementación-local).

@@ -8566,3 +8566,60 @@ operacional, publica datos de autorización ni habilita otra ejecución,
 la matriz completa, fases posteriores o despliegues. Durante la ejecución
 del cierre documental y su auditoría no se creó ningún commit ni se modificó
 el índice.
+
+## G0.3 B2.c3+c4 — Procedencia operacional y fuente de Liga
+
+La validación local cubre el alta Blade y API y el rollback conjunto de
+categoría y genesis. La generación verifica el run de campeonato, las
+secuencias, los conjuntos físicos y la preservación por valor de los
+manifests anteriores. D07 conserva los rechazos ante evidencia o referencias
+incoherentes y mantiene la exclusión de archivadas. Un fallo inyectado tras
+el segundo INSERT de manifest comprueba la reversión de la nueva entrada,
+el calendario reemplazado y los dos manifests.
+
+El recorrido de composición incluye individuales y dobles, altas y bajas
+de una cohorte con calendario, primera validación seguida de reset y una
+categoría hermana con revisión protegida. Retirada cubre el cambio de
+frontera o generación, los reintentos históricos v2 y v3, la retirada
+precalendario, el caso manifestado, la carencia de prueba legacy y los
+dos lados retirados. La lectura verifica que se conserve la causa original
+del partido. El archivo DM-2 comprueba la coexistencia de manifest y
+`archive_event_id` en la revisión.
+
+El loader contrasta S/A/E/P, dos elegibles con Liga completa, las rondas
+ambiguas y la firma de Copa, una observación v3 ausente y la pertenencia
+de revisiones. Nueve carreras nuevas reutilizan los procesos y el observador
+de D07. Acreditan ambos órdenes del loader frente a generación, reporte,
+retirada y archivo, y dos confirmaciones v3 idénticas. Verifican tres
+conexiones independientes, espera InnoDB sobre la categoría, resolución
+física de la unidad y el estado causal visible. La regresión incluye
+D01–D10, archivo, resultados, retiradas, ocupación, composición, rankings,
+API y oficialización v1.
+
+Evidencia W2/P-2 de alcance local. El runner ordinario comprueba el destino
+MariaDB desechable y los originales concurrentes se capturan en un
+directorio 0700 con archivos 0600. Se registran por separado el resultado
+PHPUnit, el cleanup y el gate. El inventario HIGH-1 compara IDs, arranque,
+reinicios y montajes de desarrollo, y registra los recursos etiquetados de
+testing y E2E antes y después. [Controles operacionales](13-docker-environment-isolation.md#aislamiento-y-custodia-de-las-carreras-de-copa).
+
+
+| Ejecución local | PHPUnit | Cleanup y gate |
+| --- | --- | --- |
+| Regresión dirigida amplia | 2.660 correctas, 40 fallos, 70.623 aserciones | 0 / 0 |
+| Repetición de los grupos afectados y pruebas nuevas | 695 correctas, un fallo de aserción, 21.498 aserciones | 0 / 0 |
+| Cierre de borrado y procedencia operacional | 96 correctas, 1.048 aserciones, salida 0 | 0 / 0 |
+
+La entrada de composición conserva el error tipado de categoría ausente
+cuando gana el borrado y la precedencia de la oficialidad vigente de Liga
+y Copa. El borrado global de jugador conserva las entradas que requieren
+pasar por composición. Los casos de Copa con semifinales ya validadas
+comprueban el cierre de la cohorte según E4. El fallo restante en la
+repetición comprobaba el mensaje HTTP del borrado de un equipo con
+referencia ajena. La última ejecución verifica el rechazo exacto y la
+preservación de todas las filas.
+
+Las tres ejecuciones conservaron los tres contenedores de desarrollo y
+dejaron cero contenedores, redes y volúmenes de pruebas y E2E. El registro
+final acredita validación local de c3+c4. La aceptación integrada de E6 y
+la activación de la oficialización de Liga v2 corresponden a sus etapas.

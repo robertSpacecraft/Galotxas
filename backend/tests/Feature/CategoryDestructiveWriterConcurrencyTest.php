@@ -88,7 +88,8 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
     #[DataProvider('writers')]
     public function test_real_writer_and_http_deletion_serialize_without_losing_history(string $operation, bool $writerFirst, string $http): void
     {
-        $f = $this->writerFixture($operation === 'team' ? 'doubles' : 'singles');
+        $f = $this->writerFixture($operation === 'team' ? 'doubles' : 'singles',
+            withMatch: ! in_array($operation, ['ensure', 'register', 'team'], true));
         $payload = $this->writerPayload($f, $operation);
         $payload += ['category' => $f['category']->id];
         if ($operation === 'reset') {
@@ -164,8 +165,8 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
         $secondResult = $this->outcome($second, $secondDir);
         [$writer, $delete] = $writerFirst ? [$firstResult, $secondResult] : [$secondResult, $firstResult];
         $cupHistory = in_array($operation, ['cup', 'cup-regenerate', 'cup-finals'], true);
-        $protectedInitially = in_array($operation, ['reset', 'confirm'], true) || str_starts_with($operation, 'officialize') || $cupHistory;
-        $protectedAfterWriter = in_array($operation, ['report', 'admin', 'reset', 'withdraw', 'confirm'], true) || str_starts_with($operation, 'officialize') || $cupHistory;
+        $protectedInitially = in_array($operation, ['reset', 'confirm', 'league-regenerate'], true) || str_starts_with($operation, 'officialize') || $cupHistory;
+        $protectedAfterWriter = in_array($operation, ['report', 'admin', 'reset', 'withdraw', 'confirm', 'league', 'league-regenerate'], true) || str_starts_with($operation, 'officialize') || $cupHistory;
         $deferred = $operation === 'request' && $writerFirst || $operation === 'confirm' && ! $writerFirst;
         $deleted = ! $protectedInitially && (! $writerFirst || ! $protectedAfterWriter && ! $deferred);
         $this->assertSame($deleted ? 0 : 1, (int) $monitor->query('SELECT COUNT(*) FROM categories WHERE id='.(int) $category->id)->fetchColumn(), json_encode(['writer' => $writer, 'delete' => $delete], JSON_THROW_ON_ERROR));
@@ -514,6 +515,7 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
             'report' => 'match_result_reports', 'admin', 'reset' => 'game_match_result_revisions',
             'withdraw' => 'category_entry_withdrawals', 'request', 'confirm' => 'match_reschedule_requests',
             'officialize', 'officialize-cup' => 'category_official_results', 'cup', 'cup-regenerate', 'cup-finals' => 'rounds',
+            'league', 'league-regenerate' => 'league_generation_manifests',
         };
         $this->assertGreaterThan(0, (int) $observer->query("SELECT COUNT(*) FROM `{$table}`")->fetchColumn());
         if ($operation === 'reset') {

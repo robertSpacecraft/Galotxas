@@ -229,6 +229,17 @@ Los listados filtran primero la entidad raíz y restringen el eager loading de c
 
 `is_public` no forma parte de ningún contrato público. Los modelos ocultan el flag de su serialización Eloquent y no lo admiten mediante asignación masiva. Tanto Blade como la API administrativa lo asignan de forma explícita después de validar la misma jerarquía. No se añade un índice simple sobre el booleano, de baja cardinalidad: cualquier optimización de las consultas jerárquicas queda condicionada a medición real.
 
+## Procedencia operacional de Liga
+
+La escritura de genesis comparte la transacción de alta de categoría.
+D07 usa la raíz de campeonato y el alcance E6 existente para reemplazar el
+calendario y confirmar el lote completo de manifests. Los cambios de cohorte
+que requieren un calendario nuevo entran por esa misma raíz. La retirada
+confirma la observación con el estado, la evidencia y las revisiones bajo
+mutex de categoría. El loader entrega una fuente al consumidor dentro de la
+unidad física protegida y el clasificador sigue siendo puro.
+[Contrato de procedencia](36-league-provenance-and-official-evidence.md#b2c3c4--implementación-local).
+
 ## API administrativa de competición
 
 Los CRUD API de temporadas, campeonatos y categorías se mantienen separados de las consultas públicas aunque compartan modelos y reglas de integridad. Sus rutas planas bajo `/api/v1/admin` requieren Sanctum, usuario activo y rol administrador; no aplican `effectivelyPublic()`, por lo que permiten gestionar registros privados.

@@ -51,7 +51,9 @@ trait CreatesWithdrawalWriterFixtures
 
     private function withdrawalPayload(array $f, array $legacy = []): array
     {
-        $p = app(CategoryEntryWithdrawalService::class)->preview($f['category']->id, $f['entries'][0]->id, legacyAnnulledIds: $legacy);
+        $service = app(CategoryEntryWithdrawalService::class);
+        $service->establishLegacyBoundary($f['category']->id, $f['admin']);
+        $p = $service->preview($f['category']->id, $f['entries'][0]->id, legacyAnnulledIds: $legacy);
 
         return [
             'categoryId' => $f['category']->id, 'entryId' => $f['entries'][0]->id,
@@ -70,7 +72,7 @@ trait CreatesWithdrawalWriterFixtures
     private function writerPayload(array $f, string $operation): array
     {
         return [
-            'operation' => $operation, 'match' => $f['match']->id,
+            'operation' => $operation, 'match' => $f['match']?->id,
             'user' => match ($operation) {
                 'report', 'request' => $f['players'][0]->user_id,
                 'confirm' => $f['players'][1]->user_id,

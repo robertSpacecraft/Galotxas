@@ -187,7 +187,7 @@ class ResultRevisionStage2Test extends TestCase
         ]);
         $f['entries'][0]->update(['status' => 'withdrawn']);
         $f['match']->update(['status' => 'cancelled']);
-        $this->withdraw($payload);
+        $this->withdraw($payload + ['confirmationVersion' => 2]);
         $this->assertDatabaseCount('game_match_result_revisions', 0);
         $this->assertDatabaseCount('category_entry_withdrawals', 1);
         $this->assertDatabaseHas('category_entry_withdrawals', ['id' => $old->id, 'confirmed_digest' => $payload['expectedDigest']]);

@@ -15,6 +15,7 @@ use App\Models\GameMatch;
 use App\Models\Round;
 use App\Services\GenerateCupService;
 use App\Services\GenerateLeagueScheduleService;
+use App\Services\LeagueCompetition\LeagueProvenance;
 use App\Services\LeagueWeekendAllocator;
 use App\Services\MatchResultService;
 use App\Services\OfficialResultProtectedDeletionService;
@@ -59,9 +60,12 @@ class LeagueProtectedMutationTest extends TestCase
         $this->assertSame(array_fill(0, 6, 1), $this->affectedRows($pdo, 'insert into `rounds`'));
         $this->assertSame(array_fill(0, 12, 1), $this->affectedRows($pdo, 'insert into `game_matches`'));
         $after = $this->snapshot();
-        foreach (array_diff(self::TABLES, ['rounds', 'game_matches']) as $table) {
+        foreach (array_diff(self::TABLES, ['rounds', 'game_matches', 'league_category_geneses', 'league_generation_manifests']) as $table) {
             $this->assertSame($before[$table], $after[$table], $table);
         }
+        $this->assertSame([1, 1], $this->affectedRows($pdo, 'insert into `league_category_geneses`'));
+        $this->assertSame([1, 1], $this->affectedRows($pdo, 'insert into `league_generation_manifests`'));
+        $this->assertCount(1, array_unique(array_column($after['league_generation_manifests'], 'generation_run_id')));
         foreach ([$f['category'], $second] as $category) {
             $rounds = DB::table('rounds')->where('category_id', $category->id)->orderBy('id')->get();
             $this->assertSame([[1, 'league', 'league', 'matchday'], [2, 'league', 'league', 'matchday'], [3, 'league', 'league', 'matchday']],
@@ -98,9 +102,11 @@ class LeagueProtectedMutationTest extends TestCase
         $this->assertSame(6, Round::count());
         $this->assertSame(12, GameMatch::count());
         $after = $this->snapshot();
-        foreach (array_diff(self::TABLES, ['rounds', 'game_matches']) as $table) {
+        foreach (array_diff(self::TABLES, ['rounds', 'game_matches', 'league_generation_manifests']) as $table) {
             $this->assertSame($before[$table], $after[$table], $table);
         }
+        $this->assertSame($before['league_generation_manifests'], array_slice($after['league_generation_manifests'], 0, 2));
+        $this->assertSame([2, 2], array_column(array_slice($after['league_generation_manifests'], 2), 'generation_sequence'));
         $plan = fn (array $rows) => array_map(fn ($m) => [$m['home_entry_id'], $m['away_entry_id'], $m['venue_id'], $m['scheduled_date'], $m['status']], $rows);
         $this->assertSame($plan($before['game_matches']), $plan($after['game_matches']), 'Deterministic replacement plan');
         $this->assertModelExists($second);
@@ -182,7 +188,6 @@ class LeagueProtectedMutationTest extends TestCase
         // Protected history (revision) AND league provenance coexist with the sports reason.
         $this->writeResult($f, $match, 'validated');
         $this->writeResult($f, $match->fresh(), 'scheduled');
-        $this->manifest($this->genesis($second));
         match ($kind) {
             'report' => DB::table('match_result_reports')->insert([
                 'game_match_id' => $match->id, 'player_id' => $match->homeEntry->player_id,
@@ -202,14 +207,15 @@ class LeagueProtectedMutationTest extends TestCase
         $this->assertSame($before, $this->snapshot());
     }
 
-    public function test_protected_history_precedes_the_dp1_provenance_gate(): void
+    public function test_protected_history_precedes_an_invalid_manifest(): void
     {
         [$f, $second] = $this->twoCategories();
         $this->generate($f);
         $match = $this->leagueMatches($f['category'])->first();
         $this->writeResult($f, $match, 'validated');
         $this->writeResult($f, $match->fresh(), 'scheduled');
-        $this->genesis($second);
+        DB::table('league_generation_manifests')->where('category_id', $second->id)
+            ->update(['manifest_digest' => str_repeat('c', 64)]);
         $this->assertProtected($f, 'protected_calendar');
     }
 
@@ -224,20 +230,23 @@ class LeagueProtectedMutationTest extends TestCase
     }
 
     #[DataProvider('provenanceCases')]
-    public function test_dp1_any_genesis_in_one_category_blocks_the_whole_championship(bool $regenerate, bool $manifest): void
+    public function test_invalid_provenance_in_one_category_blocks_the_whole_championship(bool $regenerate, bool $manifest): void
     {
         [$f, $second] = $this->twoCategories();
         if ($regenerate) {
             $this->generate($f);
-        }
-        $genesis = $this->genesis($second);
-        if ($manifest) {
-            $this->manifest($genesis);
+            $table = $manifest ? 'league_generation_manifests' : 'league_category_geneses';
+            DB::table($table)->where('category_id', $second->id)->update(['writer_version' => 'unknown-writer']);
+        } else {
+            $genesis = $this->genesis($second);
+            if ($manifest) {
+                $this->manifest($genesis);
+            }
         }
         $this->assertProtected($f, 'league_provenance');
     }
 
-    public function test_dp1_rejects_genesis_with_a_pre_generation_withdrawal_observation_and_no_manifest(): void
+    public function test_rejects_unverifiable_genesis_and_observation_without_manifest(): void
     {
         [$f, $category] = $this->twoCategories();
         $genesis = $this->genesis($category);
@@ -252,12 +261,28 @@ class LeagueProtectedMutationTest extends TestCase
         $this->assertProtected($f, 'league_provenance');
     }
 
-    public function test_dp1_is_not_a_permanent_veto_on_deleting_a_category_with_isolated_genesis(): void
+    public function test_a_foreign_withdrawal_observation_naming_an_affected_category_blocks_without_dml(): void
+    {
+        [$f, $category] = $this->twoCategories();
+        $other = $this->writerFixture(withMatch: false);
+        $genesis = DB::transaction(fn () => app(LeagueProvenance::class)->establish(
+            $category->id, $category->championship_id, 'singles', 'empty_instrumented', $f['admin'],
+        ));
+        $entry = $other['entries'][0];
+        $entry->update(['status' => 'withdrawn']);
+        $withdrawal = DB::table('category_entry_withdrawals')->insertGetId([
+            'category_entry_id' => $entry->id, 'actor_user_id' => $other['admin']->id, 'confirmed_digest' => str_repeat('a', 64),
+            'reason' => 'Retirada ajena sintética', 'withdrawn_at' => '2026-01-03 12:00:00',
+        ]);
+        $this->observation($genesis, attributes: ['withdrawal_id' => $withdrawal]);
+
+        $this->assertProtected($f, 'league_provenance');
+    }
+
+    public function test_isolated_genesis_preserves_the_approved_operation_to_delete_its_category(): void
     {
         [$f, $second] = $this->twoCategories();
         $this->genesis($second);
-        $this->assertProtected($f, 'league_provenance');
-        // The gate contains D07 only; D01 keeps its approved permission.
         app(OfficialResultProtectedDeletionService::class)->deleteCategory($second);
         $this->assertModelMissing($second);
         $this->assertDatabaseCount('league_category_geneses', 0);
@@ -277,8 +302,8 @@ class LeagueProtectedMutationTest extends TestCase
             'rounds' => DB::table('rounds')->where('category_id', $other['category']->id),
             'game_matches' => DB::table('game_matches')->whereIn('round_id', Round::where('category_id', $other['category']->id)->select('id')),
             'revisions' => DB::table('game_match_result_revisions'),
-            'geneses' => DB::table('league_category_geneses'),
-            'manifests' => DB::table('league_generation_manifests'),
+            'geneses' => DB::table('league_category_geneses')->where('category_id', $other['category']->id),
+            'manifests' => DB::table('league_generation_manifests')->where('category_id', $other['category']->id),
         ]);
         $before = $foreign();
         $this->generate($f);

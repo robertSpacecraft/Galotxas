@@ -223,7 +223,9 @@ class LeagueOfficializationWithdrawalInterleavingTest extends TestCase
                 'category_id' => $fixture['category']->id, 'player_id' => $entry->player_id, 'status' => 'approved',
             ]);
         }
-        $preview = app(CategoryEntryWithdrawalService::class)->preview($fixture['category']->id, $fixture['entries']->first()->id);
+        $service = app(CategoryEntryWithdrawalService::class);
+        $service->establishLegacyBoundary($fixture['category']->id, User::factory()->admin()->create());
+        $preview = $service->preview($fixture['category']->id, $fixture['entries']->first()->id);
         $this->assertTrue($preview['eligible']);
 
         return [

@@ -7,6 +7,7 @@ use App\Models\CategoryEntry;
 use App\Models\CategoryOfficialResult;
 use App\Models\Championship;
 use App\Models\GameMatch;
+use App\Models\Player;
 use App\Models\Round;
 use App\Models\Team;
 use App\Models\User;
@@ -398,6 +399,8 @@ class GenerateLeagueScheduleServiceTest extends TestCase
         for ($i = 0; $i < $count; $i++) {
             if ($champ->type->value === 'doubles') {
                 $team = Team::factory()->create(['category_id' => $category->id]);
+                $team->players()->attach(Player::factory()->create()->id, ['role_in_team' => 'front']);
+                $team->players()->attach(Player::factory()->create()->id, ['role_in_team' => 'back']);
                 CategoryEntry::factory()->create(['category_id' => $category->id, 'entry_type' => 'team', 'player_id' => null, 'team_id' => $team->id, 'status' => 'approved']);
             } else {
                 CategoryEntry::factory()->playerEntry()->create(['category_id' => $category->id, 'status' => 'approved']);

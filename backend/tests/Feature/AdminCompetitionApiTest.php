@@ -352,6 +352,9 @@ class AdminCompetitionApiTest extends TestCase
 
         $this->assertSame($this->categoryKeys(), array_keys($response->json('data')));
         $category = Category::query()->findOrFail($response->json('data.id'));
+        $this->assertDatabaseHas('league_category_geneses', [
+            'category_id' => $category->id, 'boundary_kind' => 'empty_instrumented', 'boundary_origin' => 'category_creation',
+        ]);
         $this->assertNotSame(999999, $category->id);
         $this->assertNull($category->image_path);
         $this->assertDatabaseHas('categories', [
@@ -598,6 +601,7 @@ class AdminCompetitionApiTest extends TestCase
     {
         return [
             'id',
+            'archived_at',
             'championship_id',
             'name',
             'slug',

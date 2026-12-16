@@ -5520,3 +5520,16 @@ primera generación de una categoría con genesis. Ningún writer actual crea
 genesis ni manifests, por lo que la restricción sólo afecta a fixtures
 sintéticos hasta B2.c3–c6. La política futura de Copa con retiradas y las
 decisiones E1–E5 no cambian.
+
+## Relevo local de DP-1 en B2.c3
+
+Los casos DP-1 y A-M1 anteriores acreditan la contención temporal de D07.
+El sucesor instrumentado comprueba genesis y la cadena acreditada, preserva
+la evidencia de generaciones anteriores y verifica el lote nuevo con su
+calendario antes de confirmar. La prueba A-M1 histórica conserva su alcance.
+Un caso nuevo distingue la evidencia previa acreditada compatible con la
+primera generación de una observación no verificable. DP-2, los vetos y el
+alcance de borrado directo y ancestral siguen en sus recorridos propios.
+El lector E6 continúa protegiendo manifests, observaciones, revisiones y
+versiones oficiales. E6 conserva pendiente la aceptación integrada.
+[Contrato operativo](36-league-provenance-and-official-evidence.md#b2c3c4--implementación-local).

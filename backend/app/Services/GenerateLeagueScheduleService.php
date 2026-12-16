@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use App\Enums\ChampionshipType;
 use App\Enums\OfficialResultMutationImpact;
+use App\Exceptions\CategoryArchivedException;
+use App\Exceptions\CategoryEntryIntegrityException;
 use App\Exceptions\CompetitionScopeIntegrityException;
 use App\Exceptions\CompetitionTransactionFailureException;
 use App\Exceptions\ScheduleGenerationException;
@@ -12,6 +15,7 @@ use App\Models\CategoryOfficialResult;
 use App\Models\Championship;
 use App\Models\GameMatch;
 use App\Models\Round;
+use App\Models\User;
 use App\Services\CompetitionHistory\CompetitionDestructionScope;
 use App\Services\CompetitionHistory\CompetitionDestructiveTransaction;
 use App\Services\CompetitionHistory\CompetitionTransactionContext;
@@ -19,10 +23,14 @@ use App\Services\CompetitionHistory\CompetitiveHistoryEvidenceReader;
 use App\Services\CompetitionHistory\CompetitiveHistoryOutcome;
 use App\Services\CompetitionHistory\CompetitiveHistoryProtection;
 use App\Services\CompetitionHistory\ScheduleGenerationPrerequisites;
+use App\Services\LeagueCompetition\LeagueProvenance;
+use App\Services\LeagueCompetition\LeagueSnapshotProjection;
+use App\Services\LeagueCompetition\LeagueWithdrawalObservation;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Throwable;
 
 /** D07: one exclusive E6 root per Championship; see doc39 §§29, 33. */
@@ -47,14 +55,62 @@ class GenerateLeagueScheduleService
         private readonly ScheduleGenerationPrerequisites $prerequisites,
         private readonly CompetitiveHistoryEvidenceReader $history,
         private readonly CompetitiveHistoryProtection $protection,
+        private readonly LeagueProvenance $provenance,
+        private readonly LeagueWithdrawalObservation $observations,
+        private readonly CategoryEntryService $entries,
+        private readonly MatchParticipantTransaction $participantTransaction,
     ) {}
 
-    public function generate(Championship $championship): void
+    public function generate(Championship $championship, ?User $actor = null): void
+    {
+        $this->runGeneration($championship->id, $actor);
+    }
+
+    /**
+     * A composition change with League fixtures consumes the same E6 root and
+     * replacement implementation as D07. An ambient caller can only perform a
+     * participant edit that does not require replacing any calendar.
+     */
+    public function changeComposition(Category $category, callable $change, ?User $actor = null, bool $registration = false, array $newPlayerIds = []): mixed
+    {
+        $ambient = DB::transactionLevel() > 0;
+        // The unlocked hint only chooses a route. The category mutex always
+        // decides whether its ordinary writer can run without replacement.
+        if ($ambient || ($registration && $category->championship()->value('type') === ChampionshipType::DOUBLES)
+            || ! $category->rounds()->where('type', 'league')->exists()) {
+            $requiresRoot = new CategoryEntryIntegrityException('Cambiar la composición de una liga requiere regenerar el campeonato en una transacción propia.');
+            try {
+                return $this->participantTransaction->run(function () use ($category, $change, $registration, $requiresRoot) {
+                    $lock = $this->entries->lockForParticipantMutation($category);
+                    $this->entries->assertBeforeFirstValidation($lock->category->id);
+                    if ((! $registration || $this->entries->modality($lock) === ChampionshipType::SINGLES)
+                        && $lock->category->rounds()->where('type', 'league')->exists()) {
+                        throw $requiresRoot;
+                    }
+
+                    return $change($lock);
+                });
+            } catch (CategoryEntryIntegrityException $error) {
+                if ($ambient || $error !== $requiresRoot) {
+                    throw $error;
+                }
+                // The first unit rolled back without writes. Start once from
+                // the Championship prefix and recheck all guards under it.
+            }
+        }
+
+        try {
+            return $this->runGeneration($category->championship_id, $actor, $category->id, $change, $registration, $newPlayerIds);
+        } catch (ScheduleGenerationException|ScheduleMutationConflictException $failure) {
+            throw new CategoryEntryIntegrityException($failure->getMessage());
+        }
+    }
+
+    private function runGeneration(int $championshipId, ?User $actor, ?int $target = null, ?callable $change = null, bool $registration = false, array $newPlayerIds = []): mixed
     {
         $this->confirmedRootAbsence = null;
         $this->absenceRoots = [];
         try {
-            $championshipId = (int) $championship->getKey();
             $scope = CompetitionDestructionScope::league($championshipId);
             $this->prerequisites->assertSupported();
         } catch (Throwable $failure) {
@@ -62,10 +118,12 @@ class GenerateLeagueScheduleService
         }
         $lookupFailure = null;
         try {
-            $this->transaction->run(function (CompetitionTransactionContext $tx) use ($championshipId, $scope, &$lookupFailure): void {
-                $this->occupancy->withConflictTranslation(function () use ($tx, $championshipId, $scope, &$lookupFailure): void {
-                    $this->replace($tx, $championshipId, $scope, $lookupFailure);
-                });
+            return $this->transaction->run(function (CompetitionTransactionContext $tx) use ($championshipId, $scope, &$lookupFailure, $actor, $target, $change, $registration, $newPlayerIds) {
+                return $this->occupancy->withConflictTranslation(
+                    function () use ($tx, $championshipId, $scope, &$lookupFailure, $actor, $target, $change, $registration, $newPlayerIds) {
+                        return $this->replace($tx, $championshipId, $scope, $lookupFailure, $actor, $target, $change, $registration, $newPlayerIds);
+                    }
+                );
             }, reportPreflightFailure: true);
         } catch (Throwable $failure) {
             // E6 only returns this SAME ordinary exception after confirmed clean
@@ -91,7 +149,7 @@ class GenerateLeagueScheduleService
             && isset($requiredRoots[Championship::class]) && $failure->getIds() === [$requiredRoots[Championship::class]];
     }
 
-    private function replace(CompetitionTransactionContext $tx, int $championshipId, CompetitionDestructionScope $scope, ?ModelNotFoundException &$lookupFailure): void
+    private function replace(CompetitionTransactionContext $tx, int $championshipId, CompetitionDestructionScope $scope, ?ModelNotFoundException &$lookupFailure, ?User $actor, ?int $target, ?callable $change, bool $registration, array $newPlayerIds): mixed
     {
         // No reader hint may precede this ancestral prefix.
         try {
@@ -111,16 +169,33 @@ class GenerateLeagueScheduleService
         $categories = Category::query()
             ->where('championship_id', $championshipId)
             ->orderBy('id')->lockForUpdate()->get();
-        if ($categories->isEmpty()) {
+        if ($categories->isEmpty() && $target === null) {
             throw new ScheduleGenerationException('El campeonato no tiene categorías para generar la liga.');
         }
         CategoryArchiveProjection::assertCurrent($tx->connection, $categories);
+        if ($target !== null) {
+            $selected = $categories->find($target) ?? throw (new ModelNotFoundException)->setModel(Category::class, [$target]);
+            CategoryArchivedException::assertActive($selected);
+            if (($registration && $championship->type === ChampionshipType::DOUBLES)
+                || ! $selected->rounds()->where('type', 'league')->exists()) {
+                $lock = $this->entries->lockForParticipantMutation($selected);
+                $this->entries->assertBeforeFirstValidation($target);
+
+                return $change($lock);
+            }
+        }
         $categories = $categories->whereNull('archived_at')->values();
         if ($categories->isEmpty()) {
             throw new ScheduleGenerationException('El campeonato no tiene categorías sin archivar para generar la liga.');
         }
         $ids = $categories->modelKeys();
-        $this->mutationGuard->lockAndGuardCategories($ids, OfficialResultMutationImpact::LEAGUE_STRUCTURE);
+        $officialLocks = $this->locks->lockCategoriesAndCurrentOfficialResults($ids);
+        foreach ($officialLocks as $locked) {
+            if ($locked->category->id === $target) {
+                $this->mutationGuard->assertAllowed($locked, OfficialResultMutationImpact::PARTICIPANTS);
+            }
+            $this->mutationGuard->assertAllowed($locked, OfficialResultMutationImpact::LEAGUE_STRUCTURE);
+        }
         if (CategoryOfficialResult::query()->whereIn('category_id', $ids)
             ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) {
             throw new ScheduleGenerationException('No se puede regenerar la liga: existe historial de resultados oficiales.');
@@ -129,22 +204,11 @@ class GenerateLeagueScheduleService
         $participants = $this->locks->lockEntriesAndTeams($ids);
         $this->withdrawals->assertMatchesReplaceable($structure['matches']->modelKeys());
         $this->assertReplaceable($structure);
-        $pairings = [];
-        $maxRounds = 0;
-        foreach ($categories as $category) {
-            $entries = $participants['entries']->where('category_id', $category->id)
-                ->where('status', 'approved')->sortBy('id')->values();
-            $this->withdrawals->assertEntriesWritable($entries->modelKeys());
-            if ($entries->count() < 2 || $entries->count() > 10) {
-                throw new ScheduleGenerationException("La categoría {$category->id} debe tener entre 2 y 10 participantes aprobados para generar la liga.");
-            }
-            if ($category->age_group === null) {
-                throw new ScheduleGenerationException("Clasifica el grupo de edad de la categoría {$category->id} antes de generar la liga.");
-            }
-            $pairings[$category->id] = $this->buildRoundRobinPairings($entries);
-            $maxRounds = max($maxRounds, count($pairings[$category->id]));
+        if ($target === null) {
+            [$pairings, $maxRounds, $weekends] = $this->planInputs($championship, $categories, $participants['entries']);
+        } else {
+            $this->entries->assertBeforeFirstValidation($target);
         }
-        $weekends = $this->window->weekends($championship, $maxRounds)['league'];
 
         // Existing sports precedence is complete and nothing has been written.
         // Evidence is read once, in this root, after the competition locks.
@@ -153,18 +217,9 @@ class GenerateLeagueScheduleService
         $rounds = $structure['rounds']->where('type', 'league')->values();
         $matches = $structure['matches']->whereIn('round_id', $rounds->modelKeys())->values();
 
-        // One ordered batch includes old origin venues, even legacy/extra
-        // courts, and all candidate destinations. No competition lock follows.
-        $venues = $this->occupancy->lockAllVenues()
-            ->filter(fn ($venue) => in_array($venue->court_number, range(1, 6), true))
-            ->sortBy('court_number')->values();
-        foreach ($categories as $category) {
-            $normal = $this->courts->normalCourts($category, $championship->type);
-            if ($this->courts->isFirstMale($category) && $venues->whereIn('court_number', $normal)->isEmpty()) {
-                throw new ScheduleGenerationException("Faltan pistas requeridas para la categoría {$category->id}: ".implode(', ', $normal).'. Configura sus números de pista.');
-            }
+        if ($target === null) {
+            $venues = $this->planVenues($championship, $categories);
         }
-
         if ($evaluation->outcome === CompetitiveHistoryOutcome::DENY_PROTECTED) {
             throw ScheduleMutationConflictException::protectedCalendar();
         }
@@ -172,14 +227,44 @@ class GenerateLeagueScheduleService
         if ($evaluation->outcome !== CompetitiveHistoryOutcome::ALLOW_CORE) {
             throw new CompetitionScopeIntegrityException('unexpected_schedule_defer');
         }
-        // DP-1 (temporary, D07 only): any league genesis in the affected
-        // categories blocks, including a first generation. Unreadable is technical.
-        $geneses = $evidence->preparatory['geneses'] ?? null;
-        if (! is_int($geneses) || $geneses < 0) {
-            throw new CompetitionScopeIntegrityException('league_provenance_unreadable');
-        }
-        if ($geneses > 0) {
-            throw ScheduleMutationConflictException::leagueProvenance();
+        $provenance = [];
+        foreach ($categories as $category) {
+            $categoryId = $category->id;
+            $roundIds = $rounds->where('category_id', $categoryId)->pluck('id')->sort()->values()->all();
+            try {
+                $record = $this->provenance->read($categoryId);
+                $current = $record['manifests'][array_key_last($record['manifests'])] ?? null;
+                $withdrawals = LeagueSnapshotProjection::rows(DB::table('category_entry_withdrawals')->whereIntegerInRaw('category_entry_id',
+                    $participants['entries']->where('category_id', $categoryId)->pluck('id')->all()), LeagueSnapshotProjection::shape('withdrawals'), false);
+                $observedIds = DB::table('category_entry_withdrawal_observations')->where('category_id', $categoryId)
+                    ->orderBy('id')->pluck('withdrawal_id')->all();
+                if (array_diff($observedIds, array_column($withdrawals, 'id')) !== []) {
+                    throw new CompetitionScopeIntegrityException('foreign_withdrawal_observation');
+                }
+                foreach ($withdrawals as $withdrawal) {
+                    $causes = LeagueSnapshotProjection::rows(DB::table('category_entry_withdrawal_matches')->where('withdrawal_id', $withdrawal['id']),
+                        LeagueSnapshotProjection::shape('withdrawalMatches'), false);
+                    $observation = $this->observations->read($categoryId, $withdrawal, $this->observations->causes($causes), $record, false);
+                    if ($observation !== null && $observation['generation_context'] === 'manifested_generation') {
+                        throw ScheduleMutationConflictException::protectedCalendar();
+                    }
+                }
+                foreach ($record['manifests'] as $manifest) {
+                    $this->provenance->assertRun($manifest);
+                }
+                if ($current !== null) {
+                    $this->provenance->assertCurrentStructure($categoryId, $current, $championship->type->value, $roundIds);
+                }
+                $genesis = $record['genesis'];
+                if (($genesis !== null && $genesis['data']['championship_id'] !== $championshipId)
+                    || ($current === null && $genesis !== null && $genesis['boundary_kind'] === 'empty_instrumented' && $roundIds !== [])) {
+                    throw new CompetitionScopeIntegrityException('generation_boundary');
+                }
+            } catch (CompetitionScopeIntegrityException) {
+                throw ScheduleMutationConflictException::leagueProvenance();
+            }
+
+            $provenance[$categoryId] = [$genesis, $current, $roundIds];
         }
 
         $tx->assertEvidence($evidence, $scope);
@@ -201,10 +286,36 @@ class GenerateLeagueScheduleService
             }
         }
         $this->assertCurrentSet($ids, $rounds->modelKeys(), $matches->modelKeys());
+        foreach ($provenance as $categoryId => [$genesis, $current, $roundIds]) {
+            if ($genesis === null) {
+                $genesis = $this->provenance->establish($categoryId, $championshipId, $championship->type->value, 'legacy_boundary', $actor, [
+                    'scope' => 'league_generation', 'round_ids' => $roundIds,
+                    'fixture_ids' => $matches->whereIn('round_id', $roundIds)->pluck('id')->sort()->values()->all(),
+                ]);
+                $genesis['data'] = $this->provenance->decode($genesis, 'genesis');
+            }
+            $provenance[$categoryId] = [$genesis, $current];
+        }
 
         // Only now: delete the authorized, history-free league set. A planning
         // or persistence failure restores it in full through the same root.
+        if ($target !== null) {
+            DB::table('players')->whereIntegerInRaw('id', $newPlayerIds)->orderBy('id')->lockForUpdate()->get(['id']);
+            $lockedVenues = $this->occupancy->lockAllVenues();
+        }
         $this->deleteLeague($tx, $ids, $rounds, $matches);
+
+        $result = null;
+        if ($target !== null) {
+            $lock = $this->entries->lockForParticipantMutation($selected);
+            $result = $change($lock);
+            if (is_string($result)) {
+                throw new CategoryEntryIntegrityException($result);
+            }
+            $participants = $this->locks->lockEntriesAndTeams($ids);
+            [$pairings, $maxRounds, $weekends] = $this->planInputs($championship, $categories, $participants['entries']);
+            $venues = $this->planVenues($championship, $categories, $lockedVenues);
+        }
 
         $plan = [];
         for ($week = 0; $week < $maxRounds; $week++) {
@@ -248,6 +359,65 @@ class GenerateLeagueScheduleService
             }
         }
         $this->assertCurrentSet($ids, $insertedRounds, $insertedMatches);
+
+        $run = (string) Str::uuid();
+        foreach ($ids as $id) {
+            [$genesis, $previous] = $provenance[$id];
+            $newRounds = DB::table('rounds')->where('category_id', $id)->whereIntegerInRaw('id', $insertedRounds)
+                ->orderBy('id')->pluck('id')->all();
+            $newEntries = $participants['entries']->where('category_id', $id)->where('status', 'approved')->pluck('id')->sort()->values()->all();
+            $structure = $this->provenance->structure($id, $championship->type->value, $newEntries, $newRounds);
+            $this->provenance->append($genesis, $previous, $run, $ids, $structure, $actor);
+        }
+        foreach ($ids as $id) {
+            $chain = $this->provenance->read($id)['manifests'];
+            $current = $chain[array_key_last($chain)];
+            if ($current['generation_run_id'] !== $run) {
+                throw new CompetitionScopeIntegrityException('generation_run_not_persisted');
+            }
+            $this->provenance->assertRun($current);
+        }
+
+        return $result;
+    }
+
+    private function planInputs(Championship $championship, Collection $categories, Collection $participants): array
+    {
+        $pairings = [];
+        $maxRounds = 0;
+        foreach ($categories as $category) {
+            $entries = $participants->where('category_id', $category->id)
+                ->where('status', 'approved')->sortBy('id')->values();
+            $this->withdrawals->assertEntriesWritable($entries->modelKeys());
+            if ($entries->count() < 2 || $entries->count() > 10) {
+                throw new ScheduleGenerationException("La categoría {$category->id} debe tener entre 2 y 10 participantes aprobados para generar la liga.");
+            }
+            if ($category->age_group === null) {
+                throw new ScheduleGenerationException("Clasifica el grupo de edad de la categoría {$category->id} antes de generar la liga.");
+            }
+            $pairings[$category->id] = $this->buildRoundRobinPairings($entries);
+            $maxRounds = max($maxRounds, count($pairings[$category->id]));
+        }
+        $weekends = $this->window->weekends($championship, $maxRounds)['league'];
+
+        return [$pairings, $maxRounds, $weekends];
+    }
+
+    private function planVenues(Championship $championship, Collection $categories, ?Collection $locked = null): Collection
+    {
+        // One ordered batch includes old origin venues, even legacy/extra
+        // courts, and all candidate destinations. No competition lock follows.
+        $venues = ($locked ?? $this->occupancy->lockAllVenues())
+            ->filter(fn ($venue) => in_array($venue->court_number, range(1, 6), true))
+            ->sortBy('court_number')->values();
+        foreach ($categories as $category) {
+            $normal = $this->courts->normalCourts($category, $championship->type);
+            if ($this->courts->isFirstMale($category) && $venues->whereIn('court_number', $normal)->isEmpty()) {
+                throw new ScheduleGenerationException("Faltan pistas requeridas para la categoría {$category->id}: ".implode(', ', $normal).'. Configura sus números de pista.');
+            }
+        }
+
+        return $venues;
     }
 
     private function assertReplaceable(array $structure): void

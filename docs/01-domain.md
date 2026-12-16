@@ -596,6 +596,21 @@ B1 no cambia snapshots oficiales, esquema ni generación o
 elegibilidad de Copa; el bloqueo de generación con retiradas de G0.2c continúa.
 No activa ningún flujo de retirada ni define resultados por incomparecencia.
 
+### Procedencia de Liga y cambios de cohorte (G0.3-B2.c3+c4)
+
+El alta operacional de una categoría registra su genesis en la misma
+transacción. Las generaciones guardan por valor la cohorte, las rondas y los
+cruces acreditados. El calendario de una categoría previa puede adquirir
+procedencia desde una nueva generación instrumentada. La historia anterior
+sigue limitada a la evidencia conservada.
+
+El primer resultado validado fija la composición, también si se resetea
+después. Antes de esa frontera, un cambio de cohorte con Liga reemplazable
+regenera el campeonato en la misma transacción. Después se conserva la vía de
+retirada, con observación causal ligada al calendario que pueda acreditarse.
+Las categorías archivadas quedan fuera de la generación y se preservan como
+historia. [Contrato operativo](36-league-provenance-and-official-evidence.md#b2c3c4--implementación-local).
+
 ### Cierre de la vía insegura de oficialización v1 (G0.3-B2.a)
 
 La readiness compartida de Liga añade el código estable

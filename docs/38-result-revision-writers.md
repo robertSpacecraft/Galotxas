@@ -600,3 +600,14 @@ partidos. La retirada conserva su causalidad propia. La validación sigue
 aceptando los formatos de revisiones anteriores y sus bytes se conservan.
 La confirmación escribe estado, evento, evidencia y revisiones en una sola
 raíz. [Contrato DM-2](40-category-administrative-archive.md).
+
+## Procedencia operacional B2.c3
+
+El writer contrasta la generación vigente y su digest con el fixture,
+incluidas la ronda y las identidades de los dos lados. Una revisión nueva con
+pertenencia acreditada guarda `manifested_generation` y la pareja de
+referencias ID/digest. La lectura de la cadena verifica esa pertenencia para
+cada revisión enlazada. La cobertura, los bytes y los enlaces de revisiones
+históricas se conservan. Las revisiones de archivo DM-2 mantienen la causa
+`archive_event_id` y pueden acreditar el mismo manifest. Una reprogramación
+sólo de calendario sigue fuera del journal deportivo. [Contrato operativo](36-league-provenance-and-official-evidence.md#b2c3c4--implementación-local).

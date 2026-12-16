@@ -50,7 +50,7 @@ class LeagueProtectedMutationHttpTest extends TestCase
     {
         return [
             'protected history' => ['revision', ScheduleMutationConflictException::PROTECTED_CALENDAR],
-            'league provenance' => ['genesis', ScheduleMutationConflictException::LEAGUE_PROVENANCE],
+            'league provenance' => ['corrupt manifest', ScheduleMutationConflictException::LEAGUE_PROVENANCE],
             'existing sports message' => ['report', 'No se puede regenerar la liga: hay informes de resultado o solicitudes de reprogramación.'],
         ];
     }
@@ -68,8 +68,9 @@ class LeagueProtectedMutationHttpTest extends TestCase
                     $status === 'validated' ? 10 : null, $status === 'validated' ? 0 : null, $f['admin'],
                     AdministrativeMatchPrecondition::for($match->fresh()));
             }
-        } elseif ($kind === 'genesis') {
-            $this->genesis($f['category']);
+        } elseif ($kind === 'corrupt manifest') {
+            DB::table('league_generation_manifests')->where('category_id', $f['category']->id)
+                ->update(['manifest_digest' => str_repeat('c', 64)]);
         } else {
             DB::table('match_result_reports')->insert([
                 'game_match_id' => $match->id, 'player_id' => $match->homeEntry->player_id,

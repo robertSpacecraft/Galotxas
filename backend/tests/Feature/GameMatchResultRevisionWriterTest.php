@@ -65,14 +65,21 @@ class GameMatchResultRevisionWriterTest extends TestCase
         app(GameMatchResultRevisionWriter::class)->before($match);
     }
 
-    public function test_category_manifest_alone_never_proves_fixture_membership(): void
+    public function test_unverifiable_manifest_cannot_be_used_to_append_a_fixture_revision(): void
     {
         $match = $this->revisionMatch();
         $this->manifest($this->genesis($match->round->category));
         $writer = app(GameMatchResultRevisionWriter::class);
         $before = $writer->before($match);
-        $match->update(['status' => 'postponed']);
-        $writer->append($match, $before, 'admin_status_changed', User::factory()->admin()->create());
-        $this->assertDatabaseHas('game_match_result_revisions', ['game_match_id' => $match->id, 'generation_context' => 'legacy_unproven', 'manifest_id' => null]);
+        $this->expectException(ResultRevisionIntegrityException::class);
+        try {
+            DB::transaction(function () use ($match, $writer, $before): void {
+                $match->update(['status' => 'postponed']);
+                $writer->append($match, $before, 'admin_status_changed', User::factory()->admin()->create());
+            });
+        } finally {
+            $this->assertDatabaseMissing('game_match_result_revisions', ['game_match_id' => $match->id]);
+            $this->assertSame($before['status'], $match->fresh()->status->value);
+        }
     }
 }

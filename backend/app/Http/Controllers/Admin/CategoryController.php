@@ -25,6 +25,7 @@ use App\Services\OfficialResultProtectedDeletionService;
 use App\Services\Ranking\BuildCategoryRankingService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 class CategoryController extends Controller
@@ -35,7 +36,7 @@ class CategoryController extends Controller
     {
         $championship->loadMissing('season');
         $categories = $championship->categories()
-            ->addSelect(['has_archive_history' => \Illuminate\Support\Facades\DB::table('category_archive_events')
+            ->addSelect(['has_archive_history' => DB::table('category_archive_events')
                 ->select('id')->whereColumn('category_id', 'categories.id')->limit(1)])
             ->orderBy('level')->get();
 
@@ -64,7 +65,7 @@ class CategoryController extends Controller
     {
         $validated = $request->validated();
 
-        $mutations->create($championship, $validated, $request->file('image'));
+        $mutations->create($championship, $validated, $request->file('image'), $request->user());
 
         return redirect()
             ->route('admin.championships.categories', $championship)

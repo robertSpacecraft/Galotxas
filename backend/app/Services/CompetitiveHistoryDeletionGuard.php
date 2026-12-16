@@ -102,6 +102,15 @@ class CompetitiveHistoryDeletionGuard
         $this->assertEntriesCanBeDeleted($entryIds);
         $this->assertNoOfficialIdentityReferences('source_player_id', [$player->id]);
         $this->assertNoOfficialIdentityReferences('source_team_id', $teamIds->all());
+        // The global Player cascade cannot stand in for the category's
+        // authorized championship-wide replacement operation.
+        if (CategoryEntry::query()->whereKey($entryIds)->whereHas('category.rounds',
+            fn ($rounds) => $rounds->where('type', 'league'))->exists()) {
+            throw new CompetitiveHistoryDeletionBlockedException;
+        }
+        foreach ($this->playerCategoryIds($player->id) as $categoryId) {
+            app(CategoryEntryService::class)->assertBeforeFirstValidation($categoryId);
+        }
 
         // Authorship has its own cascading FK, even without current membership.
         foreach (['match_result_reports', 'match_reschedule_requests'] as $table) {

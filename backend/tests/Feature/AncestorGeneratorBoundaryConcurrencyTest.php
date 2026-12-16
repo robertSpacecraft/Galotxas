@@ -8,6 +8,7 @@ use App\Services\GenerateCupService;
 use App\Services\GenerateLeagueScheduleService;
 use App\Services\MatchResultService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\CreatesLeagueProvenanceFixtures;
 use Tests\Support\AdministrativeMatchPrecondition;
@@ -54,9 +55,12 @@ class AncestorGeneratorBoundaryConcurrencyTest extends AncestorRaceTestCase
                 'validated', 10, 0, $f['admin'], AdministrativeMatchPrecondition::for($match));
             $service->updateFromAdmin($match->fresh(), $category->id, CarbonImmutable::parse($match->scheduled_date), $match->venue_id,
                 'scheduled', null, null, $f['admin'], AdministrativeMatchPrecondition::for($match));
+        } elseif ($operation === 'league') {
+            // The permanent evidence still blocks deletion when its manifest
+            // can no longer be verified for generation.
+            DB::table('league_generation_manifests')->where('category_id', $category->id)
+                ->update(['manifest_digest' => str_repeat('c', 64)]);
         } else {
-            // No operational c3 writer exists. These are schema-valid permanent
-            // evidence fixtures, not a claimed production manifest lifecycle.
             $this->manifest($this->genesis($category));
         }
         $this->cover($h['root']);
@@ -69,7 +73,7 @@ class AncestorGeneratorBoundaryConcurrencyTest extends AncestorRaceTestCase
         $this->assertSame($before['league_generation_manifests'], $after['league_generation_manifests']);
         $this->assertSame($before['game_match_result_revisions'], $after['game_match_result_revisions']);
         if ($evidence === 'revision' || $operation === 'league') {
-            // Liga: revisions are E6 history and any genesis is the DP-1 gate.
+            // Liga protects revisions and rejects an unverifiable manifest.
             $this->assertSame('exception', $generation['status']);
             $this->assertSame(ScheduleMutationConflictException::class, $generation['class'], json_encode($generation['chain']));
             $this->assertSame(match (true) {
@@ -88,7 +92,7 @@ class AncestorGeneratorBoundaryConcurrencyTest extends AncestorRaceTestCase
             $this->assertSame(end($generation['snapshots']), $after);
         }
         $this->evidence['classification'] = ['proof_type' => $evidence === 'revision' ? 'real Stage 2 revisions / E6 preflight rejection'
-            : ($operation === 'league' ? 'synthetic permanent manifest fixture / DP-1 rejection' : 'real generator / synthetic permanent manifest fixture race'),
+            : ($operation === 'league' ? 'instrumented manifest with discordant digest / provenance rejection' : 'real generator / synthetic permanent manifest fixture race'),
             'operation' => $operation, 'evidence' => $evidence, 'kind' => $kind, 'writer_first' => $writerFirst, 'http' => $http];
     }
 

@@ -889,12 +889,13 @@ corresponde a los estados de código ensayados.
 | G0.2b — Motor | Cerrado localmente. Preview de solo lectura y confirmación transaccional con huella, administrador, motivo, confirmación íntegra, verificación especial y reintento idempotente. Individual por entrada y dobles por pareja íntegra. Conserva partidos genuinos y documenta cada cancelación o anulación legacy explícita. | Integrar el servicio en G0.4. Resolver solicitudes pendientes y reportes huérfanos con evidencia y sin fabricar resultados. |
 | G0.2c — Escritores | Guardas locales de inscripciones, equipos, partidos, resultados, reportes, reprogramación y generación. El cierre M2/N1 registró 2.585 pruebas y 23.012 aserciones satisfactorias. Stage 2 añadió revisiones de los partidos modificados por la retirada. | Conservar el orden de locks y la frontera transaccional. Verificar los recorridos al integrar y ampliar únicamente ante una brecha concreta. |
 | G0.3-B1 — Rankings | Cobertura local de categoría/campeonato: excluir la entrada retirada y el partido completo de ambos rivales. Temporada/general mantienen los resultados genuinos y sus pesos. | Verificar conjuntamente API y presentación en G0.4/G0.5. |
-| G0.3-B2.a–b — Oficialización de Liga | Bloqueo v1 ante evidencia de retirada y clasificador interno de solo lectura. Pruebas sobre digest v1, integridad, clasificación y concurrencia. | Conservar el bloqueo hasta validar v2. El clasificador aún carece de cargador operacional. |
+| G0.3-B2.a–b — Oficialización de Liga | Bloqueo v1 ante evidencia de retirada y clasificador interno de solo lectura. Pruebas sobre digest v1, integridad, clasificación y concurrencia. | Conservar el bloqueo hasta validar v2. c4 añade un cargador interno para los siguientes bloques. |
 | G0.3-B2.c1–c2b — Procedencia y revisiones | Diseño c1, esquema vacío c2, tabla de revisiones c2b etapa 1 y writers etapa 2 con validación local histórica. Revisión append-only, precondición administrativa y conservación de autoría para cambios sólo de horario. | Acreditar compatibilidad en el despliegue. Llevar a c3–c6 sólo la procedencia y evidencia que exige el contrato aprobado. |
 | G0.3-DM-2 — Archivo de categorías | D1–D3 aprobadas. Implementación de archivo y reactivación, con liberación atómica de reservas, protección E6 y exclusión de archivadas en D07. | **PASS local de DM-2 y Gate H-1.** [Evidencia](05-testing.md#dm-2--archivo-administrativo-de-categorías). Procedimiento remoto pendiente. |
-| G0.3-B2.c3–c6 y B3 — Liga v2 | Pendientes los writers de genesis/manifest/observación y preview v3, cargador con locks, persistencia oficial v2, reconstrucción/compatibilidad y activación verificable. E1–E5 aprobadas. | c3 evoluciona D07 y retira DP-1 sólo con calendario, genesis y manifests en la misma unidad. Recorrido E4 de composición. Mínimo v2 de dos elegibles. Conservar v1 byte a byte, sin fallback. |
+| G0.3-B2.c3+c4 — Procedencia operacional | Implementación local de genesis, D07 con calendario y manifests atómicos, E4, retirada v3, observaciones, revisiones y loader con locks. Gate H-1 acreditado por DM-2. | Validación dirigida local completada. Aceptación del checkpoint antes de c5+c6. [Contrato operativo](36-league-provenance-and-official-evidence.md#b2c3c4--implementación-local). |
+| G0.3-B2.c5+c6 y B3 — Liga v2 | E1–E5 aprobadas. | Persistencia oficial v2, reconstrucción, activación y compatibilidad v1 byte a byte. Mínimo v2 de dos elegibles. |
 | G0.3-B4 — Copa con retiradas | Generación de semifinales y finales mantiene el veto de retirada. D09 permite eliminar Copa intacta si el conjunto afectado es eliminable. Las guardas E6 de D08–D10 están en código. | Definir y validar la política deportiva de Copa con retiradas. Mientras tanto se conserva el rechazo vigente, incluida la prohibición de confirmar retirada si ya hay rondas de Copa. |
-| G0.3-E6 — Operaciones destructivas | D01–D06 integradas con evidencia local histórica. D08/D09/D10 y D07 completaron la validación local con servicio, HTTP, rollback y carreras, bajo los controles W2/P-2 y HIGH-1 del runner ordinario. D07 aplica el gate temporal DP-1 (A-H1). | Completar la aceptación integrada y la auditoría global. E6 sigue **NOT_VALIDATED**. [Estado individual D01–D10](39-competitive-history-deletion-guards.md#estado-por-operación). |
+| G0.3-E6 — Operaciones destructivas | D01–D06 integradas con evidencia local histórica. D08/D09/D10 y D07 completaron la validación local con servicio, HTTP, rollback y carreras, bajo los controles W2/P-2 y HIGH-1 del runner ordinario. D07 aplicó DP-1 (A-H1) hasta el relevo local de c3. | Completar la aceptación integrada y la auditoría global. E6 sigue **NOT_VALIDATED**. [Estado individual D01–D10](39-competitive-history-deletion-guards.md#estado-por-operación). |
 | G0.4 — Administración y frontend | Pendiente. Hay servicio interno y guards, con Blade como superficie de gestión y React como consumidor de estados públicos/privados. | Autorización de administrador activo, preview/confirmación, avisos y resolución auditada de bloqueos, adopción legacy cuando se apruebe, proyecciones API y presentación. |
 | G0.5 — Validación y puesta en funcionamiento | Pendiente. Las ejecuciones por bloque sirven como regresión histórica. | Recorrido integrado local, auditoría global, luego integración y aceptación controlada en staging y producción. Regularizar casos reales por el flujo aprobado. |
 
@@ -907,12 +908,12 @@ E3 mantiene la protección de revisiones escritas frente al reemplazo destructiv
 
 ##### Orden de continuación
 
-1. **Completar integración competitiva.** D07 ya opera bajo raíz de
-   campeonato con el gate temporal DP-1/A-H1. Secuencia:
+1. **Completar integración competitiva.** D07 opera bajo raíz de campeonato.
+   Secuencia:
    1. **DM-2:** archivo preservador implementado y validado localmente, con evidencia de Gate H-1.
-   2. **c3+c4:** generación instrumentada desde D07 con genesis, manifests y
-      observaciones en la misma unidad. Retirada de DP-1, recorrido E4,
-      regresión DP-1/A-M1 y cargador con locks.
+   2. **c3+c4:** generación instrumentada desde D07 con calendario y manifests en la misma unidad. Alta con genesis atómica,
+      retirada v3 con observación atómica y cargador con locks. Relevo local
+      de DP-1, recorrido E4 y validación antes de aceptar el bloque.
    3. **c5+c6:** persistencia oficial v2 con mínimo de dos elegibles,
       reconstrucción y compatibilidad v1 byte a byte.
    4. **B3:** activar la oficialización v2 y revisar el guard B2.a. v1 queda

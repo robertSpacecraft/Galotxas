@@ -226,13 +226,15 @@ class LeagueProtectedMutationConcurrencyTest extends AncestorRaceTestCase
         }
         $d07 = ['operation' => 'league', 'category' => $f['category']->id];
         [$first, $second, $before, $after] = $this->race($writerFirst ? $writer : $d07,
-            $writerFirst ? $d07 : $writer, 'categories', 'categories', $f['category']->id);
+            $writerFirst ? $d07 : $writer, 'categories', 'championships', $f['category']->championship_id);
         $this->assertSame('ok', $first['status'], json_encode($first['chain'] ?? []));
         $this->assertSame('ok', $second['status'], json_encode($second['chain'] ?? []));
         $this->assertGreaterThan(count($before['category_entries']), count($after['category_entries']));
         $approved = count(array_filter($after['category_entries'], fn ($e) => $e['status'] === 'approved'));
-        $generatedWith = $writerFirst ? $approved : 4;
-        $this->assertCount(intdiv($generatedWith * ($generatedWith - 1), 2), $after['game_matches']);
+        $this->assertCount(intdiv($approved * ($approved - 1), 2), $after['game_matches']);
+        $lastManifest = end($after['league_generation_manifests']);
+        $this->assertSame(3, $lastManifest['generation_sequence']);
+        $this->assertSame($approved, count(json_decode($lastManifest['manifest_payload'], true)['cohort']));
         $this->assertSame([], array_intersect(array_column($before['game_matches'], 'id'), array_column($after['game_matches'], 'id')));
         $this->assertSame($before['game_match_result_revisions'], $after['game_match_result_revisions']);
         $this->assertSame(end($second['snapshots']), $after);
@@ -241,27 +243,30 @@ class LeagueProtectedMutationConcurrencyTest extends AncestorRaceTestCase
     #[DataProvider('orders')]
     public function test_direct_category_deletion_and_league_serialize_on_the_remaining_categories(bool $deleteFirst): void
     {
-        $f = $this->leagueFixture(secondCategory: true);
-        $second = Category::where('championship_id', $f['category']->championship_id)->whereKeyNot($f['category']->id)->sole();
+        $f = $this->leagueFixture();
+        $sibling = $this->writerFixture(withMatch: false);
+        $second = $sibling['category'];
+        $second->update(['championship_id' => $f['category']->championship_id]);
         $delete = ['operation' => 'delete', 'kind' => 'category', 'root' => $second->id, 'admin' => $f['admin']->id, 'http' => 'api'];
         $d07 = ['operation' => 'league', 'category' => $f['category']->id];
         [$first, $later, $before, $after, $locks] = $this->race($deleteFirst ? $delete : $d07, $deleteFirst ? $d07 : $delete, 'categories');
         [$deleted, $generated] = $deleteFirst ? [$first, $later] : [$later, $first];
         $this->assertContains($locks[0]['lock_table'], ['`galotxas_testing`.`championships`', '`galotxas_testing`.`categories`']);
         $this->assertResolvedAfterWait($first, $later, $locks[0]);
-        $this->assertDelete($deleted, true, 'api');
+        $this->assertDelete($deleted, $deleteFirst, 'api');
         $this->assertSame('ok', $generated['status'], json_encode($generated['chain'] ?? []));
         $this->assertSame([1, 1, 0], [$generated['begins'], $generated['commits'], $generated['rollbacks']]);
-        $this->assertSame($deleteFirst ? [6, 3] : [6, 3, 6, 3], $this->deletes($generated));
-        $this->assertSame([$f['category']->id], array_column($after['categories'], 'id'));
-        $this->assertSame([$f['category']->id], array_values(array_unique(array_column($after['rounds'], 'category_id'))));
-        $this->assertCount(6, $after['game_matches']);
-        $this->assertSame(end($later['snapshots']), $after);
+        $this->assertSame([6, 3], $this->deletes($generated));
+        $categoryIds = $deleteFirst ? [$f['category']->id] : [$f['category']->id, $second->id];
+        $this->assertSame($categoryIds, array_column($after['categories'], 'id'));
+        $this->assertSame($categoryIds, array_values(array_unique(array_column($after['rounds'], 'category_id'))));
+        $this->assertCount($deleteFirst ? 6 : 12, $after['game_matches']);
+        $this->assertSame(end($generated['snapshots']), $after);
     }
 
     public function test_blade_league_after_its_last_category_disappears_is_a_visible_sports_error_not_a_404(): void
     {
-        $f = $this->leagueFixture();
+        $f = $this->writerFixture();
         $delete = ['operation' => 'delete', 'kind' => 'category', 'root' => $f['category']->id, 'admin' => $f['admin']->id, 'http' => 'api'];
         $writer = ['operation' => 'writer-http', 'admin' => $f['admin']->id,
             'route' => '/admin/championships/'.$f['category']->championship_id.'/generate-league'];
@@ -429,8 +434,8 @@ class LeagueProtectedMutationConcurrencyTest extends AncestorRaceTestCase
         $this->held($ad);
         [$b, $bd, $bid] = $this->start(['operation' => 'league', 'category' => $category->id, 'lock_timeout' => 2]);
         $this->release($bd, 'start');
-        $locks = $this->waiting($observer, $bid, $aid, $bd, 'categories');
-        $this->assertWaitedRecord($locks[0], 'categories', $category->id);
+        $locks = $this->waiting($observer, $bid, $aid, $bd, 'championships');
+        $this->assertWaitedRecord($locks[0], 'championships', $category->championship_id);
         $this->assertNotContains((int) $identity['connection'], [$aid, $bid]);
         $this->assertSame('READ COMMITTED', $locks[0]['requester_isolation']);
         $lost = $this->outcome($b, $bd);
@@ -451,7 +456,9 @@ class LeagueProtectedMutationConcurrencyTest extends AncestorRaceTestCase
         $this->assertNotSame($winner['pid'], $lost['pid']);
         $this->assertSame('ok', $winner['status']);
         $this->assertSame(1, $winner['commits']);
-        $this->assertSame($before['game_matches'], $this->snapshot($observer)['game_matches']);
+        $final = $this->snapshot($observer);
+        $this->assertCount(10, $final['game_matches']);
+        $this->assertSame(end($winner['snapshots']), $final);
         $this->evidence += ['first' => $winner, 'second' => $lost, 'final' => $this->snapshot($observer)];
     }
 

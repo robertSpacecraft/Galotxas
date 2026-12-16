@@ -1008,3 +1008,73 @@ se aplican también a las migraciones **propias** de c2b/c5, sin incluir sus tab
 en c2 ni anticipar su aprobación. C5 exige primero formato y decisiones
 relevantes explícitamente aprobados; c6 verifica después reconstrucción,
 integridad histórica y compatibilidad de lo persistido.
+
+## B2.c3+c4 — Implementación local
+
+El alta Blade y el POST administrativo API pasan el administrador a
+`CategoryMutationService`. El servicio bloquea el campeonato e inserta la
+categoría y su genesis `empty_instrumented` en la transacción existente de
+mutación de portada. La llamada de servicio sin usuario identifica al writer
+por su clave de sistema. El inventario de alta no encontró comandos, jobs ni
+importaciones operacionales de categorías. `DatabaseSeeder` siembra datos de
+demostración y `E2ESmokeSeeder` siembra fixtures con SQL acotado al entorno E2E.
+Esos datos sintéticos y las factories no acreditan un alta operacional.
+
+D07 conserva el algoritmo y la raíz exclusivos por campeonato. Las
+categorías archivadas quedan excluidas de la sustitución. El writer contrasta
+el calendario vivo con el manifest acreditado cuando existe y establece
+`legacy_boundary` para el alcance contemporáneo observado cuando procede.
+La lista del lote se verifica por categoría y por run tras insertar todos los
+manifests. El relevo de DP-1 se limita a este recorrido. La genesis aislada
+sigue sujeta al borrado ordinario del contenedor autorizado por E6. El
+manifest permanece protegido bajo borrado directo y ancestral. Una retirada
+precalendario acreditada puede quedar fuera de la cohorte de la primera
+generación y sigue presente en la historia.
+
+La composición E4 usa el mutex de categoría para el recorrido ordinario y
+el camino existente de D07 para cambiar una cohorte con Liga. El primer
+validado se reconoce en vivo o en los estados anteriores o posteriores de
+una revisión. El reemplazo por campeonato y el cambio de inscripción,
+entrada o pareja comparten transacción cuando hay calendario. Una categoría
+hermana que impida regenerar bloquea también el cambio de cohorte. El
+borrado global de un jugador con una entrada en una categoría con Liga
+requiere quitar esa entrada primero por el recorrido de composición
+autorizado. La retirada, las correcciones y la reprogramación siguen sus
+writers propios.
+
+Genesis, manifests y observaciones usan JSON UTF-8 sin espacios ni escape
+de Unicode o barras, claves de objeto en orden lexicográfico, listas en
+orden explícito y escalares enteros, texto, booleanos y nulos. El digest
+SHA-256 hexadecimal en minúsculas corresponde a los bytes del payload. El
+manifest `league-generation-v1` identifica el generador `round-robin-v1`,
+genesis, lote UUID v4, secuencia, categorías y coordenadas deportivas por
+valor. Fecha y pista siguen en el calendario vivo y en la evidencia que
+corresponda a los cambios administrativos. Las revisiones sólo enlazan
+manifest cuando se acredita ID, ronda, lados y digest del fixture. Las
+revisiones históricas mantienen sus bytes y el archivo conserva la causa
+`archive_event_id`.
+
+La huella de retirada v3 incluye la versión explícita, proyecciones SQL
+declaradas y tipadas, contexto de frontera y manifest y los conjuntos de la
+decisión. Una categoría legacy sin frontera requiere una preparación
+autorizada que observa su estado actual bajo bloqueo antes de previsualizar.
+El recorrido de retirada continúa siendo interno. La confirmación v3 registra
+observación y versión dentro de la misma unidad que estado, retirada y
+revisiones. `category_entry_withdrawal_confirmation_versions` añade una
+marca independiente y restrictiva por retirada v3. La marca permite
+distinguir una observación v3 ausente de un registro antiguo v2, incluso
+sin partidos. Se crea con un único DDL forward-only. El esquema c2 y las
+tablas de ADR-062 se conservan. No hay backfill y los reintentos históricos
+siguen contrastando su digest y hora originales. Si un reintento omite la
+versión, el writer usa la registrada para esa retirada. Una confirmación
+nueva usa la huella v3.
+
+`LoadLeagueCompetitionSource` utiliza la raíz y el lector de alcance
+existentes. `withLockedSource` entrega la fuente al consumidor dentro de
+la misma unidad física. Contrasta los manifiestos con el calendario,
+las revisiones y la causalidad, incluye todas las rondas en la clasificación
+y devuelve S/A/E/P, referencias oficiales y diagnósticos de impedimento
+deportivo, procedencia insuficiente o incoherencia técnica. La Liga v2
+usa el umbral aprobado de dos elegibles. La activación y la persistencia
+oficial quedan en c5+c6/B3. Las versiones v1 mantienen sus fuentes,
+serializadores y digests.

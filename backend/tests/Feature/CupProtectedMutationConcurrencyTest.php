@@ -371,8 +371,9 @@ class CupProtectedMutationConcurrencyTest extends AncestorRaceTestCase
         $this->assertDatabaseIdentity($identity, 'root');
         $before = $this->snapshot($observer);
         $this->evidence += ['observer' => $identity, 'initial' => $before];
-        [$a, $ad, $aid] = $this->start(['operation' => 'ensure', 'category' => $category->id,
-            'player' => $f['players'][0]->id, 'barriers' => [['contains' => 'from `categories`']]]);
+        [$a, $ad, $aid] = $this->start(['operation' => 'category-update', 'category' => $category->id,
+            'attributes' => ['name' => 'Edición concurrente de Copa'] + $category->only(['status', 'gender', 'age_group', 'is_public', 'level']),
+            'barriers' => [['contains' => 'from `categories`']]]);
         $this->release($ad, 'start');
         $this->held($ad);
         [$b, $bd, $bid] = $this->start(['operation' => $operation, 'category' => $category->id, 'lock_timeout' => 2]);
@@ -400,8 +401,10 @@ class CupProtectedMutationConcurrencyTest extends AncestorRaceTestCase
         $this->assertNotSame($winner['pid'], $lost['pid']);
         $this->assertSame('ok', $winner['status']);
         $this->assertSame(1, $winner['commits']);
-        $this->assertSame($before, $this->snapshot($observer));
-        $this->evidence += ['first' => $winner, 'second' => $lost, 'final' => $before];
+        $after = $this->snapshot($observer);
+        $this->assertSame('Edición concurrente de Copa', $after['categories'][0]['name']);
+        $this->assertSame(array_diff_key($before, ['categories' => true]), array_diff_key($after, ['categories' => true]));
+        $this->evidence += ['first' => $winner, 'second' => $lost, 'final' => $after];
     }
 
     public static function cupPairs(): array
@@ -557,7 +560,7 @@ class CupProtectedMutationConcurrencyTest extends AncestorRaceTestCase
     }
 
     #[DataProvider('participantWriters')]
-    public function test_cup_and_participant_additions_keep_both_serialized_successes(string $cupOperation, string $operation, bool $writerFirst): void
+    public function test_cup_and_participant_additions_recheck_first_validation(string $cupOperation, string $operation, bool $writerFirst): void
     {
         $f = $this->writerFixture($operation === 'team' ? 'doubles' : 'singles', false);
         $writer = ['operation' => $operation, 'category' => $f['category']->id];
@@ -579,16 +582,26 @@ class CupProtectedMutationConcurrencyTest extends AncestorRaceTestCase
         $mutation = ['operation' => $cupOperation, 'category' => $f['category']->id];
         [$first, $second, $before, $after] = $this->race($writerFirst ? $writer : $mutation,
             $writerFirst ? $mutation : $writer, 'categories', 'categories', $f['category']->id);
-        $this->assertSame('ok', $first['status'], json_encode($first['chain'] ?? []));
-        $this->assertSame('ok', $second['status'], json_encode($second['chain'] ?? []));
+        [$participants, $generated] = $writerFirst ? [$first, $second] : [$second, $first];
+        $this->assertSame('ok', $generated['status'], json_encode($generated['chain'] ?? []));
         $this->assertCount(match ($cupOperation) {
             'cup-regenerate-preparatory' => 2,
             'cup-delete' => 0,
             'cup-finals' => 4,
         }, $after['game_matches']);
         $this->assertSame($before['game_match_result_revisions'], $after['game_match_result_revisions']);
-        $this->assertGreaterThan(count($before['category_entries']), count($after['category_entries']));
-        $this->assertSame(end($second['snapshots']), $after);
+        if ($cupOperation === 'cup-finals') {
+            $this->assertSame('exception', $participants['status']);
+            $this->assertStringContainsString('primer resultado validado', $participants['chain'][0]['message']);
+            $this->assertSame([1, 0, 1], [$participants['begins'], $participants['commits'], $participants['rollbacks']]);
+            $this->assertSame([], array_values(array_filter($participants['sql'], fn ($row) => preg_match('/^(delete|insert|update) /i', $row['sql']))));
+            $this->assertSame($before['category_entries'], $after['category_entries']);
+            $this->assertSame(end($generated['snapshots']), $after);
+        } else {
+            $this->assertSame('ok', $participants['status'], json_encode($participants['chain'] ?? []));
+            $this->assertGreaterThan(count($before['category_entries']), count($after['category_entries']));
+            $this->assertSame(end($second['snapshots']), $after);
+        }
     }
 
     public static function disappearingRoutes(): array

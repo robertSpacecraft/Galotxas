@@ -2,10 +2,13 @@
 
 namespace App\Services;
 
+use App\Exceptions\CompetitionScopeIntegrityException;
 use App\Exceptions\ResultRevisionIntegrityException;
 use App\Models\GameMatch;
 use App\Models\User;
 use App\Services\CompetitionHistory\CompetitionTransactionContext;
+use App\Services\LeagueCompetition\InvalidCompetitionSnapshot;
+use App\Services\LeagueCompetition\LeagueProvenance;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -27,13 +30,16 @@ class GameMatchResultRevisionWriter
 
     public const EVENTS = ['report_submitted', 'reports_agreed', 'reports_disagreed', 'admin_set_result', 'admin_validate_result', 'admin_correct_result', 'admin_reset_result', 'admin_status_changed', 'admin_attribution_changed', 'conflict_resolved', 'withdrawal_not_played', 'withdrawal_legacy_annulled'];
 
+    public function __construct(private readonly LeagueProvenance $provenance) {}
+
     public function state(GameMatch $match, bool $lock = true): array
     {
         if ($lock) {
             $this->require(DB::transactionLevel() > 0);
         }
         $query = DB::table('game_matches')->where('id', $match->id);
-        $row = (array) ($lock ? $query->lockForUpdate() : $query)->firstOrFail();
+        $columns = array_map(fn (string $field) => $field === 'game_match_id' ? 'id' : $field, self::FIELDS);
+        $row = (array) ($lock ? $query->lockForUpdate() : $query)->firstOrFail($columns);
         $state = ['schema' => self::STATE_SCHEMA];
         foreach (self::FIELDS as $field) {
             $value = $row[$field === 'game_match_id' ? 'id' : $field];
@@ -71,11 +77,20 @@ class GameMatchResultRevisionWriter
 
     public function head(GameMatch $match, array $live, bool $lock = true): ?array
     {
+        $chain = $this->verifiedChain($match, $live, $lock);
+
+        return $chain[array_key_last($chain)] ?? null;
+    }
+
+    public function verifiedChain(GameMatch $match, array $live, bool $lock = true): array
+    {
         $this->require(! $lock || DB::transactionLevel() > 0);
         $categoryId = $this->categoryId($live['round_id'], $lock);
         $query = DB::table('game_match_result_revisions')->where('game_match_id', $match->id)->orderBy('revision_sequence');
         $rows = ($lock ? $query->lockForUpdate() : $query)->get();
         $previous = null;
+        $chain = [];
+        $membership = null;
         foreach ($rows as $object) {
             $row = (array) $object;
             foreach (['id', 'category_id', 'game_match_id', 'revision_sequence', 'previous_revision_sequence', 'schema_version', 'manifest_id', 'cause_withdrawal_id', 'cause_game_match_id', 'actor_source_user_id'] as $key) {
@@ -86,13 +101,22 @@ class GameMatchResultRevisionWriter
                 && in_array($row['event_kind'], self::EVENTS, true)
                 && $row['actor_kind'] === 'user' && $row['actor_source_user_id'] > 0 && $row['actor_system_key'] === null
                 && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/D', $row['operation_id']) === 1
-                && $row['generation_context'] === 'legacy_unproven' && $row['manifest_id'] === null && $row['manifest_digest'] === null
                 && $row['revision_sequence'] === ($previous['revision_sequence'] ?? 0) + 1
                 && $row['previous_revision_sequence'] === ($previous['revision_sequence'] ?? null)
                 && $row['previous_revision_digest'] === ($previous['revision_digest'] ?? null)
                 && $row['coverage_kind'] === ($previous === null ? 'first_observed' : 'continuous'));
             $before = $this->decodeState($row['before_state_payload']);
             $after = $this->decodeState($row['after_state_payload']);
+            if ($row['generation_context'] === 'manifested_generation') {
+                $membership ??= $this->membership($categoryId, $live, $lock);
+                $this->require($membership !== null && $row['manifest_id'] === $membership['id']
+                    && $row['manifest_digest'] === $membership['manifest_digest']
+                    && array_intersect_key($before, array_flip(['round_id', 'home_entry_id', 'away_entry_id'])) === array_intersect_key($after, array_flip(['round_id', 'home_entry_id', 'away_entry_id']))
+                    && $before['round_id'] === $live['round_id']
+                    && $before['home_entry_id'] === $live['home_entry_id'] && $before['away_entry_id'] === $live['away_entry_id']);
+            } else {
+                $this->require($row['generation_context'] === 'legacy_unproven' && $row['manifest_id'] === null && $row['manifest_digest'] === null);
+            }
             $causal = $this->decode($row['causal_payload']);
             $this->require($before['game_match_id'] === (int) $match->id && $after['game_match_id'] === (int) $match->id
                 && ($previous === null || $previous['after_state_payload'] === $row['before_state_payload'])
@@ -109,10 +133,11 @@ class GameMatchResultRevisionWriter
             unset($expected['id'], $expected['revision_digest']);
             $this->require(hash_equals(ResultRevisionCanonicalJson::digest($expected), $row['revision_digest']));
             $previous = $row;
+            $chain[] = $row;
         }
         $this->require($previous === null || $previous['after_state_payload'] === ResultRevisionCanonicalJson::encode($live));
 
-        return $previous;
+        return $chain;
     }
 
     public function append(
@@ -140,6 +165,7 @@ class GameMatchResultRevisionWriter
         $withdrawalId = $details['withdrawal_id'] ?? null;
         $this->assertWithdrawalCause($match, $event, $before, $after, $causal, $withdrawalId, (int) $actor->id, $lock);
         $categoryId = $this->categoryId($after['round_id'], $lock);
+        $membership = $this->membership($categoryId, $after, $lock);
         $operationId ??= (string) Str::uuid();
         $reason = isset($details['archive_event_id']) ? 'Archivo administrativo #'.$details['archive_event_id'].'.' : null;
         $this->assertArchiveCause($before, $after, $details, $categoryId, (int) $actor->id, $operationId, $reason);
@@ -151,9 +177,8 @@ class GameMatchResultRevisionWriter
             'coverage_kind' => $head === null ? 'first_observed' : 'continuous', 'event_kind' => $event,
             'operation_id' => $operationId,
             'command_digest' => $this->commandDigest($event, (int) $actor->id, $after, $causal),
-            // c3 has no operational fixture-membership verifier yet. Category
-            // membership or a synthetic manifest cannot prove fixture provenance.
-            'generation_context' => 'legacy_unproven', 'manifest_id' => null, 'manifest_digest' => null,
+            'generation_context' => $membership === null ? 'legacy_unproven' : 'manifested_generation',
+            'manifest_id' => $membership['id'] ?? null, 'manifest_digest' => $membership['manifest_digest'] ?? null,
             'cause_withdrawal_id' => $withdrawalId, 'cause_game_match_id' => $withdrawalId === null ? null : (int) $match->id,
             'recorded_at' => CarbonImmutable::now('UTC')->format('Y-m-d H:i:s.u'), 'schema_version' => 1,
             'writer_version' => self::WRITER, 'actor_kind' => 'user', 'actor_source_user_id' => (int) $actor->id,
@@ -193,6 +218,15 @@ class GameMatchResultRevisionWriter
             $attribution => 'admin_attribution_changed',
             default => null,
         };
+    }
+
+    private function membership(int $category, array $state, bool $lock): ?array
+    {
+        try {
+            return $this->provenance->membership($category, $state, $lock);
+        } catch (CompetitionScopeIntegrityException|InvalidCompetitionSnapshot) {
+            throw new ResultRevisionIntegrityException;
+        }
     }
 
     private function commandDigest(string $event, int $actor, array $after, array $cause): string

@@ -86,7 +86,7 @@ class ChampionshipController extends Controller
     public function generateLeague(Request $request, Championship $championship, GenerateLeagueScheduleService $service, ScheduleMutationResponse $response)
     {
         try {
-            $service->generate($championship);
+            $service->generate($championship, $request->user());
         } catch (Throwable $failure) {
             return $response->fromLeagueRootFailure($request, $failure, [
                 Championship::class => (int) $championship->id,

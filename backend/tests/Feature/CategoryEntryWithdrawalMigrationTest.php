@@ -46,6 +46,8 @@ class CategoryEntryWithdrawalMigrationTest extends TestCase
                 $this->migration()->up();
                 $this->restoreProvenanceSchema();
                 $this->restoreResultRevisionSchema();
+                $versions = require database_path('migrations/2026_12_16_000000_create_withdrawal_confirmation_versions.php');
+                $versions->up();
             }
 
             static::$allTables = [];
@@ -367,6 +369,7 @@ class CategoryEntryWithdrawalMigrationTest extends TestCase
         $this->restoreSchema = true;
         $this->suspendResultRevisionSchema();
         $this->suspendProvenanceSchema();
+        Schema::dropIfExists('category_entry_withdrawal_confirmation_versions');
         foreach (self::TABLES as $table) {
             Schema::dropIfExists($table);
         }

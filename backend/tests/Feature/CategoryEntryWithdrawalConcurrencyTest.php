@@ -52,6 +52,7 @@ class CategoryEntryWithdrawalConcurrencyTest extends TestCase
             'home_entry_id' => $entry->id, 'away_entry_id' => $opponent->id, 'scheduled_date' => now()->addDays(3)->startOfHour(),
         ]);
         $service = app(CategoryEntryWithdrawalService::class);
+        $service->establishLegacyBoundary($category->id, $admin);
         $preview = $service->preview($category->id, $entry->id);
         $payload = [
             'categoryId' => $category->id, 'entryId' => $entry->id, 'actor' => $admin->id,

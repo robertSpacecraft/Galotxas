@@ -24,6 +24,10 @@ final class AncestorRaceState
         $state['category_archive_event_matches'] = $pdo->query('SELECT * FROM category_archive_event_matches ORDER BY archive_event_id, game_match_id')
             ->fetchAll(PDO::FETCH_ASSOC);
 
+        $state['category_entry_withdrawal_confirmation_versions'] = $pdo->query(
+            'SELECT withdrawal_id, confirmation_version FROM category_entry_withdrawal_confirmation_versions ORDER BY withdrawal_id',
+        )->fetchAll(PDO::FETCH_ASSOC);
+
         return $state;
     }
 

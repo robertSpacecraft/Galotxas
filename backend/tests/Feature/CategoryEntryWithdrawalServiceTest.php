@@ -246,20 +246,22 @@ class CategoryEntryWithdrawalServiceTest extends TestCase
         $this->report($f, $legacy);
         $blocked = $this->match($f);
         $this->request($f, $blocked);
-        $before = $this->snapshot(['categories', 'championships', 'players', 'users', 'rounds', 'category_entries', 'category_entry_withdrawals', 'category_entry_withdrawal_matches', 'game_matches', 'match_result_reports', 'match_reschedule_requests', 'category_registrations', 'teams', 'team_members']);
+        $service = app(CategoryEntryWithdrawalService::class);
+        $service->establishLegacyBoundary($f['category']->id, $f['admin']);
+        $before = $this->snapshot(['categories', 'championships', 'players', 'users', 'rounds', 'category_entries', 'category_entry_withdrawals', 'category_entry_withdrawal_matches', 'game_matches', 'match_result_reports', 'match_reschedule_requests', 'category_registrations', 'teams', 'team_members', 'league_category_geneses', 'category_entry_withdrawal_observations']);
         $queries = [];
         DB::listen(function ($query) use (&$queries): void {
             $queries[] = $query->sql;
         });
-        $p = $this->preview($f, legacy: [$legacy->id]);
-        $this->assertSame($p, $this->preview($f, legacy: [$legacy->id]));
+        $p = $service->preview($f['category']->id, $f['entry']->id, legacyAnnulledIds: [$legacy->id]);
+        $this->assertSame($p, $service->preview($f['category']->id, $f['entry']->id, legacyAnnulledIds: [$legacy->id]));
         $this->assertTrue($p['requires_special_verification']);
         $this->assertFalse($p['eligible']);
-        $this->assertSame($before, $this->snapshot(array_keys($before)));
         $this->assertNotEmpty($queries);
         foreach ($queries as $query) {
-            $this->assertDoesNotMatchRegularExpression('/^\s*(insert|update|delete|replace|create|alter|drop|truncate)\b|\bfor update\b/i', $query);
+            $this->assertDoesNotMatchRegularExpression('/^\s*(insert|update|delete|replace|create|alter|drop|truncate)\b|\bfor update\b|^select \*/i', $query);
         }
+        $this->assertSame($before, $this->snapshot(array_keys($before)));
     }
 
     public function test_genuine_validated_results_including_ten_zero_and_reports_are_preserved(): void
@@ -580,12 +582,12 @@ class CategoryEntryWithdrawalServiceTest extends TestCase
             'validator' => $match->update(['validated_by' => User::factory()->admin()->create()->id]),
             'report' => $report->update(['comment' => 'Nueva evidencia']),
             'request' => $this->request($f, $scheduled),
-            'round' => $match->round->update(['name' => 'Jornada revisada']),
+            'round' => $match->round->update(['order' => 17]),
             'fixture' => $scheduled->update(['scheduled_date' => now()->addDays(7)]),
             'new fixture' => $this->match($f),
             'entry' => $f['opponent']->update(['status' => 'withdrawn']),
-            'team' => $f['entry']->team->update(['name' => 'Pareja revisada']),
-            'members' => DB::table('team_members')->where('player_id', $f['partner']->id)->update(['updated_at' => now()->addSecond()]),
+            'members' => DB::table('team_members')->where('team_id', $f['entry']->team_id)
+                ->update(['role_in_team' => DB::raw("CASE WHEN role_in_team = 'front' THEN 'back' ELSE 'front' END")]),
         };
         $this->assertNotSame($p['digest'], $this->preview($f)['digest']);
         $this->reject(fn () => $this->confirm($f, $p));
@@ -594,7 +596,18 @@ class CategoryEntryWithdrawalServiceTest extends TestCase
 
     public static function digestMutations(): array
     {
-        return array_map(fn ($value) => [$value], ['score', 'winner', 'submitter', 'validator', 'report', 'request', 'round', 'fixture', 'new fixture', 'entry', 'team', 'members']);
+        return array_map(fn ($value) => [$value], ['score', 'winner', 'submitter', 'validator', 'report', 'request', 'round', 'fixture', 'new fixture', 'entry', 'members']);
+    }
+
+    public function test_v3_ignores_editorial_names_and_incidental_timestamps(): void
+    {
+        $f = $this->fixture('doubles');
+        $match = $this->match($f);
+        $preview = $this->preview($f);
+        $match->round->update(['name' => 'Jornada editada']);
+        $f['entry']->team->update(['name' => 'Pareja editada']);
+        DB::table('team_members')->where('player_id', $f['partner']->id)->update(['updated_at' => now()->addSecond()]);
+        $this->assertSame($preview['digest'], $this->preview($f)['digest']);
     }
 
     public function test_exact_retries_are_idempotent_and_conflicting_retries_are_rejected(): void
@@ -681,7 +694,10 @@ class CategoryEntryWithdrawalServiceTest extends TestCase
 
     private function preview(array $f, ?int $affected = null, array $legacy = []): array
     {
-        return app(CategoryEntryWithdrawalService::class)->preview($f['category']->id, $f['entry']->id, $affected, $legacy);
+        $service = app(CategoryEntryWithdrawalService::class);
+        $service->establishLegacyBoundary($f['category']->id, $f['admin']);
+
+        return $service->preview($f['category']->id, $f['entry']->id, $affected, $legacy);
     }
 
     private function confirm(array $f, array $p, ?int $affected = null, array $legacy = [], array $overrides = []): CategoryEntryWithdrawal

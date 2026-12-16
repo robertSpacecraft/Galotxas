@@ -20,7 +20,7 @@ final readonly class CompetitionSnapshot
      * ? means nullable VALUE, never an optional key. Extra raw columns are allowed.
      * Strings deliberately retain legacy values for classification, not coercion.
      */
-    private const SHAPES = [
+    public const SHAPES = [
         'entries' => ['category_id' => 'int', 'status' => 'string', 'entry_type' => 'string', 'player_id' => '?int', 'team_id' => '?int'],
         'rounds' => ['category_id' => 'int', 'name' => 'string', 'type' => 'string', 'phase' => '?string', 'stage' => '?string', 'order' => 'int'],
         'matches' => ['round_id' => 'int', 'venue_id' => '?int', 'scheduled_date' => '?string', 'home_entry_id' => '?int', 'away_entry_id' => '?int', 'status' => 'string', 'home_score' => '?int', 'away_score' => '?int', 'winner_entry_id' => '?int', 'submitted_by' => '?int', 'validated_by' => '?int'],

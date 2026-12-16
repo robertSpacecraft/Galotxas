@@ -173,6 +173,11 @@ class AdminCategoryTest extends TestCase
             ->assertRedirect(route('admin.championships.categories', $championship))
             ->assertSessionHas('success', 'Categoría creada');
 
+        $category = Category::query()->where('slug', 'categoria-completa-2029')->sole();
+        $this->assertDatabaseHas('league_category_geneses', [
+            'category_id' => $category->id, 'boundary_kind' => 'empty_instrumented', 'actor_source_user_id' => $admin->id,
+        ]);
+
         $this->assertDatabaseHas('categories', [
             'championship_id' => $championship->id,
             'name' => 'Categoria completa 2029',

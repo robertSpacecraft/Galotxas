@@ -39,7 +39,8 @@ class CategoryArchiveConcurrencyTest extends AncestorRaceTestCase
         [$first, $second, $before, $after] = $this->race(
             $archiveFirst ? $archive : $other,
             $archiveFirst ? $other : $archive,
-            'categories', 'categories', $f['category']->id,
+            'categories', $writer === 'ensure' ? 'championships' : 'categories',
+            $writer === 'ensure' ? $f['category']->championship_id : $f['category']->id,
         );
         $this->assertWinnerAndLoser($first, $second, $after);
         if ($archiveFirst) {

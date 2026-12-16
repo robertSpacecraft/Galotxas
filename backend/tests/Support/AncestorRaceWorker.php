@@ -10,6 +10,7 @@ use App\Models\ChampionshipRegistrationRequest;
 use App\Models\GameMatch;
 use App\Models\Season;
 use App\Models\User;
+use App\Services\CategoryArchiveService;
 use App\Services\CategoryEntryWithdrawalService;
 use App\Services\CategoryMutationService;
 use App\Services\ChampionshipMutationService;
@@ -17,6 +18,7 @@ use App\Services\ChampionshipRegistrationPaymentService;
 use App\Services\ChampionshipRegistrationRequestService;
 use App\Services\GenerateCupService;
 use App\Services\GenerateLeagueScheduleService;
+use App\Services\LeagueCompetition\LoadLeagueCompetitionSource;
 use App\Services\MatchResultService;
 use App\Services\OfficializeCupResultService;
 use App\Services\OfficializeLeagueResultService;
@@ -208,7 +210,7 @@ try {
         };
         $outcome += ['created' => $result->id, 'image_path' => $result->image_path];
     } elseif (in_array($operation, ['archive', 'reactivate'], true)) {
-        app(\App\Services\CategoryArchiveService::class)->confirm(
+        app(CategoryArchiveService::class)->confirm(
             Category::findOrFail($payload['category']),
             $operation === 'archive' ? 'archived' : 'reactivated',
             User::findOrFail($payload['user']),
@@ -231,6 +233,11 @@ try {
         $user = User::findOrFail($payload['user']);
         str_starts_with($operation, 'reopen') ? app($service)->reopen($payload['category'], $user, 'Reapertura administrativa')
             : app($service)->officialize($payload['category'], $user);
+    } elseif ($operation === 'league-source') {
+        $source = app(LoadLeagueCompetitionSource::class)->read($payload['category']);
+        $outcome['source_status'] = $source->status;
+        $outcome['source_manifest'] = $source->evidence['current_manifest']['id'] ?? null;
+        $outcome['source_revision_count'] = array_sum(array_map('count', $source->evidence['revisions'] ?? []));
     } elseif ($operation === 'league-regenerate') {
         app(GenerateLeagueScheduleService::class)->generate(Category::findOrFail($payload['category'])->championship);
     } elseif (str_starts_with($operation, 'cup-')) {

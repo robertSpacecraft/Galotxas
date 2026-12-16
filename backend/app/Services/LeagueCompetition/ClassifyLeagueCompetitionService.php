@@ -18,7 +18,7 @@ final class ClassifyLeagueCompetitionService
         private readonly CompetitiveRankingEligibilityService $eligibility,
     ) {}
 
-    public function classify(CompetitionSnapshot $s): CompetitionState
+    public function classify(CompetitionSnapshot $s, bool $accredited = false, array $beforeFirstGeneration = []): CompetitionState
     {
         $issues = [];
         $structural = [];
@@ -36,7 +36,7 @@ final class ClassifyLeagueCompetitionService
         $entries = collect($s->entries)->keyBy('id');
         // Review ALL category metadata before excluding recognized Cup rounds.
         // Ambiguous/foreign rounds stay in scope and block even when empty.
-        $leagueRounds = array_values(array_filter($s->rounds, fn (array $r): bool => ! $this->recognizedCupRound($s, $r)));
+        $leagueRounds = array_values(array_filter($s->rounds, fn (array $r): bool => ! $this->recognizedCupRound($s->categoryId, $r)));
         $rounds = collect($leagueRounds)->keyBy('id');
         $withdrawals = collect($s->withdrawals)->groupBy('category_entry_id');
         $eligible = [];
@@ -136,7 +136,7 @@ final class ClassifyLeagueCompetitionService
                 if (in_array($e['id'], $eligible, true)) {
                     $add('eligible_entry_absent_from_calendar', ['entry_id' => $e['id']], true);
                 }
-                if ($e['status'] === 'withdrawn' || $withdrawals->has($e['id'])) {
+                if (($e['status'] === 'withdrawn' || $withdrawals->has($e['id'])) && ! in_array($e['id'], $beforeFirstGeneration, true)) {
                     $add('withdrawn_entry_without_fixtures', ['entry_id' => $e['id']]);
                 }
             }
@@ -211,12 +211,14 @@ final class ClassifyLeagueCompetitionService
                 $ranking[] = $m;
             }
         }
-        $add('original_cohort_unproven', ['scheduled_entry_ids' => $cohort]);
-        if (count($eligible) < 3) {
+        if (! $accredited) {
+            $add('original_cohort_unproven', ['scheduled_entry_ids' => $cohort]);
+        }
+        if (count($eligible) < ($accredited ? 2 : 3)) {
             $add('insufficient_eligible_entries', ['eligible_entries' => count($eligible)]);
         }
 
-        return new CompetitionState($cohort, $eligible, $fixtures, $structural === [], $structural, $issues, $ranking);
+        return new CompetitionState($cohort, $eligible, $fixtures, $structural === [], $structural, $issues, $ranking, $accredited);
     }
 
     private function classifyFixture(CompetitionSnapshot $s, array $m, array $eligible): array
@@ -343,9 +345,9 @@ final class ClassifyLeagueCompetitionService
         return true;
     }
 
-    private function recognizedCupRound(CompetitionSnapshot $s, array $r): bool
+    public function recognizedCupRound(int $categoryId, array $r): bool
     {
-        return $r['category_id'] === $s->categoryId && $r['type'] === 'cup'
+        return $r['category_id'] === $categoryId && $r['type'] === 'cup'
             && $r['phase'] === 'cup' && in_array($r['stage'], ['semifinal', 'final', 'third_place'], true);
     }
 

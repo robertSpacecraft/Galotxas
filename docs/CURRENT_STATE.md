@@ -3,11 +3,10 @@
 ## Retiradas de jugadores
 
 **Objetivo vigente: gestionar retiradas desde la aplicación sin perder historia
-deportiva.** Base comunicada de DM-2: `feature/withdrawals` en `1635d46`.
-D08–D10 y D07 completaron su
-validación local en MariaDB desechable. D07 integra Liga como raíz E6 por
-campeonato con el gate temporal DP-1 y pasó 89 casos concurrentes y una
-regresión dirigida de **2.270 pruebas**.
+deportiva.** Base comunicada de c3+c4: `feature/withdrawals` en `e275fd5`.
+DM-2 y Gate H-1 tienen aceptación local. La validación histórica de D07 con
+DP-1 registró 89 casos concurrentes y una regresión dirigida de 2.270 pruebas
+sobre MariaDB desechable.
 
 - **Cerrado localmente:** G0.1 protege el histórico de participantes. G0.2
   aporta persistencia, previsualización, confirmación y guardas de escritura.
@@ -39,10 +38,14 @@ delimitan la evidencia y sus incertidumbres.
 
 El [archivo de categorías DM-2](40-category-administrative-archive.md) y A-M1
 tienen **PASS local**. El [registro de pruebas](05-testing.md#dm-2--archivo-administrativo-de-categorías)
-acredita Gate H-1 local. Tras revisar el checkpoint, continuar con c3+c4,
-c5+c6 y B3 según el
-[orden de continuación](06-roadmap.md#orden-de-continuación). D07 conserva
-DP-1 hasta acreditar el relevo mediante generación instrumentada.
+acredita Gate H-1 local. c3+c4 incorpora genesis, generación instrumentada
+en la raíz D07, composición E4, retirada v3 y loader autoritativo interno.
+La [validación dirigida local](05-testing.md#g03-b2c3c4--procedencia-operacional-y-fuente-de-liga)
+completó las correcciones y el pase final sobre MariaDB desechable.
+La aceptación de c3+c4 precede a c5+c6 y B3 según el
+[orden de continuación](06-roadmap.md#orden-de-continuación). El relevo local
+de DP-1 y sus requisitos figuran en el
+[contrato operativo](36-league-provenance-and-official-evidence.md#b2c3c4--implementación-local).
 La aceptación integrada de E6 y la auditoría global preceden a integrar o
 desplegar. El [estado por operación](39-competitive-history-deletion-guards.md#estado-por-operación)
 y el [registro de D07](05-testing.md#validación-de-liga-d07) delimitan la
