@@ -101,7 +101,12 @@ final class LoadLeagueCompetitionSource
         foreach ($matches as $row) {
             $match = new GameMatch;
             $match->setRawAttributes(['id' => $row['id']]);
-            $revisionRows[$row['id']] = $this->revisions->verifiedChain($match, $this->revisions->state($match, false), false);
+            $live = $this->revisions->state($match, false);
+            $revisionChain = $this->revisions->verifiedChain($match, $live, false);
+            if ($current !== null && collect($current['data']['fixtures'])->contains('id', $row['id'])) {
+                $this->assertInstrumentedFixtureCoverage($row, $live, $revisionChain, $current);
+            }
+            $revisionRows[$row['id']] = $revisionChain;
         }
         $evidence = [
             'coordinates' => $coordinates, 'archived_at' => $container->archived_at, ...$chain,
@@ -157,6 +162,41 @@ final class LoadLeagueCompetitionSource
         }
 
         return new LeagueCompetitionSource($issues === [] ? 'ready' : 'sporting_blocker', $issues, $snapshot, $competition, $sets, $evidence);
+    }
+
+    /** A manifested fixture starts scheduled with no result, reports, or prior revision history. */
+    private function assertInstrumentedFixtureCoverage(array $fixture, array $live, array $chain, array $manifest): void
+    {
+        $initial = [
+            'schema' => GameMatchResultRevisionWriter::STATE_SCHEMA,
+            'game_match_id' => $fixture['id'],
+            'round_id' => $fixture['round_id'],
+            'home_entry_id' => $fixture['home_entry_id'],
+            'away_entry_id' => $fixture['away_entry_id'],
+            'status' => 'scheduled',
+            'home_score' => null,
+            'away_score' => null,
+            'winner_entry_id' => null,
+            'submitted_by' => null,
+            'validated_by' => null,
+            'reports' => [],
+        ];
+
+        foreach ($chain as $revision) {
+            if ($revision['generation_context'] !== 'manifested_generation'
+                || $revision['manifest_id'] !== $manifest['id']
+                || $revision['manifest_digest'] !== $manifest['manifest_digest']) {
+                throw new ResultRevisionIntegrityException;
+            }
+        }
+
+        $firstBefore = $chain === []
+            ? $live
+            : json_decode($chain[0]['before_state_payload'], true, 512, JSON_THROW_ON_ERROR);
+        if (\App\Services\ResultRevisionCanonicalJson::encode($firstBefore)
+            !== \App\Services\ResultRevisionCanonicalJson::encode($initial)) {
+            throw new ResultRevisionIntegrityException;
+        }
     }
 
     private function officialReferences(CompetitionTransactionContext $tx, int $category): array

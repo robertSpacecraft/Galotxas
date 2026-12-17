@@ -20,6 +20,7 @@ use App\Services\GenerateLeagueScheduleService;
 use App\Services\LeagueCompetition\LeagueProvenance;
 use App\Services\LeagueCompetition\LoadLeagueCompetitionSource;
 use App\Services\MatchResultService;
+use App\Services\ResultRevisionCanonicalJson;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
@@ -310,7 +311,7 @@ class LeagueProvenanceOperationalTest extends TestCase
         $this->courts();
         CategoryEntry::query()->whereKey([$f['entries'][2]->id, $f['entries'][3]->id])->delete();
         app(GenerateLeagueScheduleService::class)->generate($category->championship);
-        $match = GameMatch::query()->sole();
+        $match = $this->firstGeneratedMatch($f['category']->id);
         $service = app(MatchResultService::class);
         $service->updateFromAdmin($match, $category->id, CarbonImmutable::parse($match->scheduled_date), $match->venue_id,
             'validated', $service->getTargetScore($match), 0, $f['admin'], AdministrativeMatchPrecondition::for($match));
@@ -320,6 +321,63 @@ class LeagueProvenanceOperationalTest extends TestCase
         $this->assertSame(['S' => $ids, 'A' => $ids, 'E' => $ids, 'P' => $ids], $source->sets);
         $this->assertSame([$match->id], array_column($source->competition->rankingMatches, 'id'));
         $this->assertDatabaseCount('category_official_results', 0);
+    }
+
+    public function test_loader_rejects_a_validated_instrumented_fixture_without_revisions(): void
+    {
+        $f = $this->writerFixture(withMatch: false);
+        $this->courts();
+        CategoryEntry::query()->whereKey([$f['entries'][2]->id, $f['entries'][3]->id])->delete();
+        app(GenerateLeagueScheduleService::class)->generate($f['category']->championship);
+        $match = $this->firstGeneratedMatch($f['category']->id);
+        $service = app(MatchResultService::class);
+        $service->updateFromAdmin($match, $f['category']->id, CarbonImmutable::parse($match->scheduled_date), $match->venue_id,
+            'validated', $service->getTargetScore($match), 0, $f['admin'], AdministrativeMatchPrecondition::for($match));
+        $this->assertSame('ready', app(LoadLeagueCompetitionSource::class)->read($f['category']->id)->status);
+
+        DB::table('game_match_result_revisions')->where('game_match_id', $match->id)->delete();
+
+        $this->assertSame('technical_failure', app(LoadLeagueCompetitionSource::class)->read($f['category']->id)->status);
+    }
+
+    public function test_loader_rejects_legacy_revision_coverage_on_a_manifested_fixture(): void
+    {
+        $f = $this->writerFixture(withMatch: false);
+        $this->courts();
+        CategoryEntry::query()->whereKey([$f['entries'][2]->id, $f['entries'][3]->id])->delete();
+        app(GenerateLeagueScheduleService::class)->generate($f['category']->championship);
+        $match = $this->firstGeneratedMatch($f['category']->id);
+        $service = app(MatchResultService::class);
+        $service->updateFromAdmin($match, $f['category']->id, CarbonImmutable::parse($match->scheduled_date), $match->venue_id,
+            'validated', $service->getTargetScore($match), 0, $f['admin'], AdministrativeMatchPrecondition::for($match));
+        $this->assertSame('ready', app(LoadLeagueCompetitionSource::class)->read($f['category']->id)->status);
+
+        $revision = (array) DB::table('game_match_result_revisions')->where('game_match_id', $match->id)->sole();
+        $revision['generation_context'] = 'legacy_unproven';
+        $revision['manifest_id'] = null;
+        $revision['manifest_digest'] = null;
+        unset($revision['id'], $revision['revision_digest']);
+        DB::table('game_match_result_revisions')->where('game_match_id', $match->id)->update([
+            'generation_context' => 'legacy_unproven', 'manifest_id' => null, 'manifest_digest' => null,
+            'revision_digest' => ResultRevisionCanonicalJson::digest($revision),
+        ]);
+
+        $this->assertSame('technical_failure', app(LoadLeagueCompetitionSource::class)->read($f['category']->id)->status);
+    }
+
+    public function test_loader_rejects_revision_chain_that_does_not_start_at_generated_fixture_state(): void
+    {
+        $f = $this->writerFixture(withMatch: false);
+        $this->courts();
+        CategoryEntry::query()->whereKey([$f['entries'][2]->id, $f['entries'][3]->id])->delete();
+        app(GenerateLeagueScheduleService::class)->generate($f['category']->championship);
+        $match = $this->firstGeneratedMatch($f['category']->id);
+        DB::table('game_matches')->where('id', $match->id)->update(['status' => 'postponed']);
+        $service = app(MatchResultService::class);
+        $service->updateFromAdmin($match->fresh(), $f['category']->id, CarbonImmutable::parse($match->scheduled_date), $match->venue_id,
+            'scheduled', null, null, $f['admin'], AdministrativeMatchPrecondition::for($match->fresh()));
+
+        $this->assertSame('technical_failure', app(LoadLeagueCompetitionSource::class)->read($f['category']->id)->status);
     }
 
     public function test_loader_keeps_ambiguous_rounds_and_recognizes_exact_cup_metadata(): void
@@ -415,5 +473,12 @@ class LeagueProvenanceOperationalTest extends TestCase
         foreach ([3, 4, 5] as $court) {
             Venue::factory()->create(['court_number' => $court]);
         }
+    }
+
+    private function firstGeneratedMatch(int $categoryId): GameMatch
+    {
+        $roundIds = DB::table('rounds')->where('category_id', $categoryId)->where('type', 'league')->pluck('id');
+
+        return GameMatch::query()->whereIn('round_id', $roundIds)->orderBy('id')->firstOrFail();
     }
 }
