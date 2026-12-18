@@ -1266,7 +1266,12 @@ C2 reserva sólo tres tablas de procedencia vacías, sin guards ni writers.
 C2b implementa los guards administrativos E6 de historia legacy y revisiones,
 además del writer de revisiones y protección de regeneración; el núcleo legacy
 no depende de aprobar E3. C3 extiende protección y concurrencia para manifests y
-observaciones operacionales; c5 integra oficial v2 en la protección histórica.
+observaciones operacionales. c5 añade fuente oficial y participantes
+históricos inmutables a la protección E6. Reutiliza raíz, filas y
+snapshots oficiales y mantiene la escritura dentro de la raíz c4. c6
+reconstruye deporte e inspecciona las proyecciones con los registros
+oficiales. El [documento 36](36-league-provenance-and-official-evidence.md#b2c5c6--contrato-de-evidencia-oficial-liga-v2)
+fija las dos tablas, la frontera de identidad y el contrato de activación B3.
 El diseño de guards debe cerrar antes de implementarse las categorías con
 entradas aprobadas/inscripciones sin calendario, fixtures legacy sólo programados
 sin manifests y el catálogo de historia protegida. Inscripción no equivale a

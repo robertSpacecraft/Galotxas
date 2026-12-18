@@ -1078,3 +1078,158 @@ deportivo, procedencia insuficiente o incoherencia técnica. La Liga v2
 usa el umbral aprobado de dos elegibles. La activación y la persistencia
 oficial quedan en c5+c6/B3. Las versiones v1 mantienen sus fuentes,
 serializadores y digests.
+
+## B2.c5+c6 — Contrato de evidencia oficial Liga v2
+
+Base comunicada `9784fce`. c4 acredita que una revisión del fixture
+instrumentado pertenece al manifest vigente, que la cadena arranca en el
+estado generado y que las diferencias deportivas tienen cobertura. La
+corrección focal de c4 se aceptó con 21 pruebas y 112 aserciones.
+
+### DDL de c5
+
+El SQL literal de [fuentes](../backend/database/schema/league-official-v2/category_official_result_sources.sql),
+[participantes](../backend/database/schema/league-official-v2/category_official_result_participants.sql)
+y [triggers](../backend/database/schema/league-official-v2/immutability.sql)
+fija las dos tablas y los cuatro triggers de esta migración CREATE-only.
+`TOKEN` se sustituye únicamente por el identificador de ejecución del
+journal. La FK de cada tabla a la raíz usa RESTRICT en ambas direcciones.
+El SHA-256 de los bytes de fuente se comprueba en SQL. La correspondencia
+con el digest de la raíz y con las proyecciones se comprueba al persistir
+y reconstruir. Los CHECK fijan las tres combinaciones de cohorte, elegibilidad
+y retirada, la exclusividad individual/pareja y la forma básica de miembros.
+La aplicación comprueba el orden, la canonicalización y la pertenencia deportiva.
+
+La admisión usa MariaDB 11.4, la conexión dedicada admitida por c2b,
+un mutex por destino, preflight y el journal fsync de ADR-041. Las tablas
+llevan el token de propiedad. Cada CREATE tiene intención durable, ACK
+y verificación antes del recibo final. Un journal inconcluso o una
+colisión exige inspección y recuperación manual autorizada. El
+procedimiento remoto queda pendiente y `down()` se rechaza.
+
+Para recuperar una ejecución incierta, conservar el journal y contrastar el
+token, los CREATE reconocidos, `SHOW CREATE TABLE`, los triggers asociados,
+las dependencias, las filas y el registro en `migrations` con el destino
+admitido. Sólo una intervención autorizada puede reconciliar objetos de
+propiedad confirmada o resolver el journal. Un esquema parcial, con datos o
+de propiedad dudosa requiere mantener la ejecución bloqueada. El estado
+`schema_verified_awaiting_laravel_record` acredita el esquema vacío y termina
+la fase DDL. El registro de Laravel se comprueba por separado.
+
+### Contrato canónico
+
+Se usa `ResultRevisionCanonicalJson`, JSON UTF-8 sin espacios ni escape
+de Unicode o barras, claves de objeto en orden lexicográfico y nulos
+explícitos. Los objetos son cerrados, las listas pueden estar vacías y
+conservan su orden. IDs y secuencias son enteros positivos, estadísticas
+y tanteos enteros, flags booleanos. SHA-256 hexadecimal minúsculo sobre
+los bytes exactos. El objeto raíz contiene estas claves obligatorias.
+
+| Clave | Forma |
+| --- | --- |
+| `schema`, `competition_part` | Literales `league-source-v2`, `league`. |
+| `category` | `id, championship_id, season_id, modality`. |
+| `rules` | `version, match_target_score, points_total, close_loss_minimum, winner_points_close, loser_points_close, winner_points_otherwise, loser_points_otherwise, two_participant_tie, multi_participant_tie, minimum_eligible`. |
+| `provenance` | `genesis, manifests`. Genesis contiene `id, digest, document`. Cada manifest contiene `id, digest, previous_sequence, previous_digest, document`. |
+| `sets` | `S, A, E, P`, listas de IDs en orden ascendente. |
+| `participants` | Lista por ID con `id, entry_type, player_id, team_id, members, cohort_member, eligible, withdrawal`. Los miembros contienen `player_id, role` en orden por jugador. La retirada nula o `id, observation_id, affected_player_id, context, manifest_id, confirmation_version`. |
+| `fixtures` | Lista por ID con `id, round_id, home_entry_id, away_entry_id, outcome, state, revisions, withdrawal_cause`. |
+| `classification` | Lista por posición con `position, entry_id, played, wins, losses, points, games_for, games_against, games_diff`. |
+
+Genesis conserva el documento exacto `schema, category_id, championship_id,
+modality, boundary_kind, boundary_origin, observed`. `observed` vale
+`[]` en `empty_instrumented`; en `legacy_boundary` es un objeto
+`scope, round_ids, fixture_ids`. El manifest contiene `schema,
+category_id, championship_id, modality, genesis_id, genesis_digest,
+generation_sequence, generation_run_id, provenance_type, generator_version,
+affected_categories, cohort, rounds, fixtures`. En el manifest,
+`cohort` usa `id, entry_type, player_id, team_id, members`,
+`rounds` usa `id, order, type, phase, stage` y `fixtures` usa
+`id, round_id, home_entry_id, away_entry_id`. Se cotejan los digests
+originales al recodificar cada documento con el mismo canonicalizador.
+
+El estado deportivo contiene `status, home_score, away_score,
+winner_entry_id, reports`. Cada reporte contiene `id, side, player_id,
+home_score, away_score, status`. Una revisión contiene `id, sequence,
+manifest_id, event, before, after, withdrawal_id, archive_event_id,
+report_id` y conserva así incluso una atribución con proyección deportiva
+idéntica. La causa de cancelación es nula o contiene `id, withdrawal_id,
+observation_id, action, previous` con el estado deportivo anterior.
+
+El digest relativo a este documento excluye nombres, autorizaciones,
+actores, programación, motivos, los hashes completos c2b, el digest
+de confirmación y el hash de la observación operacional. c4 valida bajo
+bloqueo las cadenas operacionales, sus digests originales, las
+observaciones y los vínculos causales con retirada y archivo. E5 resuelve
+la identidad y su autorización pública al emitir. c6 verifica la
+continuidad deportiva, los vínculos por valor y la cadena de la categoría.
+El manifiesto conserva la composición declarada del lote. La comprobación
+de sus filas hermanas, los actores y la cronología operacional corresponde
+a c4 durante la emisión.
+
+El ruleset `league-ranking-v1` congela individuales a 10, dobles a 12,
+reparto 2–1 con ocho juegos de la parte perdedora y 3–0 en los demás casos,
+mínimo de dos elegibles y orden primario por puntos. El empate de dos se
+resuelve por victorias y diferencia en sus enfrentamientos directos. El de
+más de dos usa diferencia y juegos a favor globales. Un empate deportivo
+residual bloquea la versión.
+Sólo cuentan los `genuine_eligible`. Los resultados genuinos frente a
+retirados conservan snapshot y las cancelaciones conservan su causa y el
+estado previo por valor.
+
+### Emisión, identidad y reconstrucción
+
+`PersistLeagueOfficialResultV2::persist` abre el recorrido por
+`LoadLeagueCompetitionSource::withLockedSource`. La proyección deportiva,
+la resolución de identidad de P y el actor, la raíz, la fuente, los
+participantes, las filas de E y los snapshots comparten la conexión
+física fijada por c4. Las identidades se resuelven con los permisos
+vigentes al único `officialized_at`, mediante los servicios existentes.
+El snapshot interno incluye a retirados. La etiqueta pública de un
+jugador conserva las restricciones de menores y la de dobles sigue
+el contrato vigente del nombre de equipo. La composición deportiva se
+conserva por IDs y roles. La identidad pública de retirados se reserva
+para la presentación posterior de G0.4. `public_anonymized_at` nace nulo.
+
+Antes del COMMIT el writer vuelve a leer los cinco conjuntos persistidos
+y verifica bytes, digest, claves, valores deportivos, clasificación,
+lados, ganador, identidad emitida e instante de auditoría. El verificador
+histórico usa este mismo contrato de igualdad con lecturas de las tablas
+oficiales. Puede verificar una versión reabierta. La comparación de
+identidad histórica comprueba la forma y la concordancia de proyecciones.
+La autorización histórica queda acreditada en la emisión, separada del
+digest deportivo.
+
+El lector recibe el esquema esperado. Para v2 exige fuente, P, E y los
+snapshots esperados. Para v1 contrasta el digest con la fuente v1 suministrada
+por su llamador y verifica las proyecciones con el serializer existente.
+La composición v1 histórica no se puede recuperar por valor sólo desde
+sus filas antiguas. La ausencia de todos los hijos v2 tras SQL privilegiado
+arbitrario puede parecerse a una versión antigua sin discriminante.
+Las FK, triggers y guardas ordinarias protegen esa evidencia. B3 conserva
+la activación operacional, el recorrido de preparación y sus gates.
+La prueba de incertidumbre DDL interrumpe el retorno al migrador después
+de un CREATE real. Es una inyección controlada del ACK, con journal
+pendiente y rechazo de replay.
+
+### Vectores congelados
+
+Los archivos en `backend/tests/Fixtures/official-results/` contienen los
+bytes canónicos exactos. IDs, modalidad, horarios y UUID sintéticos se
+fijan con fixtures reproducibles. Cada prueba genera el calendario con
+D07, pasa la fuente por c4, emite con el writer y reconstruye desde c6.
+El caso manifestado conserva tanto un genuino contra un retirado como
+cancelaciones causales. El caso precalendario usa el genesis vacío real.
+
+| Vector | SHA-256 |
+| --- | --- |
+| `league-source-v2-singles.json` | `422e56da0e691ff9d4b3c47a3148d00878f3960570d549592b5ff3ae8c478b3f` |
+| `league-source-v2-manifested.json` | `7850c0ceef4b572186b664fd911d3aabe83277ed0352f8876d091f2f10a33658` |
+| `league-source-v2-doubles.json` | `c9f15000793a52b9791ebe033b127c5d32c1f93fa5441a6445ffbd11fa439f02` |
+| `league-source-v2-precalendar.json` | `42c53781d582eb1be66893bf2bf49e6c8833fdd64f226e482fd779e21e17ea5e` |
+
+La representación efectiva de MariaDB 11.4.10 se fija en los artefactos
+[fuentes](../backend/database/schema/league-official-v2/category_official_result_sources.effective.sql)
+y [participantes](../backend/database/schema/league-official-v2/category_official_result_participants.effective.sql).
+El migrador contrasta `SHOW CREATE TABLE` completo con esos artefactos y
+verifica los triggers, FK y la ausencia de filas iniciales.

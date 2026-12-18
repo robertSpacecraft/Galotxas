@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
+use App\Support\Migrations\LeagueOfficialEvidenceMigration;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
@@ -249,6 +250,7 @@ class CategoryOfficialResultMigrationTest extends TestCase
         $championship = $category->championship;
         $season = $championship->season;
         $migration = $this->migration();
+        $this->removeEmptyV2TablesFromFixture();
 
         try {
             $migration->down();
@@ -267,6 +269,7 @@ class CategoryOfficialResultMigrationTest extends TestCase
             if (! Schema::hasTable('category_official_results')) {
                 $migration->up();
             }
+            (new LeagueOfficialEvidenceMigration)->up();
 
             $category->delete();
             $championship->delete();
@@ -277,6 +280,7 @@ class CategoryOfficialResultMigrationTest extends TestCase
     public function test_migration_preserves_an_existing_table_and_its_data_on_collision(): void
     {
         $migration = $this->migration();
+        $this->removeEmptyV2TablesFromFixture();
         $migration->down();
 
         Schema::create('category_official_league_rows', function (Blueprint $table) {
@@ -310,12 +314,14 @@ class CategoryOfficialResultMigrationTest extends TestCase
         } finally {
             Schema::dropIfExists('category_official_league_rows');
             $migration->up();
+            (new LeagueOfficialEvidenceMigration)->up();
         }
     }
 
     public function test_migration_cleans_only_tables_created_before_a_partial_failure(): void
     {
         $migration = $this->migration();
+        $this->removeEmptyV2TablesFromFixture();
         $migration->down();
 
         Schema::create('official_result_migration_failure_fixture', function (Blueprint $table) {
@@ -341,6 +347,15 @@ class CategoryOfficialResultMigrationTest extends TestCase
         } finally {
             Schema::dropIfExists('official_result_migration_failure_fixture');
             $migration->up();
+            (new LeagueOfficialEvidenceMigration)->up();
+        }
+    }
+
+    private function removeEmptyV2TablesFromFixture(): void
+    {
+        foreach (['category_official_result_participants', 'category_official_result_sources'] as $table) {
+            $this->assertDatabaseCount($table, 0);
+            Schema::drop($table);
         }
     }
 

@@ -19,6 +19,7 @@ use App\Services\ChampionshipRegistrationRequestService;
 use App\Services\GenerateCupService;
 use App\Services\GenerateLeagueScheduleService;
 use App\Services\LeagueCompetition\LoadLeagueCompetitionSource;
+use App\Services\LeagueCompetition\PersistLeagueOfficialResultV2;
 use App\Services\MatchResultService;
 use App\Services\OfficializeCupResultService;
 use App\Services\OfficializeLeagueResultService;
@@ -225,6 +226,9 @@ try {
         app(MatchResultService::class)->updateFromAdmin(GameMatch::findOrFail($payload['match']), $payload['category'],
             CarbonImmutable::parse('2027-07-02 17:00:00'), $payload['venue'], 'scheduled', null, null,
             User::findOrFail($payload['user']), $payload['write_precondition']);
+    } elseif ($operation === 'persist-league-v2') {
+        app(PersistLeagueOfficialResultV2::class)
+            ->persist($payload['category'], User::findOrFail($payload['user']));
     } elseif (in_array($operation, ['officialize', 'officialize-cup', 'reopen-league', 'reopen-cup'], true)) {
         $service = match ($operation) {
             'officialize' => OfficializeLeagueResultService::class, 'officialize-cup' => OfficializeCupResultService::class,

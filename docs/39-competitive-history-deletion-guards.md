@@ -5533,3 +5533,25 @@ alcance de borrado directo y ancestral siguen en sus recorridos propios.
 El lector E6 continúa protegiendo manifests, observaciones, revisiones y
 versiones oficiales. E6 conserva pendiente la aceptación integrada.
 [Contrato operativo](36-league-provenance-and-official-evidence.md#b2c3c4--implementación-local).
+
+## B2.c5 — Protección de la evidencia oficial Liga v2
+
+La raíz oficial sigue siendo la frontera de borrado y reapertura. E6 incluye
+las tablas nuevas de fuente y participantes, verifica el agregado por valor
+y contrasta las referencias vivas que aún existen. Un participante
+histórico que apunte fuera de su ámbito produce un fallo de integridad.
+Los fixtures de la fuente cubren también cancelaciones sin snapshot de
+resultado. Una fuente de Liga conserva su alcance frente a las operaciones
+de calendario de Copa. La eliminación de entrada, equipo o jugador protege
+las referencias de P, incluida la composición histórica de pareja por valor.
+
+La emisión usa la raíz y los locks del loader c4. La prueba concurrente
+retiene la primera emisión después de insertar la fuente y observa la espera
+InnoDB de la segunda sobre Category. El observador comprueba que la
+primera versión se publica completa y que la segunda reevalúa bajo lock y
+revierte. El cruce de emisión con borrado directo observa el mismo registro
+InnoDB y el rechazo de la guarda de resultado vigente tras el COMMIT de la
+emisión. El bloqueo ancestral de una versión reabierta se comprobó en
+servicio. La aceptación integrada de E6 sigue pendiente. Los detalles del
+formato y DDL están en el
+[documento 36](36-league-provenance-and-official-evidence.md#b2c5c6--contrato-de-evidencia-oficial-liga-v2).

@@ -3,15 +3,18 @@
 namespace App\Services\CompetitionHistory;
 
 use App\Exceptions\CompetitionScopeIntegrityException;
+use App\Exceptions\OfficialResultSourceIntegrityException;
 use App\Models\Category;
 use App\Models\Championship;
 use App\Models\Season;
 use App\Services\CategoryArchiveProjection;
+use App\Services\LeagueCompetition\LeagueOfficialSourceV2;
+use App\Services\LeagueCompetition\VerifyLeagueOfficialResult;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 
-/** Current reads only, using a pinned root; no service/model relationships or evidence payloads. */
+/** Current reads on the pinned root. Validate official v2 documents without acquiring foreign locks. */
 final class CompetitiveHistoryEvidenceReader
 {
     private const COLUMNS = [
@@ -20,6 +23,8 @@ final class CompetitiveHistoryEvidenceReader
         'categories' => ['id', 'championship_id', 'archived_at'],
         'category_archive_events' => ['id', 'category_id'],
         'category_official_results' => ['id', 'category_id', 'status', 'competition_part'],
+        'category_official_result_sources' => ['id', 'official_result_id'],
+        'category_official_result_participants' => ['id', 'official_result_id', 'source_entry_id', 'source_player_id', 'source_team_id', 'entry_type'],
         'category_official_result_match_snapshots' => ['id', 'official_result_id', 'source_game_match_id', 'source_round_id', 'home_entry_id', 'away_entry_id', 'winner_entry_id'],
         'category_official_league_rows' => ['id', 'official_result_id', 'source_entry_id', 'source_team_id'],
         'category_official_cup_winners' => ['id', 'official_result_id', 'source_entry_id', 'source_team_id', 'source_final_match_id'],
@@ -151,7 +156,7 @@ final class CompetitiveHistoryEvidenceReader
         $revisions = $this->rows($tx, 'game_match_result_revisions', 'id', $revisions->pluck('id')->all());
         // Official sources are by value, not FK. Inspect every affected source,
         // including snapshots in a different category, without external row locks.
-        $officialSources = $this->officialSources($tx, $officials, $r, $m, $e, $t, $coordinates);
+        $officialSources = $this->officialSources($tx, $officials, $r, $m, $e, $t, $coordinates, $scope->isContainer());
         $protected = $unresolved = [];
         $add = static function (array &$set, string $reason, int $count): void {
             if ($count > 0) {
@@ -441,7 +446,7 @@ final class CompetitiveHistoryEvidenceReader
         }
     }
 
-    private function officialSources(CompetitionTransactionContext $tx, Collection $officials, array $r, array $m, array $e, array $t, array $coordinates): array
+    private function officialSources(CompetitionTransactionContext $tx, Collection $officials, array $r, array $m, array $e, array $t, array $coordinates, bool $container): array
     {
         $count = 0;
         $scopes = [];
@@ -450,11 +455,20 @@ final class CompetitiveHistoryEvidenceReader
             'category_official_result_match_snapshots' => ['source_round_id' => $r, 'source_game_match_id' => $m, 'home_entry_id' => $e, 'away_entry_id' => $e, 'winner_entry_id' => $e],
             'category_official_league_rows' => ['source_entry_id' => $e, 'source_team_id' => $t],
             'category_official_cup_winners' => ['source_entry_id' => $e, 'source_team_id' => $t, 'source_final_match_id' => $m],
+            'category_official_result_participants' => ['source_entry_id' => $e, 'source_team_id' => $t],
         ] as $table => $edges) {
             $ownRows = $tx->connection->table($table)->whereIn('official_result_id', $officials->pluck('id')->all())->get(self::COLUMNS[$table]);
             foreach ($ownRows as $source) {
                 $categoryId = $officials->firstWhere('id', $source->official_result_id)->category_id;
                 $scopes[$table][(int) $source->id] = ['category_id' => (int) $categoryId, ...$coordinates[(int) $categoryId]];
+                if ($table === 'category_official_result_participants') {
+                    $entry = $tx->connection->table('category_entries')->where('id', $source->source_entry_id)
+                        ->first(['entry_type', 'player_id', 'team_id']);
+                    if ($entry !== null && [$entry->entry_type, $entry->player_id, $entry->team_id]
+                        !== [$source->entry_type, $source->source_player_id, $source->source_team_id]) {
+                        throw new CompetitionScopeIntegrityException('official_participant_identity');
+                    }
+                }
                 foreach (array_keys($edges) as $field) {
                     $id = $source->$field;
                     if (in_array($field, ['source_game_match_id', 'source_final_match_id'], true) && in_array($id, $m)) {
@@ -482,6 +496,37 @@ final class CompetitiveHistoryEvidenceReader
                 }
             }
             $count += $this->rows($tx, $table, 'id', $rows->pluck('id')->all())->count();
+        }
+        $sources = $this->rows($tx, 'category_official_result_sources', 'official_result_id', $officials->pluck('id')->all());
+        $participantResults = $tx->connection->table('category_official_result_participants')
+            ->whereIn('official_result_id', $officials->pluck('id')->all())->distinct()->pluck('official_result_id')->all();
+        if (array_diff($participantResults, $sources->pluck('official_result_id')->all()) !== []) {
+            throw new CompetitionScopeIntegrityException('missing_official_league_source');
+        }
+        foreach ($sources as $source) {
+            $categoryId = (int) $officials->firstWhere('id', $source->official_result_id)->category_id;
+            $scopes['category_official_result_sources'][(int) $source->id] = ['category_id' => $categoryId, ...$coordinates[$categoryId]];
+            try {
+                $payload = app(VerifyLeagueOfficialResult::class)
+                    ->verify((int) $source->official_result_id, LeagueOfficialSourceV2::SCHEMA,
+                        connection: $tx->connection)['payload'];
+            } catch (OfficialResultSourceIntegrityException) {
+                throw new CompetitionScopeIntegrityException('invalid_official_league_source');
+            }
+            $fixtures = array_column($payload['fixtures'], null, 'id');
+            $live = $tx->connection->table('game_matches')->join('rounds', 'game_matches.round_id', '=', 'rounds.id')
+                ->whereIntegerInRaw('game_matches.id', array_keys($fixtures))
+                ->get(['game_matches.id', 'rounds.category_id', 'game_matches.round_id', 'game_matches.home_entry_id', 'game_matches.away_entry_id']);
+            foreach ($live as $match) {
+                $frozen = $fixtures[$match->id];
+                if ($match->category_id !== $categoryId || [$match->round_id, $match->home_entry_id, $match->away_entry_id]
+                    !== [$frozen['round_id'], $frozen['home_entry_id'], $frozen['away_entry_id']]) {
+                    throw new CompetitionScopeIntegrityException('official_league_fixture_coordinates');
+                }
+            }
+            $incidence = array_intersect(array_keys($fixtures), $m);
+            array_push($protectedMatches, ...$incidence);
+            $count += (int) ($container || $incidence !== [] || array_intersect(array_column($payload['fixtures'], 'round_id'), $r) !== []);
         }
 
         return ['count' => $count, 'scopes' => $scopes, 'matches' => array_values(array_unique($protectedMatches))];

@@ -8623,3 +8623,70 @@ Las tres ejecuciones conservaron los tres contenedores de desarrollo y
 dejaron cero contenedores, redes y volúmenes de pruebas y E2E. El registro
 final acredita validación local de c3+c4. La aceptación integrada de E6 y
 la activación de la oficialización de Liga v2 corresponden a sus etapas.
+
+## G0.3 B2.c5+c6 — Evidencia oficial y reconstrucción de Liga v2
+
+Base comunicada `9784fce`. La revisión de cobertura c4 del checkpoint
+acreditó 21 pruebas y 112 aserciones. c5+c6 reutiliza el loader bajo sus
+locks y valida los cuatro vectores desde un calendario real generado por
+D07. [Contrato canónico, DDL y SHA-256](36-league-provenance-and-official-evidence.md#b2c5c6--contrato-de-evidencia-oficial-liga-v2).
+
+| Bloque | Evidencia comprobada |
+| --- | --- |
+| Esquema | SQL CREATE-only cotejado con `SHOW CREATE TABLE`, CHECK, unicidad, FK RESTRICT, cuatro triggers, tablas vacías, rechazo de `down()` y colisión. Se ejecutó un CREATE real y se inyectó la pérdida del ACK al migrador. El journal retuvo la intención y bloqueó el replay. |
+| Emisión y reconstrucción | Individuales, dobles, retirada precalendario, manifestada y en ambos lados, genuino ante retirado, anulación legacy con estado previo y cancelación sin tanteo. Verificación de proyecciones, identidad pública/autorizada y de menores, reapertura, reglas históricas, empates, exclusión de metadatos, reportes y archivo. Las consultas de reconstrucción se limitan a tablas oficiales. |
+| Integridad y atomicidad | Rechazo de fuentes, proyecciones, revisiones y causalidad ausentes o discordantes. Inyecciones después de las inserciones de raíz, fuente, P, E y snapshots, y en la verificación final. Cada fallo restaura el estado exacto anterior. Borrado directo y ancestral preservan la versión reabierta. |
+| Compatibilidad | Vector fijo Liga v1, digest de Liga y Copa, proyecciones históricas, lifecycle, regresión del loader y procedencia, retiradas, rankings, identidad, privacidad, DM-2 y E6. |
+
+El primer pase amplio reveló dos vectores dependientes de contadores
+`AUTO_INCREMENT` consumidos por pruebas anteriores y de la comprobación
+de tablas vacías antes de truncar. El fixture restablece los contadores
+de las coordenadas deportivas en la base aislada. El pase focal había
+detectado además un mutex retenido por un PDO referenciado en la traza de
+una excepción de DDL. La conexión libera explícitamente su mutex al salir.
+Los bytes congelados permanecieron iguales.
+
+| Ejecución local con PHPUnit 11.5.55 | Pruebas | Aserciones | PHPUnit / cleanup / gate |
+| --- | ---: | ---: | --- |
+| Regresión inicial para diagnóstico | 1.750, con dos fallos de fixture | 26.598 | 1 / 0 / 0 |
+| Pase focal tras las correcciones | 134 | 1.177 | 0 / 0 / 0 |
+| Regresión dirigida | 1.754 | 26.649 | 0 / 0 / 0 |
+| Cierre con propagación E6, identidad y oficialización | 443 | 28.010 | 0 / 0 / 0 |
+
+El pase focal, la regresión y el cierre terminaron sin advertencias de
+PHPUnit y sin omisiones. Los recuentos incluyen pruebas compartidas entre
+invocaciones. El cierre incluye cuatro comprobaciones adicionales de c5+c6.
+La migración preserva una raíz preexistente y deja las nuevas tablas vacías.
+El verificador recupera el mismo agregado de dobles tras retirar datos
+deportivos vivos del fixture, reconstruye la cadena completa tras una
+regeneración y comprueba la carrera con borrado directo.
+
+### W2/P-2 y HIGH-1 del bloque
+
+El runner ordinario validó host y daemon, recursos etiquetados, red
+interna sin puertos, tmpfs y esquema desechable antes de PHPUnit 11.5.55.
+El directorio privado 0700 y sus archivos 0600 conservan los originales
+redirigidos de ambas salidas. Se usaron datos sintéticos, temporales propios
+y el driver de logs `none`. El resumen omite parámetros, tokens,
+identidades y payloads.
+
+En la carrera del writer se identificaron las conexiones físicas de
+requester, blocker y observador. El observador correlacionó
+`INNODB_LOCK_WAITS` con las dos transacciones, el esquema de testing,
+el registro PRIMARY de la categoría, el modo exclusivo y READ COMMITTED.
+La barrera conservó la primera transacción abierta tras el INSERT de la
+fuente. Se comprobó un agregado invisible antes del COMMIT, la resolución
+del SELECT FOR UPDATE posterior, el rechazo bajo lock de la segunda
+emisión y su rollback. Se contrastaron el estado completo publicado y
+la salida limpia de los procesos con plazos monotónicos. En el cruce con
+borrado directo se observó el mismo registro InnoDB. Tras el COMMIT, la
+operación destructiva reevaluó la guarda de resultado vigente, revirtió
+y conservó categoría y versión. Ambos cruces c5 ejercitan una espera
+física con resolución ordenada.
+
+El inventario independiente HIGH-1 comparó IDs, estado, arranque, reinicios
+y montajes de los tres contenedores de desarrollo. Comprobó ausencia de
+contenedores, redes y volúmenes testing/E2E antes y después. MariaDB
+11.4.10 mantuvo su aviso de fallback de `io_uring` en el arranque. La
+aceptación integrada E6 y la concurrencia operacional de B3 conservan
+su alcance pendiente.

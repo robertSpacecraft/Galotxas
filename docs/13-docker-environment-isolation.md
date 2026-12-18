@@ -926,6 +926,13 @@ contenedores activos de desarrollo conservaron sus IDs, tiempo de arranque
 y contador de reinicios. E2E estaba inactivo en la admisión y al cierre.
 La cualificación histórica del gate compartido mantiene su alcance propio.
 
+c5+c6 reutiliza estos controles y el observador de ancestros para probar el
+límite de persistencia del loader c4 en MariaDB 11.4.10. La ejecución con
+Docker Engine 29.10.2 conservó los inventarios de desarrollo y custodió
+los originales en archivos privados. La correspondencia con W2/P-2 y el
+resultado HIGH-1 figuran en el
+[registro c5+c6](05-testing.md#g03-b2c5c6--evidencia-oficial-y-reconstrucción-de-liga-v2).
+
 ## Custodia histórica del perfil B2 del host
 
 El perfil pretendía ejecutar un caso focal de Copa sin tocar desarrollo:

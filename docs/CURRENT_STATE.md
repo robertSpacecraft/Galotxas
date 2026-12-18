@@ -3,7 +3,7 @@
 ## Retiradas de jugadores
 
 **Objetivo vigente: gestionar retiradas desde la aplicación sin perder historia
-deportiva.** Base comunicada de c3+c4: `feature/withdrawals` en `e275fd5`.
+deportiva.** Base aprobada para c5+c6 en `feature/withdrawals` (`9784fce`).
 DM-2 y Gate H-1 tienen aceptación local. La validación histórica de D07 con
 DP-1 registró 89 casos concurrentes y una regresión dirigida de 2.270 pruebas
 sobre MariaDB desechable.
@@ -36,16 +36,16 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-El [archivo de categorías DM-2](40-category-administrative-archive.md) y A-M1
-tienen **PASS local**. El [registro de pruebas](05-testing.md#dm-2--archivo-administrativo-de-categorías)
-acredita Gate H-1 local. c3+c4 incorpora genesis, generación instrumentada
-en la raíz D07, composición E4, retirada v3 y loader autoritativo interno.
-La [validación dirigida local](05-testing.md#g03-b2c3c4--procedencia-operacional-y-fuente-de-liga)
-completó las correcciones y el pase final sobre MariaDB desechable.
-La aceptación de c3+c4 precede a c5+c6 y B3 según el
-[orden de continuación](06-roadmap.md#orden-de-continuación). El relevo local
-de DP-1 y sus requisitos figuran en el
-[contrato operativo](36-league-provenance-and-official-evidence.md#b2c3c4--implementación-local).
+DM-2 y Gate H-1 tienen **PASS local**. c3+c4 está aceptado en el checkpoint
+`9784fce`, incluida la corrección de cobertura de revisiones instrumentadas
+(21 pruebas y 112 aserciones). c5+c6 tiene **PASS local** para las dos tablas
+de evidencia inmutable, el writer interno de Liga v2 y la reconstrucción
+deportiva autónoma. [Contrato y vectores](36-league-provenance-and-official-evidence.md#b2c5c6--contrato-de-evidencia-oficial-liga-v2).
+[Validación local](05-testing.md#g03-b2c5c6--evidencia-oficial-y-reconstrucción-de-liga-v2).
+
+B3 es el próximo bloque del [orden de continuación](06-roadmap.md#orden-de-continuación).
+Le corresponde activar la oficialización Liga v2 y validar sus recorridos
+operacionales. La oficialización operativa vigente sigue siendo v1.
 La aceptación integrada de E6 y la auditoría global preceden a integrar o
 desplegar. El [estado por operación](39-competitive-history-deletion-guards.md#estado-por-operación)
 y el [registro de D07](05-testing.md#validación-de-liga-d07) delimitan la
