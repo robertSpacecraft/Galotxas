@@ -2,9 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Exceptions\LeagueOfficializationNotReadyException;
 use App\Exceptions\OfficialResultMutationBlockedException;
-use App\Exceptions\OfficialResultTransactionInvalidatedException;
 use App\Models\Category;
 use App\Models\CategoryEntry;
 use App\Models\CategoryOfficialResult;
@@ -57,7 +55,7 @@ class LeagueOfficializationWithdrawalInterleavingTest extends TestCase
     #[DataProvider('crossCategoryOrders')]
     public function test_root_officialization_does_not_gap_block_real_foreign_withdrawal_with_shared_identity(bool $officialFirst, bool $sharedPlayer): void
     {
-        $a = $this->createReadySinglesLeague();
+        $a = $this->createReadySinglesLeague(instrumented: true);
         $this->addIndexSelectivityFixture();
         $b = $this->createReadySinglesLeague();
         $admin = $this->createActiveAdmin();
@@ -115,7 +113,7 @@ class LeagueOfficializationWithdrawalInterleavingTest extends TestCase
     #[DataProvider('sameCategoryOrders')]
     public function test_real_same_category_services_remain_serialized(bool $officialFirst): void
     {
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         $actor = $this->createActiveAdmin();
         $payload = $this->withdrawalPayload($fixture);
         $official = $this->worker('official', [
@@ -137,14 +135,16 @@ class LeagueOfficializationWithdrawalInterleavingTest extends TestCase
         $this->release($firstLabel);
         $this->assertSame('ok', $this->outcome($first)['status']);
         $outcome = $this->outcome($second);
-        $this->assertSame('exception', $outcome['status']);
-        $this->assertSame($officialFirst ? OfficialResultMutationBlockedException::class : LeagueOfficializationNotReadyException::class, $outcome['class']);
-        if (! $officialFirst) {
-            $this->assertContains('withdrawals_require_v2', $outcome['reasons']);
+        if ($officialFirst) {
+            $this->assertSame('exception', $outcome['status']);
+            $this->assertSame(OfficialResultMutationBlockedException::class, $outcome['class']);
+        } else {
+            $this->assertSame('ok', $outcome['status']);
         }
-        $this->assertDatabaseCount('category_official_results', $officialFirst ? 1 : 0);
-        $this->assertDatabaseCount('category_official_league_rows', $officialFirst ? 3 : 0);
-        $this->assertDatabaseCount('category_official_result_match_snapshots', $officialFirst ? 3 : 0);
+        $this->assertDatabaseCount('category_official_results', 1);
+        $this->assertDatabaseCount('category_official_result_participants', 3);
+        $this->assertDatabaseCount('category_official_league_rows', $officialFirst ? 3 : 2);
+        $this->assertDatabaseCount('category_official_result_match_snapshots', 3);
         $this->assertDatabaseCount('category_entry_withdrawals', $officialFirst ? 0 : 1);
         $this->assertDatabaseCount('category_entry_withdrawal_matches', 0);
     }
@@ -154,47 +154,25 @@ class LeagueOfficializationWithdrawalInterleavingTest extends TestCase
         return [[true], [false]];
     }
 
-    public function test_ambient_rr_can_still_deadlock_but_officialization_invalidates_the_entire_caller_unit(): void
+    public function test_ambient_rr_worker_keeps_external_work_owned_by_the_caller(): void
     {
-        $a = $this->createReadySinglesLeague();
-        $this->addIndexSelectivityFixture();
-        $b = $this->createReadySinglesLeague();
-        foreach ($b['rounds'] as $round) {
-            $round->delete();
-        }
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         $actor = $this->createActiveAdmin();
-        $payload = $this->withdrawalPayload($b);
-        DB::statement('ANALYZE TABLE game_matches, category_entries');
-        // Make B the heavier transaction so InnoDB chooses A as the victim.
-        $markers = User::factory()->count(40)->create(['name' => 'Marcador intacto']);
         $priorUser = User::factory()->create(['name' => 'Trabajo externo intacto']);
         $official = $this->worker('official', [
-            'action' => 'officialize', 'category' => $a['category']->id, 'actor' => $actor->id,
-            'ambient' => true, 'pause' => 'guard', 'prior_user' => $priorUser->id,
-        ]);
-        $withdrawal = $this->worker('withdrawal', [
-            'action' => 'withdraw', 'actor' => $actor->id, 'payload' => $payload,
-            'weight_users' => $markers->modelKeys(), 'pause' => 'withdrawal_insert',
+            'action' => 'officialize', 'category' => $fixture['category']->id, 'actor' => $actor->id,
+            'ambient' => true, 'prior_user' => $priorUser->id,
         ]);
         $official->start();
-        $this->waitFor('official.guard');
-        $withdrawal->start();
-        $this->waitFor('withdrawal.withdrawal_insert');
-        $this->release('official');
-        $this->waitForQuery('official', 'from `users`');
-        $this->release('withdrawal');
         $outcome = $this->outcome($official);
         $this->assertSame('exception', $outcome['status']);
-        $this->assertSame(OfficialResultTransactionInvalidatedException::class, $outcome['class']);
-        $this->assertContains(1213, $outcome['codes']);
-        $this->assertSame(0, $outcome['transaction_level']);
-        $this->assertFalse($outcome['pdo_transaction']);
+        $this->assertSame(\InvalidArgumentException::class, $outcome['class']);
+        $this->assertSame([], $outcome['codes']);
+        $this->assertSame(1, $outcome['transaction_level']);
+        $this->assertTrue($outcome['pdo_transaction']);
         $this->assertSame('Trabajo externo intacto', $priorUser->fresh()->name);
-        $this->assertSame('ok', $this->outcome($withdrawal)['status']);
         $this->assertDatabaseCount('category_official_results', 0);
-        $this->assertDatabaseCount('category_official_league_rows', 0);
-        $this->assertDatabaseCount('category_official_result_match_snapshots', 0);
-        $this->assertDatabaseCount('category_entry_withdrawals', 1);
+        $this->assertDatabaseCount('category_entry_withdrawals', 0);
     }
 
     private function addIndexSelectivityFixture(): void

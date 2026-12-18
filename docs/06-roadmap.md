@@ -894,7 +894,7 @@ corresponde a los estados de código ensayados.
 | G0.3-DM-2 — Archivo de categorías | D1–D3 aprobadas. Implementación de archivo y reactivación, con liberación atómica de reservas, protección E6 y exclusión de archivadas en D07. | **PASS local de DM-2 y Gate H-1.** [Evidencia](05-testing.md#dm-2--archivo-administrativo-de-categorías). Procedimiento remoto pendiente. |
 | G0.3-B2.c3+c4 — Procedencia operacional | Aceptado en `9784fce` con genesis, D07 con calendario y manifests atómicos, E4, retirada v3, observaciones, revisiones y loader con locks. La corrección focal de cobertura de revisiones registró 21 pruebas y 112 aserciones. | Reutilizar el loader dentro de su unidad transaccional. [Contrato operativo](36-league-provenance-and-official-evidence.md#b2c3c4--implementación-local). |
 | G0.3-B2.c5+c6 — Evidencia oficial Liga v2 | **PASS local** del DDL, writer interno, mínimo de dos elegibles, evidencia inmutable y verificación deportiva independiente. El vector y el digest v1 conservan sus bytes. | Revisión del bloque antes de activar B3. [Contrato y vectores](36-league-provenance-and-official-evidence.md#b2c5c6--contrato-de-evidencia-oficial-liga-v2). |
-| G0.3-B3 — Activación Liga v2 | Pendiente. | Conectar el writer interno, revisar el guard anterior y validar el ciclo operacional y su concurrencia. |
+| G0.3-B3 — Activación Liga v2 | **GO local para revisión del checkpoint** desde `c988421`. [Validación operacional](05-testing.md#g03-b3--activación-operacional-de-liga-v2). | Revisar el checkpoint local antes de iniciar B4. La aceptación integrada de E6 sigue pendiente. |
 | G0.3-B4 — Copa con retiradas | Generación de semifinales y finales mantiene el veto de retirada. D09 permite eliminar Copa intacta si el conjunto afectado es eliminable. Las guardas E6 de D08–D10 están en código. | Definir y validar la política deportiva de Copa con retiradas. Mientras tanto se conserva el rechazo vigente, incluida la prohibición de confirmar retirada si ya hay rondas de Copa. |
 | G0.3-E6 — Operaciones destructivas | D01–D06 integradas con evidencia local histórica. D08/D09/D10 y D07 completaron la validación local con servicio, HTTP, rollback y carreras, bajo los controles W2/P-2 y HIGH-1 del runner ordinario. D07 aplicó DP-1 (A-H1) hasta el relevo local de c3. | Completar la aceptación integrada y la auditoría global. E6 sigue **NOT_VALIDATED**. [Estado individual D01–D10](39-competitive-history-deletion-guards.md#estado-por-operación). |
 | G0.4 — Administración y frontend | Pendiente. Hay servicio interno y guards, con Blade como superficie de gestión y React como consumidor de estados públicos/privados. | Autorización de administrador activo, preview/confirmación, avisos y resolución auditada de bloqueos, adopción legacy cuando se apruebe, proyecciones API y presentación. |
@@ -917,9 +917,9 @@ E3 mantiene la protección de revisiones escritas frente al reemplazo destructiv
       con la corrección de cobertura del checkpoint `9784fce`.
    3. **c5+c6:** evidencia persistente v2, reconstrucción y compatibilidad
       v1 byte a byte. [Validación local](05-testing.md#g03-b2c5c6--evidencia-oficial-y-reconstrucción-de-liga-v2).
-   4. **B3:** activar la oficialización v2 y revisar el guard B2.a. v1 queda
-      para versiones históricas, sin fallback.
-   La política de Copa sigue en B4.
+   4. **B3:** la oficialización ordinaria usa v2 en local. v1 se conserva para
+      las versiones históricas.
+   5. **B4:** abordar la política de Copa con retiradas tras revisar B3.
 2. **Entregar el flujo de aplicación.** Preparar Blade y su autorización
    usando el motor existente. Incluir la resolución auditada de incidencias,
    la presentación de identidad y estados con los Resources correspondientes

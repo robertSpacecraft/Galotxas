@@ -2,130 +2,212 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\CompetitionTransactionFailureException;
 use App\Exceptions\OfficialResultConcurrencyConflictException;
-use App\Exceptions\OfficialResultTransactionInvalidatedException;
 use App\Services\OfficializeLeagueResultService;
+use App\Services\ReopenLeagueResultService;
+use Illuminate\Database\Events\StatementPrepared;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use InvalidArgumentException;
+use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
+use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesOfficialLeagueFixture;
+use Tests\Support\AncestorConcurrencyPdo;
 use Tests\TestCase;
 
 class LeagueOfficializationTransactionTest extends TestCase
 {
+    use CleansTruncatedDatabase;
     use CreatesOfficialLeagueFixture;
     use DatabaseTruncation;
 
-    protected function tearDown(): void
+    public function test_read_committed_is_set_on_the_pinned_pdo_before_begin_and_leaves_session_default_intact(): void
     {
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
+        $pdo = $this->instrument();
+        $default = $pdo->query('SELECT @@tx_isolation')->fetchColumn();
+
+        app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $this->createActiveAdmin());
+
+        $this->assertSame('SET TRANSACTION ISOLATION LEVEL READ COMMITTED', $pdo->sql[$pdo->events[0]['sql_offset'] - 1]['sql']);
+        $this->assertSame('begin', $pdo->events[0]['event']);
+        $this->assertSame([1, 1, 0], [$pdo->begins, $pdo->commits, $pdo->rollbacks]);
+        $this->assertSame($pdo, DB::connection()->getPdo());
+        $this->assertSame($default, $pdo->query('SELECT @@tx_isolation')->fetchColumn());
+    }
+
+    #[DataProvider('isolations')]
+    public function test_emission_and_reopening_reject_ambient_transactions_without_touching_caller_work(string $isolation): void
+    {
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
+        $actor = $this->createActiveAdmin();
+        $pdo = $this->instrument();
+        $pdo->exec('SET TRANSACTION ISOLATION LEVEL '.$isolation);
+        DB::beginTransaction();
         try {
-            while (DB::transactionLevel() > 0) {
-                DB::rollBack();
+            DB::table('users')->where('id', $actor->id)->update(['name' => 'Trabajo del propietario']);
+            $before = $pdo->sql;
+            foreach ([
+                fn () => app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor),
+                fn () => app(ReopenLeagueResultService::class)->reopen($fixture['category'], $actor, 'Reapertura'),
+            ] as $call) {
+                try {
+                    $call();
+                    $this->fail('Se admitió una transacción ajena.');
+                } catch (InvalidArgumentException $error) {
+                    $this->assertSame('La operación requiere una transacción raíz propia.', $error->getMessage());
+                }
             }
-            $this->truncateTablesForAllConnections();
+            $this->assertSame($before, $pdo->sql);
+            $this->assertSame(1, DB::transactionLevel());
+            $this->assertTrue($pdo->inTransaction());
+            $this->assertSame('Trabajo del propietario', $actor->fresh()->name);
+            $this->assertSame([1, 0, 0], [$pdo->begins, $pdo->commits, $pdo->rollbacks]);
         } finally {
-            parent::tearDown();
-        }
-    }
-
-    #[DataProvider('boundaries')]
-    public function test_isolation_is_set_before_root_begin_and_never_inside_an_ambient_transaction(bool $ambient): void
-    {
-        $fixture = $this->createReadySinglesLeague();
-        $actor = $this->createActiveAdmin();
-        $default = DB::selectOne('SELECT @@tx_isolation AS value')->value;
-        $levels = [];
-        DB::connection()->beforeExecuting(function (string $sql) use (&$levels): void {
-            if (str_starts_with($sql, 'SET TRANSACTION')) {
-                $this->assertSame('SET TRANSACTION ISOLATION LEVEL READ COMMITTED', $sql);
-                $levels[] = DB::transactionLevel();
-            }
-        });
-        if ($ambient) {
-            DB::beginTransaction();
-        }
-        app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
-        $this->assertSame($ambient ? [] : [0], $levels);
-        $this->assertSame($ambient ? 1 : 0, DB::transactionLevel());
-        $this->assertSame($default, DB::selectOne('SELECT @@tx_isolation AS value')->value);
-        if ($ambient) {
             DB::rollBack();
-            $this->assertNoOfficialAggregate();
         }
-    }
-
-    public static function boundaries(): array
-    {
-        return [[false], [true]];
-    }
-
-    #[DataProvider('conflicts')]
-    public function test_conflicts_after_partial_inserts_are_controlled_in_root_and_invalidate_all_ambient_work(bool $ambient, int $code): void
-    {
-        $fixture = $this->createReadySinglesLeague();
-        $actor = $this->createActiveAdmin();
-        $name = $actor->name;
-        if ($ambient) {
-            DB::beginTransaction();
-            DB::table('users')->where('id', $actor->id)->update(['name' => 'No debe persistir']);
-        }
-        $fired = false;
-        DB::connection()->beforeExecuting(function (string $sql) use ($code, &$fired): void {
-            if (! $fired && str_starts_with($sql, 'insert into `category_official_result_match_snapshots`')) {
-                $fired = true;
-                $this->assertDatabaseCount('category_official_results', 1);
-                $this->assertDatabaseCount('category_official_league_rows', 3);
-                DB::statement("SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO = {$code}, MESSAGE_TEXT = 'Concurrency failure'");
-            }
-        });
-        $this->withoutExceptionHandling();
-        try {
-            $response = $this->actingAs($actor)->post(route('admin.categories.official-results.league.officialize', $fixture['category']));
-            $this->assertFalse($ambient, 'La invalidación externa no debe convertirse en un redirect recuperable.');
-            $response->assertRedirect(route('admin.categories.show', $fixture['category']))
-                ->assertSessionHas('error', (new OfficialResultConcurrencyConflictException)->getMessage());
-        } catch (OfficialResultTransactionInvalidatedException $exception) {
-            $this->assertTrue($ambient);
-            $this->assertInstanceOf(\RuntimeException::class, $exception);
-        }
-        $this->assertTrue($fired);
-        $this->assertSame(0, DB::transactionLevel());
-        $this->assertFalse(DB::connection()->getPdo()->inTransaction());
-        $this->assertSame($name, $actor->fresh()->name);
+        $this->assertSame($actor->name, $actor->fresh()->name);
         $this->assertNoOfficialAggregate();
     }
 
-    public static function conflicts(): array
+    public static function isolations(): array
     {
-        return [[false, 1213], [false, 1205], [true, 1213], [true, 1205]];
+        return [['READ COMMITTED'], ['REPEATABLE READ']];
     }
 
-    #[DataProvider('boundaries')]
-    public function test_real_category_lock_timeout_rolls_back_and_preserves_the_concurrency_contract(bool $ambient): void
+    #[DataProvider('errors')]
+    public function test_only_attributed_sql_conflicts_after_partial_writes_are_mapped(int $code, bool $conflict): void
     {
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
+        $pdo = $this->instrument();
+        $injected = false;
+        $pdo->afterStatement = function (string $sql) use ($code, &$injected): void {
+            if (str_starts_with($sql, 'insert into `category_official_result_match_snapshots`')) {
+                $injected = true;
+                $this->assertDatabaseCount('category_official_result_participants', 3);
+                DB::statement("SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = {$code}, MESSAGE_TEXT = 'Fallo SQL de prueba'");
+            }
+        };
+        try {
+            app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $this->createActiveAdmin());
+            $this->fail('La emisión confirmó el agregado tras un fallo SQL.');
+        } catch (CompetitionTransactionFailureException|OfficialResultConcurrencyConflictException $error) {
+            $this->assertSame($conflict, $error instanceof OfficialResultConcurrencyConflictException);
+            $failure = $conflict ? $error->getPrevious() : $error;
+            $this->assertInstanceOf(CompetitionTransactionFailureException::class, $failure);
+            $this->assertSame('rolled_back', $failure->outcome);
+            $this->assertSame('e6_connection', $failure->databaseErrorSource);
+            $this->assertSame($code, $failure->databaseError);
+            $this->assertInstanceOf(QueryException::class, $failure->getPrevious());
+        }
+        $this->assertTrue($injected);
+        $this->assertSame([1, 0, 1], [$pdo->begins, $pdo->commits, $pdo->rollbacks]);
+        $this->assertNoOfficialAggregate();
+    }
+
+    public static function errors(): array
+    {
+        return [[1213, true], [1205, true], [1452, false], [1062, false]];
+    }
+
+    #[DataProvider('rootCollisions')]
+    public function test_real_root_index_collisions_are_mapped_after_a_complete_rollback(string $index, array $state): void
+    {
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
+        $actor = $this->createActiveAdmin();
+        $pdo = $this->instrument();
+        $inserted = false;
+        DB::connection()->beforeExecuting(function (string $sql) use ($fixture, $actor, $state, &$inserted): void {
+            if ($inserted || ! str_starts_with($sql, 'insert into `category_official_results`')) {
+                return;
+            }
+            $inserted = true;
+            // Put a real conflicting row inside the same root after the version check.
+            DB::table('category_official_results')->insert($state + [
+                'category_id' => $fixture['category']->id, 'competition_part' => 'league',
+                'officialized_at' => now(), 'officialized_by_user_id' => $actor->id,
+                'officialized_by_name_snapshot' => 'Administrador de prueba', 'source_digest' => str_repeat('a', 64),
+            ]);
+        });
+        try {
+            app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
+            $this->fail('Se admitió una colisión de índice.');
+        } catch (OfficialResultConcurrencyConflictException $error) {
+            $failure = $error->getPrevious();
+            $this->assertSame('rolled_back', $failure->outcome);
+            $this->assertSame('e6_connection', $failure->databaseErrorSource);
+            $this->assertSame(1062, $failure->databaseError);
+            $this->assertStringContainsString($index, $failure->getPrevious()->errorInfo[2]);
+        }
+        $this->assertTrue($inserted);
+        $this->assertSame([1, 0, 1], [$pdo->begins, $pdo->commits, $pdo->rollbacks]);
+        $this->assertNoOfficialAggregate();
+    }
+
+    public static function rootCollisions(): array
+    {
+        return [
+            'current-slot' => ['category_official_results_current_unique', ['version' => 2, 'status' => 'official']],
+            'ordinal' => ['category_official_results_version_unique', ['version' => 1, 'status' => 'reopened',
+                'reopened_at' => '2027-01-01 10:00:00', 'reopened_by_name_snapshot' => 'Administrador de prueba',
+                'reopen_reason' => 'Reapertura de prueba']],
+        ];
+    }
+
+    public function test_unattributed_sql_errno_is_never_translated_to_a_recoverable_conflict(): void
+    {
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
+        $pdo = $this->instrument();
+        $fault = new PDOException('Fallo de preparación de prueba');
+        $fault->errorInfo = ['40001', 1213, 'Fallo de prueba sin ejecución PDO'];
+        $wroteSnapshots = false;
+        $pdo->afterStatement = static function (string $sql) use (&$wroteSnapshots): void {
+            if (str_starts_with($sql, 'insert into `category_official_result_match_snapshots`')) {
+                $wroteSnapshots = true;
+            }
+        };
+        Event::listen(StatementPrepared::class, function (StatementPrepared $event) use ($fault, &$wroteSnapshots): void {
+            if ($wroteSnapshots && str_contains($event->statement->queryString, 'from `category_official_result_sources`')) {
+                throw $fault;
+            }
+        });
+        try {
+            app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $this->createActiveAdmin());
+            $this->fail('Se ocultó un error de preparación.');
+        } catch (CompetitionTransactionFailureException $error) {
+            $this->assertSame('rolled_back', $error->outcome);
+            $this->assertSame('unattributed', $error->databaseErrorSource);
+            $this->assertSame(1213, $error->databaseError);
+        } finally {
+            Event::forget(StatementPrepared::class);
+        }
+        $this->assertSame([1, 0, 1], [$pdo->begins, $pdo->commits, $pdo->rollbacks]);
+        $this->assertNoOfficialAggregate();
+    }
+
+    public function test_real_category_lock_timeout_rolls_back_and_preserves_the_concurrency_contract(): void
+    {
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         $actor = $this->createActiveAdmin();
         $blocker = DB::build(config('database.connections.'.config('database.default')));
         try {
             $blocker->beginTransaction();
             $blocker->table('categories')->where('id', $fixture['category']->id)->lockForUpdate()->get();
             DB::statement('SET SESSION innodb_lock_wait_timeout = 1');
-            if ($ambient) {
-                DB::beginTransaction();
-            }
             try {
                 app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
                 $this->fail('Se esperaba el timeout real de MariaDB.');
-            } catch (OfficialResultConcurrencyConflictException|OfficialResultTransactionInvalidatedException $exception) {
-                $this->assertSame($ambient ? OfficialResultTransactionInvalidatedException::class : OfficialResultConcurrencyConflictException::class, $exception::class);
-                $cause = $exception->getPrevious();
-                while ($cause !== null && ($cause->errorInfo[1] ?? null) !== 1205) {
-                    $cause = $cause->getPrevious();
-                }
-                $this->assertNotNull($cause, 'Debe conservarse la causa MariaDB 1205, incluido su wrapper.');
+            } catch (OfficialResultConcurrencyConflictException $error) {
+                $failure = $error->getPrevious();
+                $this->assertSame('rolled_back', $failure->outcome);
+                $this->assertSame('e6_connection', $failure->databaseErrorSource);
+                $this->assertSame(1205, $failure->databaseError);
             }
-            $this->assertSame(0, DB::transactionLevel());
             $this->assertNoOfficialAggregate();
         } finally {
             $blocker->rollBack();
@@ -134,27 +216,37 @@ class LeagueOfficializationTransactionTest extends TestCase
         }
     }
 
-    public function test_unrelated_sql_failure_is_propagated_and_the_aggregate_is_rolled_back(): void
+    public function test_lost_commit_ack_is_propagated_without_replay(): void
     {
-        $fixture = $this->createReadySinglesLeague();
-        $actor = $this->createActiveAdmin();
-        DB::connection()->beforeExecuting(function (string $sql): void {
-            if (str_starts_with($sql, 'insert into `category_official_result_match_snapshots`')) {
-                DB::statement("SIGNAL SQLSTATE '23000' SET MYSQL_ERRNO = 1452, MESSAGE_TEXT = 'category_official_results_current_unique: unrelated integrity failure'");
-            }
-        });
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
+        $pdo = $this->instrument();
+        $pdo->afterCommit = static fn () => throw new RuntimeException('Fallo controlado al devolver el ACK');
         try {
-            app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
-            $this->fail('No debe ocultarse un error SQL ajeno a concurrencia.');
-        } catch (QueryException $exception) {
-            $this->assertSame(1452, $exception->errorInfo[1]);
+            app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $this->createActiveAdmin());
+            $this->fail('Se ocultó la incertidumbre del COMMIT.');
+        } catch (CompetitionTransactionFailureException $error) {
+            $this->assertSame('commit_uncertain', $error->outcome);
+            $this->assertNull($error->databaseError);
         }
-        $this->assertNoOfficialAggregate();
+        $this->assertSame([1, 1, 0], [$pdo->begins, $pdo->commits, $pdo->rollbacks]);
+        $this->assertDatabaseCount('category_official_results', 1);
+        $this->assertDatabaseCount('category_official_result_sources', 1);
+    }
+
+    private function instrument(): AncestorConcurrencyPdo
+    {
+        $pdo = new AncestorConcurrencyPdo;
+        DB::connection()->setPdo($pdo)->setReadPdo($pdo);
+
+        return $pdo;
     }
 
     private function assertNoOfficialAggregate(): void
     {
-        foreach (['category_official_results', 'category_official_league_rows', 'category_official_result_match_snapshots'] as $table) {
+        $this->assertSame(0, DB::transactionLevel());
+        $this->assertFalse(DB::connection()->getPdo()->inTransaction());
+        foreach (['category_official_results', 'category_official_result_sources', 'category_official_result_participants',
+            'category_official_league_rows', 'category_official_result_match_snapshots'] as $table) {
             $this->assertDatabaseCount($table, 0);
         }
     }

@@ -137,7 +137,7 @@ class CategoryArchiveTest extends TestCase
         $f = $cup ? $this->createReadySinglesCup() : $this->createReadySinglesLeague();
         $f['admin'] = $this->createActiveAdmin();
         if ($league) {
-            app(OfficializeLeagueResultService::class)->officialize($f['category'], $f['admin']);
+            $this->seedHistoricalLeagueResult($f['category'], $f['admin']);
         }
         $changes = ['category_archive_events', 'categories'];
         if ($cup) {

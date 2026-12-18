@@ -97,7 +97,7 @@ abstract class AncestorRaceTestCase extends TestCase
         return $key;
     }
 
-    protected function hierarchy(string $kind, Category $category, bool $siblingInChampionship = true): array
+    protected function hierarchy(string $kind, Category $category, bool $siblingInChampionship = true, ?\Closure $prepareTarget = null): array
     {
         // First Championship is created before the target is attached. Its ID
         // need not be first globally, so explicitly assert the ordered fixture.
@@ -114,9 +114,10 @@ abstract class AncestorRaceTestCase extends TestCase
             $first = $championship;
             $championship = $newTarget;
         }
-        $sibling = Category::factory()->create(['championship_id' => $kind === 'championship' && $siblingInChampionship ? $championship->id : $first->id]);
         $category->refresh()->unsetRelation('championship');
         $championship->refresh();
+        $prepareTarget?->__invoke($category);
+        $sibling = Category::factory()->create(['championship_id' => $kind === 'championship' && $siblingInChampionship ? $championship->id : $first->id]);
         $root = $kind === 'season' ? $season : $championship;
         if ($kind === 'season') {
             $this->assertLessThan($championship->id, $first->id);
@@ -361,7 +362,7 @@ abstract class AncestorRaceTestCase extends TestCase
 
     protected function isE6Root(string $operation): bool
     {
-        return in_array($operation, ['delete', 'league', 'league-regenerate', 'league-source', 'archive', 'reactivate'], true) || str_starts_with($operation, 'cup-');
+        return in_array($operation, ['delete', 'league', 'league-regenerate', 'league-source', 'archive', 'reactivate', 'officialize', 'reopen-league', 'correct-league-result'], true) || str_starts_with($operation, 'cup-');
     }
 
     protected function assertDelete(array $result, bool $deleted, string $http, ?string $decisionMessage = null): void

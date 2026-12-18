@@ -47,7 +47,7 @@ try {
     $seen = [];
     DB::connection()->beforeExecuting(function (string $sql) use ($input, $signal, $wait, &$seen): void {
         $point = match (true) {
-            str_contains($sql, 'from `public_identity_authorizations`') && str_contains($sql, 'for update') => 'guard',
+            str_contains($sql, 'from `players`') && str_contains($sql, 'for update') => 'guard',
             str_starts_with($sql, 'insert into `category_official_results`') => 'official_insert',
             str_starts_with($sql, 'insert into `category_entry_withdrawals`') => 'withdrawal_insert',
             default => null,

@@ -62,6 +62,10 @@
                             <dd class="col-md-9" style="white-space: pre-wrap;">{{ $officialResult->reopen_reason }}</dd>
                         @endif
 
+                        @if ($sourceSchema)
+                            <dt class="col-md-3">Formato de fuente</dt>
+                            <dd class="col-md-9"><code>{{ $sourceSchema }}</code></dd>
+                        @endif
                         <dt class="col-md-3">Digest de la fuente</dt>
                         <dd class="col-md-9"><code class="text-break">{{ $officialResult->source_digest }}</code></dd>
                     </dl>

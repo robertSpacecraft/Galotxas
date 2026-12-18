@@ -29,8 +29,23 @@ class OfficialResultReadinessIssueFormatter
         array $context,
     ): string {
         return match ($code) {
+            'archived_category' => 'La categoría está archivada. Reactívala antes de oficializar la Liga.',
+            'league_manifest_missing' => 'Falta la procedencia acreditada del calendario de Liga.',
+            'league_unproven_withdrawal' => 'Hay retiradas cuya procedencia es insuficiente para oficializar la Liga.',
+            'league_revision_integrity' => 'La cadena de revisiones de Liga está incompleta o es incoherente.',
+            'league_manifest_integrity' => 'La procedencia registrada del calendario de Liga es incoherente.',
+            'league_source_integrity' => 'La evidencia competitiva de Liga es incoherente.',
+            'league_history_integrity' => 'El histórico oficial de Liga es incoherente.',
+            'insufficient_eligible_entries' => sprintf(
+                'Hay %d participantes elegibles. Se necesitan al menos dos para oficializar la Liga.',
+                $this->integer($context, 'eligible_entries'),
+            ),
+            'unresolved_fixture' => 'Hay un partido de Liga pendiente de resolución'.$this->id($context, 'match_id', 'partido').'.',
+            'pending_reschedule' => 'Hay una reprogramación pendiente'.$this->id($context, 'match_id', 'partido').'.',
+            'unresolved_reports' => 'Hay reportes pendientes de resolución'.$this->id($context, 'match_id', 'partido').'.',
+            'ordinary_cancellation_unresolved' => 'Hay una cancelación sin causa deportiva acreditada'.$this->id($context, 'match_id', 'partido').'.',
             'league_already_official' => 'La Liga ya tiene un resultado oficial vigente.',
-            'withdrawals_require_v2' => 'La categoría contiene retiradas o evidencia de retirada. No se puede oficializar la Liga hasta disponer de la oficialización compatible con retiradas (v2).',
+            'withdrawals_require_v2' => 'El formato histórico de Liga v1 no admite evidencia de retirada.',
             'cup_already_official' => 'La Copa ya tiene un resultado oficial vigente.',
             'insufficient_entries' => sprintf(
                 'Hay %d inscripciones aprobadas; se necesitan al menos %d para oficializar la %s.',

@@ -2,6 +2,10 @@
 
 namespace App\Services\LeagueCompetition;
 
+use App\Exceptions\CategoryArchivedException;
+use App\Exceptions\LeagueAlreadyOfficialException;
+use App\Exceptions\LeagueOfficializationNotReadyException;
+use App\Exceptions\OfficialResultSourceIntegrityException;
 use App\Models\CategoryEntry;
 use App\Models\CategoryOfficialResult;
 use App\Models\Team;
@@ -9,18 +13,19 @@ use App\Models\User;
 use App\Services\CompetitionHistory\CompetitionTransactionContext;
 use App\Services\LeagueCompetition\LeagueOfficialProjectionsV2 as Projections;
 use App\Services\LeagueCompetition\LeagueOfficialSourceV2 as Source;
+use App\Services\EvaluateLeagueOfficializationReadinessService;
 use App\Services\OfficialResultActorSnapshotService;
 use App\Services\OfficialResultIdentitySnapshotService;
 use App\Services\OfficialResultLockService;
 use App\Services\ResultRevisionCanonicalJson as Json;
 use Carbon\CarbonImmutable;
 
-/** Internal writer for B3. The only entry point obtains a fresh locked source. */
+/** The writer obtains and consumes a fresh source in the same protected root. */
 final class PersistLeagueOfficialResultV2
 {
     public function __construct(
         private readonly LoadLeagueCompetitionSource $loader,
-        private readonly Source $source,
+        private readonly EvaluateLeagueOfficializationReadinessService $readiness,
         private readonly OfficialResultLockService $locks,
         private readonly OfficialResultIdentitySnapshotService $identities,
         private readonly OfficialResultActorSnapshotService $actors,
@@ -29,13 +34,20 @@ final class PersistLeagueOfficialResultV2
 
     public function persist(int $category, User $actor): CategoryOfficialResult
     {
-        return $this->loader->withLockedSource($category, fn (LeagueCompetitionSource $loaded, CompetitionTransactionContext $tx) => $this->write($loaded, $tx, $actor));
+        return $this->loader->withLockedSource($category, fn (LeagueCompetitionSource $loaded, CompetitionTransactionContext $tx) => $this->write($category, $loaded, $tx, $actor));
     }
 
-    private function write(LeagueCompetitionSource $loaded, CompetitionTransactionContext $tx, User $actor): CategoryOfficialResult
+    private function write(int $category, LeagueCompetitionSource $loaded, CompetitionTransactionContext $tx, User $actor): CategoryOfficialResult
     {
         $tx->assertActive();
-        $payload = $this->source->project($loaded);
+        $readiness = $this->readiness->evaluateSource($category, $loaded, $tx);
+        $payload = match ($readiness->status) {
+            'ready' => $readiness->payload,
+            'archived_category' => throw new CategoryArchivedException,
+            'league_already_official' => throw new LeagueAlreadyOfficialException,
+            'technical_failure' => throw new OfficialResultSourceIntegrityException,
+            default => throw new LeagueOfficializationNotReadyException($readiness),
+        };
         $bytes = Json::encode($payload);
         $digest = hash('sha256', $bytes);
         $players = [];
@@ -48,7 +60,7 @@ final class PersistLeagueOfficialResultV2
                 array_push($players, ...array_column($entry['members'], 'player_id'));
             }
         }
-        $identity = $this->locks->lockIdentitySources($players, $actor);
+        $identity = $this->locks->lockIdentitySources($players, $actor, $tx);
         $byPlayer = $identity->players->keyBy('id');
         Source::assert($byPlayer->count() === count(array_unique($players)), 'jugadores de identidad bloqueados');
         // E6 already owns these entries and teams. Read only missing presentation columns.
@@ -71,16 +83,9 @@ final class PersistLeagueOfficialResultV2
                 'public_display_name' => $resolved->publicDisplayName, 'public_anonymized_at' => null];
             $rows[] = Projections::participant($entry) + $snapshots[$entry['id']];
         }
-        $category = $payload['category']['id'];
         $db = $tx->connection;
-        $history = $db->table('category_official_results')->where('category_id', $category)->where('competition_part', 'league')
-            ->orderBy('version')->get();
-        foreach ($history as $offset => $old) {
-            VerifyLeagueOfficialResult::assertRoot((array) $old);
-            Source::assert($old->status === 'reopened' && $old->version === $offset + 1, 'secuencia de versiones de Liga');
-        }
         $attributes = [
-            'category_id' => $category, 'competition_part' => 'league', 'version' => $history->count() + 1, 'status' => 'official',
+            'category_id' => $category, 'competition_part' => 'league', 'version' => $readiness->nextVersion, 'status' => 'official',
             'officialized_at' => $instant, 'officialized_by_user_id' => $identity->actor->id, 'officialized_by_name_snapshot' => $actorName,
             'source_digest' => $digest,
         ];
@@ -108,6 +113,6 @@ final class PersistLeagueOfficialResultV2
         VerifyLeagueOfficialResult::equal($attributes, array_intersect_key($verified['root'], $attributes), 'auditoría de emisión');
         $tx->assertActive();
 
-        return $result;
+        return $result->refresh();
     }
 }

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Exceptions\LeagueOfficializationNotReadyException;
+use App\Exceptions\OfficialResultSourceIntegrityException;
 use App\Models\CategoryEntry;
 use App\Models\CategoryEntryWithdrawal;
 use App\Models\CategoryEntryWithdrawalMatch;
@@ -33,9 +34,9 @@ class LeagueOfficializationWithdrawalConcurrencyTest extends TestCase
     }
 
     #[DataProvider('concurrentEvidence')]
-    public function test_officialization_waits_on_category_and_rejects_evidence_committed_after_its_rr_snapshot(string $change): void
+    public function test_officialization_waits_on_category_and_rejects_evidence_committed_under_its_own_root(string $change): void
     {
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         $foreign = $this->createReadySinglesLeague();
         $actor = $this->createActiveAdmin();
         $extra = CategoryEntry::factory()->playerEntry()->create(['category_id' => $fixture['category']->id, 'status' => 'pending']);
@@ -77,8 +78,12 @@ class LeagueOfficializationWithdrawalConcurrencyTest extends TestCase
             $this->assertTrue($process->isSuccessful(), $process->getErrorOutput());
             $outcome = json_decode(trim($process->getOutput()), true, flags: JSON_THROW_ON_ERROR);
             $this->assertSame('exception', $outcome['status']);
-            $this->assertSame(LeagueOfficializationNotReadyException::class, $outcome['class']);
-            $this->assertContains('withdrawals_require_v2', $outcome['codes']);
+            if ($change === 'record') {
+                $this->assertSame(LeagueOfficializationNotReadyException::class, $outcome['class']);
+                $this->assertContains('league_unproven_withdrawal', $outcome['codes']);
+            } else {
+                $this->assertSame(OfficialResultSourceIntegrityException::class, $outcome['class']);
+            }
             $this->assertDatabaseCount('category_official_results', 0);
         } finally {
             if ($process->isRunning()) {
@@ -94,7 +99,7 @@ class LeagueOfficializationWithdrawalConcurrencyTest extends TestCase
 
     public function test_clean_officialization_does_not_lock_unrelated_foreign_evidence_or_its_owners(): void
     {
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         $foreign = $this->createReadySinglesLeague();
         $actor = $this->createActiveAdmin();
         $withdrawal = CategoryEntryWithdrawal::create([

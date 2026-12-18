@@ -8753,3 +8753,169 @@ Las dos carreras c5 del archivo focal se ejecutaron como regresión. No se
 repitieron la suite completa ni la captura W2/P-2 independiente de c5+c6,
 porque no dependen del cálculo modificado. La aceptación integrada E6, la auditoría global y la
 activación de B3 conservan su alcance pendiente.
+
+## G0.3 B3 — Activación operacional de Liga v2
+
+Base `feature/withdrawals` en `c988421bdc054f7acec79278d9aafbf27b16af06`
+con árbol limpio. Se usaron exclusivamente fixtures sintéticas y MariaDB
+11.4.10 desechable. El contrato de activación, los llamadores y límites
+históricos figuran en el [documento 36](36-league-provenance-and-official-evidence.md#b3--activación-operacional).
+
+| Matriz | Recorridos ejercitados |
+| --- | --- |
+| A · Emisión | Servicio ordinario y POST Blade. Individuales de dos, tres y más participantes, dobles, retiradas previas a la generación y manifestadas, resultados genuinos ante retirados, cancelaciones `not_played`, anulación legacy probada y retiradas de ambos lados. Se comprueban S/A/E/P, cantidades, snapshots y digest. Cero o un elegible, empate residual, legado sin procedencia y discordancias de manifest, fixture o revisión impiden emitir. |
+| B · Lifecycle | Ordinal 1 con fuente v2, reapertura y segundo ordinal v2, reapertura histórica v1 y paso a v2 con procedencia admisible, rechazo sin procedencia, versión esperada obsoleta y duplicados. Se comparan las proyecciones de versiones previas. Los cinco vectores se cotejan con los bytes del checkpoint. Copa v1 se comprueba por sus recorridos propios. |
+| C · Integridad y presentación | Administrador activo y actores no válidos, archivo, ausencia tipada, fallo entre escrituras, digest y proyecciones discordantes, fuente incompleta, P sin fuente y rechazo cuando falta v2 esperado. Se ejercitan la lectura pública, la lectura histórica Blade y el contrato público de menores, autorización, anonimato y visibilidad efectiva. |
+| D · Concurrencia | Emisión frente a emisión, reapertura, retirada, D07, reporte concordante, corrección, archivo, D01–D06, revocación y desactivación del actor. La lectura pública concurrente usa la versión coherente que corresponde al orden observado. Se comprueban el rechazo previo de entornos transaccionales externos, timeout real, atribución de errores e inyección de incertidumbre de commit. |
+| E · Regresión | Lifecycle de Liga y Copa, D01–D10, DP-1, DM-2, composición y generación, revisiones, retiradas, procedencia, rankings, API, Blade, identidad y privacidad. Vitest verifica los cuatro consumidores React del contrato. |
+
+Los vectores v2 se emiten con el servicio ordinario desde D07 y revisiones
+reales del fixture. El vector v1 se verifica con la fuente explícita y su
+digest canónico excluye el LF final del archivo. Todos conservan sus bytes.
+[Digests v2](36-league-provenance-and-official-evidence.md#vectores-congelados).
+
+### Resultados exactos
+
+El runner se invocó con `--without-tty --fail-on-warning --fail-on-empty-test-suite --fail-on-skipped`.
+La regresión dirigió el filtro a servicios, Feature, HTTP y concurrencia de
+Liga/Copa, D01–D10, retirada, ranking, procedencia, archivo, identidad y
+revisiones. El último filtro repite los grupos corregidos, el POST Blade,
+los lectores, los cinco vectores y las carreras que acreditan la activación.
+
+| Ejecución | PHPUnit | Resultado / cleanup / gate |
+| --- | --- | --- |
+| Primer pase focal | 78 correctas, 696 aserciones | 0 / 0 / 0 |
+| Diagnóstico de lifecycle, administración y harness ambiental | 131 correctas, 8 fallos, 1.896 aserciones | 1 / 0 / 0 |
+| Diagnóstico de carreras y lector | 506 correctas, 20 fallos, 26.797 aserciones | 2 / 0 / 0 |
+| Regresión dirigida | 2.005 correctas, 3 fallos de fixture, 27.871 aserciones | 2 / 0 / 0 |
+| Primer cierre focal | 271 correctas, 2 fallos de instrumentación, 5.227 aserciones | 1 / 0 / 0 |
+| Cierre focal final | **273 correctas, 5.253 aserciones** | **0 / 0 / 0** |
+
+Vitest verificó 33 pruebas de cuatro archivos de React, con salida 0.
+Los recuentos se solapan entre invocaciones. Los casos con fallos se
+conservan en el registro. Las tres incidencias de fixture de la regresión
+dirigida y las dos de instrumentación del primer cierre pasan en el cierre
+final. El dictamen de B3 es **GO local para revisión del checkpoint**.
+
+### Correcciones durante la validación
+
+El harness anterior de oficialización retenía una transacción externa para
+introducir barreras. Se trasladaron las barreras a los locks de la raíz real
+y se añadió la comprobación de rechazo con trabajo del propietario intacto,
+tanto en READ COMMITTED como en REPEATABLE READ.
+
+La carrera de revocación registró un 1213 real al cruzar el índice secundario
+y la fila primaria de la autorización. Liga v2 bloquea las autorizaciones
+por PK y comprueba su pertenencia tras bloquear jugadores. La emisión
+posterior a la revocación usa `Participante`. La versión emitida antes conserva
+la proyección pública originalmente autorizada. El clasificador también
+distingue el primer reporte real, que guarda autor pero deja el marcador
+vacío, de un resultado incoherente. El caso concurrente observa el reporte
+pendiente o el partido validado según el orden de commit.
+
+Las fixtures de borrado ancestral generan la procedencia antes de añadir
+la categoría hermana preparatoria. Los casos de visibilidad fijan los tres
+flags de publicación mediante el mismo alcance de la rama efectiva. La
+comparación de vectores restablece los contadores de las tablas que
+contribuyen IDs deportivos congelados. Las pruebas de manifest alteran el
+payload sin modificar la clave referenciada por las revisiones. El lector
+HTTP que espera a la reapertura usa una sola barrera, en el primer proceso.
+La inyección SQL sin atribución se produce en la preparación del SELECT de
+verificación posterior a los INSERT, que sí emite `StatementPrepared`.
+
+### W2/P-2 y HIGH-1
+
+El harness usa procesos y PDO físicos distintos, un observador independiente
+y esperas correlacionadas con `INNODB_LOCK_WAITS`, `INNODB_TRX` y los registros
+bloqueados. Comprueba el aislamiento de cada lado, la resolución de la
+sentencia tras COMMIT o ROLLBACK, las proyecciones finales y la ausencia de
+publicación prematura. Las esperas de identidad y actor se observan en sus
+registros respectivos. Las operaciones de Liga usan READ COMMITTED. La
+lectura HTTP compartida conserva REPEATABLE READ en el runner. El cierre
+correlaciona 48 esperas reales, de las que 40 corresponden a Liga B3
+(16 cruces de borrado ancestral, 16 de lifecycle, identidad y lectura, cuatro
+de evidencia y cuatro de D07) y ocho a Copa. Se cotejan requester, blocker,
+registro y modo de la espera, aislamiento, ACK y estado final.
+
+Los originales se guardan fuera del árbol de trabajo en directorios
+privados 0700 con archivos 0600. Se comparan antes y después los tres
+contenedores de desarrollo, incluidos sus IDs, estado, instante de arranque,
+reinicios y montajes. El inventario incluye contenedores, redes y volúmenes
+de testing y E2E. El runner conserva su gate y sus controles de identidad,
+red interna, ausencia de puertos y tmpfs. El primer comparador externo de
+inventario tuvo un error de formato. Los cuatro pases siguientes compararon
+correctamente los tres contenedores de desarrollo y registraron cero
+contenedores, redes y volúmenes testing/E2E al inicio y al final. El daemon
+local era Docker Engine 29.10.2. El cierre final terminó con
+`result=0 cleanup=0 gate=0`.
+[Custodia y aislamiento](13-docker-environment-isolation.md#aislamiento-y-custodia-de-las-carreras-de-copa).
+
+La inyección tras COMMIT acredita la propagación de un resultado incierto
+sin replay. Este ensayo controlado no reproduce una interrupción de red.
+La evidencia de B3 es local y E6 integrada permanece **NOT_VALIDATED**.
+
+### Inventario exacto de archivos de B3
+
+#### Archivos creados
+
+- `backend/app/Exceptions/UnresolvedLeagueRankingException.php`
+- `backend/app/Services/EvaluateLegacyLeagueOfficializationReadinessService.php`
+- `backend/tests/Feature/LeagueOfficializationOperationalConcurrencyTest.php`
+
+#### Backend modificado
+
+- `backend/app/Http/Controllers/Admin/CategoryOfficialResultController.php`
+- `backend/app/Http/Controllers/Api/V1/CategoryOfficialResultController.php`
+- `backend/app/Services/Admin/CategoryOfficialResultsPresentationService.php`
+- `backend/app/Services/Admin/OfficialResultReadinessIssueFormatter.php`
+- `backend/app/Services/EvaluateLeagueOfficializationReadinessService.php`
+- `backend/app/Services/LeagueCompetition/ClassifyLeagueCompetitionService.php`
+- `backend/app/Services/LeagueCompetition/LeagueOfficialRulesV2.php`
+- `backend/app/Services/LeagueCompetition/LoadLeagueCompetitionSource.php`
+- `backend/app/Services/LeagueCompetition/PersistLeagueOfficialResultV2.php`
+- `backend/app/Services/LeagueCompetition/VerifyLeagueOfficialResult.php`
+- `backend/app/Services/LeagueOfficializationReadiness.php`
+- `backend/app/Services/OfficialResultLockService.php`
+- `backend/app/Services/OfficializeLeagueResultService.php`
+- `backend/app/Services/PublicCategoryOfficialResultsService.php`
+- `backend/app/Services/ReopenLeagueResultService.php`
+- `backend/resources/views/admin/categories/official-results/show.blade.php`
+- `backend/tests/Concerns/CreatesOfficialCupFixture.php`
+- `backend/tests/Concerns/CreatesOfficialLeagueFixture.php`
+- `backend/tests/Feature/AdminCategoryOfficialResultTest.php`
+- `backend/tests/Feature/AncestorDestructiveConcurrencyTest.php`
+- `backend/tests/Feature/CategoryArchiveTest.php`
+- `backend/tests/Feature/CupOfficialResultConcurrencyTest.php`
+- `backend/tests/Feature/CupOfficialResultLifecycleTest.php`
+- `backend/tests/Feature/GameMatchResultRevisionMigrationTest.php`
+- `backend/tests/Feature/LeagueOfficialEvidenceV2Test.php`
+- `backend/tests/Feature/LeagueOfficialResultLifecycleTest.php`
+- `backend/tests/Feature/LeagueOfficializationReadinessTest.php`
+- `backend/tests/Feature/LeagueOfficializationTransactionTest.php`
+- `backend/tests/Feature/LeagueOfficializationWithdrawalConcurrencyTest.php`
+- `backend/tests/Feature/LeagueOfficializationWithdrawalInterleavingTest.php`
+- `backend/tests/Feature/LeagueOfficializationWithdrawalTest.php`
+- `backend/tests/Feature/LeagueProtectedMutationConcurrencyTest.php`
+- `backend/tests/Feature/LeagueProvenanceMigrationTest.php`
+- `backend/tests/Feature/OfficialResultConcurrencyTest.php`
+- `backend/tests/Feature/OfficialResultSourceDigestTest.php`
+- `backend/tests/Support/AncestorRaceTestCase.php`
+- `backend/tests/Support/AncestorRaceWorker.php`
+- `backend/tests/Support/LeagueOfficializationInterleavingWorker.php`
+- `backend/tests/Support/LeagueOfficializationWithdrawalRaceWorker.php`
+- `backend/tests/Support/OfficialResultRaceWorker.php`
+- `backend/tests/Unit/OfficialResultReadinessIssueFormatterTest.php`
+
+#### Documentación modificada
+
+- `docs/01-domain.md`
+- `docs/02-architecture.md`
+- `docs/03-api-contract.md`
+- `docs/04-admin-panel.md`
+- `docs/05-testing.md`
+- `docs/06-roadmap.md`
+- `docs/36-league-provenance-and-official-evidence.md`
+- `docs/38-result-revision-writers.md`
+- `docs/39-competitive-history-deletion-guards.md`
+- `docs/40-category-administrative-archive.md`
+- `docs/CURRENT_STATE.md`

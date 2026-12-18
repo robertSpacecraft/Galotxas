@@ -16,10 +16,11 @@ trait CreatesOfficialCupFixture
     protected function createReadySinglesCup(
         int $entryCount = 4,
         bool $withThirdPlace = true,
+        bool $instrumentedLeague = false,
     ): array {
-        $fixture = $this->createReadySinglesLeague($entryCount);
+        $fixture = $this->createReadySinglesLeague($entryCount, instrumented: $instrumentedLeague);
 
-        return $this->addReadyCup($fixture, 10, $withThirdPlace);
+        return $this->addReadyCup($fixture, 10, $withThirdPlace, $instrumentedLeague);
     }
 
     /** @return array<string, mixed> */
@@ -40,10 +41,11 @@ trait CreatesOfficialCupFixture
         array $fixture,
         int $targetScore,
         bool $withThirdPlace,
+        bool $instrumentedLeague = false,
     ): array {
         /** @var Category $category */
         $category = $fixture['category'];
-        foreach ($fixture['matches']->values() as $index => $match) {
+        foreach ($instrumentedLeague ? [] : $fixture['matches']->values() as $index => $match) {
             $loserScore = ($index % 7) + 1;
             $match->update([
                 'home_score' => $match->winner_entry_id === $match->home_entry_id

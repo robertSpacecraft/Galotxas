@@ -418,7 +418,10 @@ seguir publicándose. Si existe una versión vigente de cada parte, el payload e
 }
 ```
 
-`ranking` respeta la `position` persistida. No se publican históricos,
+`version` es el ordinal de la versión oficial. Una primera emisión de Liga
+puede tener ordinal 1 y fuente `league-source-v2`. `ranking` respeta la
+`position` persistida y contiene sólo elegibles E para v2. El servidor
+comprueba íntegramente esa evidencia antes de devolverla. No se publican históricos,
 subcampeón, tercero, snapshots de partidos, identificadores `source_*`, digest,
 actor, estado, parte, metadatos de reapertura, `display_name_snapshot` interno
 ni timestamps técnicos. La identidad procede exclusivamente del

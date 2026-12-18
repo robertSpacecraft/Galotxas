@@ -6,9 +6,13 @@ use App\Enums\OfficialResultCompetitionPart;
 use App\Exceptions\OfficialResultSourceIntegrityException;
 use App\Models\Category;
 use App\Models\CategoryOfficialResult;
+use App\Services\LeagueCompetition\VerifyLeagueOfficialResult;
+use Illuminate\Support\Facades\DB;
 
 class PublicCategoryOfficialResultsService
 {
+    public function __construct(private readonly VerifyLeagueOfficialResult $verifier) {}
+
     /**
      * @return array{
      *     league: CategoryOfficialResult|null,
@@ -16,6 +20,16 @@ class PublicCategoryOfficialResultsService
      * }
      */
     public function get(Category $category): array
+    {
+        return DB::transaction(function () use ($category): array {
+            $current = Category::query()->whereKey($category->id)->sharedLock()->firstOrFail();
+            abort_unless($current->isEffectivelyPublic(), 404);
+
+            return $this->readCurrent($current);
+        });
+    }
+
+    private function readCurrent(Category $category): array
     {
         $results = CategoryOfficialResult::query()
             ->select([
@@ -70,6 +84,9 @@ class PublicCategoryOfficialResultsService
                 === OfficialResultCompetitionPart::CUP,
         );
 
+        if ($league !== null) {
+            $this->verifier->verifyStored($league->id);
+        }
         $this->assertComplete($league, $cup);
 
         return [

@@ -163,3 +163,13 @@ los manifests y demás evidencia de las categorías excluidas. Una revisión de
 archivo de un fixture acreditado puede guardar el manifest y conserva
 `archive_event_id` como causa. El loader reconoce el archivo como impedimento
 para una nueva oficialización. [Contrato operativo](36-league-provenance-and-official-evidence.md#b2c3c4--implementación-local).
+
+## Interacción operacional con B3
+
+La emisión y reapertura de Liga v2 respetan el mutex de categoría. Si el
+archivo se confirma primero, la emisión rechaza la categoría archivada. Si
+la emisión se confirma primero, el archivo recalcula su previsualización y
+rechaza la huella anterior. DM-2 permite archivar una Liga oficial a partir de
+una previsualización vigente y con los requisitos de archivo satisfechos. La
+visibilidad pública sigue dependiendo de la rama competitiva.
+[Validación B3](05-testing.md#g03-b3--activación-operacional-de-liga-v2).

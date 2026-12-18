@@ -217,6 +217,17 @@ El fatal es un contrato: si un llamador lo ignora, no impide físicamente escrib
 después en autocommit. Nunca se reintenta sólo una revisión ni se usa un job
 posterior al commit.
 
+### Consumidor de oficialización de Liga v2
+
+B3 lee las cadenas desde c4 dentro del mutex de categoría. Un primer reporte
+de participante deja el encuentro `submitted`, identifica al autor y
+mantiene nulos los campos del resultado. El clasificador de Liga reconoce
+esta transición como deportiva pendiente cuando el autor coincide con el
+reporte verificado. La oficialización espera un desenlace acreditado. Si un
+reporte concordante completa la validación antes de la emisión, ésta reevalúa
+la cadena confirmada y congela el resultado genuino.
+[Contrato de Liga v2](36-league-provenance-and-official-evidence.md#b3--activación-operacional).
+
 ### Lecturas bloqueadas adicionales de reportes
 
 El reporte conserva el orden categoría/oficiales → ronda/partido → entradas y

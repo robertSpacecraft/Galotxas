@@ -15,6 +15,28 @@ final class VerifyLeagueOfficialResult
 {
     public function __construct(private readonly Source $source, private readonly OfficialResultSourceDigestService $v1) {}
 
+    /**
+     * Dispatch persisted evidence after the caller has acquired the category mutex.
+     * A legacy root has no recorded source from which to reproduce its digest.
+     */
+    public function verifyStored(int $id, ?Connection $connection = null): ?array
+    {
+        $db = $connection ?? DB::connection();
+        $source = (array) $db->table('category_official_result_sources')->where('official_result_id', $id)->first();
+        if ($source !== []) {
+            $root = (array) $db->table('category_official_results')->where('id', $id)->first();
+            self::assertRoot($root);
+            $this->assertNoCupWinner($db, $id);
+
+            return $this->verifyV2($db, $root, $source);
+        }
+
+        Source::assert(! $db->table('category_official_result_participants')->where('official_result_id', $id)->exists(),
+            'participantes sin fuente de Liga');
+
+        return null;
+    }
+
     /** v1 verification needs the original v1 source supplied by its caller. */
     public function verify(int $id, string $expectedSchema, ?LeagueOfficializationSource $legacy = null, ?Connection $connection = null): array
     {
@@ -22,13 +44,19 @@ final class VerifyLeagueOfficialResult
         $root = (array) $db->table('category_official_results')->where('id', $id)->first();
         self::assertRoot($root);
         $source = (array) $db->table('category_official_result_sources')->where('official_result_id', $id)->first();
-        Source::assert(! $db->table('category_official_cup_winners')->where('official_result_id', $id)->exists(), 'proyección de Copa inesperada');
+        $this->assertNoCupWinner($db, $id);
 
         return match ($expectedSchema) {
             Source::SCHEMA => $this->verifyV2($db, $root, $source),
             'league-source-v1' => $this->verifyV1($db, $root, $source, $legacy),
             default => throw new OfficialResultSourceIntegrityException('Esquema esperado de Liga desconocido.'),
         };
+    }
+
+    private function assertNoCupWinner(Connection $db, int $id): void
+    {
+        Source::assert(! $db->table('category_official_cup_winners')->where('official_result_id', $id)->exists(),
+            'proyección de Copa inesperada');
     }
 
     private function verifyV2(Connection $db, array $root, array $record): array
@@ -44,10 +72,8 @@ final class VerifyLeagueOfficialResult
         $historical = [];
         $entries = array_column($payload['participants'], null, 'id');
         $expectedParticipants = array_map(Projections::participant(...), $payload['participants']);
-        $participantFields = array_keys($expectedParticipants[0]);
-        $identityFields = Projections::IDENTITY;
         $actualParticipants = $db->table('category_official_result_participants')->where('official_result_id', $id)
-            ->orderBy('source_entry_id')->get([...$participantFields, ...$identityFields, 'recorded_at'])->map(fn ($row) => (array) $row)->all();
+            ->orderBy('source_entry_id')->get()->map(fn ($row) => (array) $row)->all();
         Source::assert(count($expectedParticipants) === count($actualParticipants), 'participantes completos');
         foreach ($actualParticipants as $position => $participant) {
             $expected = $expectedParticipants[$position];
@@ -60,7 +86,7 @@ final class VerifyLeagueOfficialResult
         self::assertProjection($db, 'category_official_league_rows', $id, 'position', $expectedRanking);
         self::assertProjection($db, 'category_official_result_match_snapshots', $id, 'source_game_match_id', Projections::matches($payload));
 
-        return ['root' => $root, 'payload' => $payload, 'identity' => $historical];
+        return ['root' => $root, 'payload' => $payload, 'identity' => $historical, 'source' => $record, 'participants' => $actualParticipants];
     }
 
     private function verifyV1(Connection $db, array $root, array $record, ?LeagueOfficializationSource $legacy): array

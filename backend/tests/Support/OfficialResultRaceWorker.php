@@ -57,6 +57,7 @@ $wait = static function (string $name) use ($marker): void {
 };
 
 $outcome = null;
+$ownsTransaction = in_array($action, ['writer', 'cup_writer', 'seed_writer', 'officialize', 'reopen'], true);
 
 try {
     $signal('started');
@@ -71,9 +72,10 @@ try {
         $signal,
         $wait,
         &$outcome,
+        $ownsTransaction,
     ): void {
         $signal('before_lock');
-        if (! in_array($action, ['writer', 'cup_writer', 'seed_writer'], true)) {
+        if (! $ownsTransaction) {
             app(OfficialResultLockService::class)->lockCategoryAndCurrentOfficialResults((int) $categoryId);
             $signal('locked');
             if ($waitBeforeAction === '1') {
@@ -143,7 +145,7 @@ try {
             $wait('release');
         }
     };
-    if (in_array($action, ['writer', 'cup_writer', 'seed_writer'], true)) {
+    if ($ownsTransaction) {
         $locked = false;
         $acted = false;
         DB::listen(function ($event) use (&$locked, &$acted, $signal, $wait, $waitBeforeAction, $holdAfterAction): void {
@@ -154,7 +156,9 @@ try {
                     $wait('proceed');
                 }
             }
-            if (! $acted && str_starts_with($event->sql, 'insert into `game_match_result_revisions`')) {
+            if (! $acted && (str_starts_with($event->sql, 'insert into `game_match_result_revisions`')
+                || str_starts_with($event->sql, 'insert into `category_official_result_match_snapshots`')
+                || str_starts_with($event->sql, 'update `category_official_results`'))) {
                 $acted = true;
                 $signal('acted');
                 if ($holdAfterAction === '1') {

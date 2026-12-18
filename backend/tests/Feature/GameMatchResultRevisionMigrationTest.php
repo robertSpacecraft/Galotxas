@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Services\OfficializeLeagueResultService;
 use App\Support\Migrations\ExecutionJournal;
 use App\Support\Migrations\ExecutionJournalException;
 use App\Support\Migrations\GameMatchResultRevisionMigration as Migration;
@@ -102,7 +101,7 @@ class GameMatchResultRevisionMigrationTest extends TestCase
     {
         $fixture = $this->createReadySinglesLeague();
         $actor = $this->createActiveAdmin();
-        app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
+        $this->seedHistoricalLeagueResult($fixture['category'], $actor);
         $this->removeSchema();
         $before = $this->provenanceSnapshot();
         $schemas = $this->historicalSchemas();

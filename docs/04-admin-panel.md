@@ -626,16 +626,19 @@ Copa independientes:
 - si existe un current official, muestra «Oficial», versión, fecha, actor
   snapshot y acciones para ver el detalle o iniciar la reapertura; no ofrece
   una nueva oficialización;
-- sin current official, consulta la readiness del backend;
+- sin current official, consulta la disponibilidad v2 de Liga y la
+  disponibilidad vigente de Copa.
+- la evidencia v2 incoherente bloquea las acciones de Liga y muestra un mensaje
+  de integridad.
 - READY ofrece el formulario POST «Oficializar Liga/Copa» con confirmación;
 - NOT READY muestra los motivos seguros en español y un control visual y
   funcionalmente deshabilitado, sin formulario POST accionable.
 
 Debajo se presenta un histórico compacto con todas las versiones de ambas
 partes. El detalle es read-only y usa exclusivamente datos persistidos: Liga
-muestra ranking snapshot y evidencia de partidos; Copa muestra el campeón
-snapshot y los tres partidos decisivos, sin inventar subcampeón o tercero ni
-resolver identidades desde entidades vivas.
+muestra el formato de fuente por separado del ordinal, la clasificación
+persistida y la evidencia de partidos. Copa muestra el campeón snapshot y los
+tres partidos decisivos con la identidad persistida.
 
 «Reabrir» conduce a una pantalla de confirmación que exige un motivo no vacío
 de hasta 2.000 caracteres. La ruta comprueba que el resultado pertenece a la

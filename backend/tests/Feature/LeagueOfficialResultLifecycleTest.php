@@ -39,10 +39,10 @@ class LeagueOfficialResultLifecycleTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_officializes_v1_as_a_complete_exact_and_current_aggregate(): void
+    public function test_officializes_v2_as_a_complete_exact_and_current_aggregate(): void
     {
         CarbonImmutable::setTestNow('2026-09-04 10:20:30');
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         $fixture['players']->first()->update(['nickname' => '  Àlies   Uno  ']);
         $actor = $this->createActiveAdmin();
 
@@ -109,7 +109,7 @@ class LeagueOfficialResultLifecycleTest extends TestCase
 
     public function test_officializes_doubles_with_team_sources_and_team_name_projection(): void
     {
-        $fixture = $this->createReadyDoublesLeague();
+        $fixture = $this->createReadyDoublesLeague(instrumented: true);
         $result = app(OfficializeLeagueResultService::class)->officialize(
             $fixture['category'],
             $this->createActiveAdmin(),
@@ -132,7 +132,7 @@ class LeagueOfficialResultLifecycleTest extends TestCase
 
     public function test_officialize_allows_a_current_cup_but_rejects_a_current_league(): void
     {
-        $withCup = $this->createReadySinglesLeague();
+        $withCup = $this->createReadySinglesLeague(instrumented: true);
         CategoryOfficialResult::factory()->cup()->create([
             'category_id' => $withCup['category']->id,
         ]);
@@ -152,8 +152,7 @@ class LeagueOfficialResultLifecycleTest extends TestCase
 
     public function test_officialize_exposes_safe_readiness_codes_and_rolls_back_when_not_ready(): void
     {
-        $fixture = $this->createReadySinglesLeague();
-        $fixture['matches']->first()->delete();
+        $fixture = $this->createReadySinglesLeague(instrumented: true, completed: false);
 
         try {
             app(OfficializeLeagueResultService::class)->officialize(
@@ -162,8 +161,7 @@ class LeagueOfficialResultLifecycleTest extends TestCase
             );
             $this->fail('Una Liga incompleta no puede oficializarse.');
         } catch (LeagueOfficializationNotReadyException $exception) {
-            $this->assertContains('empty_league_round', $exception->reasonCodes());
-            $this->assertContains('incomplete_round_robin', $exception->reasonCodes());
+            $this->assertSame(['unresolved_fixture'], $exception->reasonCodes());
             $this->assertNotEmpty($exception->safeIssues());
             $this->assertStringNotContainsString('email', json_encode(
                 $exception->safeIssues(),
@@ -178,7 +176,7 @@ class LeagueOfficialResultLifecycleTest extends TestCase
 
     public function test_officialize_rolls_back_parent_when_a_child_insert_fails(): void
     {
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         $listener = static function (): void {
             throw new \RuntimeException('Fallo de hijo controlado por la prueba.');
         };
@@ -202,7 +200,7 @@ class LeagueOfficialResultLifecycleTest extends TestCase
 
     public function test_version_history_must_be_contiguous_and_reopened(): void
     {
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         CategoryOfficialResult::factory()->league()->reopened()->create([
             'category_id' => $fixture['category']->id,
             'version' => 2,
@@ -218,7 +216,7 @@ class LeagueOfficialResultLifecycleTest extends TestCase
     public function test_reopen_then_reofficialize_creates_v2_and_allows_the_same_digest(): void
     {
         CarbonImmutable::setTestNow('2026-09-04 08:00:00');
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         $actor = $this->createActiveAdmin();
         $officialize = app(OfficializeLeagueResultService::class);
         $first = $officialize->officialize($fixture['category'], $actor);
@@ -252,7 +250,7 @@ class LeagueOfficialResultLifecycleTest extends TestCase
     public function test_reopen_changes_only_reopen_metadata_and_preserves_all_evidence(): void
     {
         CarbonImmutable::setTestNow('2026-09-04 09:00:00');
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         $officializeActor = $this->createActiveAdmin([
             'name' => 'Oficial',
             'lastname' => 'Inicial',
@@ -299,7 +297,7 @@ class LeagueOfficialResultLifecycleTest extends TestCase
     public function test_reopen_rejects_blank_or_oversized_reasons_without_mutating_the_result(): void
     {
         foreach ([" \r\n ", str_repeat('á', 2001)] as $reason) {
-            $fixture = $this->createReadySinglesLeague();
+            $fixture = $this->createReadySinglesLeague(instrumented: true);
             $actor = $this->createActiveAdmin();
             $result = app(OfficializeLeagueResultService::class)->officialize(
                 $fixture['category'],
@@ -322,7 +320,7 @@ class LeagueOfficialResultLifecycleTest extends TestCase
 
     public function test_invalid_actor_is_rejected_for_officialize_and_reopen(): void
     {
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         $inactive = User::factory()->admin()->create(['active' => false]);
 
         try {
@@ -349,7 +347,7 @@ class LeagueOfficialResultLifecycleTest extends TestCase
 
     public function test_second_reopen_and_reopen_without_current_league_fail(): void
     {
-        $withoutCurrent = $this->createReadySinglesLeague();
+        $withoutCurrent = $this->createReadySinglesLeague(instrumented: true);
         try {
             app(ReopenLeagueResultService::class)->reopen(
                 $withoutCurrent['category'],
@@ -361,7 +359,7 @@ class LeagueOfficialResultLifecycleTest extends TestCase
             $this->assertDatabaseCount('category_official_results', 0);
         }
 
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         $actor = $this->createActiveAdmin();
         app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
         app(ReopenLeagueResultService::class)->reopen(
@@ -380,7 +378,7 @@ class LeagueOfficialResultLifecycleTest extends TestCase
 
     public function test_cup_does_not_block_reopen_but_keeps_league_writers_blocked_afterward(): void
     {
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         $actor = $this->createActiveAdmin();
         app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
         CategoryOfficialResult::factory()->cup()->create([

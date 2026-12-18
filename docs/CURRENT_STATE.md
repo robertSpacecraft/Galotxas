@@ -3,23 +3,21 @@
 ## Retiradas de jugadores
 
 **Objetivo vigente: gestionar retiradas desde la aplicación sin perder historia
-deportiva.** Base aprobada para c5+c6 en `feature/withdrawals` (`9784fce`).
-DM-2 y Gate H-1 tienen aceptación local. La validación histórica de D07 con
-DP-1 registró 89 casos concurrentes y una regresión dirigida de 2.270 pruebas
-sobre MariaDB desechable.
+deportiva.** La implementación B3 parte del checkpoint
+`c988421bdc054f7acec79278d9aafbf27b16af06` de `feature/withdrawals`, con
+B2.c3+c4, B2.c5+c6 y B2.c6-FIX aceptados localmente.
 
 - **Cerrado localmente:** G0.1 protege el histórico de participantes. G0.2
   aporta persistencia, previsualización, confirmación y guardas de escritura.
-  En G0.2c se registraron **2.585 pruebas y 23.012 aserciones satisfactorias**
-  sobre MariaDB aislada en el estado de entonces.
-- **Parcial:** G0.3 tiene rankings vivos, bloqueo de oficialización Liga v1,
-  clasificador interno, esquema de procedencia, revisiones y E6 para D01–D06
-  con validación local histórica. D07–D10 tienen validación local de
-  servicio, Blade, rollback y concurrencia. E6 sigue **NOT_VALIDATED**
-  hasta la aceptación integrada. La oficialización y la política
-  competitiva con retiradas conservan sus dependencias.
-- **Pendiente:** G0.4, administración y presentación, y G0.5, validación
-  integrada, puesta en funcionamiento y regularización de casos reales.
+  DM-2 y Gate H-1 tienen aceptación local.
+- **G0.3 parcial:** B3 conecta la emisión ordinaria de Liga v2 con c4+c5+c6,
+  añade disponibilidad, reapertura y lectores por esquema. **GO local para
+  revisar el checkpoint**, con 273 pruebas y 5.253 aserciones en el cierre
+  focal. La evidencia operacional vive en el [registro B3](05-testing.md#g03-b3--activación-operacional-de-liga-v2).
+  E6 sigue **NOT_VALIDATED** hasta su aceptación integrada.
+- **Pendiente:** B4 para la política de Copa con retiradas, B5 y el flujo
+  administrativo y de presentación de G0.4. G0.5 conserva la validación
+  integrada y la puesta en funcionamiento.
 
 **Decisiones de producto del 2026-12-14:** relevo DP-1 hacia la generación
 instrumentada, dirección DM-2 de archivo preservador, E1–E5, mínimo de dos
@@ -36,25 +34,13 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-DM-2 y Gate H-1 tienen **PASS local**. c3+c4 está aceptado en el checkpoint
-`9784fce`, incluida la corrección de cobertura de revisiones instrumentadas
-(21 pruebas y 112 aserciones). c5+c6 tiene **PASS local** para las dos tablas
-de evidencia inmutable, el writer interno de Liga v2 y la reconstrucción
-deportiva autónoma. [Contrato y vectores](36-league-provenance-and-official-evidence.md#b2c5c6--contrato-de-evidencia-oficial-liga-v2).
-[Validación local](05-testing.md#g03-b2c5c6--evidencia-oficial-y-reconstrucción-de-liga-v2).
-B2.c6-FIX, sobre `dff1986`, hace que c6 exija en cada manifest conservado
-el número reglamentario de rondas, los órdenes 1..R y floor(N/2)
-encuentros por ronda. Tiene **PASS local** y los cuatro vectores
-conservan sus bytes. [Registro](05-testing.md#g03-b2c6-fix--integridad-estructural-del-calendario-histórico).
-
-B3 es el próximo bloque del [orden de continuación](06-roadmap.md#orden-de-continuación),
-sujeto a la aceptación del checkpoint con B2.c6-FIX.
-Le corresponde activar la oficialización Liga v2 y validar sus recorridos
-operacionales. La oficialización operativa vigente sigue siendo v1.
-La aceptación integrada de E6 y la auditoría global preceden a integrar o
-desplegar. El [estado por operación](39-competitive-history-deletion-guards.md#estado-por-operación)
-y el [registro de D07](05-testing.md#validación-de-liga-d07) delimitan la
-evidencia W2/P-2 y HIGH-1 de Copa y Liga.
+Revisar el checkpoint B3 antes de continuar con B4, siguiendo el
+[orden de continuación](06-roadmap.md#orden-de-continuación). La recepción
+de la evidencia B3 y el contrato de activación se documentan en
+[pruebas locales](05-testing.md#g03-b3--activación-operacional-de-liga-v2)
+y en el [documento 36](36-league-provenance-and-official-evidence.md#b3--activación-operacional).
+Quedan pendientes la aceptación integrada de E6, la auditoría global y el
+procedimiento de despliegue. [Operaciones E6](39-competitive-history-deletion-guards.md#estado-por-operación).
 
 ## Otros bloques
 

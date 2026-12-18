@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\Championship;
 use App\Models\ChampionshipRegistrationRequest;
 use App\Models\GameMatch;
+use App\Models\PublicIdentityAuthorization;
 use App\Models\Season;
 use App\Models\User;
 use App\Services\CategoryArchiveService;
@@ -19,14 +20,15 @@ use App\Services\ChampionshipRegistrationRequestService;
 use App\Services\GenerateCupService;
 use App\Services\GenerateLeagueScheduleService;
 use App\Services\LeagueCompetition\LoadLeagueCompetitionSource;
-use App\Services\LeagueCompetition\PersistLeagueOfficialResultV2;
 use App\Services\MatchResultService;
 use App\Services\OfficializeCupResultService;
 use App\Services\OfficializeLeagueResultService;
 use App\Services\OfficialResultProtectedDeletionService;
+use App\Services\PublicIdentityAuthorizationService;
 use App\Services\ReopenCupResultService;
 use App\Services\ReopenLeagueResultService;
 use App\Services\SeasonService;
+use App\Services\UserAuthenticationRevocationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Contracts\Debug\ExceptionHandler;
@@ -52,6 +54,9 @@ if (! app()->environment('testing') || config('database.connections.mariadb.host
 }
 $payload = json_decode($_SERVER['argv'][1], true, flags: JSON_THROW_ON_ERROR);
 $directory = $payload['directory'];
+if ($payload['identity_enabled'] ?? false) {
+    config(['public_identity.authorization_enabled' => true]);
+}
 $signal = static function (string $name, mixed $value) use ($directory): void {
     if (is_array($value)) {
         $value['signal_clock'] = ['monotonic_ns' => hrtime(true), 'wall_seconds' => microtime(true)];
@@ -226,16 +231,30 @@ try {
         app(MatchResultService::class)->updateFromAdmin(GameMatch::findOrFail($payload['match']), $payload['category'],
             CarbonImmutable::parse('2027-07-02 17:00:00'), $payload['venue'], 'scheduled', null, null,
             User::findOrFail($payload['user']), $payload['write_precondition']);
-    } elseif ($operation === 'persist-league-v2') {
-        app(PersistLeagueOfficialResultV2::class)
-            ->persist($payload['category'], User::findOrFail($payload['user']));
+    } elseif ($operation === 'correct-league-result') {
+        $match = GameMatch::findOrFail($payload['match']);
+        $homeWon = $match->winner_entry_id === $match->home_entry_id;
+        app(MatchResultService::class)->updateFromAdmin($match, $payload['category'],
+            CarbonImmutable::parse($match->scheduled_date), $match->venue_id, 'validated',
+            $homeWon ? 10 : 9, $homeWon ? 9 : 10,
+            User::findOrFail($payload['user']), $payload['write_precondition']);
+    } elseif ($operation === 'revoke-public-identity') {
+        app(PublicIdentityAuthorizationService::class)->revoke(
+            PublicIdentityAuthorization::findOrFail($payload['authorization']), User::findOrFail($payload['user']),
+        );
+    } elseif ($operation === 'deactivate-actor') {
+        DB::transaction(function () use ($payload): void {
+            $actor = User::query()->lockForUpdate()->findOrFail($payload['user']);
+            $actor->update(['active' => false]);
+            app(UserAuthenticationRevocationService::class)->revokeAll($actor);
+        });
     } elseif (in_array($operation, ['officialize', 'officialize-cup', 'reopen-league', 'reopen-cup'], true)) {
         $service = match ($operation) {
             'officialize' => OfficializeLeagueResultService::class, 'officialize-cup' => OfficializeCupResultService::class,
             'reopen-league' => ReopenLeagueResultService::class, default => ReopenCupResultService::class,
         };
         $user = User::findOrFail($payload['user']);
-        str_starts_with($operation, 'reopen') ? app($service)->reopen($payload['category'], $user, 'Reapertura administrativa')
+        str_starts_with($operation, 'reopen') ? app($service)->reopen($payload['category'], $user, 'Reapertura administrativa', $payload['expected_result'] ?? null)
             : app($service)->officialize($payload['category'], $user);
     } elseif ($operation === 'league-source') {
         $source = app(LoadLeagueCompetitionSource::class)->read($payload['category']);

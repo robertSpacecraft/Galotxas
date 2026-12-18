@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
-use App\Services\OfficializeLeagueResultService;
 use App\Services\ReopenLeagueResultService;
 use App\Support\Migrations\ExecutionJournal;
 use App\Support\Migrations\ExecutionJournalException;
@@ -91,9 +90,9 @@ class LeagueProvenanceMigrationTest extends TestCase
     {
         $fixture = $this->createReadySinglesLeague();
         $actor = $this->createActiveAdmin();
-        app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
+        $this->seedHistoricalLeagueResult($fixture['category'], $actor);
         app(ReopenLeagueResultService::class)->reopen($fixture['category'], $actor, 'Preservación v1 en migración CREATE-only');
-        app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
+        $this->seedHistoricalLeagueResult($fixture['category'], $actor, version: 2);
         $this->removeSchema();
         $before = $this->provenanceSnapshot();
         $schemaBefore = $this->historicalSchemas();

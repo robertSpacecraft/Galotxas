@@ -173,7 +173,7 @@ class LeagueProtectedMutationConcurrencyTest extends AncestorRaceTestCase
     #[DataProvider('officialWriters')]
     public function test_officialization_and_reopening_keep_league_sources(string $writerOperation, bool $writerFirst): void
     {
-        $f = $this->createReadySinglesLeague(4);
+        $f = $this->createReadySinglesLeague(4, instrumented: true);
         $category = $f['category'];
         $category->update(['age_group' => 'open', 'gender' => 'female', 'level' => 2]);
         $category->championship->update(['start_date' => '2027-07-02', 'end_date' => '2027-09-10']);

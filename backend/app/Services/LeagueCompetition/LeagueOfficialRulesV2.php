@@ -3,6 +3,7 @@
 namespace App\Services\LeagueCompetition;
 
 use App\Exceptions\OfficialResultSourceIntegrityException;
+use App\Exceptions\UnresolvedLeagueRankingException;
 use App\Services\Ranking\BuildCategoryLeagueTableService;
 use App\Services\Ranking\ResolveMatchBasePointsService;
 
@@ -54,7 +55,7 @@ final class LeagueOfficialRulesV2
             $rules['winner_points_otherwise'], $rules['loser_points_otherwise'],
         ));
         if ($table->unsupportedTieGroups !== []) {
-            throw new OfficialResultSourceIntegrityException('Liga oficial tiene un empate deportivo sin resolver.');
+            throw new UnresolvedLeagueRankingException($table->unsupportedTieGroups);
         }
 
         return $table->rows->all();

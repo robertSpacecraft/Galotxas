@@ -5555,3 +5555,20 @@ emisión. El bloqueo ancestral de una versión reabierta se comprobó en
 servicio. La aceptación integrada de E6 sigue pendiente. Los detalles del
 formato y DDL están en el
 [documento 36](36-league-provenance-and-official-evidence.md#b2c5c6--contrato-de-evidencia-oficial-liga-v2).
+
+## B3 — Interacción de E6 con el resultado oficial operacional
+
+El servicio ordinario de Liga emite la evidencia c5+c6 bajo los locks del
+lector E6 de categoría. Un resultado vigente conserva los vetos de mutación.
+La reapertura libera el slot y conserva la raíz, los hijos y la protección
+histórica. D07 sigue consultando las revisiones y el manifest aunque se
+reabra la Liga. D08–D10 conservan la política vigente de Copa.
+
+La matriz B3 cruza emisión y reapertura con D01–D06. La categoría acreditada
+continúa protegida por su evidencia y cualquier versión oficial emitida
+permanece completa. Cuando gana un borrado permitido sobre una categoría sin
+historia, la emisión pendiente devuelve la ausencia tipada. Las pruebas
+comprueban los dos órdenes materiales, las tablas oficiales y la
+preservación del ámbito superviviente. La evidencia B3 se registra en
+[pruebas locales](05-testing.md#g03-b3--activación-operacional-de-liga-v2).
+E6 integrada sigue **NOT_VALIDATED**.

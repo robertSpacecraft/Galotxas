@@ -195,7 +195,8 @@ Category
 └── CategoryOfficialResult versión N [league | cup]
     ├── filas de Liga
     ├── campeón de Copa
-    └── snapshots de partidos
+    ├── snapshots de partidos
+    └── fuente y participantes históricos (Liga v2)
 ```
 
 El lifecycle sólo admite `official` y `reopened`; no existe estado `draft`.
@@ -207,7 +208,8 @@ independientes, por lo que una categoría puede mantener simultáneamente una
 versión oficial de cada una, pero nunca dos versiones oficiales de la misma
 parte.
 
-Una versión de Liga congela la clasificación completa: posición, referencias
+Una versión de Liga congela la clasificación oficial, que en v2 corresponde
+a los elegibles E. Incluye posición, referencias
 de origen, tipo e identidad de la entrada, partidos jugados, victorias,
 derrotas, puntos, juegos a favor, juegos en contra y diferencia de juegos,
 incluidos valores negativos. Una versión de Copa congela exclusivamente el
@@ -229,8 +231,8 @@ Los identificadores `source_*` aportan trazabilidad probatoria, no una
 dependencia destructiva con los registros vivos. El historial impide borrar su
 categoría —y, transitivamente, sus ancestros—; eliminar una cuenta de actor
 conserva la versión y el nombre snapshot aunque el identificador pase a
-`NULL`. Los hijos sólo usan `CASCADE` respecto de la eliminación técnica de su
-propia versión. No existe una operación normal de borrado de resultados
+`NULL`. Los hijos de 6.F.3B usan `CASCADE` respecto de la eliminación técnica
+de su propia versión. Las FK de la fuente y participantes v2 usan `RESTRICT`. No existe una operación normal de borrado de resultados
 oficiales y 6.F.3B no afirma haber corregido todas las cascadas heredadas del
 dominio competitivo.
 
@@ -242,46 +244,40 @@ administrativos y `Category` no dispone de un estado `finished` implícito.
 
 ### Oficialización y reapertura de Liga
 
-6.F.3D permite oficializar una Liga exclusivamente cuando su fuente supera una
-readiness fail-closed. Deben existir al menos tres entradas aprobadas y
-coherentes con la modalidad —jugador en individuales o equipo válido de dos
-miembros, delantero y zaguero, en dobles—, y un round robin simple completo y
-estructuralmente inequívoco. Cada emparejamiento aparece una sola vez, nadie se
-enfrenta consigo mismo ni repite jornada, y todos los partidos fuente están
-validados con tanteo y ganador coherentes con las reglas deportivas. Los datos
-legacy o escritos directamente en SQL se vuelven a validar; nunca se inventa
-un tanteo ausente o inválido.
+B3 activa `league-source-v2` para toda nueva oficialización ordinaria de
+Liga. La disponibilidad exige una generación acreditada, correspondencia
+entre el calendario original acreditado y los emparejamientos conservados,
+revisiones completas y observaciones causales para las retiradas. El mínimo
+es de dos participantes elegibles. Con cero o uno la Liga sigue sin
+oficializarse. Las cancelaciones causales acreditadas y las anulaciones legacy
+probadas se conservan como evidencia histórica. Un calendario incompleto,
+ambiguo o discordante, un partido pendiente o un empate deportivo residual
+impide emitir. La mera existencia de un manifest no acredita el conjunto.
 
-El ranking oficial usa los mismos criterios deportivos que el ranking vivo,
-pero no sus desempates técnicos de presentación. `name` y `entry_id` sólo
-aportan estabilidad visual al listado vivo: si los criterios deportivos no
-resuelven un empate residual, la oficialización se rechaza con
-`unsupported_ranking_tie` en vez de convertir un fallback técnico en decisión
-oficial.
+La preparación comprueba las mismas reglas deportivas que la emisión. Distingue
+la Liga vigente, la categoría archivada, los impedimentos deportivos, la
+procedencia insuficiente y las incoherencias de integridad. La confirmación
+revalida con los locks de la categoría y exige administrador activo.
 
-Una oficialización correcta congela en una nueva versión la tabla completa y
-los partidos fuente, el actor y un `source_digest` SHA-256 canónico bajo el
-esquema `league-source-v1`. La identidad pública se resuelve exactamente
-`asOf=officialized_at` y queda congelada como una de las proyecciones `alias`,
-`name_initial`, `anonymous` o `team_name`, separada del nombre histórico
-interno mínimo. Cambios posteriores en nombres, perfiles, autorizaciones o
-fuentes vivas no reescriben la evidencia guardada.
+La clasificación oficial comprende los elegibles E. La evidencia conserva el
+conjunto histórico P y los snapshots de todos los resultados genuinos, también
+ante retirados. Un retirado conserva su identidad histórica, sin posición
+oficial. El digest SHA-256 cubre la fuente deportiva canónica. La identidad
+pública, resuelta al emitir, se conserva en las proyecciones persistidas. Las
+versiones históricas `league-source-v1` conservan sus bytes y sus snapshots.
 
-Reabrir exige una versión de Liga vigente, un actor válido y un motivo no vacío
-normalizado. La versión pasa a `reopened`, su `current_slot` generado queda en
-`NULL` y se preservan el digest, los snapshots y todos los metadatos originales
-de oficialización; una oficialización posterior crea la siguiente versión
-contigua mediante `max + 1`. El lifecycle soportado es, por tanto,
-`v1 official → v1 reopened → v2 official`, nunca la sobrescritura de v1.
+Reabrir exige el resultado vigente esperado, administrador activo, categoría
+sin archivar y motivo normalizado. Se verifican los hijos v2 antes y después
+del cambio. La raíz pasa a `reopened`, libera el slot vigente y guarda el
+instante, actor y motivo de reapertura. Se conservan la evidencia y la
+auditoría de emisión. La próxima oficialización crea el ordinal consecutivo
+con fuente v2. También es posible reabrir una versión histórica v1. Cuando la
+procedencia para la siguiente versión es insuficiente, la operación se
+rechaza y el histórico queda intacto.
 
-Una versión vigente de Copa no impide oficializar ni reabrir Liga, porque cada
-parte conserva su propio slot e historia. Sí mantiene bloqueadas tras la
-reapertura las mutaciones vivas de Liga y participantes de las que depende su
-cuadro. 6.F.3D no implementó la oficialización de Copa; 6.F.3E la incorpora
-como lifecycle service-only. 6.F.3F incorpora después la administración Blade
-y la lectura histórica; 6.F.3G añade después el contrato API público y 6.F.4
-su presentación React. La anonimización ejecutable continúa fuera de estos
-bloques.
+La Copa vigente y la Liga mantienen slots e historiales propios. Copa
+conserva los vetos que afectan a sus fuentes deportivas después de reabrir
+Liga. [Contrato B3](36-league-provenance-and-official-evidence.md#b3--activación-operacional).
 
 ### Oficialización y reapertura de Copa
 
@@ -365,9 +361,10 @@ está `reopened` devuelve `null`, aunque exista clasificación o cuadro vivo. El
 endpoint no publica histórico, no reconstruye resultados desde partidos y no
 recalcula el ranking.
 
-La Liga expone versión, fecha de oficialización y las filas persistidas en el
-orden de `position`, con tipo, identidad pública congelada y estadísticas del
-snapshot. La Copa expone versión, fecha y únicamente el campeón persistido. La
+La Liga expone el ordinal, fecha de oficialización y filas persistidas de
+clasificación, que corresponden a E en v2. Las ordena por `position` e incluye
+tipo, identidad pública congelada y estadísticas del snapshot. La evidencia
+v2 se verifica íntegra antes de publicarlas. La Copa expone versión, fecha y únicamente el campeón persistido. La
 identidad procede siempre de `public_display_name`; si el snapshot está
 anonimizado o el nombre público es nulo o vacío, la salida es exactamente
 `Participante`, sin recurrir al `display_name_snapshot` interno ni a entidades
@@ -591,7 +588,7 @@ después cualquier retirada en la fuente v1, como se detalla a continuación.
 resultados genuinos, cancelaciones acreditadas e inconsistencias, sin fuente
 oficial v2. B2.c1 documenta su arquitectura propuesta en
 [36-league-provenance-and-official-evidence.md](36-league-provenance-and-official-evidence.md);
-B2.c/B3 conservan implementación y activación pendientes.
+La activación ordinaria se describe en [oficialización y reapertura de Liga](#oficialización-y-reapertura-de-liga).
 B1 no cambia snapshots oficiales, esquema ni generación o
 elegibilidad de Copa; el bloqueo de generación con retiradas de G0.2c continúa.
 No activa ningún flujo de retirada ni define resultados por incomparecencia.
@@ -612,6 +609,10 @@ Las categorías archivadas quedan fuera de la generación y se preservan como
 historia. [Contrato operativo](36-league-provenance-and-official-evidence.md#b2c3c4--implementación-local).
 
 ### Cierre de la vía insegura de oficialización v1 (G0.3-B2.a)
+
+Este apartado registra el recorrido histórico B2.a. B3 usa el
+[evaluador y el writer v2](#oficialización-y-reapertura-de-liga). El guard
+`withdrawals_require_v2` se conserva en el cálculo de compatibilidad v1.
 
 La readiness compartida de Liga añade el código estable
 `withdrawals_require_v2` si cualquier entrada de la categoría tiene estado

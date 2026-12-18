@@ -1255,3 +1255,105 @@ La representación efectiva de MariaDB 11.4.10 se fija en los artefactos
 y [participantes](../backend/database/schema/league-official-v2/category_official_result_participants.effective.sql).
 El migrador contrasta `SHOW CREATE TABLE` completo con esos artefactos y
 verifica los triggers, FK y la ausencia de filas iniciales.
+
+## B3 — Activación operacional
+
+La rama de implementación parte de `c988421bdc054f7acec79278d9aafbf27b16af06`.
+El POST de Liga en Blade y el servicio ordinario usan el writer v2. Copa
+conserva su política, semillas, requisitos y lifecycle. E1–E6, DP-1, DM-2 y E4
+conservan su alcance.
+
+### Preparación y autoridad de emisión
+
+El evaluador administrativo lee c4 bajo la raíz protegida. Devuelve disponibilidad
+o un rechazo distinguible por oficial vigente, archivo, impedimento deportivo,
+procedencia insuficiente o integridad. Usa el proyector de emisión y las reglas
+congeladas para detectar un empate deportivo residual. Los diagnósticos usan
+códigos y contextos controlados. La lectura no escribe genesis, manifests,
+observaciones, revisiones ni versiones oficiales.
+
+La confirmación invoca `PersistLeagueOfficialResultV2` dentro de
+`LoadLeagueCompetitionSource::withLockedSource`. La raíz de competición fija
+READ COMMITTED antes de BEGIN en el PDO que conserva hasta el final. Dentro
+del mutex de categoría se obtiene una fuente nueva, se validan sus referencias
+y se conserva el orden c4/E6. La última fase bloquea autorizaciones, jugadores
+y usuarios, valida al administrador activo y toma los snapshots de identidad.
+Liga v2 identifica las autorizaciones y bloquea cada registro por la clave
+primaria en orden de jugador e ID. Una búsqueda bloqueante por el índice
+secundario puede retener una entrada que necesita una revocación mientras
+espera la fila primaria. Tras bloquear los jugadores se comprueba que la
+pertenencia de las autorizaciones siga siendo la misma. Si un alta o enlace
+se adelantó a esos locks se aborta la unidad con conflicto de concurrencia.
+Se exige historia contigua, se genera el ordinal consecutivo y se comprueba
+el agregado persistido antes del commit. El slot vigente sigue bajo unicidad
+de MariaDB.
+
+Emisión y reapertura de Liga exigen raíz propia. Rechazan una transacción
+ambiental, tanto READ COMMITTED como REPEATABLE READ, antes de tocar el trabajo
+del llamador. El controlador Blade invoca ambos servicios directamente.
+Las invocaciones anidadas anteriores pertenecían a harnesses de prueba. Los
+harnesses B3 retienen las barreras dentro del recorrido real o prueban el
+rechazo previo y la preservación de la transacción externa.
+
+Emisión conserva `LeagueAlreadyOfficialException`,
+`LeagueOfficializationNotReadyException`, `CategoryArchivedException`,
+`InvalidOfficialResultActorException` y la ausencia tipada de categoría.
+La incoherencia deportiva determinista que impide clasificar usa el grupo de
+empate de las reglas v2. Los errores SQL 1213/1205 y 1062 de las dos
+restricciones de raíz conocidas se traducen a conflicto recuperable sólo con
+atribución a la conexión protegida y rollback confirmado sin fallo de
+limpieza. Los demás errores conservan su causa y el outcome del coordinador.
+Un commit incierto queda propagado sin replay.
+
+### Lifecycle y consumidores
+
+El discriminante es la evidencia hija de c5. Una fuente presente exige fuente,
+P, E y snapshots v2 coherentes y verificados por c6. Participantes sin fuente
+son un fallo de integridad. Una operación que espera v2 exige ese esquema
+aunque falte la fuente. Una raíz histórica admitida sin hijos v2 lee las
+proyecciones v1. El caso explícito de verificación criptográfica v1 sólo
+dispone de esa garantía si el llamador suministra la fuente original.
+La desaparición privilegiada de toda la evidencia hija v2 puede hacer que
+una raíz sea indistinguible de una antigua v1.
+
+La reapertura verifica v2 antes de escribir, cambia sólo el lifecycle
+permitido y vuelve a exigir v2, cotejando la fuente, proyecciones e identidad
+por valor. La versión histórica conserva su origen. Una oficialización
+posterior requiere procedencia suficiente y usa v2 con el siguiente ordinal.
+El mínimo es dos elegibles. Una raíz de ordinal 1 puede usar formato v2.
+
+La card Blade prepara disponibilidad y verifica la evidencia histórica v2.
+El detalle muestra el ordinal y el formato de fuente y lee proyecciones
+persistidas. El lector público usa un lock compartido de categoría durante
+la selección de raíces, la carga, la visibilidad efectiva y la verificación
+del agregado. Serializa exclusivamente las filas E de v2 bajo el contrato
+JSON anterior. El lector histórico v1 y el de Copa conservan sus
+proyecciones. Los snapshots v2 de partidos genuinos pueden referenciar
+participantes de P sin fila en E. El detalle Blade muestra referencias de
+partido directamente y E6 protege P y las referencias de fixtures por su
+propia evidencia. React, rankings vivos, exportación y conocimiento
+canónico mantienen sus fuentes y sus contratos.
+
+### Preparación de un despliegue posterior
+
+Antes de activar remotamente hay que acreditar la cobertura de todos los
+writers de categoría, calendario, composición, resultados, retirada,
+archivo, borrado y oficialización, incluidos procesos en segundo plano y
+herramientas administrativas. Retirar o cercar binarios incompatibles y
+aplicar freeze de escrituras cuando lo requiera el cambio de versión o la
+ejecución del DDL ya autorizado para ese entorno. Confirmar el cierre del
+campeonato previo según E1 y excluir procedimientos de adopción retroactiva.
+Un rollback operativo debe conservar tablas, triggers, manifests, revisiones
+y evidencia oficial. Un binario que desconozca esa evidencia no puede
+reanudar escrituras. La aceptación integrada de E6 y la auditoría global
+preceden a integrar o desplegar.
+
+### Entradas y dependencias revisadas
+
+| Superficie | Recorrido |
+| --- | --- |
+| Emisión y preparación | Controller y card Blade, servicio ordinario, readiness, loader c4, proyector, reglas, writer y verificadores c5+c6. Las rutas POST de Liga y Copa son independientes. No hay jobs, comandos ni ruta API de escritura de resultados oficiales. |
+| Reapertura y guardas | Servicios de reapertura, mutex `OfficialResultLockService`, guardas de resultados y composición, writers de revisiones, retirada, D07–D10, archivo/reactivación y borrados directos o ancestrales. |
+| Lectura | Card, detalle y formulario Blade, servicio público, controlador API y Resources de Liga/Copa. Los recursos v2 de Liga publican las filas persistidas E y excluyen P, las fuentes y referencias privadas. |
+| Consumidores | La API de campeonato en React alimenta el resumen de categoría, clasificación y Copa. Los rankings, el PDF y el histórico vivo utilizan sus propios datos deportivos. E6 y el detalle Blade leen snapshots mediante sus referencias directas. Ninguna de estas superficies necesita una fila de clasificación para cada lado de un snapshot v2. |
+| Transacciones de los llamadores | Blade invoca emisión y reapertura de Liga fuera de transacciones. `OfficialResultRaceWorker` y los workers de retirada tenían casos con transacción ambiental. Se adaptan a las raíces reales y se mantiene cobertura de su rechazo seguro. Los fixtures de migración, Copa y compatibilidad histórica siembran versiones v1 explícitamente. |

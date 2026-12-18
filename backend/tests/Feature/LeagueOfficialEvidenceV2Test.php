@@ -3,9 +3,12 @@
 namespace Tests\Feature;
 
 use App\Exceptions\CategoryDeletionConflictException;
+use App\Exceptions\LeagueAlreadyOfficialException;
+use App\Exceptions\LeagueOfficializationNotReadyException;
 use App\Exceptions\OfficialResultHistoryDeletionBlockedException;
 use App\Exceptions\OfficialResultMutationBlockedException;
 use App\Exceptions\OfficialResultSourceIntegrityException;
+use App\Models\CategoryOfficialResult;
 use App\Models\GameMatch;
 use App\Models\PublicIdentityAuthorization;
 use App\Models\User;
@@ -13,11 +16,11 @@ use App\Models\Venue;
 use App\Services\CategoryArchiveService;
 use App\Services\CategoryEntryWithdrawalService;
 use App\Services\EvaluateLeagueOfficializationReadinessService;
+use App\Services\EvaluateLegacyLeagueOfficializationReadinessService;
 use App\Services\GenerateLeagueScheduleService;
 use App\Services\LeagueCompetition\LeagueOfficialSourceV2;
 use App\Services\LeagueCompetition\LeagueProvenance;
 use App\Services\LeagueCompetition\LoadLeagueCompetitionSource;
-use App\Services\LeagueCompetition\PersistLeagueOfficialResultV2;
 use App\Services\LeagueCompetition\VerifyLeagueOfficialResult;
 use App\Services\MatchResultReportService;
 use App\Services\MatchResultService;
@@ -69,12 +72,13 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
         // The vector freezes these sporting IDs, including the IDs generated for rounds and matches.
         DB::connection()->getSchemaBuilder()->withoutForeignKeyConstraints(function (): void {
             foreach (['seasons', 'championships', 'categories', 'category_entries', 'players', 'teams', 'rounds',
-                'game_matches', 'category_entry_withdrawals', 'category_entry_withdrawal_observations'] as $table) {
+                'game_matches', 'league_category_geneses', 'league_generation_manifests', 'game_match_result_revisions',
+                'category_entry_withdrawals', 'category_entry_withdrawal_observations', 'category_entry_withdrawal_matches'] as $table) {
                 DB::table($table)->truncate();
             }
         });
         $f = $this->completedLeague($scenario);
-        $result = app(PersistLeagueOfficialResultV2::class)->persist($f['category']->id, $f['admin']);
+        $result = app(OfficializeLeagueResultService::class)->officialize($f['category']->id, $f['admin']);
         $verified = app(VerifyLeagueOfficialResult::class)->verify($result->id, LeagueOfficialSourceV2::SCHEMA);
         $payload = $verified['payload'];
         $canonical = Json::encode($payload);
@@ -89,6 +93,13 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
         $this->assertDatabaseCount('category_official_league_rows', $scenario === 'manifested' ? 3 : 2);
         $this->assertDatabaseCount('category_official_result_participants', count($payload['sets']['P']));
         $this->assertDatabaseCount('category_official_result_match_snapshots', $scenario === 'manifested' ? 4 : 1);
+        $this->assertSame(1, $result->version);
+        $this->assertSame(1, $result->current_slot);
+        $this->assertSame($payload['sets']['A'], $payload['sets']['S']);
+        $this->assertSame($payload['sets']['E'], $result->leagueRows->pluck('source_entry_id')->sort()->values()->all());
+        $this->assertSame($payload['sets']['P'], DB::table(self::TABLES[2])->orderBy('source_entry_id')->pluck('source_entry_id')->all());
+        $this->assertSame($scenario === 'precalendar' ? 1 : 0, count(array_diff($payload['sets']['P'], $payload['sets']['A'])));
+        $this->assertSame(in_array($scenario, ['precalendar', 'manifested'], true) ? 1 : 0, count(array_diff($payload['sets']['P'], $payload['sets']['E'])));
         $this->assertSame($scenario === 'doubles' ? 12 : 10, $payload['rules']['match_target_score']);
         $this->assertSame([], array_intersect(['scheduled_date', 'officialized_by_user_id', 'submitted_by', 'observation_digest', 'revision_digest', 'display_name_snapshot'],
             $this->allKeys($payload)));
@@ -132,7 +143,7 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
         $f['players'][0]->update(['nickname' => 'Otro alias sintético']);
         DB::table('game_matches')->update(['scheduled_date' => '2027-07-04 18:00:00']);
         $this->travel(2)->days();
-        $after = app(PersistLeagueOfficialResultV2::class)->persist($f['category']->id, User::factory()->admin()->create(['active' => true]));
+        $after = app(OfficializeLeagueResultService::class)->officialize($f['category']->id, User::factory()->admin()->create(['active' => true]));
         $this->assertSame(Json::digest($before), $after->source_digest);
     }
 
@@ -143,7 +154,7 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
         $f['players'][1]->update(['birth_date' => '2013-01-01', 'nickname' => 'Alias autorizado']);
         config(['public_identity.authorization_enabled' => true]);
         PublicIdentityAuthorization::factory()->approved()->create(['player_id' => $f['players'][1]->id, 'mode' => 'alias']);
-        $result = app(PersistLeagueOfficialResultV2::class)->persist($f['category']->id, $f['admin']);
+        $result = app(OfficializeLeagueResultService::class)->officialize($f['category']->id, $f['admin']);
         $verifier = app(VerifyLeagueOfficialResult::class);
         $identity = $verifier->verify($result->id, LeagueOfficialSourceV2::SCHEMA)['identity'];
         $this->assertSame(['Participante', 'Alias autorizado'], array_column($identity, 'public_display_name'));
@@ -155,12 +166,12 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
     public function test_reopened_evidence_remains_frozen_and_new_version_has_same_sporting_digest(): void
     {
         $f = $this->completedLeague('singles');
-        $writer = app(PersistLeagueOfficialResultV2::class);
-        $first = $writer->persist($f['category']->id, $f['admin']);
+        $writer = app(OfficializeLeagueResultService::class);
+        $first = $writer->officialize($f['category']->id, $f['admin']);
         $oldSource = DB::table(self::TABLES[1])->sole();
         $oldParticipants = DB::table(self::TABLES[2])->orderBy('id')->get()->toArray();
         app(ReopenLeagueResultService::class)->reopen($f['category']->id, $f['admin'], 'Revisión sintética', $first->id);
-        $second = $writer->persist($f['category']->id, $f['admin']);
+        $second = $writer->officialize($f['category']->id, $f['admin']);
         $this->assertSame(2, $second->version);
         $this->assertSame($first->source_digest, $second->source_digest);
         $this->assertEquals($oldSource, DB::table(self::TABLES[1])->where('official_result_id', $first->id)->sole());
@@ -171,7 +182,7 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
     public function test_reconstructs_doubles_after_the_live_sporting_evidence_is_removed(): void
     {
         $f = $this->completedLeague('doubles');
-        $result = app(PersistLeagueOfficialResultV2::class)->persist($f['category']->id, $f['admin']);
+        $result = app(OfficializeLeagueResultService::class)->officialize($f['category']->id, $f['admin']);
         $verifier = app(VerifyLeagueOfficialResult::class);
         $issued = $verifier->verify($result->id, LeagueOfficialSourceV2::SCHEMA);
 
@@ -189,7 +200,7 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
     public function test_prior_manifests_remain_verifiable_after_replacing_the_live_calendar(): void
     {
         $f = $this->completedLeague('regenerated');
-        $result = app(PersistLeagueOfficialResultV2::class)->persist($f['category']->id, $f['admin']);
+        $result = app(OfficializeLeagueResultService::class)->officialize($f['category']->id, $f['admin']);
         $payload = app(VerifyLeagueOfficialResult::class)->verify($result->id, LeagueOfficialSourceV2::SCHEMA)['payload'];
         $manifests = $payload['provenance']['manifests'];
         $rows = DB::table('league_generation_manifests')->orderBy('generation_sequence')->get();
@@ -205,7 +216,7 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
     public function test_both_withdrawn_sides_retain_the_original_single_causal_cancellation(): void
     {
         $f = $this->completedLeague('both');
-        $result = app(PersistLeagueOfficialResultV2::class)->persist($f['category']->id, $f['admin']);
+        $result = app(OfficializeLeagueResultService::class)->officialize($f['category']->id, $f['admin']);
         $payload = app(VerifyLeagueOfficialResult::class)->verify($result->id, LeagueOfficialSourceV2::SCHEMA)['payload'];
         $withdrawn = array_column(array_filter($payload['participants'], fn ($entry) => ! $entry['eligible']), 'id');
         $this->assertCount(2, $withdrawn);
@@ -220,7 +231,7 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
     public function test_real_report_revisions_keep_sides_scores_and_player_ids(): void
     {
         $f = $this->completedLeague('reports');
-        $result = app(PersistLeagueOfficialResultV2::class)->persist($f['category']->id, $f['admin']);
+        $result = app(OfficializeLeagueResultService::class)->officialize($f['category']->id, $f['admin']);
         $payload = app(VerifyLeagueOfficialResult::class)->verify($result->id, LeagueOfficialSourceV2::SCHEMA)['payload'];
         $fixture = $payload['fixtures'][0];
         $this->assertSame(['report_submitted', 'reports_agreed'], array_column($fixture['revisions'], 'event'));
@@ -233,7 +244,7 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
     public function test_archive_cause_survives_reactivation_and_later_officialization(): void
     {
         $f = $this->completedLeague('archive');
-        $result = app(PersistLeagueOfficialResultV2::class)->persist($f['category']->id, $f['admin']);
+        $result = app(OfficializeLeagueResultService::class)->officialize($f['category']->id, $f['admin']);
         $payload = app(VerifyLeagueOfficialResult::class)->verify($result->id, LeagueOfficialSourceV2::SCHEMA)['payload'];
         $archive = DB::table('category_archive_events')->where('action', 'archived')->sole();
         $first = $payload['fixtures'][0]['revisions'][0];
@@ -262,7 +273,7 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
     public function test_e6_fails_closed_on_an_incoming_official_participant_from_another_category(): void
     {
         $f = $this->completedLeague('singles');
-        $result = app(PersistLeagueOfficialResultV2::class)->persist($f['category']->id, $f['admin']);
+        $result = app(OfficializeLeagueResultService::class)->officialize($f['category']->id, $f['admin']);
         $foreign = $this->writerFixture(withMatch: false);
         $row = (array) DB::table('category_official_result_participants')->where('official_result_id', $result->id)->first();
         unset($row['id']);
@@ -276,7 +287,7 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
     public function test_proven_legacy_annulment_preserves_the_previous_result_without_a_snapshot(): void
     {
         $f = $this->completedLeague('legacy');
-        $result = app(PersistLeagueOfficialResultV2::class)->persist($f['category']->id, $f['admin']);
+        $result = app(OfficializeLeagueResultService::class)->officialize($f['category']->id, $f['admin']);
         $payload = app(VerifyLeagueOfficialResult::class)->verify($result->id, LeagueOfficialSourceV2::SCHEMA)['payload'];
         $fixture = collect($payload['fixtures'])->sole('outcome', 'legacy_annulled');
         $this->assertSame('validated', $fixture['withdrawal_cause']['previous']['status']);
@@ -288,7 +299,7 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
     public function test_frozen_rules_reconstruct_with_incompatible_current_score_and_points_services(): void
     {
         $f = $this->completedLeague('doubles');
-        $result = app(PersistLeagueOfficialResultV2::class)->persist($f['category']->id, $f['admin']);
+        $result = app(OfficializeLeagueResultService::class)->officialize($f['category']->id, $f['admin']);
         $verifier = app(VerifyLeagueOfficialResult::class);
         $expected = $verifier->verify($result->id, LeagueOfficialSourceV2::SCHEMA)['payload'];
         $this->mock(MatchScoreRulesService::class)->shouldReceive('targetScore')->andReturn(99);
@@ -302,8 +313,8 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
     public function test_dispatch_preserves_existing_v1_bytes_and_never_uses_v1_for_an_expected_v2(): void
     {
         $f = $this->createReadySinglesLeague();
-        $source = app(EvaluateLeagueOfficializationReadinessService::class)->evaluate($f['category'])->source;
-        $result = app(OfficializeLeagueResultService::class)->officialize($f['category'], $this->createActiveAdmin());
+        $source = app(EvaluateLegacyLeagueOfficializationReadinessService::class)->evaluate($f['category'])->source;
+        $result = $this->seedHistoricalLeagueResult($f['category'], $this->createActiveAdmin());
         $verify = app(VerifyLeagueOfficialResult::class);
         $old = $verify->verify($result->id, 'league-source-v1', $source)['payload'];
         $oldDigest = app(OfficialResultSourceDigestService::class);
@@ -408,7 +419,7 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
     public function test_rechained_prior_manifest_with_irregular_calendar_is_rejected(string $damage, string $reason): void
     {
         $f = $this->completedLeague('regenerated');
-        $result = app(PersistLeagueOfficialResultV2::class)->persist($f['category']->id, $f['admin']);
+        $result = app(OfficializeLeagueResultService::class)->officialize($f['category']->id, $f['admin']);
         $payload = app(VerifyLeagueOfficialResult::class)->verify($result->id, LeagueOfficialSourceV2::SCHEMA)['payload'];
         $this->assertCount(2, $payload['provenance']['manifests']);
         $vigent = $payload['provenance']['manifests'][1]['digest'];
@@ -425,7 +436,7 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
     public function test_odd_cohort_calendar_with_one_bye_per_round_is_issued_and_reconstructed(): void
     {
         $f = $this->completedLeague('odd');
-        $result = app(PersistLeagueOfficialResultV2::class)->persist($f['category']->id, $f['admin']);
+        $result = app(OfficializeLeagueResultService::class)->officialize($f['category']->id, $f['admin']);
         $payload = app(VerifyLeagueOfficialResult::class)->verify($result->id, LeagueOfficialSourceV2::SCHEMA)['payload'];
         $manifest = $payload['provenance']['manifests'][0]['document'];
         $this->assertCount(3, $manifest['cohort']);
@@ -438,22 +449,94 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
     public function test_residual_sporting_tie_prevents_emission(): void
     {
         $f = $this->completedLeague('tie');
+        $before = $this->snapshot($this->observer());
+        $ready = app(EvaluateLeagueOfficializationReadinessService::class)->evaluate($f['category']);
+        $this->assertSame('sporting_blocker', $ready->status);
+        $this->assertFalse($ready->isReady());
+        $this->assertSame(['unsupported_ranking_tie'], $ready->reasonCodes());
+        $this->assertSame($before, $this->snapshot($this->observer()));
         try {
-            app(PersistLeagueOfficialResultV2::class)->persist($f['category']->id, $f['admin']);
+            app(OfficializeLeagueResultService::class)->officialize($f['category']->id, $f['admin']);
             $this->fail('Se emitió una clasificación con empate residual.');
-        } catch (OfficialResultSourceIntegrityException $error) {
-            $this->assertStringContainsString('empate deportivo', $error->getMessage());
+        } catch (LeagueOfficializationNotReadyException $error) {
+            $this->assertSame(['unsupported_ranking_tie'], $error->reasonCodes());
         }
         foreach (self::TABLES as $table) {
             $this->assertDatabaseCount($table, 0);
         }
     }
 
+    #[DataProvider('tooFewEligible')]
+    public function test_zero_or_one_eligible_cannot_be_officialized_even_with_a_verified_calendar(int $eligible): void
+    {
+        $f = $this->completedLeague('singles');
+        $this->confirmWithdrawal($f);
+        if ($eligible === 0) {
+            $f['entries'][0] = $f['entries'][1];
+            $this->confirmWithdrawal($f);
+        }
+
+        $before = $this->snapshot($this->observer());
+        $ready = app(EvaluateLeagueOfficializationReadinessService::class)->evaluate($f['category']);
+        $this->assertSame('sporting_blocker', $ready->status);
+        $this->assertSame([['code' => 'insufficient_eligible_entries', 'context' => ['eligible_entries' => $eligible]]], $ready->safeIssues());
+        $this->assertSame($before, $this->snapshot($this->observer()));
+
+        try {
+            app(OfficializeLeagueResultService::class)->officialize($f['category']->id, $f['admin']);
+            $this->fail('Se emitió una Liga por debajo del mínimo.');
+        } catch (LeagueOfficializationNotReadyException $error) {
+            $this->assertSame($ready->safeIssues(), $error->safeIssues());
+        }
+        $this->assertSame($before, $this->snapshot($this->observer()));
+    }
+
+    public static function tooFewEligible(): array
+    {
+        return [[0], [1]];
+    }
+
+    public function test_public_and_admin_read_ordinal_one_from_v2_with_historical_identity_and_only_e_in_ranking(): void
+    {
+        $f = $this->completedLeague('manifested');
+        $category = $f['category'];
+        $category->forceFill(['is_public' => true])->save();
+        $category->championship->forceFill(['is_public' => true])->save();
+        $category->championship->season->forceFill(['is_public' => true])->save();
+        config(['public_identity.authorization_enabled' => true]);
+        $f['players'][1]->update(['birth_date' => '2013-01-01', 'nickname' => 'Menor sin autorización']);
+        $f['players'][2]->update(['birth_date' => '2013-01-01', 'nickname' => 'Alias público acreditado']);
+        PublicIdentityAuthorization::factory()->approved()->create(['player_id' => $f['players'][2]->id, 'mode' => 'alias']);
+        $f['players'][0]->update(['nickname' => 'Alias del retirado']);
+
+        $this->actingAs($f['admin'])->post(route('admin.categories.official-results.league.officialize', $category))
+            ->assertRedirect(route('admin.categories.show', $category))
+            ->assertSessionHas('success', 'Liga oficializada correctamente como v1.');
+        $result = CategoryOfficialResult::query()->league()->sole();
+        $f['players'][2]->update(['nickname' => 'Alias vivo actualizado']);
+        $expected = $result->leagueRows->sortBy('position')->values()->map(fn ($row) => $row->only([
+            'position', 'entry_type', 'public_display_name', 'played', 'wins', 'losses', 'points', 'games_for', 'games_against', 'games_diff',
+        ]))->all();
+        $this->assertContains('Participante', array_column($expected, 'public_display_name'));
+        $this->assertContains('Alias público acreditado', array_column($expected, 'public_display_name'));
+        $this->assertCount(3, $expected);
+
+        $url = '/api/v1/categories/'.$category->id.'/official-results';
+        $this->getJson($url)->assertOk()->assertExactJson(['message' => null, 'data' => [
+            'league' => ['version' => 1, 'officialized_at' => $result->officialized_at->toISOString(), 'ranking' => $expected],
+            'cup' => null,
+        ]]);
+        $this->get(route('admin.categories.official-results.show', [$category, $result]))
+            ->assertOk()->assertSee('league-source-v2')->assertSee($result->source_digest);
+        $category->championship->season->forceFill(['is_public' => false])->save();
+        $this->getJson($url)->assertNotFound();
+    }
+
     public function test_concurrent_writer_waits_on_the_loader_lock_until_the_full_version_commits(): void
     {
         $f = $this->completedLeague('singles');
         $category = $f['category']->id;
-        $writer = ['operation' => 'persist-league-v2', 'category' => $category, 'user' => $f['admin']->id];
+        $writer = ['operation' => 'officialize', 'category' => $category, 'user' => $f['admin']->id];
         [$first, $second, $before, $after, $wait] = $this->race($writer + [
             'barriers' => [['contains' => 'insert into `category_official_result_sources`', 'for_update' => false]],
         ], $writer, 'categories', 'categories', $category);
@@ -461,7 +544,7 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
         $this->assertSame('READ COMMITTED', $wait[0]['requester_isolation']);
         $this->assertSame('ok', $first['status']);
         $this->assertSame(1, $first['commits']);
-        $this->assertSame(OfficialResultSourceIntegrityException::class, $second['class']);
+        $this->assertSame(LeagueAlreadyOfficialException::class, $second['class']);
         $this->assertSame(0, $second['commits']);
         $this->assertSame(1, $second['rollbacks']);
         foreach (self::TABLES as $table) {
@@ -478,7 +561,7 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
         $f = $this->completedLeague('singles');
         $category = $f['category']->id;
         [$first, $second, $before, $after, $wait] = $this->race([
-            'operation' => 'persist-league-v2', 'category' => $category, 'user' => $f['admin']->id,
+            'operation' => 'officialize', 'category' => $category, 'user' => $f['admin']->id,
             'barriers' => [['contains' => 'insert into `category_official_result_sources`', 'for_update' => false]],
         ], [
             'operation' => 'delete', 'kind' => 'category', 'root' => $category, 'http' => 'service',
@@ -493,6 +576,63 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
         $this->assertSame(end($first['snapshots']), $after);
         $this->assertSame($before['categories'], $after['categories']);
         app(VerifyLeagueOfficialResult::class)->verify($after['category_official_results'][0]['id'], LeagueOfficialSourceV2::SCHEMA);
+    }
+
+    #[DataProvider('withdrawalOrders')]
+    public function test_emission_serializes_with_accredited_withdrawal(bool $emitFirst): void
+    {
+        $f = $this->completedLeague('odd');
+        $category = $f['category']->id;
+        $emit = ['operation' => 'officialize', 'category' => $category, 'user' => $f['admin']->id];
+        $withdraw = ['operation' => 'withdraw', 'withdrawal' => $this->withdrawalPayload($f)];
+        [$first, $second, $before, $after, $wait] = $this->race(
+            $emitFirst ? $emit : $withdraw, $emitFirst ? $withdraw : $emit, 'categories', 'categories', $category,
+        );
+        [$issued, $withdrawn] = $emitFirst ? [$first, $second] : [$second, $first];
+        $this->assertSame('READ COMMITTED', $wait[0]['requester_isolation']);
+        $this->assertSame('READ COMMITTED', $wait[0]['blocker_isolation']);
+        $this->assertSame('ok', $issued['status']);
+        $this->assertSame([1, 0], [$issued['commits'], $issued['rollbacks']]);
+        $this->assertSame($emitFirst ? 'exception' : 'ok', $withdrawn['status']);
+        $this->assertSame($emitFirst ? OfficialResultMutationBlockedException::class : null, $withdrawn['class'] ?? null);
+        $this->assertSame($emitFirst ? [0, 1] : [1, 0], [$withdrawn['commits'], $withdrawn['rollbacks']]);
+        $this->assertCount($emitFirst ? 0 : 1, $after['category_entry_withdrawal_observations']);
+        $this->assertSame($before['game_matches'], $after['game_matches']);
+        $this->assertCount(3, $after['category_official_result_match_snapshots']);
+        $this->assertCount($emitFirst ? 3 : 2, $after['category_official_league_rows']);
+        $this->assertCount(3, $after['category_official_result_participants']);
+        $this->assertSame(end($issued['snapshots']), $after);
+    }
+
+    public static function withdrawalOrders(): array
+    {
+        return ['emit-first' => [true], 'withdraw-first' => [false]];
+    }
+
+    #[DataProvider('sourceDamage')]
+    public function test_emission_rejects_manifest_or_revision_evidence_that_disagrees_with_the_live_fixture(string $damage): void
+    {
+        $f = $this->completedLeague('singles');
+        match ($damage) {
+            'manifest' => DB::table('league_generation_manifests')->update(['manifest_payload' => '{}']),
+            'revision' => DB::table('game_match_result_revisions')->delete(),
+            'round' => DB::table('rounds')->update(['stage' => null]),
+        };
+        $before = $this->snapshot($this->observer());
+        $ready = app(EvaluateLeagueOfficializationReadinessService::class)->evaluate($f['category']);
+        $this->assertSame('technical_failure', $ready->status);
+        $this->assertFalse($ready->isReady());
+        try {
+            app(OfficializeLeagueResultService::class)->officialize($f['category'], $f['admin']);
+            $this->fail('Se emitió una fuente incoherente.');
+        } catch (OfficialResultSourceIntegrityException) {
+            $this->assertSame($before, $this->snapshot($this->observer()));
+        }
+    }
+
+    public static function sourceDamage(): array
+    {
+        return [['manifest'], ['revision'], ['round']];
     }
 
     public static function writes(): array
@@ -524,7 +664,7 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
             }
         };
         try {
-            app(PersistLeagueOfficialResultV2::class)->persist($f['category']->id, $f['admin']);
+            app(OfficializeLeagueResultService::class)->officialize($f['category']->id, $f['admin']);
             $this->fail('Se confirmó una versión parcial.');
         } catch (Throwable $failure) {
             $containsFault = false;
@@ -541,7 +681,7 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
         foreach (self::TABLES as $table) {
             $this->assertDatabaseCount($table, 0);
         }
-        $result = app(PersistLeagueOfficialResultV2::class)->persist($f['category']->id, $f['admin']);
+        $result = app(OfficializeLeagueResultService::class)->officialize($f['category']->id, $f['admin']);
         $this->assertSame(1, $result->version);
     }
 
@@ -560,20 +700,56 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
     public function test_historical_verification_rejects_missing_or_discordant_projections(string $table, ?array $change): void
     {
         $f = $this->completedLeague('singles');
-        $result = app(PersistLeagueOfficialResultV2::class)->persist($f['category']->id, $f['admin']);
+        $result = app(OfficializeLeagueResultService::class)->officialize($f['category']->id, $f['admin']);
         if ($change === null) {
             DB::table($table)->truncate(); // Simulate privileged removal in the isolated database.
         } else {
             DB::table($table)->update($change);
         }
+        $category = $f['category'];
+        $category->forceFill(['is_public' => true])->save();
+        $category->championship->forceFill(['is_public' => true])->save();
+        $category->championship->season->forceFill(['is_public' => true])->save();
+        $before = $this->snapshot($this->observer());
+
+        $this->getJson('/api/v1/categories/'.$category->id.'/official-results')->assertStatus(500)
+            ->assertExactJson(['message' => 'No se ha podido obtener el resultado oficial.', 'data' => null]);
+        $this->actingAs($f['admin'])->get(route('admin.categories.official-results.show', [$category, $result]))
+            ->assertRedirect(route('admin.categories.show', $category));
+        $this->post(route('admin.categories.official-results.reopen', [$category, $result]), ['reason' => 'Rechazada'])
+            ->assertRedirect(route('admin.categories.show', $category))
+            ->assertSessionHas('error', 'No se ha podido completar la operación porque el histórico oficial es incoherente.');
+        $this->assertSame('technical_failure', app(EvaluateLeagueOfficializationReadinessService::class)->evaluate($category)->status);
+        $this->assertSame($before, $this->snapshot($this->observer()));
         $this->expectException(OfficialResultSourceIntegrityException::class);
         app(VerifyLeagueOfficialResult::class)->verify($result->id, LeagueOfficialSourceV2::SCHEMA);
+    }
+
+    public function test_reopening_rolls_back_if_an_issued_projection_changes_inside_its_root(): void
+    {
+        $f = $this->completedLeague('singles');
+        $result = app(OfficializeLeagueResultService::class)->officialize($f['category'], $f['admin']);
+        $before = $this->snapshot($this->observer());
+        $pdo = new AncestorConcurrencyPdo;
+        DB::connection()->setPdo($pdo)->setReadPdo($pdo);
+        $pdo->afterStatement = static function (string $sql) use ($pdo): void {
+            if (str_starts_with($sql, 'update `category_official_results`')) {
+                $pdo->exec('UPDATE category_official_league_rows SET points = points + 1');
+            }
+        };
+        try {
+            app(ReopenLeagueResultService::class)->reopen($f['category'], $f['admin'], 'Fallo controlado', $result);
+            $this->fail('Se confirmó una reapertura que alteró la clasificación.');
+        } catch (OfficialResultSourceIntegrityException) {
+            $this->assertSame([1, 0, 1], [$pdo->begins, $pdo->commits, $pdo->rollbacks]);
+        }
+        $this->assertSame($before, $this->snapshot($this->observer()));
     }
 
     public function test_triggers_fk_and_e6_preserve_evidence_after_reopening(): void
     {
         $f = $this->completedLeague('singles');
-        $result = app(PersistLeagueOfficialResultV2::class)->persist($f['category']->id, $f['admin']);
+        $result = app(OfficializeLeagueResultService::class)->officialize($f['category']->id, $f['admin']);
         app(ReopenLeagueResultService::class)->reopen($f['category']->id, $f['admin'], 'Preservar histórico');
         foreach (array_slice(self::TABLES, 1, 2) as $table) {
             foreach ([fn () => DB::table($table)->delete(), fn () => DB::table($table)->update(['recorded_at' => now()])] as $write) {

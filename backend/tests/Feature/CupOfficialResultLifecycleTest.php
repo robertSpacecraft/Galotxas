@@ -22,7 +22,6 @@ use App\Models\User;
 use App\Models\Venue;
 use App\Services\MatchResultService;
 use App\Services\OfficializeCupResultService;
-use App\Services\OfficializeLeagueResultService;
 use App\Services\OfficialResultMutationGuard;
 use App\Services\ReopenCupResultService;
 use App\Services\ReopenLeagueResultService;
@@ -332,7 +331,7 @@ class CupOfficialResultLifecycleTest extends TestCase
     {
         $fixture = $this->createReadySinglesCup();
         $actor = $this->createActiveAdmin();
-        $league = app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
+        $league = $this->seedHistoricalLeagueResult($fixture['category'], $actor);
         $cup = app(OfficializeCupResultService::class)->officialize($fixture['category'], $actor);
         $this->assertSame(2, CategoryOfficialResult::query()->official()->count());
 
@@ -373,7 +372,7 @@ class CupOfficialResultLifecycleTest extends TestCase
     {
         $fixture = $this->createReadySinglesCup();
         $actor = $this->createActiveAdmin();
-        app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
+        $this->seedHistoricalLeagueResult($fixture['category'], $actor);
         app(ReopenLeagueResultService::class)->reopen(
             $fixture['category'],
             $actor,
@@ -395,7 +394,7 @@ class CupOfficialResultLifecycleTest extends TestCase
     {
         $fixture = $this->createReadySinglesCup();
         $actor = $this->createActiveAdmin();
-        $league = app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
+        $league = $this->seedHistoricalLeagueResult($fixture['category'], $actor);
         app(OfficializeCupResultService::class)->officialize($fixture['category'], $actor);
         app(ReopenCupResultService::class)->reopen(
             $fixture['category'],
@@ -442,7 +441,7 @@ class CupOfficialResultLifecycleTest extends TestCase
     {
         $fixture = $this->createReadySinglesCup();
         $actor = $this->createActiveAdmin();
-        app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
+        $this->seedHistoricalLeagueResult($fixture['category'], $actor);
         app(OfficializeCupResultService::class)->officialize($fixture['category'], $actor);
         app(ReopenCupResultService::class)->reopen($fixture['category'], $actor, 'Reabrir Copa');
         app(ReopenLeagueResultService::class)->reopen($fixture['category'], $actor, 'Reabrir Liga');

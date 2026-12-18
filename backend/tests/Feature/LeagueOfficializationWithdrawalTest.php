@@ -3,12 +3,14 @@
 namespace Tests\Feature;
 
 use App\Exceptions\LeagueOfficializationNotReadyException;
+use App\Exceptions\OfficialResultSourceIntegrityException;
 use App\Models\CategoryEntry;
 use App\Models\CategoryEntryWithdrawal;
 use App\Models\CategoryEntryWithdrawalMatch;
 use App\Models\GameMatch;
 use App\Models\Round;
 use App\Services\EvaluateLeagueOfficializationReadinessService;
+use App\Services\EvaluateLegacyLeagueOfficializationReadinessService;
 use App\Services\OfficializeLeagueResultService;
 use App\Services\OfficialResultSourceDigestService;
 use App\Services\ReopenLeagueResultService;
@@ -89,21 +91,23 @@ class LeagueOfficializationWithdrawalTest extends TestCase
         }
 
         $before = $this->evidence();
+        $legacy = app(EvaluateLegacyLeagueOfficializationReadinessService::class)->evaluate($category);
+        $this->assertFalse($legacy->isReady());
+        $this->assertContains('withdrawals_require_v2', $legacy->reasonCodes());
         $readiness = app(EvaluateLeagueOfficializationReadinessService::class)->evaluate($category);
         $this->assertFalse($readiness->isReady());
-        $this->assertNull($readiness->source);
-        $this->assertContains('withdrawals_require_v2', $readiness->reasonCodes());
-        if (in_array($state, ['status alone', 'before scheduling'], true)) {
-            $this->assertContains('insufficient_entries', $readiness->reasonCodes());
-        }
+        $this->assertNull($readiness->payload);
         $this->mock(OfficialResultSourceDigestService::class)->shouldNotReceive('leagueDigest');
 
         try {
             app(OfficializeLeagueResultService::class)->officialize($category, $actor);
-            $this->fail('La invocación directa no debe aceptar una fuente v1 con retiradas.');
-        } catch (LeagueOfficializationNotReadyException $exception) {
-            $this->assertContains('withdrawals_require_v2', $exception->reasonCodes());
-            $this->assertNull($exception->readiness->source);
+            $this->fail('La Liga no puede emitir sin procedencia válida.');
+        } catch (LeagueOfficializationNotReadyException $error) {
+            $this->assertSame('insufficient_provenance', $readiness->status);
+            $this->assertSame($readiness->reasonCodes(), $error->reasonCodes());
+            $this->assertContains('league_manifest_missing', $error->reasonCodes());
+        } catch (OfficialResultSourceIntegrityException) {
+            $this->assertSame('technical_failure', $readiness->status);
         }
 
         $this->assertSame($before, $this->evidence());
@@ -124,7 +128,7 @@ class LeagueOfficializationWithdrawalTest extends TestCase
         return $cases;
     }
 
-    public function test_unrelated_withdrawals_do_not_prevent_an_ordinary_v1_league(): void
+    public function test_unrelated_withdrawals_do_not_prevent_an_ordinary_v2_league(): void
     {
         $foreign = $this->createReadySinglesLeague();
         $actor = $this->createActiveAdmin();
@@ -135,7 +139,7 @@ class LeagueOfficializationWithdrawalTest extends TestCase
             'withdrawal_id' => $withdrawal->id, 'game_match_id' => $foreign['matches']->first()->id,
             'action' => 'not_played', 'previous_status' => 'scheduled',
         ]);
-        foreach ([$this->createReadySinglesLeague(), $this->createReadyDoublesLeague()] as $fixture) {
+        foreach ([$this->createReadySinglesLeague(instrumented: true), $this->createReadyDoublesLeague(instrumented: true)] as $fixture) {
             $readiness = app(EvaluateLeagueOfficializationReadinessService::class)->evaluate($fixture['category']);
             $this->assertTrue($readiness->isReady());
             $result = app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
@@ -147,13 +151,13 @@ class LeagueOfficializationWithdrawalTest extends TestCase
 
     public function test_admin_post_rechecks_withdrawal_record_after_a_ready_page(): void
     {
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         $actor = $this->createActiveAdmin();
         $this->actingAs($actor)->get(route('admin.categories.show', $fixture['category']))
             ->assertOk()->assertSee('Lista para oficializar');
         $this->withdrawal($fixture['entries']->first()->id, $actor->id);
 
-        $message = 'La categoría contiene retiradas o evidencia de retirada. No se puede oficializar la Liga hasta disponer de la oficialización compatible con retiradas (v2).';
+        $message = 'Hay retiradas cuya procedencia es insuficiente para oficializar la Liga.';
         $this->actingAs($actor)->post(route('admin.categories.official-results.league.officialize', $fixture['category']))
             ->assertRedirect(route('admin.categories.show', $fixture['category']))
             ->assertSessionHas('official_result_issues', fn (array $issues): bool => in_array($message, $issues, true));
@@ -166,7 +170,7 @@ class LeagueOfficializationWithdrawalTest extends TestCase
     {
         $fixture = $this->createReadySinglesLeague();
         $actor = $this->createActiveAdmin();
-        $original = app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
+        $original = $this->seedHistoricalLeagueResult($fixture['category'], $actor);
         $digest = $original->source_digest;
         $rows = $original->leagueRows->map->getAttributes()->all();
         $matches = $original->matchSnapshots->map->getAttributes()->all();
@@ -177,7 +181,7 @@ class LeagueOfficializationWithdrawalTest extends TestCase
             app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
             $this->fail('La reapertura no debe permitir otra fuente v1 con retiradas.');
         } catch (LeagueOfficializationNotReadyException $exception) {
-            $this->assertContains('withdrawals_require_v2', $exception->reasonCodes());
+            $this->assertContains('league_unproven_withdrawal', $exception->reasonCodes());
         }
         $original->refresh();
         $this->assertSame($digest, $original->source_digest);

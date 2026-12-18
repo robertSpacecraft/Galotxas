@@ -6,6 +6,7 @@ use App\Enums\ChampionshipType;
 use App\Exceptions\CompetitionScopeIntegrityException;
 use App\Exceptions\ResultRevisionIntegrityException;
 use App\Models\GameMatch;
+use App\Services\LeagueOfficializationIssue;
 use App\Services\CompetitionHistory\CompetitionDestructionScope;
 use App\Services\CompetitionHistory\CompetitionDestructiveTransaction;
 use App\Services\CompetitionHistory\CompetitionTransactionContext;
@@ -152,13 +153,13 @@ final class LoadLeagueCompetitionSource
         }
         $issues = $competition->blockingIssues;
         if ($sets['S'] !== $sets['A'] || array_diff($sets['E'], $sets['A']) !== []) {
-            $issues[] = 'accredited_cohort_mismatch';
+            $issues[] = new LeagueOfficializationIssue('accredited_cohort_mismatch');
         }
         if ($container->archived_at !== null) {
-            $issues[] = 'archived_category';
+            $issues[] = new LeagueOfficializationIssue('archived_category');
         }
         if (collect($evidence['official']['results'])->where('competition_part', 'league')->contains('status', 'official')) {
-            $issues[] = 'league_already_official';
+            $issues[] = new LeagueOfficializationIssue('league_already_official');
         }
 
         return new LeagueCompetitionSource($issues === [] ? 'ready' : 'sporting_blocker', $issues, $snapshot, $competition, $sets, $evidence);

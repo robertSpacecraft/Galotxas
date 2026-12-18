@@ -304,8 +304,12 @@ final class ClassifyLeagueCompetitionService
             if (in_array($m['status'], ['scheduled', 'postponed'], true) && ! $this->emptyResult($m)) {
                 $add('pending_result_present');
             }
+            // The first participant report records its author while leaving the official score empty.
+            $submittedReport = $m['status'] === 'submitted' && $m['home_score'] === null && $m['away_score'] === null
+                && $m['winner_entry_id'] === null && $m['validated_by'] === null && $m['submitted_by'] !== null
+                && $reports->contains('user_id', $m['submitted_by']);
             if (in_array($m['status'], ['submitted', 'under_review'], true)
-                && ! $this->emptyResult($m) && ! $this->validResult($s, $m)) {
+                && ! $this->emptyResult($m) && ! $submittedReport && ! $this->validResult($s, $m)) {
                 $add('inconsistent_pending_result');
             }
             $add('unresolved_fixture', false);

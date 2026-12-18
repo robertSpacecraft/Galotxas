@@ -274,7 +274,7 @@ históricos `reopened`, pero como máximo una versión `official` vigente de Lig
 y una de Copa por categoría. No existe estado de borrador: una parte sin fila
 vigente sigue siendo no oficial.
 
-El agregado se completa con tres tipos de hijo:
+El agregado original de 6.F.3B tiene tres tipos de hijo:
 
 - `category_official_league_rows` congela una clasificación completa:
   `position`, `source_entry_id`, `source_player_id`, `source_team_id`,
@@ -287,6 +287,11 @@ El agregado se completa con tres tipos de hijo:
   `source_game_match_id`, `source_round_id`, `stage`, `home_entry_id`,
   `away_entry_id`, tanteos y `winner_entry_id`.
 
+c5 añade a Liga v2 `category_official_result_sources` y
+`category_official_result_participants`. La fuente congela los bytes y digest.
+Los participantes contienen P e identidad histórica. Las filas de Liga
+enumeran E y los snapshots cubren resultados genuinos.
+
 La lectura histórica consume esos valores persistidos y no vuelve a calcular
 el resultado desde modelos vivos. `display_name_snapshot` conserva la
 identidad histórica interna mínima, mientras `public_display_name` y
@@ -298,10 +303,10 @@ Los campos `source_*` son evidencia escalar y deliberadamente no tienen claves
 foráneas hacia entradas, jugadores, equipos, partidos o rondas. La relación
 desde el resultado hacia `Category` usa `RESTRICT`, por lo que el historial
 también detiene borrados transitivos de campeonato o temporada. Las referencias
-a los usuarios actores usan `SET NULL` y conservan los nombres snapshot. Sólo
-los hijos técnicos usan `CASCADE` al eliminar su versión; no existe todavía una
-operación de aplicación para borrar una versión oficial y las cascadas legadas
-ajenas a este agregado no se consideran corregidas.
+a los usuarios actores usan `SET NULL` y conservan los nombres snapshot. Los
+hijos originales usan `CASCADE` y los añadidos por c5 usan `RESTRICT`. El
+lifecycle de aplicación conserva las versiones oficiales y sus hijos. El
+alcance del agregado no corrige otras cascadas heredadas.
 
 La migración es fail-closed ante colisiones: aborta y preserva el estado si
 cualquiera de las cuatro tablas ya existe. Cada tabla nueva se marca con
@@ -380,47 +385,41 @@ Liga. 6.F.3E incorpora los servicios equivalentes de Copa sobre el mismo mutex
 
 ## Lifecycle transaccional de resultados oficiales de Liga
 
-6.F.3D añade `EvaluateLeagueOfficializationReadinessService`,
-`OfficializeLeagueResultService` y `ReopenLeagueResultService` como superficie
-de aplicación service-only. No incorpora controller, Form Request, route,
-Blade, Resource API ni consumidor React. `BuildCategoryLeagueTableService` y
-`ResolveMatchBasePointsService` extraen el cálculo deportivo compartido con
-`BuildCategoryRankingService`; los nombres y `entry_id` permanecen únicamente
-como desempates técnicos de la vista viva y no autorizan una posición oficial.
+El POST Blade delega en `OfficializeLeagueResultService` y
+`PersistLeagueOfficialResultV2`. El writer obtiene la autoridad de
+`LoadLeagueCompetitionSource::withLockedSource` y consume la fuente en esa
+misma raíz. `EvaluateLeagueOfficializationReadinessService` usa c4 también
+durante la preparación de solo lectura y aplica la proyección y las reglas
+congeladas de c5+c6. El POST obtiene una fuente nueva. La clasificación v2
+incluye dos o más elegibles y comprueba los empates residuales sin desempates
+de presentación.
 
-La oficialización abre una transacción y adquiere, en orden, `Category`, los
-resultados vigentes —Liga antes que Copa—, rondas, partidos, entradas, equipos
-y composición, y por último jugadores, autorizaciones de identidad y actor.
-La readiness se repite sobre esas filas bloqueadas, no sobre una lectura previa.
-Valida modalidad, participantes, round robin simple, estados, tanteos,
-ganadores y desempates soportados; cualquier inconsistencia produce códigos
-seguros o una excepción de integridad sin persistencia parcial.
+La raíz de competición selecciona READ COMMITTED en el PDO físico antes de
+BEGIN y fija el mismo PDO durante la unidad. El orden es categoría, raíces
+oficiales, estructura competitiva, participantes y evidencia c4/E6.
+La emisión adquiere después autorizaciones públicas, jugadores y usuarios
+ordenados. Verifica al administrador bajo lock. Toda invocación con
+transacción ambiental se rechaza antes del SET o del primer lock. El POST
+Blade y los demás recorridos de producción invocan la raíz directamente.
 
-Sobre la misma fuente bloqueada, `OfficialResultIdentitySnapshotService`
-resuelve la proyección pública mediante `PublicPlayerIdentityService` con
-`asOf=officialized_at`. `OfficialResultActorSnapshotService` congela el nombre
-del actor y `OfficialResultSourceDigestService` serializa de forma canónica el
-payload deportivo `league-source-v1` y calcula SHA-256. Identidad editorial,
-horario, pista, actor y hora de oficialización quedan fuera del digest; la
-clasificación y los partidos persistidos se comprueban contra la fuente antes
-de confirmar la transacción.
+La verificación de la secuencia histórica precede al INSERT. MariaDB genera
+el slot vigente. La raíz, fuente, P, clasificación E y snapshots genuinos se
+escriben y verifican en bloque antes del commit. La identidad se resuelve
+`asOf=officialized_at`. Los conflictos SQL autorizados se traducen sólo
+cuando el coordinador acredita su origen y un rollback confirmado. Los
+outcomes inciertos y los fallos de limpieza conservan su diagnóstico.
 
-`OfficializeLeagueResultService` exige una historia íntegra y contigua de
-versiones `reopened`, calcula la siguiente como `max + 1` y deja que MariaDB
-genere `current_slot`; nunca escribe esa columna. `ReopenLeagueResultService`
-normaliza el motivo y modifica exclusivamente estado y metadatos de reapertura,
-verificando después que actor, fecha y digest originales, filas y snapshots no
-hayan cambiado. Las violaciones conocidas de unicidad se traducen a conflicto
-de concurrencia de dominio.
+`ReopenLeagueResultService` abre una raíz propia, bloquea categoría y
+resultados vigentes y comprueba la versión solicitada. Verifica la evidencia
+v2 antes de cambiar el lifecycle, exige v2 después y compara la evidencia
+conservada. El ordinal es independiente del esquema. La reapertura de una
+raíz histórica v1 conserva el comportamiento previo.
 
-El modelo de carreras usa MariaDB real, procesos PHP y conexiones
-independientes con barreras explícitas. Las siete secuencias ejercitadas cubren
-writer/officialize, writer/reopen, dos oficializaciones y dos reaperturas; el
-mutex garantiza que se persiste la escritura ya confirmada o se bloquea el
-writer posterior, nunca un snapshot intermedio. Un oficial de Copa no bloquea
-el lifecycle de Liga, pero continúa participando en la matriz de guards tras la
-reapertura. ADR-049 conserva la decisión general de locking y ADR-050 la
-decisión estable de snapshot reproducible de Liga.
+`VerifyLeagueOfficialResult::verifyStored` usa el discriminante de c5. Una
+fuente presente exige c6 completo. Participantes sin fuente se rechazan.
+Una raíz histórica sin evidencia hija v2 sigue el lector v1, con sus
+proyecciones persistidas. La verificación explícita de v1 requiere la
+fuente histórica suministrada. [Contrato operacional y límites](36-league-provenance-and-official-evidence.md#b3--activación-operacional).
 
 ## Lifecycle transaccional de resultados oficiales de Copa
 
@@ -466,8 +465,8 @@ participantes que podrían invalidar su cuadro.
 
 6.F.3F añade una capa HTTP y de presentación sobre los servicios y la
 persistencia oficiales ya existentes. `CategoryOfficialResultsPresentationService`
-carga el histórico por categoría, identifica por separado el current official
-de Liga y Copa y sólo evalúa
+carga el histórico por categoría bajo un lock compartido, valida la evidencia
+v2 y distingue el current official de cada parte. Sólo evalúa
 `EvaluateLeagueOfficializationReadinessService` o
 `EvaluateCupOfficializationReadinessService` cuando la parte no tiene una
 versión vigente. `OfficialResultReadinessIssueFormatter` transforma
@@ -501,17 +500,16 @@ migraciones, API pública, Resources ni consumidor React.
 6.F.3G añade una capa de lectura pública separada de las proyecciones vivas y
 del histórico administrativo. La ruta
 `GET /api/v1/categories/{category}/official-results` resuelve la categoría por
-route model binding y `Api\V1\CategoryOfficialResultController` exige
-`Category::isEffectivelyPublic()` antes de consultar el agregado; una categoría
-o cualquiera de sus ancestros no públicos responde `404`.
+route model binding y el servicio exige
+`Category::isEffectivelyPublic()` dentro de la lectura del agregado. Una
+rama con categoría o ancestros privados responde `404`.
 
 `PublicCategoryOfficialResultsService` selecciona únicamente las versiones
-con estado `official` de la categoría y parte, y carga de forma explícita sólo
-`leagueRows` y `cupWinner`. La Liga se ordena por la `position` persistida y la
-Copa conserva un único campeón. No intervienen
-`BuildCategoryRankingService`, `PublicPlayerIdentityService`, entradas,
-jugadores, equipos, partidos o rankings vivos, y la lectura no necesita nuevos
-locks porque no modifica el agregado ni sus fuentes.
+con estado `official` de la categoría y parte. Un lock compartido de categoría
+serializa la selección, la carga de los hijos y la validación con oficialización
+y reapertura. Liga ordena E por la posición persistida y verifica c6 para v2.
+Copa conserva un único campeón. Identidad, clasificación y versión se sirven
+desde las proyecciones oficiales cargadas en esa unidad.
 
 La serialización se divide en Resources públicos específicos:
 `PublicCategoryOfficialResultsResource`,

@@ -19,6 +19,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ReopenOfficialResultRequest;
 use App\Models\Category;
 use App\Models\CategoryOfficialResult;
+use App\Services\Admin\CategoryOfficialResultsPresentationService;
 use App\Services\Admin\OfficialResultReadinessIssueFormatter;
 use App\Services\OfficializeCupResultService;
 use App\Services\OfficializeLeagueResultService;
@@ -97,40 +98,56 @@ class CategoryOfficialResultController extends Controller
     public function show(
         Category $category,
         CategoryOfficialResult $officialResult,
-    ): View {
+        CategoryOfficialResultsPresentationService $presentation,
+    ): View|RedirectResponse {
         $this->assertBelongsToCategory($category, $officialResult);
         $category->loadMissing('championship.season');
+        $sourceSchema = null;
 
-        $officialResult->load([
-            'leagueRows' => fn ($query) => $query->orderBy('position'),
-            'cupWinner',
-            'matchSnapshots' => function ($query) use ($officialResult): void {
-                if ($officialResult->competition_part === OfficialResultCompetitionPart::LEAGUE) {
-                    $query->orderBy('source_game_match_id');
+        if ($officialResult->competition_part === OfficialResultCompetitionPart::LEAGUE) {
+            try {
+                ['result' => $officialResult, 'schema' => $sourceSchema] = $presentation->leagueDetail($category, $officialResult);
+            } catch (OfficialResultSourceIntegrityException $error) {
+                report($error);
 
-                    return;
-                }
-
-                $query
+                return $this->integrityError($category);
+            }
+        } else {
+            $officialResult->load([
+                'leagueRows' => fn ($query) => $query->orderBy('position'),
+                'cupWinner',
+                'matchSnapshots' => fn ($query) => $query
                     ->orderByRaw("case stage when 'semifinal' then 1 when 'final' then 2 else 3 end")
-                    ->orderBy('source_game_match_id');
-            },
-        ]);
+                    ->orderBy('source_game_match_id'),
+            ]);
+        }
 
         return view('admin.categories.official-results.show', [
             'category' => $category,
             'officialResult' => $officialResult,
+            'sourceSchema' => $sourceSchema,
         ]);
     }
 
     public function reopenForm(
         Category $category,
         CategoryOfficialResult $officialResult,
+        CategoryOfficialResultsPresentationService $presentation,
     ): View|RedirectResponse {
         $this->assertCurrentOfficialResult($category, $officialResult);
         if ($category->archived_at !== null) {
             return redirect()->route('admin.categories.show', $category)
                 ->with('error', CategoryArchivedException::MESSAGE);
+        }
+        if ($officialResult->competition_part === OfficialResultCompetitionPart::LEAGUE) {
+            try {
+                ['result' => $officialResult] = $presentation->leagueDetail($category, $officialResult, loadProjections: false);
+            } catch (OfficialResultSourceIntegrityException $error) {
+                report($error);
+
+                return $this->integrityError($category);
+            }
+            abort_unless($officialResult->status === OfficialResultStatus::OFFICIAL, 404);
         }
         $category->loadMissing('championship.season');
 

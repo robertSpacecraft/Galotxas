@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\OfficialResultStatus;
+use App\Exceptions\OfficialResultConcurrencyConflictException;
 use App\Models\Category;
 use App\Models\CategoryEntry;
 use App\Models\CategoryOfficialResult;
@@ -12,6 +13,7 @@ use App\Models\PublicIdentityAuthorization;
 use App\Models\Round;
 use App\Models\Team;
 use App\Models\User;
+use App\Services\CompetitionHistory\CompetitionTransactionContext;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
@@ -179,8 +181,10 @@ class OfficialResultLockService
     public function lockIdentitySources(
         iterable $playerIds,
         User|int $actor,
+        ?CompetitionTransactionContext $leagueTransaction = null,
     ): OfficialResultIdentityLock {
         $this->assertInsideTransaction();
+        $leagueTransaction?->assertActive();
 
         $ids = collect($playerIds)
             ->map(static fn ($id): int => (int) $id)
@@ -190,15 +194,27 @@ class OfficialResultLockService
             ->values();
         $actorId = (int) ($actor instanceof User ? $actor->getKey() : $actor);
 
-        /** @var EloquentCollection<int, PublicIdentityAuthorization> $authorizations */
-        $authorizations = $ids->isEmpty()
-            ? new EloquentCollection
-            : PublicIdentityAuthorization::query()
-                ->whereIn('player_id', $ids->all())
-                ->orderBy('player_id')
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get();
+        $authorizationQuery = PublicIdentityAuthorization::query()
+            ->whereIn('player_id', $ids)
+            ->orderBy('player_id')
+            ->orderBy('id');
+        $authorizationIds = null;
+        $authorizations = new EloquentCollection;
+        if ($ids !== []) {
+            if ($leagueTransaction === null) {
+                $authorizations = $authorizationQuery->lockForUpdate()->get();
+            } else {
+                // InnoDB can retain a secondary record while waiting on its primary row.
+                // Revocation updates that secondary record, so lock candidate PKs directly.
+                $authorizationIds = (clone $authorizationQuery)->pluck('id')->all();
+                foreach ($authorizationIds as $id) {
+                    $authorization = PublicIdentityAuthorization::query()->lockForUpdate()->find($id);
+                    if ($authorization !== null) {
+                        $authorizations->push($authorization);
+                    }
+                }
+            }
+        }
 
         /** @var EloquentCollection<int, Player> $players */
         $players = $ids->isEmpty()
@@ -208,6 +224,13 @@ class OfficialResultLockService
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get();
+
+        if ($authorizationIds !== null && ($authorizations->modelKeys() !== $authorizationIds
+            || $authorizationQuery->pluck('id')->all() !== $authorizationIds)) {
+            // A link or insert beat the player locks. Recheck membership in the
+            // pinned RC root without acquiring new authorization locks out of order.
+            throw new OfficialResultConcurrencyConflictException;
+        }
 
         $userIds = $players->pluck('user_id')
             ->push($actorId)
