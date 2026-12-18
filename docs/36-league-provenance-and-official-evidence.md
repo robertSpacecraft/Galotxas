@@ -1212,6 +1212,28 @@ La prueba de incertidumbre DDL interrumpe el retorno al migrador después
 de un CREATE real. Es una inyección controlada del ACK, con journal
 pendiente y rechazo de replay.
 
+### Estructura del calendario verificada por c6
+
+c6 aplica a cada manifest conservado, no sólo al vigente, las mismas
+invariantes estructurales que c4 exige al calendario vivo. Para una
+cohorte de tamaño N, con N mayor o igual que 2:
+
+- N par exige N-1 rondas y N impar exige N rondas.
+- Los órdenes de ronda son exactamente los consecutivos de 1 a R.
+- Cada ronda contiene exactamente floor(N/2) encuentros.
+- Cada pareja de la cohorte aparece una sola vez y ningún participante
+  repite en una ronda.
+
+Las rondas mantienen tipo `league`, fase `league` y etapa `matchday`, y
+los fixtures sólo referencian rondas y miembros del propio manifest. El
+cálculo usa únicamente el documento decodificado. No consulta tablas
+deportivas vivas ni servicios reglamentarios mutables. Con todas las
+parejas y sin repeticiones por ronda, el número de rondas y el reparto
+por ronda se implican mutuamente. Un reparto irregular con el número
+reglamentario de rondas requiere por tanto un conjunto de parejas
+incompleto. c6 verifica las tres invariantes de forma explícita y
+nombra cada causa de rechazo por separado.
+
 ### Vectores congelados
 
 Los archivos en `backend/tests/Fixtures/official-results/` contienen los

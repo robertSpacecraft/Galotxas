@@ -8690,3 +8690,66 @@ contenedores, redes y volúmenes testing/E2E antes y después. MariaDB
 11.4.10 mantuvo su aviso de fallback de `io_uring` en el arranque. La
 aceptación integrada E6 y la concurrencia operacional de B3 conservan
 su alcance pendiente.
+
+## G0.3 B2.c6-FIX — Integridad estructural del calendario histórico
+
+Base comunicada `dff1986`. La revisión estática del checkpoint detectó
+que `VerifyLeagueOfficialSportV2::calendar()` no exigía el número
+reglamentario de rondas, los órdenes consecutivos desde 1 ni floor(N/2)
+encuentros por ronda. c4 sí los exige en el calendario vivo. La prueba
+previa con `order=99` no recalculaba el digest del manifest, así que la
+rechazaba la cadena de digests y no la semántica.
+
+Reproducción previa a la corrección. Las pruebas nuevas recalculan el
+digest de cada manifest y el `previous_digest` siguiente y conservan los
+bytes canónicos. Un control comprueba que el recálculo sobre los cuatro
+vectores intactos reproduce sus bytes exactos y que se decodifican. Con el
+verificador sin corregir se aceptaron seis documentos alterados:
+
+| Caso | Manifest | Antes | Después |
+| --- | --- | --- | --- |
+| Dos elegibles, única ronda con `order=99` | Vigente | Aceptado | Rechazo `órdenes consecutivos de ronda` |
+| N=4, órdenes 1, 2 y 4 | Vigente | Aceptado | Rechazo `órdenes consecutivos de ronda` |
+| N=4, cuatro rondas con las seis parejas | Vigente | Aceptado | Rechazo `número reglamentario de rondas` |
+| N=4, seis rondas de un encuentro con las seis parejas | Vigente | Aceptado | Rechazo `número reglamentario de rondas` |
+| Cadena regenerada, primer manifest con `order=99` | Anterior | Aceptado | Rechazo `órdenes consecutivos de ronda` |
+| Cadena regenerada, primer manifest con cuatro rondas | Anterior | Aceptado | Rechazo `número reglamentario de rondas` |
+| Cadena regenerada, última ronda del primer manifest incompleta | Anterior | Rechazo `calendario completo` | Rechazo `partidos por ronda` |
+
+Las pruebas fijan el motivo exacto de la excepción, de modo que un fallo de
+digest no las satisface. En los casos del manifest vigente se trasladan las
+mismas coordenadas de ronda a los fixtures deportivos. En los de cadena se
+comprueba que el manifest vigente conserva su digest y su enlace al anterior
+recalculado.
+
+Corrección. `calendar()` calcula R = N-1 para N par y R = N para N impar,
+exige N mayor o igual que 2 y R rondas, órdenes exactamente 1..R y floor(N/2)
+encuentros por cada ronda. Conserva las comprobaciones de identidad, parejas,
+pertenencia, duplicados y causalidad. Se aplica a cada manifest de la cadena
+y sólo usa el documento decodificado. Con todas las parejas y sin
+repeticiones por ronda, el número de rondas y el reparto se implican
+mutuamente. Por eso el reparto irregular aislado se demuestra con un
+manifest anterior incompleto. El contrato está en el
+[doc 36](36-league-provenance-and-official-evidence.md#estructura-del-calendario-verificada-por-c6).
+
+Se añadió además un caso positivo de cohorte impar real, con N=3, tres rondas
+y un encuentro por ronda, emitido y reconstruido. Los cuatro vectores pares
+siguen emitiéndose y reconstruyéndose con sus SHA-256 originales. Los
+archivos JSON no cambiaron.
+
+| Ejecución local con el runner ordinario | Pruebas | Aserciones | PHPUnit / cleanup / gate |
+| --- | ---: | ---: | --- |
+| Reproducción previa, pruebas nuevas | 9, siete fallos esperados | 46 | 1 / 0 / 0 |
+| Suite focal de evidencia oficial Liga v2 y su migración | 53 | 473 | 0 / 0 / 0 |
+| Regresión dirigida de loader, procedencia operacional, clasificación, reconstrucción, retiradas, archivo, revisiones y oficialización | 1.359 | 24.600 | 0 / 0 / 0 |
+
+Las ejecuciones corregidas terminaron sin advertencias ni omisiones. Los tres
+contenedores de desarrollo conservaron su arranque. Antes y después no quedó
+ningún contenedor, red ni volumen de testing o E2E. No se modificaron el
+runner, Docker, el gate, la configuración ni `phpunit.xml`.
+
+Límites. La validación es local, sobre MariaDB desechable y datos sintéticos.
+Las dos carreras c5 del archivo focal se ejecutaron como regresión. No se
+repitieron la suite completa ni la captura W2/P-2 independiente de c5+c6,
+porque no dependen del cálculo modificado. La aceptación integrada E6, la auditoría global y la
+activación de B3 conservan su alcance pendiente.

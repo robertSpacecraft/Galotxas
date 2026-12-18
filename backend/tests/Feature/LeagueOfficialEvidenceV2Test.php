@@ -354,6 +354,87 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
         app(LeagueOfficialSourceV2::class)->decode(Json::encode($payload));
     }
 
+    public function test_rechaining_preserves_the_canonical_bytes_of_every_frozen_vector(): void
+    {
+        foreach (self::DIGESTS as $scenario => $digest) {
+            $bytes = file_get_contents(base_path('tests/Fixtures/official-results/league-source-v2-'.$scenario.'.json'));
+            $this->assertSame($digest, hash('sha256', $bytes));
+            $payload = json_decode($bytes, true, flags: JSON_THROW_ON_ERROR);
+            $this->assertSame($bytes, $this->rechained($payload));
+            $this->assertSame($payload, app(LeagueOfficialSourceV2::class)->decode($this->rechained($payload)));
+        }
+    }
+
+    public static function structurallyDamagedCalendars(): array
+    {
+        return [
+            'order out of range' => ['singles', 'order_99', 'órdenes consecutivos de ronda'],
+            'order gap' => ['manifested', 'order_gap', 'órdenes consecutivos de ronda'],
+            'extra round with every pair' => ['manifested', 'extra_round', 'número reglamentario de rondas'],
+            'one fixture per round with every pair' => ['manifested', 'one_per_round', 'número reglamentario de rondas'],
+        ];
+    }
+
+    #[DataProvider('structurallyDamagedCalendars')]
+    public function test_rechained_vigent_manifest_with_irregular_calendar_is_rejected(string $scenario, string $damage, string $reason): void
+    {
+        $bytes = file_get_contents(base_path('tests/Fixtures/official-results/league-source-v2-'.$scenario.'.json'));
+        $payload = json_decode($bytes, true, flags: JSON_THROW_ON_ERROR);
+        $payload['provenance']['manifests'][0]['document'] = $this->damageCalendar($payload['provenance']['manifests'][0]['document'], $damage);
+        // The vigent manifest and the sporting fixtures share coordinates, including the round.
+        $rounds = array_column($payload['provenance']['manifests'][0]['document']['fixtures'], 'round_id', 'id');
+        foreach ($payload['fixtures'] as &$fixture) {
+            $fixture['round_id'] = $rounds[$fixture['id']];
+        }
+        unset($fixture);
+        $damaged = $this->rechained($payload);
+        $this->assertNotSame(self::DIGESTS[$scenario], hash('sha256', $damaged));
+        $this->assertSame($damaged, Json::encode(json_decode($damaged, true, flags: JSON_THROW_ON_ERROR)));
+        $this->expectException(OfficialResultSourceIntegrityException::class);
+        $this->expectExceptionMessage('incoherente: '.$reason.'.');
+        app(LeagueOfficialSourceV2::class)->decode($damaged);
+    }
+
+    public static function damagedPriorManifests(): array
+    {
+        return [
+            'order out of range' => ['order_99', 'órdenes consecutivos de ronda'],
+            'extra round with every pair' => ['extra_round', 'número reglamentario de rondas'],
+            'incomplete round' => ['short_round', 'partidos por ronda'],
+        ];
+    }
+
+    #[DataProvider('damagedPriorManifests')]
+    public function test_rechained_prior_manifest_with_irregular_calendar_is_rejected(string $damage, string $reason): void
+    {
+        $f = $this->completedLeague('regenerated');
+        $result = app(PersistLeagueOfficialResultV2::class)->persist($f['category']->id, $f['admin']);
+        $payload = app(VerifyLeagueOfficialResult::class)->verify($result->id, LeagueOfficialSourceV2::SCHEMA)['payload'];
+        $this->assertCount(2, $payload['provenance']['manifests']);
+        $vigent = $payload['provenance']['manifests'][1]['digest'];
+        $payload['provenance']['manifests'][0]['document'] = $this->damageCalendar($payload['provenance']['manifests'][0]['document'], $damage);
+        $damaged = $this->rechained($payload);
+        $decoded = json_decode($damaged, true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame($vigent, $decoded['provenance']['manifests'][1]['digest']);
+        $this->assertSame($decoded['provenance']['manifests'][0]['digest'], $decoded['provenance']['manifests'][1]['previous_digest']);
+        $this->expectException(OfficialResultSourceIntegrityException::class);
+        $this->expectExceptionMessage('incoherente: '.$reason.'.');
+        app(LeagueOfficialSourceV2::class)->decode($damaged);
+    }
+
+    public function test_odd_cohort_calendar_with_one_bye_per_round_is_issued_and_reconstructed(): void
+    {
+        $f = $this->completedLeague('odd');
+        $result = app(PersistLeagueOfficialResultV2::class)->persist($f['category']->id, $f['admin']);
+        $payload = app(VerifyLeagueOfficialResult::class)->verify($result->id, LeagueOfficialSourceV2::SCHEMA)['payload'];
+        $manifest = $payload['provenance']['manifests'][0]['document'];
+        $this->assertCount(3, $manifest['cohort']);
+        $this->assertSame([1, 2, 3], array_column($manifest['rounds'], 'order'));
+        $this->assertSame([1, 1, 1], array_values(array_count_values(array_column($manifest['fixtures'], 'round_id'))));
+        $this->assertCount(3, $payload['classification']);
+        $this->assertSame($payload, app(LeagueOfficialSourceV2::class)->decode($this->rechained($payload)));
+    }
+
     public function test_residual_sporting_tie_prevents_emission(): void
     {
         $f = $this->completedLeague('tie');
@@ -537,8 +618,8 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
             $f = $this->writerFixture($scenario === 'doubles' ? 'doubles' : 'singles', false);
             $category = $f['category'];
             Venue::factory()->create(['court_number' => 3]);
-            if (in_array($scenario, ['singles', 'doubles', 'precalendar', 'tie', 'reports', 'archive'], true)) {
-                $prune = in_array($scenario, ['precalendar', 'tie'], true) ? [3] : [2, 3];
+            if (in_array($scenario, ['singles', 'doubles', 'precalendar', 'tie', 'reports', 'archive', 'odd'], true)) {
+                $prune = in_array($scenario, ['precalendar', 'tie', 'odd'], true) ? [3] : [2, 3];
                 foreach ($prune as $index) {
                     $f['entries'][$index]->delete();
                 }
@@ -617,6 +698,57 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
         $command = $this->withdrawalPayload($fixture, $legacy);
         $command['actor'] = $fixture['admin'];
         app(CategoryEntryWithdrawalService::class)->confirm(...$command);
+    }
+
+    /** Recompute every manifest digest and link so only the calendar semantics can reject the document. */
+    private function rechained(array $payload): string
+    {
+        $previous = null;
+        foreach ($payload['provenance']['manifests'] as &$manifest) {
+            $manifest['previous_digest'] = $previous;
+            $manifest['digest'] = Json::digest($manifest['document']);
+            $previous = $manifest['digest'];
+        }
+        unset($manifest);
+
+        return Json::encode($payload);
+    }
+
+    /** Damage the calendar structure while keeping pairs, membership and per-round slots coherent. */
+    private function damageCalendar(array $document, string $damage): array
+    {
+        $round = fn (int $id, int $order) => ['id' => $id, 'order' => $order, 'phase' => 'league', 'stage' => 'matchday', 'type' => 'league'];
+        $last = array_key_last($document['rounds']);
+        $lastId = $document['rounds'][$last]['id'];
+        switch ($damage) {
+            case 'order_99':
+                $document['rounds'][$last]['order'] = 99;
+                break;
+            case 'order_gap':
+                $document['rounds'][$last]['order']++;
+                break;
+            case 'extra_round':
+                // Move the last fixture of the last round to a new consecutive round: every pair survives.
+                $document['rounds'][] = $round($lastId + 1, count($document['rounds']) + 1);
+                $moved = array_key_last(array_filter($document['fixtures'], fn ($fixture) => $fixture['round_id'] === $lastId));
+                $document['fixtures'][$moved]['round_id'] = $lastId + 1;
+                break;
+            case 'one_per_round':
+                $first = $document['rounds'][0]['id'];
+                $document['rounds'] = [];
+                foreach ($document['fixtures'] as $index => $fixture) {
+                    $document['rounds'][] = $round($first + $index, $index + 1);
+                    $document['fixtures'][$index]['round_id'] = $first + $index;
+                }
+                break;
+            case 'short_round':
+                $removed = array_key_last(array_filter($document['fixtures'], fn ($fixture) => $fixture['round_id'] === $lastId));
+                unset($document['fixtures'][$removed]);
+                $document['fixtures'] = array_values($document['fixtures']);
+                break;
+        }
+
+        return $document;
     }
 
     private function allKeys(array $values): array

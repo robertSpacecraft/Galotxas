@@ -42,8 +42,13 @@ DM-2 y Gate H-1 tienen **PASS local**. c3+c4 está aceptado en el checkpoint
 de evidencia inmutable, el writer interno de Liga v2 y la reconstrucción
 deportiva autónoma. [Contrato y vectores](36-league-provenance-and-official-evidence.md#b2c5c6--contrato-de-evidencia-oficial-liga-v2).
 [Validación local](05-testing.md#g03-b2c5c6--evidencia-oficial-y-reconstrucción-de-liga-v2).
+B2.c6-FIX, sobre `dff1986`, hace que c6 exija en cada manifest conservado
+el número reglamentario de rondas, los órdenes 1..R y floor(N/2)
+encuentros por ronda. Tiene **PASS local** y los cuatro vectores
+conservan sus bytes. [Registro](05-testing.md#g03-b2c6-fix--integridad-estructural-del-calendario-histórico).
 
-B3 es el próximo bloque del [orden de continuación](06-roadmap.md#orden-de-continuación).
+B3 es el próximo bloque del [orden de continuación](06-roadmap.md#orden-de-continuación),
+sujeto a la aceptación del checkpoint con B2.c6-FIX.
 Le corresponde activar la oficialización Liga v2 y validar sus recorridos
 operacionales. La oficialización operativa vigente sigue siendo v1.
 La aceptación integrada de E6 y la auditoría global preceden a integrar o

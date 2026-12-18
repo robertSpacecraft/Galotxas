@@ -79,14 +79,23 @@ final class VerifyLeagueOfficialSportV2
         $this->ordered($roundIds);
         $this->ordered(array_column($document['fixtures'], 'id'));
         $this->identities($document['cohort'], $document['modality']);
+        // Round-robin structure of every manifest: N-1 rounds for an even N, N for an odd N,
+        // orders exactly 1..R and floor(N/2) fixtures per round.
+        $size = count($entries);
+        $expectedRounds = $size % 2 === 0 ? $size - 1 : $size;
+        Source::assert($size >= 2 && count($roundIds) === $expectedRounds, 'número reglamentario de rondas');
         $roundOrders = [];
         foreach ($document['rounds'] as $round) {
             Source::assert($round['type'] === 'league' && $round['phase'] === 'league' && $round['stage'] === 'matchday'
                 && ! isset($roundOrders[$round['order']]), 'ronda acreditada');
             $roundOrders[$round['order']] = true;
         }
+        $orders = array_keys($roundOrders);
+        sort($orders, SORT_NUMERIC);
+        Source::assert($orders === range(1, $expectedRounds), 'órdenes consecutivos de ronda');
         $pairs = [];
         $slots = [];
+        $perRound = array_fill_keys($roundIds, 0);
         foreach ($document['fixtures'] as $fixture) {
             $round = $fixture['round_id'];
             $home = $fixture['home_entry_id'];
@@ -97,9 +106,12 @@ final class VerifyLeagueOfficialSportV2
                 && ! isset($slots[$round][$home]) && ! isset($slots[$round][$away]), 'calendario acreditado');
             $slots[$round][$home] = $slots[$round][$away] = true;
             $pairs[$pair] = true;
+            $perRound[$round]++;
         }
-        $size = count($entries);
-        Source::assert($size >= 2 && count($pairs) === intdiv($size * ($size - 1), 2)
+        foreach ($perRound as $fixtures) {
+            Source::assert($fixtures === intdiv($size, 2), 'partidos por ronda');
+        }
+        Source::assert(count($pairs) === intdiv($size * ($size - 1), 2)
             && count($slots) === count($roundIds), 'calendario completo');
     }
 
