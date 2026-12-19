@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
+use App\Support\Migrations\CupDrawEvidenceMigration;
 use App\Support\Migrations\LeagueOfficialEvidenceMigration;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\QueryException;
@@ -270,6 +271,7 @@ class CategoryOfficialResultMigrationTest extends TestCase
                 $migration->up();
             }
             (new LeagueOfficialEvidenceMigration)->up();
+            (new CupDrawEvidenceMigration)->up();
 
             $category->delete();
             $championship->delete();
@@ -315,6 +317,7 @@ class CategoryOfficialResultMigrationTest extends TestCase
             Schema::dropIfExists('category_official_league_rows');
             $migration->up();
             (new LeagueOfficialEvidenceMigration)->up();
+            (new CupDrawEvidenceMigration)->up();
         }
     }
 
@@ -348,12 +351,13 @@ class CategoryOfficialResultMigrationTest extends TestCase
             Schema::dropIfExists('official_result_migration_failure_fixture');
             $migration->up();
             (new LeagueOfficialEvidenceMigration)->up();
+            (new CupDrawEvidenceMigration)->up();
         }
     }
 
     private function removeEmptyV2TablesFromFixture(): void
     {
-        foreach (['category_official_result_participants', 'category_official_result_sources'] as $table) {
+        foreach ([...array_reverse(CupDrawEvidenceMigration::TABLES), 'category_official_result_participants', 'category_official_result_sources'] as $table) {
             $this->assertDatabaseCount($table, 0);
             Schema::drop($table);
         }

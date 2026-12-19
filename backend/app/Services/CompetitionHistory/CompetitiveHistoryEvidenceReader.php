@@ -43,6 +43,8 @@ final class CompetitiveHistoryEvidenceReader
         'league_generation_manifests' => ['id', 'category_id', 'genesis_id', 'generation_sequence', 'manifest_digest'],
         'category_entry_withdrawal_observations' => ['id', 'category_id', 'genesis_id', 'withdrawal_id', 'manifest_id'],
         'game_match_result_revisions' => ['id', 'category_id', 'game_match_id', 'manifest_id', 'cause_withdrawal_id', 'cause_game_match_id', 'revision_sequence', 'revision_digest'],
+        'cup_renunciations' => ['id', 'category_id', 'category_entry_id', 'league_official_result_id'],
+        'cup_draw_sources' => ['id', 'category_id', 'league_official_result_id', 'semifinal_round_id'],
     ];
 
     public function read(CompetitionTransactionContext $tx, CompetitionDestructionScope $scope): CompetitiveHistoryEvidence
@@ -154,6 +156,24 @@ final class CompetitiveHistoryEvidenceReader
             }
         }
         $revisions = $this->rows($tx, 'game_match_result_revisions', 'id', $revisions->pluck('id')->all());
+        // B4.1 Cup evidence is category-owned and immutable. It is retained by
+        // Cup replacement (as League manifests are by D07) and protects containers.
+        $renunciations = $this->rows($tx, 'cup_renunciations', 'category_id', $c);
+        $draws = $this->rows($tx, 'cup_draw_sources', 'category_id', $c);
+        foreach ($renunciations as $renunciation) {
+            $entry = $entries->firstWhere('id', $renunciation->category_entry_id);
+            if (! $entry || $entry->category_id != $renunciation->category_id
+                || ! $officials->contains(fn ($row) => $row->id == $renunciation->league_official_result_id && $row->category_id == $renunciation->category_id
+                    && $row->competition_part === 'league')) {
+                throw new CompetitionScopeIntegrityException('cup_renunciation_scope');
+            }
+        }
+        foreach ($draws as $draw) {
+            if (! $officials->contains(fn ($row) => $row->id == $draw->league_official_result_id && $row->category_id == $draw->category_id
+                && $row->competition_part === 'league')) {
+                throw new CompetitionScopeIntegrityException('cup_draw_scope');
+            }
+        }
         // Official sources are by value, not FK. Inspect every affected source,
         // including snapshots in a different category, without external row locks.
         $officialSources = $this->officialSources($tx, $officials, $r, $m, $e, $t, $coordinates, $scope->isContainer());
@@ -201,6 +221,8 @@ final class CompetitiveHistoryEvidenceReader
         $add($protected, 'withdrawal_causes', $causes->count());
         $add($protected, 'withdrawal_observations', $observations->count());
         $add($protected, 'generation_manifests', $scope->isContainer() ? $manifests->count() : 0);
+        $add($protected, 'cup_renunciations', $scope->isContainer() ? $renunciations->count() : 0);
+        $add($protected, 'cup_draws', $scope->isContainer() ? $draws->count() : 0);
         $add($unresolved, 'DE-2', $requests->filter(fn ($row) => ! in_array($row->payment_status, ['pending', 'not_required'], true))->count());
         ksort($protected);
         ksort($unresolved);
@@ -224,6 +246,8 @@ final class CompetitiveHistoryEvidenceReader
             'league_generation_manifests' => [$manifests, fn ($row) => $row->category_id],
             'category_entry_withdrawal_observations' => [$observations, fn ($row) => $row->category_id],
             'game_match_result_revisions' => [$revisions, fn ($row) => $row->category_id],
+            'cup_renunciations' => [$renunciations, fn ($row) => $row->category_id],
+            'cup_draw_sources' => [$draws, fn ($row) => $row->category_id],
         ] as $table => [$rows, $categoryOf]) {
             foreach ($rows as $row) {
                 $categoryId = (int) $categoryOf($row);

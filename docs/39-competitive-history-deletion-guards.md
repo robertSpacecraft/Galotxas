@@ -36,6 +36,14 @@ Las menciones posteriores de E1–E5, E3 o DM-2 como PENDING son registro
 histórico. El Gate H-1 sigue vigente. Registro canónico en
 [decisiones](07-decisions.md#g03--continuidad-de-liga-v2-dp-1-dm-2-y-e1e5).
 
+**B4.1 (2026-12-19).** El lector E6 añade `cup_renunciations` y
+`cup_draw_sources` con validación de alcance. Ambas son historia protegida de
+contenedor para D01–D06 y no afectan al reemplazo de Copa intacta de D08–D10.
+D09 conserva la evidencia del sorteo. `CompetitiveHistoryDeletionGuard`
+impide borrar una inscripción con renuncia de Copa. La generación desde Liga
+oficial usa la misma raíz y el mismo prefijo que D08, sin el veto por retirada.
+[Contrato B4](41-cup-withdrawals.md).
+
 **DM-2 (2026-12-15).** El archivo aporta historia administrativa duradera a
 D01–D06, incluso después de reactivar. D07 bloquea todas las categorías para
 decidir pertenencia, comprueba la proyección de archivo y excluye las

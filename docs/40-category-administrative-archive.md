@@ -173,3 +173,11 @@ rechaza la huella anterior. DM-2 permite archivar una Liga oficial a partir de
 una previsualización vigente y con los requisitos de archivo satisfechos. La
 visibilidad pública sigue dependiendo de la rama competitiva.
 [Validación B3](05-testing.md#g03-b3--activación-operacional-de-liga-v2).
+
+## Interacción con Copa B4.1
+
+La generación desde Liga oficial y la renuncia de Copa rechazan una categoría
+archivada. El archivo incluye la evidencia de Copa en su huella E6, de modo que
+una renuncia o un cuadro confirmados antes invalidan una previsualización
+anterior. Ambos órdenes se validan con esperas InnoDB reales.
+[Validación B4.1](05-testing.md#g03-b41--copa-desde-la-liga-oficial).

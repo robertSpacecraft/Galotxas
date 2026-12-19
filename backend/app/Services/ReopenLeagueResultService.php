@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\OfficialResultCompetitionPart;
 use App\Enums\OfficialResultStatus;
 use App\Exceptions\CategoryArchivedException;
+use App\Exceptions\CupParticipationException;
 use App\Exceptions\NoCurrentLeagueOfficialResultException;
 use App\Exceptions\OfficialResultConcurrencyConflictException;
 use App\Exceptions\OfficialResultSourceIntegrityException;
@@ -13,6 +14,7 @@ use App\Models\CategoryOfficialResult;
 use App\Models\User;
 use App\Services\CompetitionHistory\CompetitionDestructiveTransaction;
 use App\Services\CompetitionHistory\CompetitionTransactionContext;
+use App\Services\CupCompetition\CupDrawReader;
 use App\Services\LeagueCompetition\LeagueOfficialSourceV2;
 use App\Services\LeagueCompetition\VerifyLeagueOfficialResult;
 use Carbon\CarbonImmutable;
@@ -25,6 +27,7 @@ class ReopenLeagueResultService
         private readonly VerifyLeagueOfficialResult $verifier,
         private readonly OfficialResultActorSnapshotService $actorSnapshots,
         private readonly OfficialResultReopenReasonService $reasons,
+        private readonly CupDrawReader $draws,
     ) {}
 
     public function reopen(
@@ -57,6 +60,7 @@ class ReopenLeagueResultService
             if ($expectedResultId !== null && (int) $result->id !== $expectedResultId) {
                 throw new OfficialResultConcurrencyConflictException;
             }
+            $this->assertNoLiveCupDraw((int) $categoryLock->category->id);
 
             $identityLock = $this->locks->lockIdentitySources([], $actor);
             $actorName = $this->actorSnapshots->snapshot($identityLock->actor);
@@ -120,5 +124,20 @@ class ReopenLeagueResultService
 
             return $result;
         });
+    }
+
+    /**
+     * B4.1: a current Cup draw made from an official League version keeps that
+     * version current. Historical draws of a deleted intact Cup do not block.
+     * Pure v1 brackets keep their prior behaviour. Ambiguous evidence fails closed.
+     */
+    private function assertNoLiveCupDraw(int $categoryId): void
+    {
+        if ($this->draws->read($categoryId)['current'] !== null) {
+            throw new CupParticipationException(
+                'No se puede reabrir la Liga mientras exista un cuadro de Copa generado desde su clasificación oficial.',
+                'league_reopen_cup_draw',
+            );
+        }
     }
 }

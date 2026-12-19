@@ -15,9 +15,15 @@ B2.c3+c4, B2.c5+c6 y B2.c6-FIX aceptados localmente.
   revisar el checkpoint**, con 273 pruebas y 5.253 aserciones en el cierre
   focal. La evidencia operacional vive en el [registro B3](05-testing.md#g03-b3--activación-operacional-de-liga-v2).
   E6 sigue **NOT_VALIDATED** hasta su aceptación integrada.
-- **Pendiente:** B4 para la política de Copa con retiradas, B5 y el flujo
-  administrativo y de presentación de G0.4. G0.5 conserva la validación
-  integrada y la puesta en funcionamiento.
+- **G0.3-B4 parcial:** B4.1 implementado y revisado localmente (B4.1-REVIEW),
+  sin activar en Blade. Incluye Copa desde Liga oficial v2, renuncias previas,
+  cuadro vigente frente a histórico y guarda de reapertura de Liga.
+  **Regresión global pendiente:** 4 fallos heredados de fixture en
+  `CategoryDestructiveWriterConcurrencyTest` (`league_manifest_missing`) y un
+  timeout intermitente no reproducido. B4.2 y B4.3 no están implementados.
+  [Contrato](41-cup-withdrawals.md) y [registro](05-testing.md#b41-review--revisión-previa-al-checkpoint).
+- **Pendiente:** B4.2, B4.3, B5 y el flujo administrativo y de presentación de
+  G0.4. G0.5 conserva la validación integrada y la puesta en funcionamiento.
 
 **Decisiones de producto del 2026-12-14:** relevo DP-1 hacia la generación
 instrumentada, dirección DM-2 de archivo preservador, E1–E5, mínimo de dos
@@ -34,12 +40,12 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-Revisar el checkpoint B3 antes de continuar con B4, siguiendo el
-[orden de continuación](06-roadmap.md#orden-de-continuación). La recepción
-de la evidencia B3 y el contrato de activación se documentan en
-[pruebas locales](05-testing.md#g03-b3--activación-operacional-de-liga-v2)
-y en el [documento 36](36-league-provenance-and-official-evidence.md#b3--activación-operacional).
-Quedan pendientes la aceptación integrada de E6, la auditoría global y el
+Consolidar B4.1 como checkpoint intermedio. Después, corregir en un checkpoint
+separado la fixture `officialize-*` de `CategoryDestructiveWriterConcurrencyTest`.
+Luego B4.2, con persistencia independiente de las resoluciones, y B4.3, con
+`cup-source-v2`, según el [documento 41](41-cup-withdrawals.md) y las
+[decisiones B4](07-decisions.md#g03-b4--copa-con-retiradas). Quedan
+pendientes la aceptación integrada de E6, la auditoría global y el
 procedimiento de despliegue. [Operaciones E6](39-competitive-history-deletion-guards.md#estado-por-operación).
 
 ## Otros bloques

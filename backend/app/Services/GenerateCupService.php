@@ -13,6 +13,7 @@ use App\Models\CategoryOfficialResult;
 use App\Models\Championship;
 use App\Models\GameMatch;
 use App\Models\Round;
+use App\Models\User;
 use App\Services\CompetitionHistory\CompetitionDestructionScope;
 use App\Services\CompetitionHistory\CompetitionDestructiveTransaction;
 use App\Services\CompetitionHistory\CompetitionTransactionContext;
@@ -20,7 +21,12 @@ use App\Services\CompetitionHistory\CompetitiveHistoryEvidenceReader;
 use App\Services\CompetitionHistory\CompetitiveHistoryOutcome;
 use App\Services\CompetitionHistory\CompetitiveHistoryProtection;
 use App\Services\CompetitionHistory\ScheduleGenerationPrerequisites;
+use App\Services\CupCompetition\CupDrawSourceV1;
+use App\Services\CupCompetition\CupDrawReader;
+use App\Services\CupCompetition\CupQualification;
+use App\Services\CupCompetition\CupQualificationReader;
 use App\Services\Ranking\BuildCategoryRankingService;
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -48,7 +54,63 @@ class GenerateCupService
         private readonly ScheduleGenerationPrerequisites $prerequisites,
         private readonly CompetitiveHistoryEvidenceReader $history,
         private readonly CompetitiveHistoryProtection $protection,
+        private readonly CupQualificationReader $qualification,
+        private readonly OfficialResultActorSnapshotService $actors,
+        private readonly CupDrawReader $draws,
     ) {}
+
+    /**
+     * B4.1 draw from the current official League v2 version. Not yet wired to
+     * the ordinary Blade route: B4.3 activates it once withdrawal resolution,
+     * officialization and reconstruction are complete. The live-ranking path
+     * and its withdrawal veto stay unchanged for v1 history.
+     */
+    public function generateSemifinalsFromOfficialLeague(Category $category, User $actor): void
+    {
+        $this->mutate($category, 'semifinals', function (Category $category, Championship $championship, array $structure) use ($actor): Closure {
+            $this->locks->lockEntriesAndTeams([$category->id]);
+            $qualification = $this->qualification->read((int) $category->id);
+            if (! $qualification->usable()) {
+                throw new ScheduleGenerationException(match ($qualification->issues[0] ?? null) {
+                    'league_not_official' => 'La Copa se genera desde la clasificación oficial de Liga: oficializa antes la Liga.',
+                    'league_source_not_v2' => 'La Liga oficial vigente no dispone de evidencia v2 verificable para generar la Copa.',
+                    default => 'La evidencia oficial de Liga no es coherente con la categoría; no se puede generar la Copa.',
+                });
+            }
+            $selection = $qualification->selection();
+            if ($selection === null) {
+                throw new ScheduleGenerationException('No hay suficientes participantes disponibles para generar la copa. Se necesitan al menos 4.');
+            }
+            // Prior draws are verified and kept; the new draw always takes the next sequence.
+            $sequence = $this->draws->read((int) $category->id)['next_sequence'];
+
+            $this->schedule->finalHour($category);
+            $friday = $this->window->weekends($championship, 0)['cup'][0];
+            $this->assertReplaceable($structure['rounds']->where('type', 'cup'), $structure['matches']);
+
+            return function (CompetitionTransactionContext $tx, Collection $rounds, Collection $matches, Collection $venues) use ($category, $selection, $friday, $qualification, $actor, $sequence): array {
+                $this->deleteCupRounds($tx, $category, $rounds, $matches);
+                $slots = $this->availableSlots($this->schedule->slots($friday, [17, 18, 19, 20], $venues), 2, 'semifinales');
+                $seeds = array_column($selection, 'entry_id', 'seed');
+                $semiRound = $this->insertRound($tx, [
+                    'category_id' => $category->id, 'name' => 'Semifinales', 'order' => 100,
+                    'type' => 'cup', 'phase' => 'cup', 'stage' => 'semifinal',
+                ]);
+                $fixtures = [];
+                foreach (CupDrawSourceV1::PAIRINGS as $index => [$home, $away]) {
+                    $match = $this->insertMatch($tx, [
+                        'round_id' => $semiRound->id, 'venue_id' => $slots[$index]['venue_id'],
+                        'home_entry_id' => $seeds[$home], 'away_entry_id' => $seeds[$away],
+                        'scheduled_date' => $slots[$index]['scheduled_at'], 'status' => 'scheduled',
+                    ]);
+                    $fixtures[] = ['id' => (int) $match->id, 'order' => $index + 1, 'home_entry_id' => $seeds[$home], 'away_entry_id' => $seeds[$away]];
+                }
+                $this->insertDrawSource($tx, $category, $qualification, $semiRound, $fixtures, $actor, $sequence);
+
+                return ['rounds' => [$semiRound->id], 'matches' => array_column($fixtures, 'id')];
+            };
+        });
+    }
 
     public function generateSemifinals(Category $category): void
     {
@@ -431,6 +493,34 @@ class GenerateCupService
             || GameMatch::query()->whereIn('round_id', $rounds->modelKeys())->exists()) {
             throw new CompetitionScopeIntegrityException;
         }
+    }
+
+    /** Same unit as the fixtures: the draw exists exactly when its semifinals do. */
+    private function insertDrawSource(CompetitionTransactionContext $tx, Category $category, CupQualification $qualification,
+        Round $semiRound, array $fixtures, User $actor, int $sequence): void
+    {
+        $tx->assertActive();
+        $payload = CupDrawSourceV1::payload($qualification->category, $qualification->league, $qualification->classification,
+            $qualification->participants, $qualification->renunciations, $sequence, (int) $semiRound->id, $fixtures);
+        $bytes = CupDrawSourceV1::encode($payload);
+        // Identity after every sporting and venue lock; requires an active administrator.
+        $identity = $this->locks->lockIdentitySources([], $actor);
+        $row = [
+            'category_id' => (int) $category->id, 'draw_sequence' => $sequence,
+            'league_official_result_id' => $qualification->league['official_result_id'],
+            'semifinal_round_id' => (int) $semiRound->id, 'source_schema' => CupDrawSourceV1::SCHEMA,
+            'canonical_payload' => $bytes, 'payload_digest' => hash('sha256', $bytes),
+            'actor_user_id' => (int) $identity->actor->id, 'actor_name_snapshot' => $this->actors->snapshot($identity->actor),
+            'recorded_at' => CarbonImmutable::now()->format('Y-m-d H:i:s.u'),
+        ];
+        $id = $tx->connection->table('cup_draw_sources')->insertGetId($row);
+        $stored = (array) $tx->connection->table('cup_draw_sources')->where('id', $id)->first();
+        foreach ($row as $field => $value) {
+            if ((string) $stored[$field] !== (string) $value) {
+                throw new CompetitionScopeIntegrityException('inserted_cup_draw_source');
+            }
+        }
+        CupDrawSourceV1::decode($stored['canonical_payload']);
     }
 
     private function insertRound(CompetitionTransactionContext $tx, array $attributes): Round

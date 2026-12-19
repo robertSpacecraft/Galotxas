@@ -3495,3 +3495,47 @@ y [la evidencia local](05-testing.md#dm-2--archivo-administrativo-de-categorías
 Para el futuro sistema de validación unilateral se aprueba mantener una vía
 de reclamación accesible a las personas participantes afectadas. Su plazo,
 tramitación y efecto sobre el resultado se concretarán en ese bloque.
+
+
+## G0.3-B4 — Copa con retiradas
+
+Estado: **APPROVED como decisiones de producto** por el contrato B4 y por las
+respuestas expresas del usuario del 2026-12-19. B4.1 está implementado y
+validado localmente. B4.2 y B4.3 no están implementados. El contrato técnico
+vive en el [documento 41](41-cup-withdrawals.md).
+
+- **Fuente.** Las nuevas generaciones de Copa parten de la versión oficial
+  vigente de Liga con evidencia `league-source-v2` verificable y coherente con
+  la categoría viva. El cuadro queda vinculado a esa versión. Con menos de
+  cuatro elegibles disponibles no hay Copa, aunque la Liga se oficialice.
+- **Selección.** Los cuatro primeros disponibles por orden oficial juegan 1
+  contra 4 y 2 contra 3. No hay cuadros alternativos, finales directas ni plazas
+  ficticias.
+- **Renuncia previa al sorteo.** Solo afecta a la Copa y no reabre la Liga. La
+  plaza pasa al siguiente disponible por orden oficial. Se admiten renuncias
+  sucesivas. La renuncia es **persistente e irrevocable** en este bloque:
+  pertenece a la Copa de la categoría, registra la versión de Liga observada y
+  sobrevive a la reapertura y reoficialización de Liga.
+- **Tras el sorteo.** Sin sustitutos, reordenaciones ni cambios retroactivos.
+  Semifinal pendiente: el rival avanza por retirada y el retirado pierde el
+  3.º/4.º. Final: el rival es campeón y el retirado subcampeón por retirada.
+  Tercer puesto: el rival es 3.º y el retirado 4.º. Nunca se inventa marcador.
+- **Reporte pendiente.** Un reporte `submitted` o `under_review` no es
+  resultado genuino. La retirada queda **bloqueada hasta resolverlo**.
+- **Retirada doble.** Se registra, sin ganador arbitrario ni desempate por la
+  posición de Liga. Es un impedimento deportivo explícito. Cuando afecta solo al
+  3.º/4.º, también **bloquea la oficialización**.
+- **3.º/4.º obligatorio.** La oficialización de Copa v2 exige el partido por el
+  tercer puesto validado o resuelto por retirada. La evidencia siempre contiene
+  las cuatro posiciones.
+- **Reapertura de Liga.** Se rechaza la reapertura ordinaria mientras exista un
+  cuadro de Copa vivo generado desde su clasificación oficial. Antes de B4 esta
+  protección no existía, aunque el contrato B4 la suponía vigente.
+- **Compatibilidad.** Los vectores congelados de Liga v1, Liga v2 y Copa v1 no
+  cambian. No hay backfill ni reescritura de campeonatos históricos. La ruta
+  Blade conserva la generación v1 hasta la activación completa de B4.3.
+- **Arquitectura aprobada (B4.1-REVIEW, 2026-12-19).** Las resoluciones de Copa
+  por retirada se persisten de forma independiente, sin debilitar ni
+  reinterpretar las restricciones de `game_match_result_revisions`. La
+  oficialización B4 usará una nueva evidencia `cup-source-v2` y conservará
+  íntegro el contrato histórico de Copa v1. Ninguna de las dos está implementada.

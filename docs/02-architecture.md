@@ -461,6 +461,16 @@ slots e historias independientes, pero el guard común mantiene la dependencia
 de seeding: un Cup oficial sigue protegiendo las mutaciones vivas de Liga y
 participantes que podrían invalidar su cuadro.
 
+### Cuadro de Copa vinculado a Liga oficial (G0.3-B4.1)
+
+`CupQualificationReader` lee la versión oficial vigente de Liga mediante
+`VerifyLeagueOfficialResult` y la contrasta con la categoría viva.
+`CupDrawSourceV1` construye y verifica la carga `cup-draw-v1`.
+`GenerateCupService::generateSemifinalsFromOfficialLeague` y
+`CupRenunciationService` usan la raíz E6. Persisten en `cup_draw_sources` y
+`cup_renunciations`, tablas inmutables por triggers. La lectura de Copa v1 y su
+digest no cambian. [Contrato B4](41-cup-withdrawals.md).
+
 ## Administración Blade e histórico de resultados oficiales
 
 6.F.3F añade una capa HTTP y de presentación sobre los servicios y la

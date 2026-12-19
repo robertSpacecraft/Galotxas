@@ -622,3 +622,11 @@ cada revisión enlazada. La cobertura, los bytes y los enlaces de revisiones
 históricas se conservan. Las revisiones de archivo DM-2 mantienen la causa
 `archive_event_id` y pueden acreditar el mismo manifest. Una reprogramación
 sólo de calendario sigue fuera del journal deportivo. [Contrato operativo](36-league-provenance-and-official-evidence.md#b2c3c4--implementación-local).
+
+## Copa B4.1
+
+B4.1 no añade eventos ni escribe revisiones. Las renuncias previas al sorteo no
+tocan partidos. Para B4.2 se aprobó persistir las resoluciones por retirada de
+Copa de forma independiente, sin debilitar ni reinterpretar `ck_gmrr_event` ni
+`ck_gmrr_withdrawal_cause`.
+[Contrato B4.2](41-cup-withdrawals.md#5-b42--retiradas-tras-el-sorteo-contrato-pendiente).

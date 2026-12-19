@@ -46,6 +46,9 @@ class CompetitiveHistoryDeletionGuard
             || DB::table('category_entry_withdrawals')->whereIn('category_entry_id', $ids)
                 ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()
             || DB::table('category_entry_withdrawal_matches')->whereIn('previous_winner_entry_id', $ids)
+                ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()
+            // B4.1: an irrevocable Cup renunciation is immutable history of its entry.
+            || DB::table('cup_renunciations')->whereIn('category_entry_id', $ids)
                 ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) {
             throw new CompetitiveHistoryDeletionBlockedException;
         }

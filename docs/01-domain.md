@@ -279,6 +279,11 @@ La Copa vigente y la Liga mantienen slots e historiales propios. Copa
 conserva los vetos que afectan a sus fuentes deportivas después de reabrir
 Liga. [Contrato B3](36-league-provenance-and-official-evidence.md#b3--activación-operacional).
 
+**B4.1 — Copa desde la Liga oficial.** Una reapertura ordinaria de Liga se
+rechaza mientras exista un cuadro de Copa vivo generado desde su clasificación
+oficial. Las renuncias de Copa previas al sorteo no modifican la Liga y
+sobreviven a su reapertura. [Contrato B4](41-cup-withdrawals.md).
+
 ### Oficialización y reapertura de Copa
 
 6.F.3E extiende el lifecycle oficial versionado a la Copa. La fuente de verdad
@@ -557,6 +562,16 @@ campeón no conceden bonus: se conserva exactamente el reparto base, la
 contribución individual o de dobles y el multiplicador de nivel ya definidos.
 
 La generación de semifinales de copa consume el orden actual del ranking de categoría. Los cruces ya generados están persistidos y no se vuelven a sembrar automáticamente cuando cambia el cálculo; cualquier regeneración debe ser una decisión operativa explícita.
+
+### Clasificación desde la Liga oficial (G0.3-B4.1)
+
+B4.1 añade una generación de semifinales que parte de la versión oficial
+vigente de Liga con evidencia v2, no de la clasificación viva. Los cuatro
+primeros disponibles por orden oficial juegan 1 contra 4 y 2 contra 3. Una
+renuncia previa al sorteo cede la plaza al siguiente disponible y no altera la
+posición de Liga. Con menos de cuatro disponibles no hay Copa. Esta generación
+aún no está conectada a Blade; la ruta ordinaria conserva el flujo descrito
+arriba hasta completar B4.2 y B4.3. [Contrato B4](41-cup-withdrawals.md).
 
 ## Elegibilidad competitiva tras retirada (G0.3-B1)
 

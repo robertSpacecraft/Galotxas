@@ -8919,3 +8919,149 @@ La evidencia de B3 es local y E6 integrada permanece **NOT_VALIDATED**.
 - `docs/39-competitive-history-deletion-guards.md`
 - `docs/40-category-administrative-archive.md`
 - `docs/CURRENT_STATE.md`
+
+## G0.3-B4.1 — Copa desde la Liga oficial
+
+Base `feature/withdrawals` en `426356f` con los cambios B4.1 sin commitear.
+Se usaron exclusivamente fixtures sintéticas y MariaDB 11.4.10 desechable del
+runner ordinario. El contrato figura en el [documento 41](41-cup-withdrawals.md).
+B4.2 y B4.3 no están implementados y no se validan aquí.
+
+| Matriz | Recorridos ejercitados |
+| --- | --- |
+| A · Migración | Tablas vacías iguales a los artefactos efectivos, cuatro triggers, `down()` prohibido, rechazo por `CHECK`, FK y unicidad, y `UPDATE`/`DELETE` rechazados por trigger. |
+| B · Generación | Liga oficial v2 con exactamente 4 (1 contra 4 y 2 contra 3) y con 6 (los cuatro primeros). La carga `cup-draw-v1` se decodifica, coincide con su SHA-256 y queda vinculada a ID, versión y digest de Liga. Con 3 elegibles, sin Liga oficial, con Liga v1 o con identidad viva discordante se rechaza sin rondas. La Liga queda byte a byte intacta. |
+| C · Renuncias | Previsualización de solo lectura, sustitución por el 5.º, renuncias sucesivas, bajada de cuatro disponibles, previsualización obsoleta, reintento exacto y discordante, inscripción no elegible, miembro ajeno, administrador inactivo, renuncia tras el sorteo, parejas y supervivencia a la reapertura y reoficialización. |
+| D · Protección | Reapertura de Liga bloqueada por cuadro vivo y admitida tras D09, con evidencia conservada y `draw_sequence` 2. Razones E6 de contenedor que no afectan al reemplazo de Copa, borrado de inscripción renunciada, rechazo de transacción ambiental y verificación de cargas alteradas. |
+| E · Concurrencia | Sorteo frente a renuncia, renuncia frente a renuncia, reintento idéntico concurrente, sorteo frente a reapertura de Liga, renuncia frente a reapertura y archivo frente a sorteo y renuncia, en ambos órdenes cuando el resultado difiere. |
+
+### Resultados exactos
+
+| Ejecución | PHPUnit | Resultado / cleanup / gate |
+| --- | --- | --- |
+| Funcional, primer pase | 2 correctas, 12 fallos, 25 aserciones | 2 / 0 / 0 |
+| Funcional, segundo pase | 13 correctas, 1 fallo de aserción, 97 aserciones | 1 / 0 / 0 |
+| Funcional final | **14 correctas, 100 aserciones** | **0 / 0 / 0** |
+| Concurrencia, primer pase | 7 correctas, 2 fallos de registro de espera, 577 aserciones | 1 / 0 / 0 |
+| Concurrencia, segundo pase | 7 correctas, 2 errores de harness, 677 aserciones | 2 / 0 / 0 |
+| Concurrencia final | **11 correctas, 799 aserciones** | **0 / 0 / 0** |
+| Suite completa con `--fail-on-warning --fail-on-empty-test-suite --fail-on-skipped` | 5.228 correctas, 4 fallos, 100.056 aserciones | 1 / 0 / 0 |
+| Diagnóstico aislado de los 4 fallos | 4 correctas, 4 fallos, 424 aserciones | 1 / 0 / 0 |
+
+Los dos archivos B4.1, `CategoryOfficialResultMigrationTest`,
+`LeagueOfficialEvidenceMigrationTest` y `GenerateCupServiceTest` pasan dentro
+de la suite completa. Los cuatro fallos corresponden a los conjuntos
+`officialize-*` de `CategoryDestructiveWriterConcurrencyTest`, que usan
+`createReadySinglesLeague(4)` sin instrumentar. Desde la activación v2 de B3,
+esa fixture no reúne las condiciones de oficialización y el worker recibe
+`LeagueOfficializationNotReadyException`. Los servicios de oficialización y
+readiness, las fixtures y el test no cambian respecto a `426356f`, por lo que se
+registra como **defecto preexistente de fixture**, ajeno a B4.1 y sin corregir.
+La suite completa no queda verde.
+
+**W2/P-2.** El observador independiente correlacionó 12 esperas InnoDB reales
+en `PRIMARY RECORD` X, con READ COMMITTED en solicitante y bloqueador: diez
+sobre `categories` y dos sobre `championships` (archivo frente a sorteo, que
+comparten el prefijo Campeonato → Categoría). **HIGH-1.** Cada worker termina
+con transacción física inactiva y nivel 0, con un `BEGIN` y exactamente un
+`COMMIT` o un `ROLLBACK`.
+
+### Correcciones durante la validación
+
+- `CupQualificationReader` comparaba las coordenadas de categoría con
+  sensibilidad al orden de claves. Ahora compara su codificación canónica.
+- `CupRenunciationService` no tipaba el rechazo de transacción ambiental. Ahora
+  usa `reportPreflightFailure` y emite `CompetitionTransactionFailureException`
+  con `not_started`.
+- Las pruebas fijaban el orden de claves de las renuncias, registraban la
+  espera del sorteo sobre `categories` en lugar de `championships` y
+  reutilizaban el registro de workers dentro de un mismo caso. Se corrigieron
+  las pruebas, sin cambiar el runner ni el harness.
+
+### B4.1-REVIEW — Revisión previa al checkpoint
+
+Revisión sobre el mismo árbol, base `426356f`, sin operaciones Git de
+escritura. B4.2 y B4.3 siguen sin implementar y E6 integrada sigue
+**NOT_VALIDATED**.
+
+**Defecto corregido.** La guarda de reapertura de Liga consideraba vigente
+cualquier cuadro cuya `semifinal_round_id` figurase entre las rondas de Copa
+de la categoría. No contrastaba columnas y carga, secuencia ni partidos, y la
+generación calculaba la secuencia por separado. `CupDrawReader` concentra ahora
+la distinción entre cuadro vigente e histórico y falla cerrado ante evidencia
+ambigua ([contrato](41-cup-withdrawals.md#31-cuadro-vigente-y-cuadros-históricos)).
+El lector E6 exige además que renuncias y cuadros referencien un resultado
+oficial de Liga.
+
+| Prueba añadida | Comprobación |
+| --- | --- |
+| Ciclo completo | Renuncia, sorteo 1 con versión 1, reapertura rechazada, D09 por la ruta Blade autorizada, cuadro 1 histórico con bytes intactos, reapertura admitida, reoficialización en versión 2, segunda renuncia, sorteo 2 con versión 2, selección sin ambos renunciados y reapertura de nuevo rechazada. |
+| Evidencia ambigua (4 escenarios) | Cuadro vigente que no es el último, columnas distintas de la carga, hueco de secuencia y partidos alterados. Reapertura y generación fallan cerradas sin escribir. |
+| Protección ancestral | Campeonato y temporada protegen renuncias y cuadros. Los alcances de reemplazo de Liga, Copa y finales no los cuentan. |
+| Copa v1 | La generación por clasificación viva no crea evidencia de cuadro y no bloquea la reapertura de Liga. |
+| D09 frente a reapertura | Ambos órdenes: eliminada primero, la reapertura procede; reapertura primero, se rechaza y la eliminación procede. La evidencia del cuadro no cambia. |
+
+| Ejecución | PHPUnit | Resultado / cleanup / gate |
+| --- | --- | --- |
+| Funcional tras la corrección | 19 correctas, 143 aserciones | 0 / 0 / 0 |
+| Funcional y concurrencia B4.1, con indicadores estrictos | **33 correctas, 1.085 aserciones** | **0 / 0 / 0** |
+| Suite completa, con indicadores estrictos | 5.235 correctas, 5 fallos, 100.231 aserciones | 1 / 0 / 0 |
+| `LeagueOfficializationWithdrawalInterleavingTest`, tres repeticiones aisladas | 7 correctas, 80 aserciones en cada una | 0 / 0 / 0 |
+| Sonda temporal de readiness, eliminada tras ejecutarse | 1 correcta | 0 / 0 / 0 |
+
+**W2/P-2.** 14 esperas InnoDB correlacionadas por el observador independiente,
+todas `PRIMARY RECORD` X con READ COMMITTED en ambas sesiones: 12 sobre
+`categories` y 2 sobre `championships`. **HIGH-1.** Cada worker termina con un
+`BEGIN` y exactamente un `COMMIT` o `ROLLBACK`, sin transacción física activa.
+Los tres contenedores de desarrollo conservan ID e instante de arranque. Las
+listas de contenedores, redes y volúmenes son idénticas antes y después, sin
+residuos de testing ni de E2E.
+
+**Integridad.** Runner, Docker, gate y configuración sin diferencias respecto a
+`HEAD`. Los cinco vectores de `backend/tests/Fixtures/official-results/` son
+byte a byte idénticos a `HEAD`. Copa v1 no tiene archivo de vector: su contrato
+lo cubren `CupOfficialResultSourceDigestTest` y los servicios de Copa v1, sin
+cambios. `git diff HEAD --check` termina con 0.
+
+#### Fallos heredados y fallo intermitente
+
+Los cuatro fallos persistentes son los conjuntos `officialize-writer-api`,
+`officialize-writer-blade`, `officialize-delete-api` y
+`officialize-delete-blade` de
+`CategoryDestructiveWriterConcurrencyTest::test_real_writer_and_http_deletion_serialize_without_losing_history`.
+Fallan en la línea 185, porque el worker de oficialización de Liga termina con
+`LeagueOfficializationNotReadyException`.
+
+- **Fixture.** `createReadySinglesLeague(4)` sin instrumentar construye el
+  calendario con `createRoundRobin`, sin genesis ni manifest de D07. Los
+  conjuntos `officialize-cup-*` usan `createReadySinglesCup(4)` y pasan.
+- **Causa ejecutada.** Una sonda temporal sobre el árbol actual, con la misma
+  fixture y los mismos ajustes, devolvió exactamente `league_manifest_missing`.
+  B3 exige generación acreditada para emitir Liga v2.
+- **Evidencia estática.** Son idénticos a `426356f` el test, su worker
+  `CategoryDestructiveRaceWorker.php`, `CreatesOfficialLeagueFixture`,
+  `CreatesOfficialCupFixture`, `CreatesResultRevisionFixtures`,
+  `CreatesWithdrawalWriterFixtures`, `AncestorConcurrencyPdo`,
+  `OfficializeLeagueResultService`,
+  `EvaluateLeagueOfficializationReadinessService`,
+  `LoadLeagueCompetitionSource`, `LeagueProvenance` y
+  `LeagueOfficializationReadiness`.
+- **Límite.** No se ejecutó una reproducción sobre el checkpoint `426356f`: habría
+  requerido operaciones Git o un segundo árbol de trabajo. La atribución
+  previa a B4 se apoya en la evidencia estática y en la sonda actual.
+- **Cruces que deben seguir probándose tras corregir la fixture.** Oficialización
+  de Liga v2 frente a borrado de categoría por API y por Blade, en ambos órdenes.
+  Con el escritor primero, la oficialización confirma y el borrado se rechaza
+  por historia oficial protegida. Con el borrado primero, el borrado se rechaza
+  por la historia previa y la oficialización confirma. En los dos casos deben
+  conservarse las filas comprometidas, las esperas reales y la evidencia final.
+
+`LeagueOfficializationWithdrawalInterleavingTest` falló una vez en la segunda
+suite completa, por timeout de la barrera `withdrawal.withdrawal_insert` en el
+caso de retirada ajena sin bloqueo de hueco. Pasó en la primera suite completa y
+en tres repeticiones aisladas. Ni la oficialización ni la retirada usan código
+modificado por B4.1. Se registra como intermitente bajo carga, no reproducido.
+
+**Dictamen B4.1-REVIEW:** B4.1 implementado y revisado, apto para consolidarse
+como checkpoint intermedio. La regresión global queda pendiente por los cuatro
+fallos heredados.

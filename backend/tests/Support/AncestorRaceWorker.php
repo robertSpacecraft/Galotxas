@@ -263,6 +263,12 @@ try {
         $outcome['source_revision_count'] = array_sum(array_map('count', $source->evidence['revisions'] ?? []));
     } elseif ($operation === 'league-regenerate') {
         app(GenerateLeagueScheduleService::class)->generate(Category::findOrFail($payload['category'])->championship);
+    } elseif ($operation === 'cup-official-draw') {
+        app(GenerateCupService::class)->generateSemifinalsFromOfficialLeague(Category::findOrFail($payload['category']), User::findOrFail($payload['user']));
+    } elseif ($operation === 'cup-renounce') {
+        $stored = app(\App\Services\CupCompetition\CupRenunciationService::class)->confirm($payload['category'], $payload['entry'],
+            User::findOrFail($payload['user']), $payload['reason'] ?? 'Renuncia concurrente', $payload['digest'], $payload['affected_player'] ?? null);
+        $outcome['renunciation'] = (int) $stored['id'];
     } elseif (str_starts_with($operation, 'cup-')) {
         $category = Category::findOrFail($payload['category']);
         match ($operation) {
@@ -299,6 +305,7 @@ try {
         }
     }
     $outcome = ['status' => 'exception', 'class' => $error::class, 'errno' => $errno, 'chain' => $chain,
+        'reason' => $error instanceof \App\Exceptions\CupParticipationException ? $error->reason : null,
         'missing_model' => $error instanceof ModelNotFoundException ? $error->getModel() : null,
         'missing_ids' => $error instanceof ModelNotFoundException ? $error->getIds() : [],
         'outcome' => $error instanceof CompetitionTransactionFailureException ? $error->outcome : null];

@@ -1357,3 +1357,12 @@ preceden a integrar o desplegar.
 | Lectura | Card, detalle y formulario Blade, servicio público, controlador API y Resources de Liga/Copa. Los recursos v2 de Liga publican las filas persistidas E y excluyen P, las fuentes y referencias privadas. |
 | Consumidores | La API de campeonato en React alimenta el resumen de categoría, clasificación y Copa. Los rankings, el PDF y el histórico vivo utilizan sus propios datos deportivos. E6 y el detalle Blade leen snapshots mediante sus referencias directas. Ninguna de estas superficies necesita una fila de clasificación para cada lado de un snapshot v2. |
 | Transacciones de los llamadores | Blade invoca emisión y reapertura de Liga fuera de transacciones. `OfficialResultRaceWorker` y los workers de retirada tenían casos con transacción ambiental. Se adaptan a las raíces reales y se mantiene cobertura de su rechazo seguro. Los fixtures de migración, Copa y compatibilidad histórica siembran versiones v1 explícitamente. |
+
+## B4.1 — Consumo por la Copa
+
+La Copa B4 consume la carga verificada `league-source-v2` de la versión
+oficial vigente: clasificación, participantes elegibles y coordenadas de la
+categoría. No escribe en las tablas v2 ni altera su digest. La reapertura
+ordinaria de Liga queda bloqueada mientras exista un cuadro vivo vinculado a
+esa versión (`league_reopen_cup_draw`). Las versiones v1 no alimentan la Copa
+B4. [Contrato B4](41-cup-withdrawals.md).

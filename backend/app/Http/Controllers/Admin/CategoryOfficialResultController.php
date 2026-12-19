@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\OfficialResultCompetitionPart;
 use App\Enums\OfficialResultStatus;
 use App\Exceptions\CategoryArchivedException;
+use App\Exceptions\CupParticipationException;
 use App\Exceptions\CupAlreadyOfficialException;
 use App\Exceptions\CupOfficializationNotReadyException;
 use App\Exceptions\InvalidOfficialResultActorException;
@@ -190,6 +191,8 @@ class CategoryOfficialResultController extends Controller
             |NoCurrentCupOfficialResultException
             |OfficialResultConcurrencyConflictException $exception
         ) {
+            return $this->error($category, $exception->getMessage());
+        } catch (CupParticipationException $exception) {
             return $this->error($category, $exception->getMessage());
         } catch (InvalidOfficialResultActorException) {
             return $this->error($category, 'No se ha podido identificar un administrador activo.');
