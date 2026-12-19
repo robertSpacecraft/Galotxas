@@ -595,6 +595,18 @@ resoluciones no asignan tanteo, juegos, partidos jugados ni puntos por
 partido. La clasificación y la evidencia de Liga conservan sus bytes.
 [Contrato de retiradas de Copa](41-cup-withdrawals.md#5-b42--retiradas-tras-el-sorteo).
 
+### Clasificación oficial de Copa v2 (G0.3-B4.3)
+
+La clasificación exige campeón, subcampeón, tercero y cuarto. La final y el
+tercer puesto se resuelven mediante validación genuina o retirada acreditada.
+Un impedimento en cualquiera de ellos bloquea las cuatro posiciones. La
+evidencia conserva tanto el origen de la posición como la trayectoria desde
+semifinal. La reapertura libera el slot oficial y debe preservar la frontera
+de cierre de las resoluciones, la versión anterior y la fuente de Liga.
+La preparación y reconstrucción internas están implementadas. La
+oficialización y reapertura de v2 siguen pendientes.
+[Contrato de Copa](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2).
+
 ## Elegibilidad competitiva tras retirada (G0.3-B1)
 
 `CompetitiveRankingEligibilityService` excluye una entrada cuando su estado es

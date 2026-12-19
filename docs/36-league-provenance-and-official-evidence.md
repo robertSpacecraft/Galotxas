@@ -1375,3 +1375,13 @@ conservan las inscripciones, partidos, revisiones, manifests, genesis, versiones
 y snapshots de Liga. Una retirada compromete el cuadro vigente y D09 deja de
 poder retirarlo, por lo que la guarda de reapertura de Liga sigue vigente.
 [Contrato B4.2](41-cup-withdrawals.md#5-b42--retiradas-tras-el-sorteo).
+
+## B4.3 — Fuente histórica de Copa v2
+
+El candidato de Copa referencia por ID, ordinal, esquema y digest la versión
+oficial de Liga acreditada en el cuadro. La reconstrucción aplica
+`VerifyLeagueOfficialResult` a esa versión y compara clasificación e
+identidades de procedencia con `cup-draw-v1`. Las renuncias se comprueban
+contra la versión de Liga que justificó cada una, aunque una posterior haya
+determinado el cuadro. La preparación y la reconstrucción son lecturas.
+[Contrato B4.3](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2).

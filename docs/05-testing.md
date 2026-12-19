@@ -9359,3 +9359,85 @@ E6 integrada permanece **NOT_VALIDATED**.
 - `docs/40-category-administrative-archive.md`
 - `docs/41-cup-withdrawals.md`
 - `docs/CURRENT_STATE.md`
+
+## G0.3-B4.3 — Preparación y reconstrucción de Copa v2
+
+Base consolidada `8381a0c` de `feature/withdrawals`, posterior a `125a504`.
+El checkpoint cubre el candidato interno `cup-source-v2`. La oficialización
+persistente, reapertura, guardas oficiales y activación siguen pendientes.
+
+| Área | Comprobación |
+| --- | --- |
+| Fuentes y deporte | Cuadro real de Liga v2 con semifinales, final y tercer puesto. Individuales y parejas, renuncia previa con sustitución, retirada en semifinal, tras semifinal genuina, en final y en tercer puesto. Reportes concordantes y bloqueo por reporte pendiente o doble retirada de tercer puesto. |
+| Reconstrucción | Cuatro vectores comparados byte a byte con digest fijo. Consultas inspeccionadas para excluir ranking, calendario, resultados, reportes y participantes vivos. El caso genuino cambia el alias y añade una revisión después de la preparación. El candidato conserva el snapshot anterior y el prefijo original. |
+| Integridad | Documento con SHA-256 recalculado y posición, semifinal, versión de Liga, prefijo, renuncia, resolución o reporte alterados. El lector rechaza las discordancias. La preparación rechaza una transacción ambiental. |
+| Identidad | Captura bajo los bloqueos existentes de jugador, cuenta y autorizaciones. Un menor sin autorización usa la proyección anónima en el vector de individuales. |
+| Compatibilidad | Se cotejan los cinco vectores congelados de Liga. Copa v1 conserva las expectativas históricas de digest y lifecycle. No se modifican runners, gates ni fixtures históricos. |
+
+| Ejecución | Pruebas | Aserciones | PHPUnit / limpieza / gate |
+| --- | ---: | ---: | --- |
+| Foco inicial de Copa v1, B4.1, B4.2 y primer núcleo B4.3 | 114 | 3.800 | 0 / 0 / 0 |
+| Preparación con identidad y fuentes B4.1/B4.2 | 6 | 127 | 0 / 0 / 0 |
+| Vectores, identidad y Liga v2 en orden aleatorio con semilla 431 | 70 | 875 | 0 / 0 / 0 |
+| Suite backend completa con `--fail-on-warning --fail-on-empty-test-suite --fail-on-skipped` | 5.303 | 103.137 | 0 / 0 / 0 |
+
+La matriz focal reprodujo 47 esperas físicas en InnoDB sobre registros
+PRIMARY X/X. Hubo 43 sobre `categories` y dos sobre `championships`, con
+READ COMMITTED en ambas conexiones. Los dos cruces sobre `users` observaron
+READ COMMITTED en la retirada y REPEATABLE READ en el escritor de cuenta,
+en ambos órdenes. Se trata de W2/P-2 de B4.1 y B4.2. W2/P-2 de emisión y
+reapertura de Copa v2 y los fallos después de escrituras parciales del
+agregado oficial siguen pendientes.
+
+**HIGH-1.** El foco inicial y la suite estricta utilizaron Docker Engine
+29.10.2 y MariaDB 11.4.10. El runner ordinario verificó el Compose aislado,
+la red interna, el destino Laravel/PDO y el tmpfs de MariaDB antes de
+migrar. Comprobó la limpieza al salir. Los inventarios independientes
+antes y después coincidieron en ambos pases, incluidos daemon, contenedores,
+redes y volúmenes. Los tres contenedores de desarrollo conservaron
+identidad, estado, instante de arranque, reinicios y montajes. Los
+inventarios iniciales y finales carecían de recursos de testing o E2E.
+Los originales permanecen fuera del repositorio con directorio 0700 y
+archivos 0600. Se compararon además los cinco vectores de Liga con HEAD
+byte a byte.
+
+El foco de consumidores React pasó **76 pruebas en 11 archivos**. ESLint
+y la compilación Vite pasaron con Node 22.23.0. El pase frontend completo
+registró 821 pruebas correctas y cinco fallos en dos archivos. El
+compilador de conocimiento rechaza el alias de instrucciones versionado
+`knowledge/CLAUDE.md` como Markdown fuera de las colecciones. El fichero
+procede de `0c4da82`. El estado de ese compilador y sus pruebas se conserva
+fuera del cambio de Copa. La activación B4.3 y su E2E siguen pendientes.
+
+Los vectores nuevos, sus hashes y el perímetro de verificación se detallan
+en el [contrato B4.3](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2).
+**NO-GO para el cierre local de B4.** E6 integrada permanece **NOT_VALIDATED**.
+
+### Inventario del checkpoint parcial B4.3
+
+- `backend/app/Services/CupCompetition/CupOfficialSourceV2.php`
+- `backend/app/Services/CupCompetition/CupQualificationReader.php`
+- `backend/app/Services/CupCompetition/CupSportingProgress.php`
+- `backend/app/Services/CupCompetition/CupWithdrawalEvidenceReader.php`
+- `backend/app/Services/CupCompetition/CupWithdrawalService.php`
+- `backend/app/Services/CupCompetition/LoadCupOfficialSourceV2.php`
+- `backend/app/Services/CupCompetition/PrepareCupOfficialEvidenceV2.php`
+- `backend/app/Services/CupCompetition/VerifyCupOfficialSourceV2.php`
+- `backend/app/Services/GameMatchResultRevisionWriter.php`
+- `backend/app/Services/MatchScoreRulesService.php`
+- `backend/tests/Feature/CupOfficialSourceV2Test.php`
+- `backend/tests/Fixtures/official-results/cup-source-v2-later.json`
+- `backend/tests/Fixtures/official-results/cup-source-v2-played.json`
+- `backend/tests/Fixtures/official-results/cup-source-v2-renunciation.json`
+- `backend/tests/Fixtures/official-results/cup-source-v2-semi.json`
+- `docs/01-domain.md`
+- `docs/02-architecture.md`
+- `docs/04-admin-panel.md`
+- `docs/05-testing.md`
+- `docs/06-roadmap.md`
+- `docs/36-league-provenance-and-official-evidence.md`
+- `docs/38-result-revision-writers.md`
+- `docs/39-competitive-history-deletion-guards.md`
+- `docs/40-category-administrative-archive.md`
+- `docs/41-cup-withdrawals.md`
+- `docs/CURRENT_STATE.md`

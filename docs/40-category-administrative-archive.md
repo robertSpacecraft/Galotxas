@@ -194,3 +194,13 @@ guarda de reservas con historia. Las fases generadas con una resolución
 conocida carecen de reserva. Las solicitudes de reprogramación preexistentes
 conservan el tratamiento de DM-2.
 [Validación B4.2](05-testing.md#g03-b42--retiradas-de-copa).
+
+## Interacción con Copa B4.3
+
+El cargador interno de Copa v2 comprueba el archivo después de bloquear
+la categoría y lo devuelve como impedimento de disponibilidad. La
+reconstrucción histórica trabaja con evidencia de solo lectura y puede
+verificar los eventos DM-2 ya vinculados a las revisiones del partido.
+La inclusión de la nueva versión oficial en el recorrido de archivo y
+la prueba concurrente con su emisión esperan el writer persistente.
+[Contrato B4.3](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2).

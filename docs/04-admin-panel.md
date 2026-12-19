@@ -552,6 +552,14 @@ participación de Copa acreditada se conectarán bajo el grupo de administrador
 activo cuando B4.3 incorpore la oficialización y sus lectores.
 [Contrato de Copa](41-cup-withdrawals.md#53-administración-y-consumidores).
 
+### Estado de la oficialización de Copa v2
+
+B4.3 dispone de un evaluador interno que distingue bloqueos deportivos de
+fallos de integridad. Las rutas de generación, participación, disponibilidad,
+oficialización, reapertura y consulta histórica de v2 esperan una activación
+coordinada con la evidencia persistida. El panel activo mantiene el
+recorrido de Copa v1. [Contrato B4.3](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2).
+
 ## Configuración de pistas
 
 El administrador debe crear al menos una pista antes de generar una liga. El generador utiliza todas las pistas existentes en orden estable y no depende de sus nombres ni de que se haya ejecutado el seeder.

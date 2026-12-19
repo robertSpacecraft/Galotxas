@@ -88,6 +88,41 @@ class GameMatchResultRevisionWriter
         $categoryId = $this->categoryId($live['round_id'], $lock);
         $query = DB::table('game_match_result_revisions')->where('game_match_id', $match->id)->orderBy('revision_sequence');
         $rows = ($lock ? $query->lockForUpdate() : $query)->get();
+
+        return $this->verifyJournal($rows, $categoryId, (int) $match->id, $live, $match, $lock);
+    }
+
+    /**
+     * Verify the immutable prefix that was observed when Cup v2 was issued.
+     * The terminal state and coordinates come from the frozen source.
+     */
+    public function verifyCupV2Prefix(int $categoryId, array $state, array $references): array
+    {
+        $state = $this->decodeState(ResultRevisionCanonicalJson::encode($state));
+        $ids = array_column($references, 'id');
+        $rows = DB::table('game_match_result_revisions')->whereIntegerInRaw('id', $ids)
+            ->orderBy('revision_sequence')->get();
+        $chain = $this->verifyJournal($rows, $categoryId, $state['game_match_id'], $state);
+        $expected = array_map(fn (array $row): array => ['id' => $row['id'], 'digest' => $row['revision_digest']], $chain);
+        $this->require(ResultRevisionCanonicalJson::encode($expected) === ResultRevisionCanonicalJson::encode($references));
+        if ($chain === []) {
+            $this->require($state === $this->initialCupState($state));
+        } else {
+            $this->require($chain[0]['before_state_payload'] === ResultRevisionCanonicalJson::encode($this->initialCupState($state)));
+        }
+
+        return $chain;
+    }
+
+    private function initialCupState(array $state): array
+    {
+        return array_replace($state, array_fill_keys([...self::RESULT, ...self::ACTORS], null), [
+            'status' => 'scheduled', 'reports' => [],
+        ]);
+    }
+
+    private function verifyJournal(iterable $rows, int $categoryId, int $matchId, array $live, ?GameMatch $match = null, bool $lock = false): array
+    {
         $previous = null;
         $chain = [];
         $membership = null;
@@ -96,7 +131,7 @@ class GameMatchResultRevisionWriter
             foreach (['id', 'category_id', 'game_match_id', 'revision_sequence', 'previous_revision_sequence', 'schema_version', 'manifest_id', 'cause_withdrawal_id', 'cause_game_match_id', 'actor_source_user_id'] as $key) {
                 $row[$key] = $row[$key] === null ? null : (int) $row[$key];
             }
-            $this->require($row['category_id'] === $categoryId
+            $this->require($row['category_id'] === $categoryId && $row['game_match_id'] === $matchId
                 && $row['schema_version'] === 1 && $row['writer_version'] === self::WRITER
                 && in_array($row['event_kind'], self::EVENTS, true)
                 && $row['actor_kind'] === 'user' && $row['actor_source_user_id'] > 0 && $row['actor_system_key'] === null
@@ -107,6 +142,15 @@ class GameMatchResultRevisionWriter
                 && $row['coverage_kind'] === ($previous === null ? 'first_observed' : 'continuous'));
             $before = $this->decodeState($row['before_state_payload']);
             $after = $this->decodeState($row['after_state_payload']);
+            if ($match === null) {
+                // Cup v2 gets its membership from the draw and has no League
+                // withdrawal events. Never resolve a live membership here.
+                $this->require($row['generation_context'] === 'legacy_unproven' && $row['cause_withdrawal_id'] === null
+                    && ! str_starts_with($row['event_kind'], 'withdrawal_'));
+                foreach (['round_id', 'home_entry_id', 'away_entry_id'] as $field) {
+                    $this->require($before[$field] === $live[$field] && $after[$field] === $live[$field]);
+                }
+            }
             if ($row['generation_context'] === 'manifested_generation') {
                 $membership ??= $this->membership($categoryId, $live, $lock);
                 $this->require($membership !== null && $row['manifest_id'] === $membership['id']
@@ -118,17 +162,21 @@ class GameMatchResultRevisionWriter
                 $this->require($row['generation_context'] === 'legacy_unproven' && $row['manifest_id'] === null && $row['manifest_digest'] === null);
             }
             $causal = $this->decode($row['causal_payload']);
-            $this->require($before['game_match_id'] === (int) $match->id && $after['game_match_id'] === (int) $match->id
+            $this->require($before['game_match_id'] === $matchId && $after['game_match_id'] === $matchId
                 && ($previous === null || $previous['after_state_payload'] === $row['before_state_payload'])
                 && ($causal['schema'] ?? null) === 'game-match-result-cause-v1'
-                && $row['cause_game_match_id'] === ($row['cause_withdrawal_id'] === null ? null : (int) $match->id)
+                && $row['cause_game_match_id'] === ($row['cause_withdrawal_id'] === null ? null : $matchId)
                 && $row['command_digest'] === $this->commandDigest($row['event_kind'], $row['actor_source_user_id'], $after, $causal));
             $changed = array_keys(array_filter($after, fn ($value, $key) => $before[$key] !== $value, ARRAY_FILTER_USE_BOTH));
             sort($changed, SORT_STRING);
             $this->require($changed !== [] && ($causal['changed_fields'] ?? null) === $changed);
             $this->assertEvent($row['event_kind'], $before, $after, $causal, $row['actor_source_user_id']);
             $this->assertArchiveCause($before, $after, $causal['details'], $categoryId, $row['actor_source_user_id'], $row['operation_id'], $row['reason']);
-            $this->assertWithdrawalCause($match, $row['event_kind'], $before, $after, $causal, $row['cause_withdrawal_id'], $row['actor_source_user_id'], $lock);
+            if ($match === null) {
+                $this->require(! isset($causal['details']['withdrawal_id']));
+            } else {
+                $this->assertWithdrawalCause($match, $row['event_kind'], $before, $after, $causal, $row['cause_withdrawal_id'], $row['actor_source_user_id'], $lock);
+            }
             $expected = $row;
             unset($expected['id'], $expected['revision_digest']);
             $this->require(hash_equals(ResultRevisionCanonicalJson::digest($expected), $row['revision_digest']));
@@ -317,7 +365,7 @@ class GameMatchResultRevisionWriter
             $this->require(is_array($value) && ResultRevisionCanonicalJson::encode($value) === $json);
 
             return $value;
-        } catch (\JsonException) {
+        } catch (\JsonException|\InvalidArgumentException) {
             throw new ResultRevisionIntegrityException;
         }
     }

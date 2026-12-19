@@ -487,6 +487,18 @@ anexión, releen y validan antes de cerrar la raíz. El adaptador administrativo
 queda preparado hasta que B4.3 conecte oficialización y presentación.
 [Contrato de persistencia y servicios](41-cup-withdrawals.md#51-persistencia).
 
+### Preparación y reconstrucción de Copa v2 (G0.3-B4.3)
+
+`LoadCupOfficialSourceV2` comparte la raíz E6 y el lector de B4.2 entre la
+evaluación de disponibilidad y la preparación del candidato.
+`PrepareCupOfficialEvidenceV2` bloquea y resuelve las identidades y el actor,
+y entrega bytes, digest y proyecciones verificadas dentro de esa raíz.
+`VerifyCupOfficialSourceV2` reconstruye con el cuadro acreditado, la versión
+histórica de Liga, las filas inmutables de participación y el prefijo del
+diario. La preparación solo lee. La raíz persistente, su inmutabilidad,
+el writer oficial y los consumidores esperan la continuación de B4.3.
+[Contrato](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2).
+
 ## Administración Blade e histórico de resultados oficiales
 
 6.F.3F añade una capa HTTP y de presentación sobre los servicios y la

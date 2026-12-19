@@ -7,6 +7,7 @@ use App\Exceptions\OfficialResultSourceIntegrityException;
 use App\Services\LeagueCompetition\LeagueOfficialSourceV2;
 use App\Services\LeagueCompetition\VerifyLeagueOfficialResult;
 use App\Services\OfficialResultLockService;
+use App\Services\ResultRevisionCanonicalJson;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -53,12 +54,25 @@ final class CupQualificationReader
             return new CupQualification($coordinates, null, [], [], $renunciations, ['league_source_unverifiable']);
         }
         $payload = $verified['payload'];
-        if (\App\Services\ResultRevisionCanonicalJson::encode($payload['category']) !== \App\Services\ResultRevisionCanonicalJson::encode($coordinates)) {
+        if (ResultRevisionCanonicalJson::encode($payload['category']) !== ResultRevisionCanonicalJson::encode($coordinates)) {
             return new CupQualification($coordinates, null, [], [], $renunciations, ['league_source_live_mismatch']);
         }
 
-        $league = ['official_result_id' => (int) $root->id, 'version' => (int) $root->version,
-            'source_schema' => LeagueOfficialSourceV2::SCHEMA, 'source_digest' => (string) $root->source_digest];
+        $league = self::leagueReference($verified['root']);
+        [$classification, $participants] = self::eligibleFromVerifiedLeague($payload);
+        $issues = $this->liveIdentityIssues($categoryId, $participants);
+
+        return new CupQualification($coordinates, $league, $classification, $participants, $renunciations, $issues);
+    }
+
+    public static function leagueReference(array $root): array
+    {
+        return ['official_result_id' => $root['id'], 'version' => $root['version'],
+            'source_schema' => LeagueOfficialSourceV2::SCHEMA, 'source_digest' => $root['source_digest']];
+    }
+
+    public static function eligibleFromVerifiedLeague(array $payload): array
+    {
         $classification = array_map(static fn (array $row): array => ['position' => $row['position'], 'entry_id' => $row['entry_id']],
             $payload['classification']);
         $byId = array_column($payload['participants'], null, 'id');
@@ -69,9 +83,8 @@ final class CupQualificationReader
             $participants[] = array_intersect_key($participant, array_flip(['id', 'entry_type', 'player_id', 'team_id', 'members']));
         }
         usort($participants, static fn (array $left, array $right): int => $left['id'] <=> $right['id']);
-        $issues = $this->liveIdentityIssues($categoryId, $participants);
 
-        return new CupQualification($coordinates, $league, $classification, $participants, $renunciations, $issues);
+        return [$classification, $participants];
     }
 
     /** @return list<array{id: int, entry_id: int, affected_player_id: ?int, league_official_result_id: int, league_position: int}> */

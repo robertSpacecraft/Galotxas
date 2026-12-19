@@ -633,3 +633,15 @@ común protege las resoluciones, sus partidos de origen y las semifinales de
 las que ya dependen fases posteriores de un cuadro acreditado. Los writers
 ordinarios siguen verificando la precondición `gmrs1` para resultados.
 [Contrato B4.2](41-cup-withdrawals.md#5-b42--retiradas-tras-el-sorteo).
+
+## Prefijo histórico de resultados de Copa v2
+
+El documento interno `cup-source-v2` referencia por ID y digest el prefijo
+del diario verificado por B4.2 y conserva el estado terminal de partido.
+`GameMatchResultRevisionWriter::verifyCupV2Prefix` reutiliza las
+comprobaciones de secuencia, continuidad, evento, comando y digest. La
+pertenencia procede de las coordenadas congeladas y las retiradas de Copa
+se verifican mediante B4.2. La reconstrucción sigue recuperando el mismo
+prefijo cuando el diario contiene revisiones posteriores. Los snapshots
+derivados corresponden a partidos genuinos validados.
+[Contrato B4.3](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2).

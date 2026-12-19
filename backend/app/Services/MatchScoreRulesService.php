@@ -31,6 +31,12 @@ class MatchScoreRulesService
         ?int $homeScore,
         ?int $awayScore,
     ): void {
+        self::validateVersionOne($this->targetScore($type), $homeScore, $awayScore);
+    }
+
+    /** Frozen score semantics used by Cup source v2. */
+    public static function validateVersionOne(int $targetScore, ?int $homeScore, ?int $awayScore): void
+    {
         if ($homeScore === null || $awayScore === null) {
             throw new InvalidArgumentException('Debes indicar ambos tanteos para guardar un resultado.');
         }
@@ -42,8 +48,6 @@ class MatchScoreRulesService
         if ($homeScore === $awayScore) {
             throw new InvalidArgumentException('No puede haber empate en Galotxas.');
         }
-
-        $targetScore = $this->targetScore($type);
 
         if ($homeScore !== $targetScore && $awayScore !== $targetScore) {
             throw new InvalidArgumentException("Uno de los dos equipos/jugadores debe alcanzar {$targetScore} juegos.");

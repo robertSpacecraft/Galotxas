@@ -138,7 +138,7 @@ final class CupWithdrawalService
             $blockers[] = 'entry_outside_draw';
         }
         if ($participant !== null) {
-            if ($affectedPlayerId !== null && ! in_array($affectedPlayerId, CupWithdrawalEvidenceReader::players($participant), true)) {
+            if ($affectedPlayerId !== null && ! in_array($affectedPlayerId, CupSportingProgress::players($participant), true)) {
                 $blockers[] = 'affected_player_outside_entry';
             }
             if (in_array($entryId, array_column($state['withdrawals'], 'category_entry_id'), true)) {

@@ -12,7 +12,7 @@ Las decisiones de producto se registran en
 | --- | --- |
 | **B4.1** — fuente oficial, selección, renuncias y concurrencia | **Implementado y revisado localmente** (B4.1-REVIEW), sin activar en Blade. Regresión global recuperada en [B3-REGRESSION-FIX](05-testing.md#b3-regression-fix--recuperación-de-la-regresión-global). |
 | **B4.2** — retiradas de Copa tras el sorteo | Implementación local de persistencia, resolución, guardas y adaptador Blade. La [sección 5](#5-b42--retiradas-tras-el-sorteo) define sus entradas para B4.3. |
-| **B4.3** — oficialización `cup-source-v2` y activación | **No implementado.** Contrato en la [sección 6](#6-b43--evidencia-cup-source-v2-y-activación-contrato-pendiente). |
+| **B4.3** — oficialización `cup-source-v2` y activación | **Checkpoint parcial.** Preparación, contrato canónico y reconstrucción interna implementados. Emisión persistente, reapertura y activación pendientes. [Sección 6](#6-b43--evidencia-cup-source-v2). |
 
 La ruta ordinaria de Blade sigue llamando a `GenerateCupService::generateSemifinals`,
 que siembra desde la clasificación viva y conserva el veto de retirada. No se
@@ -233,26 +233,112 @@ clasificación de categoría usa Liga. Los juegos, las victorias, los partidos
 jugados y los puntos por resultado proceden de partidos disputados. Las posiciones se
 obtienen de la proyección de Copa. [Validación B4.2](05-testing.md#g03-b42--retiradas-de-copa).
 
-## 6. B4.3 — Evidencia `cup-source-v2` y activación (contrato pendiente)
+## 6. B4.3 — Evidencia `cup-source-v2`
 
-`cup-source-v1` solo representa semifinales, final y campeón, y su contrato
-histórico no puede cambiar. **Aprobado (2026-12-19):** nueva evidencia
-`cup-source-v2`, conservando íntegramente Copa v1. Debe contener: posiciones 1–4,
-origen genuino o por retirada de cada plaza, vínculo con `cup_draw_sources` y
-la versión de Liga, verificación y reconstrucción independiente. Decisiones
-aprobadas: el 3.º/4.º es obligatorio en v2 y debe estar validado o resuelto
-por retirada. `OfficialResultMutationGuard::classifyMatchImpact` devuelve hoy
-`null` para `third_place`; v2 debe proteger ese partido tras oficializar.
-Después se conecta la ruta Blade a la nueva generación y se revisan API,
-React y rankings.
+El núcleo interno prepara y verifica un documento de cuatro posiciones bajo
+los bloqueos de B4.2. Parte de `cup-draw-v1` y `league-source-v2`. La persistencia
+del agregado oficial, sus guardas y la activación constituyen el siguiente
+tramo de B4.3. Copa v1 conserva sus semifinales, final y campeón históricos.
 
-B4.3 debe consumir el cuadro, las revisiones verificadas, las retiradas, sus
-resoluciones y las posiciones que entrega `CupWithdrawalEvidenceReader`.
-La proyección ofrece `classification_complete` e impedimentos por fase.
-Las discrepancias de integridad interrumpen la lectura. La activación debe
-conectar conjuntamente la generación acreditada de semifinales y finales,
-las rutas y enlaces Blade bajo autorización, la protección oficial del tercer
-puesto, la oficialización, la verificación histórica y las proyecciones de
-estado del calendario y de reportes en API y React. Las posiciones oficiales
-deben preservar el origen y la causalidad de cada plaza. La pantalla y la
-mutación de oficialización v1 rechazan cuadros acreditados.
+### 6.1 Documento canónico
+
+| Campo | Contenido y orden |
+| --- | --- |
+| `schema`, `competition_part`, `category` | `cup-source-v2`, `cup` y coordenadas históricas de categoría, campeonato, temporada y modalidad. El ordinal de la versión oficial pertenece a su futuro registro de lifecycle, fuera del formato. |
+| `draw`, `league`, `selection` | ID, secuencia y SHA-256 del cuadro concreto. ID, ordinal, esquema y SHA-256 de la versión oficial de Liga. Cuatro semillas en orden de selección con ID de inscripción y posición original de Liga. El cuadro acredita los lados de las dos semifinales. |
+| `renunciations`, `withdrawals`, `resolutions` | Listas de objetos `id, digest` en orden ascendente de ID numérico. Cada digest vincula la fila íntegra inmutable en B4.1 o B4.2. Las relaciones por ID recuperan inscripción, miembro, origen, fase, causas, momento y auditoría. |
+| `fixtures` | Semifinal 1, semifinal 2, final y tercer puesto. Cada fixture contiene su fase, estado `game-match-result-state-v1` y referencias `id, digest` al prefijo de revisiones verificado, en orden de secuencia. Los reportes del estado conservan su orden ascendente por ID. |
+| `positions` | Posiciones 1 a 4 en orden. Cada fila contiene la inscripción, el partido decisivo y su origen `played` o `walkover`, con IDs de retirada en orden numérico. `semifinal` registra el partido, el origen y las causas de la trayectoria que llevó a esa fase. |
+| `identities` | Cuatro identidades en orden ascendente de ID de inscripción. Se congelan el modo de proyección, el nombre interno y el nombre público resueltos bajo los bloqueos de identidad. La identidad deportiva, incluidos pareja y roles, pertenece al cuadro verificado. |
+
+El esquema admite claves cerradas, identificadores enteros positivos, tanteos
+enteros no negativos o `null`, cadenas UTF-8 y digests hexadecimales ASCII en
+minúsculas. Usa `ResultRevisionCanonicalJson` v1. Las claves de cada objeto se
+ordenan con `SORT_STRING` y las listas conservan el orden descrito. La
+codificación usa JSON compacto, `JSON_UNESCAPED_UNICODE` y
+`JSON_UNESCAPED_SLASHES`, sin normalización Unicode, BOM, espacios añadidos ni
+salto final. El digest es el SHA-256 hexadecimal de los bytes exactos. El
+lector vuelve a codificar y exige igualdad byte a byte.
+
+Una resolución deja `home_score`, `away_score` y `winner_entry_id` del estado
+de partido en `null`. La posición resultante se acredita con los hechos
+causales. Solo los partidos genuinos validados producen una proyección de
+snapshot de resultado. Las posiciones y su trayectoria sirven para
+reconstruir el orden de Copa. Los rankings siguen consumiendo los resultados
+genuinos de sus respectivos ámbitos.
+
+### 6.2 Preparación y reconstrucción
+
+`LoadCupOfficialSourceV2` abre la raíz E6 con READ COMMITTED antes de BEGIN y
+PDO fijado. Toma categoría, oficiales vigentes, estructura, inscripción y
+composición antes de usar `CupWithdrawalEvidenceReader`. La disponibilidad
+distingue cuadro ausente, archivo, oficial vigente, partido pendiente, reporte
+pendiente, doble retirada y clasificación incompleta. Una incoherencia en
+los hechos es un fallo de integridad. Una doble retirada en el tercer puesto
+puede coexistir con la final resuelta y sigue impidiendo preparar el documento.
+
+`PrepareCupOfficialEvidenceV2` toma los bloqueos de identidad y autorización
+en esa raíz, acredita al actor, crea los snapshots, codifica el documento y
+lo verifica antes de devolverlo a su llamador. El resultado es un candidato
+interno en memoria. El autor y el instante de preparación quedan fuera del
+documento y acompañan al candidato.
+
+`VerifyCupOfficialSourceV2` comprueba digest y canonicalización. Lee el
+cuadro y la fuente de Liga por ID y digest, contrasta sus coordenadas, derechos,
+renuncias, clasificación y selección, y recompone las trayectorias con
+`CupSportingProgress`. Comprueba los prefijos de revisiones contra el diario
+inmutable, el estado observado y su identidad de partido, sin consultar
+resultados, reportes, participantes ni ranking vivos. Para el archivo
+administrativo, el diario puede consultar su propia evidencia inmutable.
+La proyección compartida de B4.2 queda congelada para este formato, con un
+tanteo ganador de 10 juegos en individuales y 12 en parejas, sin empate. Un cambio
+reglamentario deberá seleccionar una proyección versionada distinta y
+preservar esta. El resultado incluye participantes, posiciones y snapshots
+derivados de los partidos genuinos.
+
+### 6.3 Vectores reproducibles
+
+Los fixtures viven en `backend/tests/Fixtures/official-results/`. Se
+preparan con los recorridos reales de generación, revisión, renuncia y
+retirada sobre datos sintéticos, secuencias de identificación reiniciadas y
+reloj y UUID deterministas.
+
+| Vector | Caso | SHA-256 |
+| --- | --- | --- |
+| `cup-source-v2-played.json` | Individuales, cuatro partidos genuinos, menor sin autorización | `c65a90426f44cb5f05e99859f8c06c385c634b17080c38a8d49c120a90b33d8c` |
+| `cup-source-v2-renunciation.json` | Renuncia previa de la primera plaza y selección de la quinta | `b4fbc74299bca7244ffaef706c77a47fb7b31794e400e4ec7fa75eeb884569d7` |
+| `cup-source-v2-semi.json` | Resolución de semifinal y derrota por retirada en tercer puesto | `989e12cc1e918f7b56d05cab199ed690ddfafa2fc2a59e3f9c46391027306da8` |
+| `cup-source-v2-later.json` | Parejas, retirada tras semifinal genuina y resoluciones en final y tercer puesto | `9a1464ca3340d8a7d4187fce27c0fd6e91bfa10b021192ec371259c2a28fcf3f` |
+
+### 6.4 Frontera del checkpoint
+
+El candidato todavía carece de una raíz oficial persistida que fije su
+digest, ordinal, auditoría y proyecciones. Los digests de referencia
+acreditan correspondencia de bytes con las filas conservadas. Un operador
+con capacidad para reescribir simultáneamente los testimonios y los digests
+puede construir otra historia coherente. La pertenencia de las fases
+posteriores sin revisiones se acredita por avance, IDs de partido y causas.
+En esos partidos, B4.2 no aporta una referencia independiente al ID de
+ronda. La persistencia deberá fijar las coordenadas del agregado observadas
+bajo bloqueo. El verificador histórico comprueba la forma de las identidades
+congeladas. Su autorización corresponde a la preparación y al instante
+acreditado, sin consultar autorizaciones vivas al reconstruir.
+
+La activación requiere persistencia inmutable, discriminación de esquema,
+cotejo del agregado tras escribir, reapertura y protección oficial de los
+cuatro partidos. La reapertura no debe reabrir la frontera de una
+resolución por retirada. B4.2 contiene una guarda conservadora de retiradas
+con histórico oficial y una guarda para el partido resuelto o ancla de
+retirada. Una corrección que pretendiera sustituir una resolución ya
+oficializada por otro desenlace requeriría decidir cómo acreditar la
+rectificación preservando el hecho original. Esta fase conserva las
+guardas existentes y no añade esa facultad.
+
+La conexión operacional debe abarcar las rutas Blade de renuncia y retirada,
+la generación ordinaria desde Liga, los oficiales actuales e históricos y
+los consumidores de calendario, partidos, reportes, Mi Panel, cuadro de Copa,
+clasificaciones y exportación. Para cuadros nuevos, la falta de procedencia
+impide generar semifinales. El recorrido v1 queda reservado a cuadros
+históricos constituidos. Los rankings preservan su fuente de partidos
+genuinos. El API y React necesitarán un estado deportivo derivado por el
+backend, sin divulgar motivos, reportes privados, actores ni trazas.

@@ -6,12 +6,19 @@ use App\Exceptions\OfficialResultSourceIntegrityException;
 use App\Services\MatchScoreRulesService;
 use InvalidArgumentException;
 
-/** Projects the original bracket using genuine results and the effective phases of withdrawals. */
+/** Frozen sporting projection for cup-source-v2, shared with the accredited live draw. */
 final class CupSportingProgress
 {
     public const LATER_STAGES = ['final', 'third_place'];
 
-    public function __construct(private readonly MatchScoreRulesService $scores) {}
+    public static function targetScore(string $modality): int
+    {
+        return match ($modality) {
+            'singles' => 10,
+            'doubles' => 12,
+            default => throw new OfficialResultSourceIntegrityException('Modalidad de Copa incoherente.'),
+        };
+    }
 
     public function evaluate(string $modality, array $semifinals, array $fixtures, array $withdrawals): array
     {
@@ -61,6 +68,60 @@ final class CupSportingProgress
             'classification_complete' => count($positions) === 4 && $impediments === []];
     }
 
+    public static function players(array $participant): array
+    {
+        return $participant['entry_type'] === 'player' ? [$participant['player_id']] : array_column($participant['members'], 'player_id');
+    }
+
+    public function assertWithdrawalScopes(int $drawId, array $fixtures, array $participants, array $withdrawals): void
+    {
+        foreach ($withdrawals as $row) {
+            $entryId = $row['category_entry_id'];
+            $source = $fixtures[$row['source_game_match_id']] ?? null;
+            $stage = $row['effective_stage'];
+            self::require($row['cup_draw_source_id'] === $drawId && $source !== null && isset($participants[$entryId])
+                && in_array($entryId, $source['entry_ids'], true) && ($row['affected_player_id'] === null
+                    || in_array($row['affected_player_id'], self::players($participants[$entryId]), true)), 'retirada fuera del cuadro');
+            if ($source['stage'] !== $stage) {
+                self::require($source['stage'] === 'semifinal' && $source['status'] === 'validated'
+                    && $stage === ($source['winner_entry_id'] === $entryId ? 'final' : 'third_place'), 'fase de efectos de la retirada');
+            }
+        }
+
+    }
+
+    public function assertResolutions(array $progress, array $withdrawals, array $resolutions): void
+    {
+        $outcomes = array_column(array_filter([...$progress['semifinals'], ...array_values($progress['later'])],
+            fn (array $result): bool => $result['match_id'] !== null && $result['withdrawal_ids'] !== []), null, 'match_id');
+        $rows = [];
+        foreach ($resolutions as $row) {
+            $outcome = $outcomes[$row['game_match_id']] ?? null;
+            self::require($outcome !== null, 'resolución sin causa efectiva');
+            $causes = $outcome['withdrawal_ids'];
+            $kind = $row['kind'];
+            $expectedSecond = $kind === 'walkover' ? null : ($causes[1] ?? null);
+            self::require($row['first_withdrawal_id'] === $causes[0] && $row['second_withdrawal_id'] === $expectedSecond
+                && ($kind === 'walkover' || ($kind === $outcome['outcome'] && $expectedSecond !== null)), 'resolución y causas discordantes');
+            $latestCause = $withdrawals[$expectedSecond ?? $causes[0]];
+            self::require($row['resolved_at'] >= $latestCause['withdrawn_at'], 'resolución anterior a la causa');
+            $rows[$row['game_match_id']][$kind] = $row;
+        }
+
+        foreach ($outcomes as $matchId => $outcome) {
+            $kind = $outcome['outcome'];
+            self::require(isset($rows[$matchId][$kind]), 'falta una resolución efectiva');
+            if ($kind === 'double_withdrawal') {
+                $previous = $rows[$matchId]['walkover'] ?? null;
+                $causes = array_intersect_key($withdrawals, array_flip($outcome['withdrawal_ids']));
+                $affectedExistingMatch = in_array($matchId, array_column($causes, 'source_game_match_id'), true);
+                self::require($affectedExistingMatch === ($previous !== null)
+                    && ($previous === null || ($previous['id'] < $rows[$matchId][$kind]['id']
+                        && $previous['resolved_at'] <= $rows[$matchId][$kind]['resolved_at'])), 'secuencia de doble retirada');
+            }
+        }
+    }
+
     private function outcome(string $modality, array $match, array $causes): array
     {
         $entryIds = $match['entry_ids'];
@@ -74,7 +135,7 @@ final class CupSportingProgress
         if ($status === 'validated') {
             self::require($causeIds === [], 'resultado genuino y resolución en el mismo partido');
             try {
-                $this->scores->validate($modality, $match['home_score'], $match['away_score']);
+                MatchScoreRulesService::validateVersionOne(self::targetScore($modality), $match['home_score'], $match['away_score']);
             } catch (InvalidArgumentException) {
                 throw new OfficialResultSourceIntegrityException('Tanteo de Copa incoherente.');
             }

@@ -5594,3 +5594,24 @@ sustitución si las fases posteriores ya contienen historia protegida.
 
 La aceptación integrada de E6 sigue **NOT_VALIDATED**.
 [Contrato B4.2](41-cup-withdrawals.md#5-b42--retiradas-tras-el-sorteo).
+
+## B4.3 — Protección oficial pendiente
+
+La preparación interna de `cup-source-v2` verifica la evidencia de B4.1 y
+B4.2 bajo el mutex de categoría. Las guardas de D01–D10 siguen operando con
+sus fuentes existentes. En D01–D06, el futuro agregado debe permanecer
+protegido tras reabrirse, tanto por borrado directo como ancestral. En D07
+se conserva la versión de Liga que acredita el cuadro. En D08 y D09 debe
+conservarse la distinción entre un cuadro intacto y otro con evidencia
+protegida. D10 mantiene la sustitución permitida de fases posteriores
+intactas y la preservación de la evidencia semifinal. E4 conserva la
+frontera de composición y DM-2 debe incluir la nueva evidencia en su
+previsualización cuando exista una emisión.
+
+La persistencia de B4.3 deberá enlazar y proteger la raíz, el cuadro y sus
+cuatro partidos. `OfficialResultMutationGuard::classifyMatchImpact` necesita
+protección de `third_place` para Copa v2 y conservar su política histórica
+para v1. Sigue pendiente acreditar las carreras de la emisión persistente
+y de la reapertura.
+E6 integrada permanece **NOT_VALIDATED**.
+[Contrato B4.3](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2).
