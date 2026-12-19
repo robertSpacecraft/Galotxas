@@ -9060,8 +9060,145 @@ Fallan en la línea 185, porque el worker de oficialización de Liga termina con
 suite completa, por timeout de la barrera `withdrawal.withdrawal_insert` en el
 caso de retirada ajena sin bloqueo de hueco. Pasó en la primera suite completa y
 en tres repeticiones aisladas. Ni la oficialización ni la retirada usan código
-modificado por B4.1. Se registra como intermitente bajo carga, no reproducido.
+modificado por B4.1. El [bloque de corrección](#b3-regression-fix--recuperación-de-la-regresión-global)
+recoge la investigación posterior.
 
 **Dictamen B4.1-REVIEW:** B4.1 implementado y revisado, apto para consolidarse
 como checkpoint intermedio. La regresión global queda pendiente por los cuatro
 fallos heredados.
+
+## B3-REGRESSION-FIX — Recuperación de la regresión global
+
+Base local `feature/withdrawals` en `477bedd`, con B2, B3 y B4.1
+consolidados. Las ejecuciones usan exclusivamente datos sintéticos.
+
+### Reproducción y corrección de las fixtures
+
+El filtro `CategoryDestructiveWriterConcurrencyTest.*"officialize-(writer|delete)-(api|blade)"`
+reprodujo los cuatro fallos. El observador registró el cruce físico en los
+cuatro casos. El servicio de Liga falló después con
+`LeagueOfficializationNotReadyException`, por lo que la emisión y la
+protección posterior al commit quedaban sin acreditar. Una sonda eliminada
+tras el diagnóstico llamó a ese servicio con la misma fixture legacy y
+obtuvo exactamente `league_manifest_missing`.
+
+El calendario de `createRoundRobin` carecía de genesis y manifest D07. Las
+cuatro variantes de Liga usan ahora `createReadySinglesLeague(4, instrumented: true)`.
+El helper configura la categoría, genera con `GenerateLeagueScheduleService`
+y registra los marcadores genuinos con `MatchResultService::updateFromAdmin`
+y su precondición. Se recorren así la generación de genesis y manifest,
+la escritura de las revisiones y la carga de la fuente elegible de Liga v2.
+En el test, el lector v2 verifica el agregado emitido. El código de
+aplicación y las condiciones de disponibilidad conservan los bytes de
+`477bedd`.
+
+### W2/P-2 de las cuatro carreras
+
+Los workers usan procesos y PDO físicos distintos. Un tercer PDO comprueba
+su identidad en el mismo servidor y que su `CONNECTION_ID()` es distinto de
+ambos. Antes de liberar el primer worker, cruza `INNODB_LOCK_WAITS`,
+`INNODB_TRX` y `INNODB_LOCKS` por requester, blocker, transacción y
+registro. Las cuatro esperas recaen sobre `categories.id = 2` en el índice
+`PRIMARY`, con `RECORD X` en ambos lados y aislamiento `READ COMMITTED`.
+El estado completo observado permanece idéntico antes de liberar el mutex.
+Cada fixture de Liga aporta una genesis, un manifest, tres jornadas,
+seis partidos validados y seis revisiones `admin_set_result`.
+
+| Dataset | Requester → blocker | Guarda de borrado | Respuesta |
+| --- | --- | --- | --- |
+| `officialize-writer-api` | 17 → 16 | Resultado oficial vigente | 409 JSON de dominio |
+| `officialize-writer-blade` | 21 → 20 | Resultado oficial vigente | 302 con error de dominio |
+| `officialize-delete-api` | 25 → 24 | Historial competitivo previo | 409 JSON de dominio |
+| `officialize-delete-blade` | 31 → 30 | Historial competitivo previo | 302 con error de dominio |
+
+Cada worker registra un `BEGIN`. El escritor obtiene un `COMMIT` y el
+borrado un `ROLLBACK`. Los ocho procesos salen con el PDO fuera de
+transacción, nivel Laravel cero y cero registros pendientes o comprometidos
+en el gestor de transacciones. El estado final conserva la categoría, su
+fichero de portada y todas las filas previas, incluidas genesis, manifest y
+revisiones. Sólo añade una raíz oficial de versión 1, su fuente
+`league-source-v2`, cuatro participantes, cuatro filas de Liga y seis
+snapshots de partido, verificados juntos. La clase también conserva las
+carreras complementarias en que el borrado sí confirma sobre una categoría
+eliminable. La oficialización pierde entonces con ausencia tipada de
+`Category` en el servicio y HTTP 404 en el recorrido Blade con negociación
+JSON o HTML, sin escrituras parciales o huérfanas.
+
+### Timeout de Liga frente a retirada
+
+El original de la segunda suite completa identifica el dataset `#2`
+de `LeagueOfficializationWithdrawalInterleavingTest` (oficialización primero
+y jugador compartido). El padre declaró vencida
+`withdrawal.withdrawal_insert` sin salida de los workers. Collision midió
+0,43 s para el caso completo con `hrtime(true)` entre los eventos de
+preparación y finalización de PHPUnit. El plazo de 10 s de la barrera se
+decidía con `microtime(true)`. La diferencia acredita una expiración
+prematura del harness. El registro carece de muestras simultáneas de ambos
+relojes y de un volcado InnoDB. Queda sin identificar el origen de la
+discontinuidad del reloj de pared.
+
+Una sonda temporal reprodujo el mismo mensaje y dataset con los servicios
+y procesos reales, inyectando +12 s sólo en las lecturas de reloj de pared
+del padre dentro de esa espera. La condición de expiración se cumplió a los
+15 µs monotónicos. Con `MonotonicDeadline`, la misma inyección (+12 s a los
+18 µs) dio paso a la barrera real y las 13 aserciones del caso pasaron.
+Los dos plazos de 10 s del padre y el de 12 s del worker usan ahora el reloj
+monotónico. Se conservan los marcadores, el sondeo, los límites y el
+`innodb_lock_wait_timeout`. Se retiró la sonda antes de la regresión. La
+primera suite histórica y las tres ejecuciones aisladas posteriores
+(7 pruebas y 80 aserciones cada una) ya habían pasado sin la inyección.
+
+### Regresión local y aislamiento
+
+Se usó el runner ordinario con `--without-tty --fail-on-warning --fail-on-empty-test-suite --fail-on-skipped`.
+El filtro dirigido abarcó oficialización, retirada, borrado, procedencia de
+Liga, Copa, guardas de historia y concurrencia. El foco de B4.1 reúne
+`CupDrawFromOfficialLeagueTest` y `CupDrawConcurrencyTest`.
+
+| Ejecución | PHPUnit | Resultado / cleanup / gate |
+| --- | --- | --- |
+| Reproducción de la fixture legacy y sonda de disponibilidad | 4 fallos esperados, 1 correcta, 137 aserciones | 1 / 0 / 0 |
+| Cuatro carreras corregidas | 4 correctas, 380 aserciones | 0 / 0 / 0 |
+| `CategoryDestructiveWriterConcurrencyTest` completa | 115 correctas, 8.361 aserciones | 0 / 0 / 0 |
+| Sonda de reloj, selector inicial | Suite vacía por selector de dataset incorrecto | 1 / 0 / 0 |
+| Sonda de reloj de pared en el dataset `#2` | 1 fallo esperado, 2 aserciones | 1 / 0 / 0 |
+| Misma sonda con plazo monotónico | 1 correcta, 13 aserciones | 0 / 0 / 0 |
+| Regresión dirigida | 2.391 correctas, 74.503 aserciones | 0 / 0 / 0 |
+| Regresión focal B4.1 | 33 correctas, 1.085 aserciones | 0 / 0 / 0 |
+| Suite backend completa | **5.240 correctas, 100.486 aserciones, 950,75 s** | **0 / 0 / 0** |
+
+Las siete pruebas de oficialización frente a retirada pasaron tanto en la
+regresión dirigida como en la completa. La suite completa se ejecutó una vez,
+sin filtro, sin advertencias de PHPUnit y sin omisiones. Los avisos de
+arranque de MariaDB corresponden a `io_uring` deshabilitado por el kernel.
+MariaDB recurrió a `libaio` y superó el preflight.
+
+**HIGH-1.** Docker Engine local 29.10.2 y MariaDB 11.4.10. El gate ordinario
+comprueba la identidad de `galotxas-test`, el destino efectivo de Laravel y
+PDO en `test-db:3306/galotxas_testing`, los montajes de solo lectura y los
+tmpfs privados. Durante la suite completa se inspeccionó el puente interno
+con modo `isolated`, sólo con `test` y `test-db`, sin puertos publicados y
+con driver de logs `none`. En ese momento E2E no tenía contenedores, redes
+ni volúmenes. `stat -f` dentro de `test-db` confirmó el tipo efectivo
+`tmpfs` de `/var/lib/mysql`.
+
+El inventario independiente de cada ejecución constató cero contenedores,
+redes y volúmenes de testing o E2E al inicio y al cierre. Los tres
+contenedores de desarrollo conservaron ID, estado, instante de arranque,
+contador de reinicios y montajes desde el primer diagnóstico hasta el
+cierre de la suite completa.
+
+Los originales de las carreras se capturaron fuera del árbol de trabajo en
+un directorio 0700 con archivos 0600. El registro derivado conserva sólo las
+propiedades verificadas del bloqueo, los recuentos y los resultados.
+[Custodia y aislamiento](13-docker-environment-isolation.md#aislamiento-y-custodia-de-las-carreras-de-copa).
+
+**Integridad.** Los cinco archivos de `backend/tests/Fixtures/official-results/`
+se cotejaron byte a byte con `477bedd`. Los servicios, esquemas y contratos de
+Copa v1 y la prueba `CupOfficialResultSourceDigestTest` conservaron sus bytes
+y su cobertura pasó en la regresión. El runner, el gate, Docker y la
+configuración de PHPUnit coinciden con el checkpoint de partida.
+
+**Dictamen.** GO local para el checkpoint de corrección y recuperación de la
+dependencia de B4.2. B4.2 y B4.3 siguen pendientes. E6 integrada permanece
+**NOT_VALIDATED**.

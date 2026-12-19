@@ -10,8 +10,8 @@ Las decisiones de producto se registran en
 
 | Sub-bloque | Estado |
 | --- | --- |
-| **B4.1** — fuente oficial, selección, renuncias y concurrencia | **Implementado y revisado localmente** (B4.1-REVIEW), sin activar en Blade. Regresión global pendiente por 4 fallos heredados. [Registro de pruebas](05-testing.md#g03-b41--copa-desde-la-liga-oficial). |
-| **B4.2** — retiradas de Copa tras el sorteo | **No implementado.** Contrato aprobado en la [sección 5](#5-b42--retiradas-tras-el-sorteo-contrato-pendiente), con persistencia independiente aprobada. |
+| **B4.1** — fuente oficial, selección, renuncias y concurrencia | **Implementado y revisado localmente** (B4.1-REVIEW), sin activar en Blade. Regresión global recuperada en [B3-REGRESSION-FIX](05-testing.md#b3-regression-fix--recuperación-de-la-regresión-global). |
+| **B4.2** — retiradas de Copa tras el sorteo | **Pendiente de implementación.** La dependencia de regresión de B4.1 está cubierta localmente. Contrato aprobado en la [sección 5](#5-b42--retiradas-tras-el-sorteo-contrato-pendiente), con persistencia independiente aprobada. |
 | **B4.3** — oficialización `cup-source-v2` y activación | **No implementado.** Contrato en la [sección 6](#6-b43--evidencia-cup-source-v2-y-activación-contrato-pendiente). |
 
 La ruta ordinaria de Blade sigue llamando a `GenerateCupService::generateSemifinals`,

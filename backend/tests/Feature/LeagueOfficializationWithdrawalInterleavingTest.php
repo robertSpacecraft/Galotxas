@@ -18,6 +18,7 @@ use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
 use Tests\Concerns\CreatesOfficialLeagueFixture;
+use Tests\Support\MonotonicDeadline;
 use Tests\TestCase;
 
 class LeagueOfficializationWithdrawalInterleavingTest extends TestCase
@@ -227,9 +228,9 @@ class LeagueOfficializationWithdrawalInterleavingTest extends TestCase
 
     private function waitFor(string $marker): void
     {
-        $deadline = microtime(true) + 10;
+        $deadline = MonotonicDeadline::start(10);
         while (! is_file($this->directory.'/'.$marker)) {
-            if (microtime(true) > $deadline) {
+            if ($deadline->isAfter()) {
                 $this->fail('Timeout de barrera '.$marker.'; '.implode(' | ', array_map(fn (Process $p): string => $p->getOutput().$p->getErrorOutput(), $this->processes)));
             }
             usleep(10_000);
@@ -240,8 +241,8 @@ class LeagueOfficializationWithdrawalInterleavingTest extends TestCase
     {
         $this->waitFor($label.'.connection');
         $id = (int) file_get_contents($this->directory.'/'.$label.'.connection');
-        $deadline = microtime(true) + 10;
-        while (microtime(true) < $deadline) {
+        $deadline = MonotonicDeadline::start(10);
+        while ($deadline->isBefore()) {
             foreach (DB::select('SHOW FULL PROCESSLIST') as $row) {
                 if ((int) $row->Id === $id && str_contains(strtolower((string) $row->Info), $fragment)
                     && str_contains(strtolower((string) $row->Info), 'for update')) {

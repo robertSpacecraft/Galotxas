@@ -18,10 +18,11 @@ B2.c3+c4, B2.c5+c6 y B2.c6-FIX aceptados localmente.
 - **G0.3-B4 parcial:** B4.1 implementado y revisado localmente (B4.1-REVIEW),
   sin activar en Blade. Incluye Copa desde Liga oficial v2, renuncias previas,
   cuadro vigente frente a histórico y guarda de reapertura de Liga.
-  **Regresión global pendiente:** 4 fallos heredados de fixture en
-  `CategoryDestructiveWriterConcurrencyTest` (`league_manifest_missing`) y un
-  timeout intermitente no reproducido. B4.2 y B4.3 no están implementados.
-  [Contrato](41-cup-withdrawals.md) y [registro](05-testing.md#b41-review--revisión-previa-al-checkpoint).
+  **Regresión global recuperada localmente:** B3-REGRESSION-FIX corrige las
+  cuatro fixtures de Liga y la expiración prematura del harness. La suite
+  backend estricta pasó con 5.240 pruebas y 100.486 aserciones. B4.2 y B4.3
+  siguen pendientes. [Contrato](41-cup-withdrawals.md) y
+  [registro](05-testing.md#b3-regression-fix--recuperación-de-la-regresión-global).
 - **Pendiente:** B4.2, B4.3, B5 y el flujo administrativo y de presentación de
   G0.4. G0.5 conserva la validación integrada y la puesta en funcionamiento.
 
@@ -40,9 +41,8 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-Consolidar B4.1 como checkpoint intermedio. Después, corregir en un checkpoint
-separado la fixture `officialize-*` de `CategoryDestructiveWriterConcurrencyTest`.
-Luego B4.2, con persistencia independiente de las resoluciones, y B4.3, con
+Revisar y consolidar el checkpoint B3-REGRESSION-FIX. Después, B4.2, con
+persistencia independiente de las resoluciones, y B4.3, con
 `cup-source-v2`, según el [documento 41](41-cup-withdrawals.md) y las
 [decisiones B4](07-decisions.md#g03-b4--copa-con-retiradas). Quedan
 pendientes la aceptación integrada de E6, la auditoría global y el

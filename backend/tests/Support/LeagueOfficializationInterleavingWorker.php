@@ -8,6 +8,7 @@ use App\Services\CategoryEntryWithdrawalService;
 use App\Services\OfficializeLeagueResultService;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\MonotonicDeadline;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
@@ -19,9 +20,9 @@ $signal = function (string $point, string $value = '1') use ($marker): void {
     rename($marker($point).'.tmp', $marker($point));
 };
 $wait = function (string $point) use ($marker): void {
-    $deadline = microtime(true) + 12;
+    $deadline = MonotonicDeadline::start(12);
     while (! is_file($marker($point))) {
-        if (microtime(true) > $deadline) {
+        if ($deadline->isAfter()) {
             throw new RuntimeException('Timeout de barrera '.$point);
         }
         usleep(10_000);
