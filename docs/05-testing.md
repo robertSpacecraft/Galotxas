@@ -9202,3 +9202,160 @@ configuración de PHPUnit coinciden con el checkpoint de partida.
 **Dictamen.** GO local para el checkpoint de corrección y recuperación de la
 dependencia de B4.2. B4.2 y B4.3 siguen pendientes. E6 integrada permanece
 **NOT_VALIDATED**.
+
+## G0.3-B4.2 — Retiradas de Copa
+
+Base `feature/withdrawals` en `125a504`, con B2, B3, B4.1 y
+B3-REGRESSION-FIX consolidados. La validación utiliza el runner ordinario
+y sus fixtures sintéticos en MariaDB 11.4.10. B4.2 se prueba con el recorrido
+administrativo preparado. La aceptación integrada de E6 sigue
+**NOT_VALIDATED**.
+
+### Cobertura de B4.2
+
+| Área | Comprobaciones |
+| --- | --- |
+| Persistencia | DDL efectivo de ambas tablas, unicidad, CHECK, FK restrictivas, cuatro triggers y migración forward-only. Lectura que rechaza procedencia, participantes, fases, resultados y causas discordantes. |
+| Deporte | Semifinal por retirada, semifinal genuina, generación posterior mixta, final y tercer puesto por retirada, parejas, sucesivas y dobles retiradas. Tercer puesto con dupla ya retirada al generar y conservación de la primera resolución cuando la doble se registra después. |
+| Reportes | Bloqueo con reporte pendiente o conflicto. Validación y paso a fase posterior, o rechazo por el recorrido ordinario y nueva evaluación. Conservación de reportes y revisiones genuinas. |
+| Confirmación | Previews sin escrituras, digest obsoleto, reintento exacto, motivo discordante, revalidación de autor y rechazo de raíz ambiental. Separación de impedimentos deportivos e integridad técnica. |
+| Liga y Copa v1 | Comparación de tablas de Liga antes y después, verificación de la versión oficial enlazada, ranking sin puntos o estadísticas ficticias. Copa v1 sigue legible y operable en cuadros legacy. |
+| Guardas | D09 intacto y con historia, sustitución D10 de fases posteriores intactas, archivo, evidencias en scopes E6 y precedencia de las guardas oficiales en borrados directos y ancestrales. |
+| Blade | Acceso bajo middleware de administración, Form Request, consulta, renuncia, aviso si no quedan plazas suficientes, bloqueo de reporte, preview, confirmación y visualización del resultado. Las acciones se registran únicamente en las pruebas HTTP. |
+| Fallos controlados | Fallos tras INSERT de retirada, tras INSERT de resolución y durante la generación posterior con resolución heredada. Rollback con comparación exacta de tablas y repetición autorizada. Pérdida controlada del acuse de un COMMIT real, resultado incierto en la raíz y reintento exacto sobre los hechos comprometidos. |
+
+### Matriz física W2/P-2
+
+El observador independiente correlaciona PDO solicitante, bloqueador y
+observador con `INNODB_LOCK_WAITS`. Comprueba identidad, registro e índice
+PRIMARY, orden de las transacciones y publicación posterior al COMMIT.
+Las barreras del harness usan plazos monotónicos. Se proyectan únicamente
+recuentos, propiedades de lock y desenlaces. Los originales se custodian
+fuera del repositorio con acceso del operador.
+
+| Cruce | Desenlace comprobado |
+| --- | --- |
+| Reporte y reprogramación | Si la retirada compromete el partido primero, el writer queda bloqueado. Si el writer confirma primero, la preview anterior de retirada caduca. |
+| Validación de un reporte pendiente | La retirada espera la resolución ordinaria y la validación confirma. Cuando confirma primero la validación, la huella de retirada anterior caduca. |
+| Reset y corrección de semifinal genuina | El primero en confirmar conserva la evidencia. La retirada protege su ancla genuina o exige nueva preview si primero cambió la revisión. |
+| Generación D08 y D10 | Reemplazo de semifinales intactas, generación de fases posteriores y sustitución D10, en ambos órdenes. El fixture de fase posterior se deriva de la evidencia efectiva bajo bloqueo. |
+| Retiradas y reintentos | Los rivales reevalúan tras la primera retirada y se conserva la doble retirada antes de cierre. Confirmaciones idénticas devuelven un único hecho. |
+| Borrado D09, categoría, campeonato y temporada | Ambos órdenes. D09 sólo elimina un cuadro intacto. Los borrados directo y ancestrales respetan también la guarda previa de Liga oficial. |
+| Archivo y reapertura de Liga | Desenlaces según quién confirme el archivo primero. La reapertura sigue bloqueada por el cuadro vigente en ambos órdenes. |
+| Desactivación del autor | La cuenta se relee bajo lock de identidad. Si se desactiva antes de adquirirlo, la retirada se rechaza. Si la retirada ya adquirió el lock, puede confirmar antes que la desactivación. |
+
+### Resultados locales y HIGH-1
+
+B4.1 en el checkpoint de partida registró **33 pruebas y 1.085 aserciones**,
+con salida `0/0/0`. La primera ejecución funcional de B4.2 registró
+**16 pruebas y 117 aserciones**, y la primera ejecución de Blade y
+concurrencia **28 pruebas y 1.862 aserciones**, ambas con salida `0/0/0`.
+El primer foco conjunto tras añadir rollback de generación, acuse incierto,
+verificación de revisiones y reprogramación registró **81 pruebas y 3.216
+aserciones**, con salida `0/0/0`.
+
+La comprobación iterativa del DDL ajustó dos artefactos efectivos a la
+normalización de MariaDB de `IN`, la precedencia de condiciones de
+`CHECK` y el orden de las FK. Los tres intentos detectaron la discrepancia
+y terminaron con `2/0/0`. El DDL quedó verificado por el runner y por la
+aserción de `SHOW CREATE TABLE` de la suite funcional.
+
+La regresión dirigida de Liga, Copa, retiradas, ranking, revisiones y
+guardas ejecutó 2.666 pruebas y 64.364 aserciones. Pasaron 2.665 pruebas.
+La aserción de ranking de B4.2 comparaba el ID de instancia de modelos
+Eloquent recargados. La prueba compara ahora el contenido serializado de
+las cuatro clasificaciones. La ejecución inicial terminó con
+`1/0/0`. El foco final conjunto B4.2/B4.1 pasó **89 pruebas y 3.573
+aserciones** con `0/0/0`, incluida la aserción corregida.
+
+En el foco final, W2/P-2 registró **33 esperas reales** de B4.2 en registros
+PRIMARY X/X. Hubo 31 sobre `categories`, con READ COMMITTED en ambas
+sesiones. Los dos cruces de desactivación observaron `users`, con READ
+COMMITTED para la retirada y REPEATABLE READ para el writer de cuenta.
+Los 66 workers de B4.2 terminaron con un BEGIN y exactamente un cierre
+físico, 36 COMMIT y 30 ROLLBACK, sin transacción activa y con nivel Laravel
+cero. El foco de B4.1 registró otras 14 esperas PRIMARY X/X, 12 sobre
+`categories` y dos sobre `championships`, con READ COMMITTED en ambas
+sesiones.
+
+La primera suite backend completa pasó 5.292 de 5.296 pruebas y ejecutó
+102.959 aserciones, con salida `2/0/0`. Tres pruebas de migración oficial v1
+recibieron el error 1451 al desmontar el cuadro con sus nuevas tablas
+dependientes. La fixture desmonta ahora las tablas vacías en orden inverso de
+dependencia y restaura el esquema completo. La cuarta prueba falló al
+asignar el orden fijo 17 a una jornada cuyo orden de fábrica podía ser 17.
+La mutación de prueba incrementa el orden observado y verifica el mismo
+contrato de digest. Los dos ajustes afectan a fixtures.
+
+El foco de las dos correcciones pasó **15 pruebas y 154 aserciones** con
+`0/0/0`. La segunda suite backend completa, con
+`--fail-on-warning --fail-on-empty-test-suite --fail-on-skipped`, pasó
+**5.296 pruebas y 102.996 aserciones** en 1.027,46 s. Resultado PHPUnit,
+limpieza y gate **0/0/0**. El pase completo incluye la regresión dirigida
+y el foco B4.2/B4.1 sobre el estado final.
+
+**HIGH-1.** Docker Engine local 29.10.2 y MariaDB 11.4.10. El runner
+comprobó el destino aislado, la configuración efectiva y la limpieza. El
+inventario independiente antes y después coincide para daemon, contenedores,
+redes y volúmenes. Los tres contenedores de desarrollo mantuvieron ID,
+estado, arranque y reinicios. El inventario final confirma ausencia de
+recursos de testing y E2E. La evidencia original se custodió fuera del
+repositorio con permisos 0700 para el directorio y 0600 para los logs.
+
+Los cinco vectores congelados de Liga conservan sus bytes y el contrato de
+digest y ciclo histórico de Copa v1 pasa en la suite completa. Pint pasó en
+los 25 archivos PHP de aplicación y pruebas del inventario y se verificó
+sintaxis PHP, UTF-8, LF y `git diff --check`.
+
+**GO local para revisión y consolidación de B4.2.** B4.3 conserva la
+responsabilidad de oficialización, verificación histórica y activación.
+E6 integrada permanece **NOT_VALIDATED**.
+
+### Inventario de B4.2
+
+- `backend/app/Http/Controllers/Admin/CategoryCupParticipationController.php`
+- `backend/app/Http/Requests/CupParticipationRequest.php`
+- `backend/app/Services/Admin/OfficialResultReadinessIssueFormatter.php`
+- `backend/app/Services/CategoryArchiveService.php`
+- `backend/app/Services/CompetitionHistory/CompetitiveHistoryEvidenceReader.php`
+- `backend/app/Services/CompetitionWithdrawalGuard.php`
+- `backend/app/Services/CompetitiveHistoryDeletionGuard.php`
+- `backend/app/Services/CupCompetition/CupRenunciationService.php`
+- `backend/app/Services/CupCompetition/CupSportingProgress.php`
+- `backend/app/Services/CupCompetition/CupWithdrawalEvidenceReader.php`
+- `backend/app/Services/CupCompetition/CupWithdrawalEvidenceWriter.php`
+- `backend/app/Services/CupCompetition/CupWithdrawalService.php`
+- `backend/app/Services/EvaluateCupOfficializationReadinessService.php`
+- `backend/app/Services/GenerateCupService.php`
+- `backend/app/Support/Migrations/CupDrawEvidenceMigration.php`
+- `backend/app/Support/Migrations/CupWithdrawalEvidenceMigration.php`
+- `backend/database/migrations/2026_12_19_000001_create_cup_withdrawal_evidence.php`
+- `backend/database/schema/cup-withdrawal/cup_withdrawal_resolutions.effective.sql`
+- `backend/database/schema/cup-withdrawal/cup_withdrawal_resolutions.sql`
+- `backend/database/schema/cup-withdrawal/cup_withdrawals.effective.sql`
+- `backend/database/schema/cup-withdrawal/cup_withdrawals.sql`
+- `backend/database/schema/cup-withdrawal/immutability.sql`
+- `backend/resources/views/admin/categories/_cup-participation-blockers.blade.php`
+- `backend/resources/views/admin/categories/_cup-progress.blade.php`
+- `backend/resources/views/admin/categories/cup-participation-preview.blade.php`
+- `backend/resources/views/admin/categories/cup-participation.blade.php`
+- `backend/tests/Concerns/CreatesAccreditedCupFixture.php`
+- `backend/tests/Feature/CategoryEntryWithdrawalServiceTest.php`
+- `backend/tests/Feature/CategoryOfficialResultMigrationTest.php`
+- `backend/tests/Feature/CupWithdrawalAdminTest.php`
+- `backend/tests/Feature/CupWithdrawalConcurrencyTest.php`
+- `backend/tests/Feature/CupWithdrawalTest.php`
+- `backend/tests/Support/AncestorRaceState.php`
+- `backend/tests/Support/AncestorRaceWorker.php`
+- `docs/01-domain.md`
+- `docs/02-architecture.md`
+- `docs/04-admin-panel.md`
+- `docs/05-testing.md`
+- `docs/06-roadmap.md`
+- `docs/07-decisions.md`
+- `docs/36-league-provenance-and-official-evidence.md`
+- `docs/38-result-revision-writers.md`
+- `docs/39-competitive-history-deletion-guards.md`
+- `docs/40-category-administrative-archive.md`
+- `docs/41-cup-withdrawals.md`
+- `docs/CURRENT_STATE.md`

@@ -623,10 +623,13 @@ históricas se conservan. Las revisiones de archivo DM-2 mantienen la causa
 `archive_event_id` y pueden acreditar el mismo manifest. Una reprogramación
 sólo de calendario sigue fuera del journal deportivo. [Contrato operativo](36-league-provenance-and-official-evidence.md#b2c3c4--implementación-local).
 
-## Copa B4.1
+## Copa B4.1 y B4.2
 
-B4.1 no añade eventos ni escribe revisiones. Las renuncias previas al sorteo no
-tocan partidos. Para B4.2 se aprobó persistir las resoluciones por retirada de
-Copa de forma independiente, sin debilitar ni reinterpretar `ck_gmrr_event` ni
-`ck_gmrr_withdrawal_cause`.
-[Contrato B4.2](41-cup-withdrawals.md#5-b42--retiradas-tras-el-sorteo-contrato-pendiente).
+Renuncias y retiradas de Copa conservan la cadena de revisiones de partidos.
+B4.2 guarda las resoluciones por retirada en evidencia independiente y
+verifica la cadena genuina cuando utiliza un partido validado del cuadro.
+`ck_gmrr_event` y `ck_gmrr_withdrawal_cause` conservan su dominio. La guarda
+común protege las resoluciones, sus partidos de origen y las semifinales de
+las que ya dependen fases posteriores de un cuadro acreditado. Los writers
+ordinarios siguen verificando la precondición `gmrs1` para resultados.
+[Contrato B4.2](41-cup-withdrawals.md#5-b42--retiradas-tras-el-sorteo).

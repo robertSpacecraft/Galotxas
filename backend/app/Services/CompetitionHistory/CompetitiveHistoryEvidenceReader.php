@@ -45,6 +45,8 @@ final class CompetitiveHistoryEvidenceReader
         'game_match_result_revisions' => ['id', 'category_id', 'game_match_id', 'manifest_id', 'cause_withdrawal_id', 'cause_game_match_id', 'revision_sequence', 'revision_digest'],
         'cup_renunciations' => ['id', 'category_id', 'category_entry_id', 'league_official_result_id'],
         'cup_draw_sources' => ['id', 'category_id', 'league_official_result_id', 'semifinal_round_id'],
+        'cup_withdrawals' => ['id', 'cup_draw_source_id', 'category_entry_id', 'source_game_match_id'],
+        'cup_withdrawal_resolutions' => ['id', 'game_match_id', 'first_withdrawal_id', 'second_withdrawal_id'],
     ];
 
     public function read(CompetitionTransactionContext $tx, CompetitionDestructionScope $scope): CompetitiveHistoryEvidence
@@ -174,6 +176,46 @@ final class CompetitiveHistoryEvidenceReader
                 throw new CompetitionScopeIntegrityException('cup_draw_scope');
             }
         }
+        $cupWithdrawals = $this->related($tx, 'cup_withdrawals', [
+            'cup_draw_source_id' => $draws->pluck('id')->all(),
+            'category_entry_id' => $entries->pluck('id')->all(),
+            'source_game_match_id' => $matches->pluck('id')->all(),
+        ]);
+        $cupWithdrawals = $this->rows($tx, 'cup_withdrawals', 'id', $cupWithdrawals->pluck('id')->all())->keyBy('id');
+        $cupResolutions = $this->related($tx, 'cup_withdrawal_resolutions', [
+            'first_withdrawal_id' => $cupWithdrawals->keys()->all(),
+            'second_withdrawal_id' => $cupWithdrawals->keys()->all(),
+            'game_match_id' => $matches->pluck('id')->all(),
+        ]);
+        $cupResolutions = $this->rows($tx, 'cup_withdrawal_resolutions', 'id', $cupResolutions->pluck('id')->all());
+        foreach ($cupWithdrawals as $row) {
+            $draw = $draws->firstWhere('id', $row->cup_draw_source_id);
+            $entry = $entries->firstWhere('id', $row->category_entry_id);
+            $match = $matches->firstWhere('id', $row->source_game_match_id);
+            $round = $match === null ? null : $rounds->firstWhere('id', $match->round_id);
+            if ($draw === null || $entry === null || $round === null || $round->type !== 'cup' || $round->phase !== 'cup'
+                || $draw->category_id != $round->category_id || $entry->category_id != $round->category_id
+                || ! in_array((int) $entry->id, [(int) $match->home_entry_id, (int) $match->away_entry_id], true)
+                || ! $rounds->contains(fn ($semi) => $semi->id == $draw->semifinal_round_id && $semi->category_id == $draw->category_id
+                    && $semi->type === 'cup' && $semi->phase === 'cup' && $semi->stage === 'semifinal')) {
+                throw new CompetitionScopeIntegrityException('cup_withdrawal_scope');
+            }
+        }
+        foreach ($cupResolutions as $row) {
+            $match = $matches->firstWhere('id', $row->game_match_id);
+            $round = $match === null ? null : $rounds->firstWhere('id', $match->round_id);
+            $first = $cupWithdrawals->get($row->first_withdrawal_id);
+            $draw = $first === null ? null : $draws->firstWhere('id', $first->cup_draw_source_id);
+            $second = $cupWithdrawals->get($row->second_withdrawal_id);
+            if ($round === null || $draw === null || $round->type !== 'cup' || $round->phase !== 'cup'
+                || $round->category_id != $draw->category_id
+                || ! in_array((int) $first->category_entry_id, [(int) $match->home_entry_id, (int) $match->away_entry_id], true)
+                || ($row->second_withdrawal_id !== null && ($second === null || $second->cup_draw_source_id != $draw->id
+                    || $second->category_entry_id == $first->category_entry_id
+                    || ! in_array((int) $second->category_entry_id, [(int) $match->home_entry_id, (int) $match->away_entry_id], true)))) {
+                throw new CompetitionScopeIntegrityException('cup_resolution_scope');
+            }
+        }
         // Official sources are by value, not FK. Inspect every affected source,
         // including snapshots in a different category, without external row locks.
         $officialSources = $this->officialSources($tx, $officials, $r, $m, $e, $t, $coordinates, $scope->isContainer());
@@ -190,6 +232,7 @@ final class CompetitiveHistoryEvidenceReader
         $protectedMatchIds = array_fill_keys([
             ...$reports->pluck('game_match_id')->all(), ...$revisions->pluck('game_match_id')->all(),
             ...$causes->pluck('game_match_id')->all(),
+            ...$cupWithdrawals->pluck('source_game_match_id')->all(), ...$cupResolutions->pluck('game_match_id')->all(),
             ...$reschedules->where('status', 'validated')->pluck('game_match_id')->all(),
             ...$officialSources['matches'],
         ], true);
@@ -223,6 +266,8 @@ final class CompetitiveHistoryEvidenceReader
         $add($protected, 'generation_manifests', $scope->isContainer() ? $manifests->count() : 0);
         $add($protected, 'cup_renunciations', $scope->isContainer() ? $renunciations->count() : 0);
         $add($protected, 'cup_draws', $scope->isContainer() ? $draws->count() : 0);
+        $add($protected, 'cup_withdrawals', $cupWithdrawals->whereIn('source_game_match_id', $m)->count());
+        $add($protected, 'cup_withdrawal_resolutions', $cupResolutions->whereIn('game_match_id', $m)->count());
         $add($unresolved, 'DE-2', $requests->filter(fn ($row) => ! in_array($row->payment_status, ['pending', 'not_required'], true))->count());
         ksort($protected);
         ksort($unresolved);
@@ -248,6 +293,8 @@ final class CompetitiveHistoryEvidenceReader
             'game_match_result_revisions' => [$revisions, fn ($row) => $row->category_id],
             'cup_renunciations' => [$renunciations, fn ($row) => $row->category_id],
             'cup_draw_sources' => [$draws, fn ($row) => $row->category_id],
+            'cup_withdrawals' => [$cupWithdrawals, fn ($row) => $matchCategory($row->source_game_match_id)],
+            'cup_withdrawal_resolutions' => [$cupResolutions, fn ($row) => $matchCategory($row->game_match_id)],
         ] as $table => [$rows, $categoryOf]) {
             foreach ($rows as $row) {
                 $categoryId = (int) $categoryOf($row);

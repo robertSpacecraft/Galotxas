@@ -3501,7 +3501,7 @@ tramitación y efecto sobre el resultado se concretarán en ese bloque.
 
 Estado: **APPROVED como decisiones de producto** por el contrato B4 y por las
 respuestas expresas del usuario del 2026-12-19. B4.1 está implementado y
-validado localmente. B4.2 y B4.3 no están implementados. El contrato técnico
+validado localmente. B4.2 tiene implementación local. B4.3 sigue pendiente. El contrato técnico
 vive en el [documento 41](41-cup-withdrawals.md).
 
 - **Fuente.** Las nuevas generaciones de Copa parten de la versión oficial
@@ -3525,6 +3525,11 @@ vive en el [documento 41](41-cup-withdrawals.md).
 - **Retirada doble.** Se registra, sin ganador arbitrario ni desempate por la
   posición de Liga. Es un impedimento deportivo explícito. Cuando afecta solo al
   3.º/4.º, también **bloquea la oficialización**.
+- **Cierre de fase por retirada.** Confirmado por el usuario durante B4.2.
+  La primera retirada mantiene abierta la semifinal hasta generar y conservar
+  el cuadro posterior. En final y tercer puesto la fase se cierra al
+  oficializar la Copa. Hasta ese cierre, una segunda retirada registra el
+  impedimento y conserva la resolución anterior.
 - **3.º/4.º obligatorio.** La oficialización de Copa v2 exige el partido por el
   tercer puesto validado o resuelto por retirada. La evidencia siempre contiene
   las cuatro posiciones.
@@ -3538,4 +3543,4 @@ vive en el [documento 41](41-cup-withdrawals.md).
   por retirada se persisten de forma independiente, sin debilitar ni
   reinterpretar las restricciones de `game_match_result_revisions`. La
   oficialización B4 usará una nueva evidencia `cup-source-v2` y conservará
-  íntegro el contrato histórico de Copa v1. Ninguna de las dos está implementada.
+  íntegro el contrato histórico de Copa v1.

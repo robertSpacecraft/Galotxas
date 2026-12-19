@@ -11,7 +11,7 @@ Las decisiones de producto se registran en
 | Sub-bloque | Estado |
 | --- | --- |
 | **B4.1** — fuente oficial, selección, renuncias y concurrencia | **Implementado y revisado localmente** (B4.1-REVIEW), sin activar en Blade. Regresión global recuperada en [B3-REGRESSION-FIX](05-testing.md#b3-regression-fix--recuperación-de-la-regresión-global). |
-| **B4.2** — retiradas de Copa tras el sorteo | **Pendiente de implementación.** La dependencia de regresión de B4.1 está cubierta localmente. Contrato aprobado en la [sección 5](#5-b42--retiradas-tras-el-sorteo-contrato-pendiente), con persistencia independiente aprobada. |
+| **B4.2** — retiradas de Copa tras el sorteo | Implementación local de persistencia, resolución, guardas y adaptador Blade. La [sección 5](#5-b42--retiradas-tras-el-sorteo) define sus entradas para B4.3. |
 | **B4.3** — oficialización `cup-source-v2` y activación | **No implementado.** Contrato en la [sección 6](#6-b43--evidencia-cup-source-v2-y-activación-contrato-pendiente). |
 
 La ruta ordinaria de Blade sigue llamando a `GenerateCupService::generateSemifinals`,
@@ -134,43 +134,104 @@ reoficialización de Liga y no puede revocarse en este bloque.
   histórica. Entonces la Liga puede reabrirse y reoficializarse. Una nueva
   generación usa la versión oficial vigente y la secuencia siguiente. Las
   renuncias anteriores siguen aplicándose a la nueva clasificación.
-- Mientras no se active B4.3, la ruta Blade de Copa v1 ignora las renuncias. No
-  existe ningún llamador operacional de la generación B4 ni del servicio de
-  renuncias, de modo que no pueden coexistir renuncias y una Copa v1 fuera de
-  las pruebas. Una Copa v1 sobre un cuadro B4 lo convierte en histórico.
+- La ruta Blade continúa llamando a la generación v1 y rechaza el uso de esa
+  ruta si encuentra una renuncia registrada o un cuadro acreditado vigente.
+  El adaptador Blade de B4 queda sin rutas registradas hasta B4.3.
 - El lector E6 añade `cup_renunciations` y `cup_draws` como razones protegidas
   de contenedor y valida su alcance. No protegen el reemplazo de Copa intacta.
 - `CompetitiveHistoryDeletionGuard` impide borrar una inscripción con renuncia.
 
-## 5. B4.2 — Retiradas tras el sorteo (contrato pendiente)
+## 5. B4.2 — Retiradas tras el sorteo
 
-Reglas aprobadas, sin implementar:
+Reglas aplicadas al cuadro acreditado
 
 | Momento | Resolución |
 | --- | --- |
 | Semifinal pendiente | El rival pasa a la final por retirada, sin marcador. El retirado pierde el 3.º/4.º y conserva su participación. |
 | Semifinal con resultado genuino validado | Se conserva; la retirada solo afecta a fases posteriores pendientes. |
-| Reporte pendiente (`submitted`, `under_review`) | Impedimento: el administrador valida o rechaza el reporte antes de confirmar. |
+| Reporte pendiente (`submitted`, `under_review`) | La confirmación espera a la validación o al rechazo del reporte por el recorrido ordinario. La retirada vuelve a evaluarse sobre el estado resultante. |
 | Final | El rival es campeón y el retirado subcampeón por retirada. |
 | Tercer puesto | El rival es 3.º y el retirado 4.º. |
-| Retirada doble en cualquier partido | Se registra. Impedimento deportivo explícito; no hay ganador arbitrario ni desempate por Liga. Bloquea la oficialización si no hay clasificación válida. |
+| Segunda retirada en el mismo partido todavía abierto | Se registra el impedimento deportivo y se conserva la resolución previa. El enfrentamiento carece de ganador efectivo y bloquea la clasificación completa. |
 | Participación ya completada | No cambia nada. |
 | Parejas | Un miembro retirado retira a la pareja. |
 
-Exigencias técnicas: persistencia específica de Copa con autor, motivo,
-causalidad e idempotencia; previsualización de solo lectura y confirmación
-transaccional en la raíz E6; generación de la final desde semifinales resueltas
-por retirada; administración Blade con la nota obligatoria:
+Un resultado disputado y validado completa la fase del participante. Una
+resolución por la primera retirada mantiene abierta una semifinal hasta que se
+genere y conserve el cuadro posterior. En final y tercer puesto, la
+oficialización será su frontera de cierre. Después de generar las rondas
+posteriores, una retirada del ganador por incomparecencia del rival afecta
+solo a la final pendiente. Si los dos semifinalistas que pierden por retirada
+coinciden en el tercer puesto, ese partido nace con el impedimento y sin una
+resolución individual previa.
 
-> \* Las retiradas de Copa no afectan a la clasificación oficial de Liga. Los
-> partidos pendientes se resolverán conforme a las reglas de retirada de Copa,
-> sin asignar marcadores ficticios.
+### 5.1 Persistencia
 
-**Decisión aprobada (2026-12-19).** Las resoluciones de Copa por retirada se
-persisten de forma independiente, sin debilitar ni reinterpretar
-`ck_gmrr_event` ni `ck_gmrr_withdrawal_cause` de `game_match_result_revisions`.
-Los lectores deben distinguir resultado genuino y resolución sin escribir
-marcadores.
+La migración forward-only `2026_12_19_000001_create_cup_withdrawal_evidence`
+reutiliza el procedimiento CREATE-only de B4.1. Las dos tablas nacen vacías,
+usan InnoDB, claves foráneas `RESTRICT`, restricciones verificadas contra
+`SHOW CREATE TABLE` y triggers de inmutabilidad. No hay backfill. Los
+artefactos SQL viven en `backend/database/schema/cup-withdrawal/`.
+
+| Tabla | Hecho registrado |
+| --- | --- |
+| `cup_withdrawals` | Una retirada por cuadro e inscripción. Conserva el miembro afectado, el partido que acredita su fase, la fase efectiva, autor y nombre congelado, motivo, fecha y digest de confirmación. Si las fases posteriores aún no existen, un resultado genuino de semifinal acredita si la retirada afecta a final o tercer puesto. |
+| `cup_withdrawal_resolutions` | Un hecho `walkover` o `double_withdrawal` por partido, con las causas por ID y fecha de resolución. El impedimento puede seguir a un `walkover` previo sin sustituir sus bytes. Cuando el partido se materializa con los dos participantes ya retirados, se emite únicamente `double_withdrawal`. |
+
+La categoría y la versión de Liga se obtienen del cuadro persistido. La
+inscripción, los lados y la ronda de cada partido se contrastan con ese
+cuadro y con las causas. Las resoluciones viven en su propio registro y
+conservan íntegros los tanteos, autores y estados deportivos existentes.
+Si una fase se genera con resolución conocida, se materializa el partido
+con sus dos plazas y sin reserva ni horario. Las reservas existentes se
+conservan. Las guardas
+de resultado, reprogramación y DM-2 las tratan como historia protegida donde
+corresponda.
+
+### 5.2 Lectura y confirmación
+
+`CupWithdrawalEvidenceReader` verifica el cuadro vigente mediante B4.1, la
+clasificación de Liga enlazada, la composición viva y las revisiones
+genuinas de los partidos. Rechaza discrepancias técnicas.
+`CupSportingProgress` deriva el avance, la final, el tercer puesto, las
+posiciones y los impedimentos a partir de resultados genuinos y causas
+inmutables. `CupWithdrawalEvidenceWriter` inserta por anexión y relee las
+filas dentro de la raíz que las crea.
+
+`CupWithdrawalService::availability` y `preview` son de solo lectura.
+`confirm` contrasta el digest con cuadros, partidos, reportes,
+reprogramaciones, revisiones y hechos vigentes, después de bloquear.
+Verifica el administrador activo y guarda los efectos en la misma raíz.
+El reintento exacto devuelve la fila original. Los cambios en autor, motivo,
+integrante o digest invalidan el reintento. La raíz E6 fija PDO, prepara READ COMMITTED
+antes de BEGIN y valida la ausencia de transacción ambiental. El prefijo de
+retirada es Categoría → oficiales → rondas y partidos → inscripciones y
+composición → evidencia competitiva → identidad. La generación D10 conserva
+su prefijo Campeonato → Categoría y toma las sedes antes de materializar el
+cuadro posterior.
+
+`GenerateCupService::generateFinalsFromAccreditedDraw` consume la misma
+proyección. D10 reemplaza únicamente fases posteriores intactas. Una
+resolución vigente protege su partido. D09 puede borrar un cuadro intacto
+conservando su evidencia de sorteo, y se bloquea cuando la retirada ya
+compromete historia. Un reporte, una corrección o una reprogramación que se
+confirme primero obliga a previsualizar de nuevo. Tras la retirada, la
+guarda común impide reescribir los partidos acreditados por esa decisión.
+
+### 5.3 Administración y consumidores
+
+`CategoryCupParticipationController`, el Form Request y las vistas Blade
+preparan consulta, motivo, selección de jugador o pareja, previsualización y
+confirmación. Muestran las notas sobre irrevocabilidad, sustitución previa al
+sorteo e independencia de Liga, y distinguen resultados disputados,
+resoluciones y dobles retiradas. Las acciones se prueban con los middleware
+ordinarios de administración y carecen de rutas registradas en aplicación.
+
+API y React conservan sus contratos de Copa v1. Los rankings de campeonato,
+temporada e histórico agregan marcadores genuinamente validados. La
+clasificación de categoría usa Liga. Los juegos, las victorias, los partidos
+jugados y los puntos por resultado proceden de partidos disputados. Las posiciones se
+obtienen de la proyección de Copa. [Validación B4.2](05-testing.md#g03-b42--retiradas-de-copa).
 
 ## 6. B4.3 — Evidencia `cup-source-v2` y activación (contrato pendiente)
 
@@ -184,3 +245,14 @@ por retirada. `OfficialResultMutationGuard::classifyMatchImpact` devuelve hoy
 `null` para `third_place`; v2 debe proteger ese partido tras oficializar.
 Después se conecta la ruta Blade a la nueva generación y se revisan API,
 React y rankings.
+
+B4.3 debe consumir el cuadro, las revisiones verificadas, las retiradas, sus
+resoluciones y las posiciones que entrega `CupWithdrawalEvidenceReader`.
+La proyección ofrece `classification_complete` e impedimentos por fase.
+Las discrepancias de integridad interrumpen la lectura. La activación debe
+conectar conjuntamente la generación acreditada de semifinales y finales,
+las rutas y enlaces Blade bajo autorización, la protección oficial del tercer
+puesto, la oficialización, la verificación histórica y las proyecciones de
+estado del calendario y de reportes en API y React. Las posiciones oficiales
+deben preservar el origen y la causalidad de cada plaza. La pantalla y la
+mutación de oficialización v1 rechazan cuadros acreditados.

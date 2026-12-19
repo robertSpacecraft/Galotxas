@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Category;
 use App\Support\Migrations\CupDrawEvidenceMigration;
+use App\Support\Migrations\CupWithdrawalEvidenceMigration;
 use App\Support\Migrations\LeagueOfficialEvidenceMigration;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\QueryException;
@@ -270,8 +271,7 @@ class CategoryOfficialResultMigrationTest extends TestCase
             if (! Schema::hasTable('category_official_results')) {
                 $migration->up();
             }
-            (new LeagueOfficialEvidenceMigration)->up();
-            (new CupDrawEvidenceMigration)->up();
+            $this->restoreEvidenceTables();
 
             $category->delete();
             $championship->delete();
@@ -316,8 +316,7 @@ class CategoryOfficialResultMigrationTest extends TestCase
         } finally {
             Schema::dropIfExists('category_official_league_rows');
             $migration->up();
-            (new LeagueOfficialEvidenceMigration)->up();
-            (new CupDrawEvidenceMigration)->up();
+            $this->restoreEvidenceTables();
         }
     }
 
@@ -350,17 +349,29 @@ class CategoryOfficialResultMigrationTest extends TestCase
         } finally {
             Schema::dropIfExists('official_result_migration_failure_fixture');
             $migration->up();
-            (new LeagueOfficialEvidenceMigration)->up();
-            (new CupDrawEvidenceMigration)->up();
+            $this->restoreEvidenceTables();
         }
     }
 
     private function removeEmptyV2TablesFromFixture(): void
     {
-        foreach ([...array_reverse(CupDrawEvidenceMigration::TABLES), 'category_official_result_participants', 'category_official_result_sources'] as $table) {
+        $tables = [
+            ...array_reverse(CupWithdrawalEvidenceMigration::TABLES),
+            ...array_reverse(CupDrawEvidenceMigration::TABLES),
+            'category_official_result_participants',
+            'category_official_result_sources',
+        ];
+        foreach ($tables as $table) {
             $this->assertDatabaseCount($table, 0);
             Schema::drop($table);
         }
+    }
+
+    private function restoreEvidenceTables(): void
+    {
+        (new LeagueOfficialEvidenceMigration)->up();
+        (new CupDrawEvidenceMigration)->up();
+        (new CupWithdrawalEvidenceMigration)->up();
     }
 
     private function migration(): Migration

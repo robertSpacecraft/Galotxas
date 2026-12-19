@@ -70,6 +70,7 @@ class OfficialResultReadinessIssueFormatter
             'self_pairing' => 'Un partido enfrenta una inscripción consigo misma'.$this->id($context, 'match_id', 'partido').'.',
             'foreign_entry' => 'Un partido contiene una inscripción ajena o no aprobada'.$this->id($context, 'match_id', 'partido').'.',
             'duplicate_pairing' => 'Un emparejamiento de Liga está duplicado'.$this->id($context, 'match_id', 'partido').'.',
+            'accredited_draw_requires_v2' => 'El cuadro acreditado requiere la oficialización de Copa v2.',
             'match_not_validated' => 'El partido todavía no está validado'.$this->id($context, 'match_id', 'partido').'.',
             'missing_score' => 'Falta el marcador del partido'.$this->id($context, 'match_id', 'partido').'.',
             'tied_match' => 'El partido no puede finalizar empatado'.$this->id($context, 'match_id', 'partido').'.',

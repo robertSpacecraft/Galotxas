@@ -539,6 +539,19 @@ un estado que no admite resultado, el Form Request muestra un error comprensible
 silenciosamente. Esta regla común no introduce estados, automatismos ni un
 workflow exclusivo de Copa.
 
+### Participación en Copa acreditada (B4.2)
+
+El panel de participación preparado para B4.3 consulta las inscripciones,
+presenta renuncias previas al sorteo y permite previsualizar y confirmar
+retiradas de jugador o pareja. Los reportes pendientes remiten al recorrido
+ordinario. Las vistas muestran partidos disputados, resoluciones, posiciones,
+impedimentos deportivos y el historial de retiradas con su motivo y autor.
+
+La administración ordinaria conserva el flujo v1. Las acciones de
+participación de Copa acreditada se conectarán bajo el grupo de administrador
+activo cuando B4.3 incorpore la oficialización y sus lectores.
+[Contrato de Copa](41-cup-withdrawals.md#53-administración-y-consumidores).
+
 ## Configuración de pistas
 
 El administrador debe crear al menos una pista antes de generar una liga. El generador utiliza todas las pistas existentes en orden estable y no depende de sus nombres ni de que se haya ejecutado el seeder.

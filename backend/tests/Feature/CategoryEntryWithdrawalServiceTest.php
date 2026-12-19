@@ -582,7 +582,7 @@ class CategoryEntryWithdrawalServiceTest extends TestCase
             'validator' => $match->update(['validated_by' => User::factory()->admin()->create()->id]),
             'report' => $report->update(['comment' => 'Nueva evidencia']),
             'request' => $this->request($f, $scheduled),
-            'round' => $match->round->update(['order' => 17]),
+            'round' => $match->round->update(['order' => $match->round->order + 1]),
             'fixture' => $scheduled->update(['scheduled_date' => now()->addDays(7)]),
             'new fixture' => $this->match($f),
             'entry' => $f['opponent']->update(['status' => 'withdrawn']),

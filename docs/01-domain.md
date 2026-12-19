@@ -571,7 +571,29 @@ primeros disponibles por orden oficial juegan 1 contra 4 y 2 contra 3. Una
 renuncia previa al sorteo cede la plaza al siguiente disponible y no altera la
 posición de Liga. Con menos de cuatro disponibles no hay Copa. Esta generación
 aún no está conectada a Blade; la ruta ordinaria conserva el flujo descrito
-arriba hasta completar B4.2 y B4.3. [Contrato B4](41-cup-withdrawals.md).
+arriba hasta activar B4.3. [Contrato B4](41-cup-withdrawals.md).
+
+### Retiradas tras constituir el cuadro de Copa (G0.3-B4.2)
+
+En semifinal pendiente el adversario pasa a la final y el retirado cede el
+tercer puesto. Si la semifinal fue disputada y validada, se conserva su
+resultado y la retirada afecta a la fase posterior pendiente. En final se
+acreditan campeón y subcampeón por retirada, y en tercer puesto se acreditan
+tercero y cuarto. La retirada de un integrante afecta a toda la pareja.
+Las plazas del cuadro constituido conservan sus participantes.
+
+El administrador resuelve primero cualquier reporte pendiente. La segunda
+retirada de un enfrentamiento abierto conserva la resolución inicial y
+acredita un impedimento para oficializar, incluido el tercer puesto.
+Una resolución individual de semifinal se cierra al generar y conservar
+las fases posteriores. En final y tercer puesto la frontera es la
+oficialización. Quien ya terminó su participación conserva lo obtenido.
+
+La posición por retirada queda acreditada en Copa. Los rankings conservan
+los partidos genuinamente disputados y sus reglas de puntuación. Las
+resoluciones no asignan tanteo, juegos, partidos jugados ni puntos por
+partido. La clasificación y la evidencia de Liga conservan sus bytes.
+[Contrato de retiradas de Copa](41-cup-withdrawals.md#5-b42--retiradas-tras-el-sorteo).
 
 ## Elegibilidad competitiva tras retirada (G0.3-B1)
 

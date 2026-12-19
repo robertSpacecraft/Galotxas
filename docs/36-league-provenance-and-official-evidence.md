@@ -1366,3 +1366,12 @@ categoría. No escribe en las tablas v2 ni altera su digest. La reapertura
 ordinaria de Liga queda bloqueada mientras exista un cuadro vivo vinculado a
 esa versión (`league_reopen_cup_draw`). Las versiones v1 no alimentan la Copa
 B4. [Contrato B4](41-cup-withdrawals.md).
+
+## B4.2 — Lectura del cuadro y resolución de Copa
+
+La confirmación de retiradas de Copa y la generación de las fases posteriores
+revalidan la clasificación oficial vinculada al cuadro. Las operaciones
+conservan las inscripciones, partidos, revisiones, manifests, genesis, versiones
+y snapshots de Liga. Una retirada compromete el cuadro vigente y D09 deja de
+poder retirarlo, por lo que la guarda de reapertura de Liga sigue vigente.
+[Contrato B4.2](41-cup-withdrawals.md#5-b42--retiradas-tras-el-sorteo).

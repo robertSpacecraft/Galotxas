@@ -5580,3 +5580,17 @@ comprueban los dos órdenes materiales, las tablas oficiales y la
 preservación del ámbito superviviente. La evidencia B3 se registra en
 [pruebas locales](05-testing.md#g03-b3--activación-operacional-de-liga-v2).
 E6 integrada sigue **NOT_VALIDATED**.
+
+## B4.2 — Historia de retiradas de Copa
+
+El lector E6 recorre las referencias de cuadro, inscripción, partido de
+origen y causas de las resoluciones. Un extremo fuera del ámbito interrumpe
+la operación. Los hechos bloquean el borrado directo y ancestral en sus
+ámbitos, también mediante claves físicas `RESTRICT`. D09 conserva su
+capacidad de eliminar un cuadro intacto. Un cuadro con retiradas o
+resoluciones queda protegido. D10 limita el conjunto a final y tercer puesto,
+deja las semifinales y su evidencia fuera del reemplazo, y rechaza la
+sustitución si las fases posteriores ya contienen historia protegida.
+
+La aceptación integrada de E6 sigue **NOT_VALIDATED**.
+[Contrato B4.2](41-cup-withdrawals.md#5-b42--retiradas-tras-el-sorteo).

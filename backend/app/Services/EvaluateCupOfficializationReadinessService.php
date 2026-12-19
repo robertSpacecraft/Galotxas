@@ -94,6 +94,11 @@ class EvaluateCupOfficializationReadinessService
         EloquentCollection $teams,
         Collection $teamMembers,
     ): CupOfficializationReadiness {
+        if (DB::table('cup_draw_sources')->where('category_id', $category->id)
+            ->whereIn('semifinal_round_id', $rounds->modelKeys())->exists()) {
+            return new CupOfficializationReadiness([new CupOfficializationIssue('accredited_draw_requires_v2')]);
+        }
+
         $issues = [];
         $add = static function (string $code, array $context = []) use (&$issues): void {
             $issues[] = new CupOfficializationIssue($code, $context);

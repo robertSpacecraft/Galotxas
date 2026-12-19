@@ -30,6 +30,20 @@ final class CupRenunciationService
         private readonly OfficialResultActorSnapshotService $actors,
     ) {}
 
+    public function availability(int $categoryId): array
+    {
+        return $this->transaction->run(function () use ($categoryId): array {
+            $analysis = $this->analyse($categoryId, null, null);
+
+            return [
+                'participants' => $analysis['qualification']->participants,
+                'blockers' => $analysis['summary']['blockers'],
+                'renounced_entry_ids' => $analysis['summary']['renounced_entry_ids'],
+                'available' => $analysis['summary']['available_before'],
+            ];
+        }, reportPreflightFailure: true);
+    }
+
     /** Read-only consequences: selection before/after and whether Cup stays possible. */
     public function preview(int $categoryId, int $entryId, ?int $affectedPlayerId = null): array
     {
@@ -54,6 +68,7 @@ final class CupRenunciationService
             $analysis = $this->analyse($categoryId, $entryId, $affectedPlayerId);
             $existing = $analysis['existing'];
             if ($existing !== null) {
+                $this->actors->snapshot($this->locks->lockIdentitySources([], $actor, $tx)->actor);
                 $this->require((int) $existing->actor_user_id === (int) $actor->id && $existing->reason === $reason
                     && ($existing->affected_player_id === null ? null : (int) $existing->affected_player_id) === $affectedPlayerId
                     && hash_equals($existing->confirmed_digest, $expectedDigest),
@@ -66,7 +81,7 @@ final class CupRenunciationService
             $this->require(hash_equals($summary['digest'], $expectedDigest), 'La previsualización ha caducado; vuelve a previsualizar.', 'stale_preview');
 
             // Identity after every sporting source; validates an active administrator.
-            $identity = $this->locks->lockIdentitySources([], $actor);
+            $identity = $this->locks->lockIdentitySources([], $actor, $tx);
             $name = $this->actors->snapshot($identity->actor);
             $now = CarbonImmutable::now();
             $row = [
@@ -88,13 +103,13 @@ final class CupRenunciationService
         }, reportPreflightFailure: true);
     }
 
-    private function analyse(int $categoryId, int $entryId, ?int $affectedPlayerId): array
+    private function analyse(int $categoryId, ?int $entryId, ?int $affectedPlayerId): array
     {
         $lock = $this->locks->lockCategoryAndCurrentOfficialResults($categoryId);
         $structure = $this->locks->lockRoundsAndMatches([$categoryId]);
         $this->locks->lockEntriesAndTeams([$categoryId]);
         $qualification = $this->qualification->read($categoryId);
-        $existing = DB::table('cup_renunciations')->where('category_entry_id', $entryId)->lockForUpdate()->first();
+        $existing = $entryId === null ? null : DB::table('cup_renunciations')->where('category_entry_id', $entryId)->lockForUpdate()->first();
         if ($existing !== null && (int) $existing->category_id !== $categoryId) {
             $this->require(false, 'La renuncia registrada pertenece a otra categoría.', 'integrity');
         }
@@ -109,8 +124,8 @@ final class CupRenunciationService
         if ($structure['rounds']->contains(fn ($round): bool => $round->type === 'cup' || $round->phase === 'cup')) {
             $blockers[] = 'cup_draw_constituted';
         }
-        $participant = $qualification->participant($entryId);
-        if ($qualification->usable() && $participant === null) {
+        $participant = $entryId === null ? null : $qualification->participant($entryId);
+        if ($entryId !== null && $qualification->usable() && $participant === null) {
             $blockers[] = 'entry_not_eligible';
         }
         if ($participant !== null && $affectedPlayerId !== null) {
@@ -124,16 +139,17 @@ final class CupRenunciationService
         }
         $blockers = array_values(array_unique($blockers));
         $before = $qualification->usable() ? $qualification->selection() : null;
-        $after = $qualification->usable() ? $qualification->selection([$entryId]) : null;
+        $excluded = $entryId === null ? [] : [$entryId];
+        $after = $qualification->usable() ? $qualification->selection($excluded) : null;
         $summary = [
             'version' => self::VERSION, 'category_id' => $categoryId, 'entry_id' => $entryId,
             'affected_player_id' => $affectedPlayerId, 'league' => $qualification->league,
-            'league_position' => $qualification->position($entryId),
+            'league_position' => $entryId === null ? null : $qualification->position($entryId),
             'classification' => $qualification->classification,
             'renounced_entry_ids' => $qualification->renouncedEntryIds(),
             'selection_before' => $before, 'selection_after' => $after,
             'available_before' => $qualification->usable() ? $qualification->available() : 0,
-            'available_after' => $qualification->usable() ? $qualification->available([$entryId]) : 0,
+            'available_after' => $qualification->usable() ? $qualification->available($excluded) : 0,
             'cup_possible_after' => $after !== null,
             'blockers' => $blockers,
         ];
@@ -143,7 +159,7 @@ final class CupRenunciationService
             'renunciations' => $qualification->renunciations, 'category' => $qualification->category,
         ], 'decision' => array_diff_key($summary, ['eligible' => true])]);
 
-        return ['summary' => $summary, 'existing' => $existing];
+        return ['summary' => $summary, 'existing' => $existing, 'qualification' => $qualification];
     }
 
     private function require(bool $condition, string $message, string $reason): void

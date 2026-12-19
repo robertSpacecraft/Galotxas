@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Exceptions\CompetitionTransactionFailureException;
+use App\Exceptions\CupParticipationException;
 use App\Http\Controllers\Admin\ChampionshipRegistrationController;
 use App\Models\Category;
 use App\Models\Championship;
@@ -17,9 +18,13 @@ use App\Services\CategoryMutationService;
 use App\Services\ChampionshipMutationService;
 use App\Services\ChampionshipRegistrationPaymentService;
 use App\Services\ChampionshipRegistrationRequestService;
+use App\Services\CupCompetition\CupRenunciationService;
+use App\Services\CupCompetition\CupWithdrawalService;
 use App\Services\GenerateCupService;
 use App\Services\GenerateLeagueScheduleService;
 use App\Services\LeagueCompetition\LoadLeagueCompetitionSource;
+use App\Services\MatchRescheduleRequestService;
+use App\Services\MatchResultReportService;
 use App\Services\MatchResultService;
 use App\Services\OfficializeCupResultService;
 use App\Services\OfficializeLeagueResultService;
@@ -266,12 +271,30 @@ try {
     } elseif ($operation === 'cup-official-draw') {
         app(GenerateCupService::class)->generateSemifinalsFromOfficialLeague(Category::findOrFail($payload['category']), User::findOrFail($payload['user']));
     } elseif ($operation === 'cup-renounce') {
-        $stored = app(\App\Services\CupCompetition\CupRenunciationService::class)->confirm($payload['category'], $payload['entry'],
+        $stored = app(CupRenunciationService::class)->confirm($payload['category'], $payload['entry'],
             User::findOrFail($payload['user']), $payload['reason'] ?? 'Renuncia concurrente', $payload['digest'], $payload['affected_player'] ?? null);
         $outcome['renunciation'] = (int) $stored['id'];
+    } elseif ($operation === 'cup-withdraw') {
+        $stored = app(CupWithdrawalService::class)->confirm($payload['category'], $payload['entry'],
+            User::findOrFail($payload['user']), 'Retirada concurrente', $payload['digest']);
+        $outcome['cup_withdrawal'] = (int) $stored['id'];
+    } elseif (in_array($operation, ['cup-report', 'cup-validate', 'cup-score', 'cup-reschedule'], true)) {
+        $match = GameMatch::findOrFail($payload['match']);
+        $user = User::findOrFail($payload['user']);
+        match ($operation) {
+            'cup-reschedule' => app(MatchRescheduleRequestService::class)->submitRequest($match, $user,
+                $payload['date'], '20:00', $match->venue_id),
+            'cup-report' => app(MatchResultReportService::class)->submitReport($match, $user, 10, 4),
+            'cup-validate' => app(MatchResultService::class)->validateExistingResult($match, $user, $payload['write_precondition']),
+            'cup-score' => app(MatchResultService::class)->updateFromAdmin($match, $payload['category'],
+                CarbonImmutable::parse($match->getRawOriginal('scheduled_date')), $match->venue_id, $payload['status'],
+                $payload['status'] === 'validated' ? 10 : null, $payload['status'] === 'validated' ? 4 : null, $user,
+                $payload['write_precondition']),
+        };
     } elseif (str_starts_with($operation, 'cup-')) {
         $category = Category::findOrFail($payload['category']);
         match ($operation) {
+            'cup-accredited-finals' => app(GenerateCupService::class)->generateFinalsFromAccreditedDraw($category),
             'cup-finals' => app(GenerateCupService::class)->generateFinals($category),
             'cup-delete', 'cup-delete-history' => app(GenerateCupService::class)->deleteCup($category),
             default => app(GenerateCupService::class)->generateSemifinals($category),
@@ -305,7 +328,7 @@ try {
         }
     }
     $outcome = ['status' => 'exception', 'class' => $error::class, 'errno' => $errno, 'chain' => $chain,
-        'reason' => $error instanceof \App\Exceptions\CupParticipationException ? $error->reason : null,
+        'reason' => $error instanceof CupParticipationException ? $error->reason : null,
         'missing_model' => $error instanceof ModelNotFoundException ? $error->getModel() : null,
         'missing_ids' => $error instanceof ModelNotFoundException ? $error->getIds() : [],
         'outcome' => $error instanceof CompetitionTransactionFailureException ? $error->outcome : null];

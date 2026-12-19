@@ -471,6 +471,22 @@ participantes que podrían invalidar su cuadro.
 `cup_renunciations`, tablas inmutables por triggers. La lectura de Copa v1 y su
 digest no cambian. [Contrato B4](41-cup-withdrawals.md).
 
+### Resoluciones deportivas del cuadro acreditado (G0.3-B4.2)
+
+`cup_withdrawals` conserva la retirada por cuadro e inscripción.
+`cup_withdrawal_resolutions` conserva hechos por partido y sus causas.
+Ambas tablas son independientes de las revisiones de resultados y se instalan
+mediante DDL forward-only. Los lectores contrastan las relaciones del cuadro
+y proyectan las fases, las posiciones y sus orígenes para B4.3.
+
+La consulta y confirmación toman la raíz E6 y el mutex de categoría. La
+generación de las fases posteriores reutiliza la raíz D10 de campeonato
+y categoría. Las lecturas se hacen tras fijar el PDO y establecer
+READ COMMITTED antes de BEGIN. Confirmación y generación escriben por
+anexión, releen y validan antes de cerrar la raíz. El adaptador administrativo
+queda preparado hasta que B4.3 conecte oficialización y presentación.
+[Contrato de persistencia y servicios](41-cup-withdrawals.md#51-persistencia).
+
 ## Administración Blade e histórico de resultados oficiales
 
 6.F.3F añade una capa HTTP y de presentación sobre los servicios y la

@@ -181,3 +181,16 @@ archivada. El archivo incluye la evidencia de Copa en su huella E6, de modo que
 una renuncia o un cuadro confirmados antes invalidan una previsualización
 anterior. Ambos órdenes se validan con esperas InnoDB reales.
 [Validación B4.1](05-testing.md#g03-b41--copa-desde-la-liga-oficial).
+
+## Interacción con Copa B4.2
+
+La retirada de Copa y DM-2 comparten el bloqueo de categoría. Si se confirma
+la retirada primero, la huella de archivo se invalida. Si el archivo se
+confirma primero, la retirada exige una nueva consulta y queda indisponible
+mientras la categoría siga archivada. El archivo conserva la evidencia, el
+cuadro y los resultados. Una reserva futura en un partido protegido por
+retirada o resolución bloquea su liberación mediante DM-2, conforme a la
+guarda de reservas con historia. Las fases generadas con una resolución
+conocida carecen de reserva. Las solicitudes de reprogramación preexistentes
+conservan el tratamiento de DM-2.
+[Validación B4.2](05-testing.md#g03-b42--retiradas-de-copa).

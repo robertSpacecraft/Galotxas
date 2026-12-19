@@ -21,10 +21,12 @@ use App\Services\CompetitionHistory\CompetitiveHistoryEvidenceReader;
 use App\Services\CompetitionHistory\CompetitiveHistoryOutcome;
 use App\Services\CompetitionHistory\CompetitiveHistoryProtection;
 use App\Services\CompetitionHistory\ScheduleGenerationPrerequisites;
-use App\Services\CupCompetition\CupDrawSourceV1;
 use App\Services\CupCompetition\CupDrawReader;
+use App\Services\CupCompetition\CupDrawSourceV1;
 use App\Services\CupCompetition\CupQualification;
 use App\Services\CupCompetition\CupQualificationReader;
+use App\Services\CupCompetition\CupWithdrawalEvidenceReader;
+use App\Services\CupCompetition\CupWithdrawalEvidenceWriter;
 use App\Services\Ranking\BuildCategoryRankingService;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -57,6 +59,8 @@ class GenerateCupService
         private readonly CupQualificationReader $qualification,
         private readonly OfficialResultActorSnapshotService $actors,
         private readonly CupDrawReader $draws,
+        private readonly CupWithdrawalEvidenceReader $cupEvidence,
+        private readonly CupWithdrawalEvidenceWriter $cupResolutions,
     ) {}
 
     /**
@@ -117,6 +121,12 @@ class GenerateCupService
         $this->mutate($category, 'semifinals', function (Category $category, Championship $championship, array $structure): Closure {
             $this->locks->lockEntriesAndTeams([$category->id]);
             $this->withdrawals->assertCupGenerationAllowed($category->id);
+            if (DB::table('cup_renunciations')->where('category_id', $category->id)->exists()) {
+                throw new ScheduleGenerationException('Hay renuncias de Copa registradas. El generador anterior no puede aplicarlas.');
+            }
+            if ($this->draws->read($category->id)['current'] !== null) {
+                throw new ScheduleGenerationException('El cuadro acreditado requiere el recorrido de Copa v2.');
+            }
 
             $ranking = $this->rankingService->build($category);
 
@@ -183,119 +193,114 @@ class GenerateCupService
 
     public function generateFinals(Category $category): void
     {
-        $this->mutate($category, 'finals', function (Category $category, Championship $championship, array $structure): Closure {
+        $this->generateFinalPair($category, false);
+    }
 
-            $semiRound = $structure['rounds']
-                ->where('type', 'cup')
-                ->where('phase', 'cup')
-                ->where('stage', 'semifinal')
-                ->first();
+    /** B4.2 generation remains available to B4.3 without a Blade caller. */
+    public function generateFinalsFromAccreditedDraw(Category $category): void
+    {
+        $this->generateFinalPair($category, true);
+    }
 
-            if (! $semiRound) {
-                throw new ScheduleGenerationException('No existen semifinales.');
-            }
-
-            $matches = $structure['matches']
-                ->where('round_id', $semiRound->id)
-                ->sortBy('id')
-                ->values();
-
-            if ($matches->count() !== 2) {
-                throw new ScheduleGenerationException('Las semifinales no están correctamente definidas.');
-            }
-
-            $validated = $matches->filter(function ($match) {
-                return $match->status === GameMatchStatus::VALIDATED
-                    && ! is_null($match->home_score)
-                    && ! is_null($match->away_score);
-            });
-
-            if ($validated->count() !== 2) {
-                throw new ScheduleGenerationException('Las semifinales deben estar validadas antes de generar la final.');
-            }
-
-            $winners = [];
-            $losers = [];
-
-            foreach ($validated as $match) {
-                if ($match->home_score === $match->away_score) {
-                    throw new ScheduleGenerationException('Las semifinales no pueden terminar en empate.');
+    private function generateFinalPair(Category $category, bool $accredited): void
+    {
+        $this->mutate($category, 'finals', function (Category $category, Championship $championship, array $structure) use ($accredited): Closure {
+            $state = null;
+            if ($accredited) {
+                $this->locks->lockEntriesAndTeams([$category->id]);
+                $state = $this->cupEvidence->readLocked($category->id, $structure);
+                if ($state === null) {
+                    throw new ScheduleGenerationException('El cuadro de Copa no dispone de procedencia acreditada.');
                 }
-
-                if ($match->home_score > $match->away_score) {
-                    $winners[] = $match->home_entry_id;
-                    $losers[] = $match->away_entry_id;
-                } else {
-                    $winners[] = $match->away_entry_id;
-                    $losers[] = $match->home_entry_id;
+                $later = $state['progress']['later'];
+                if ($later === []) {
+                    throw new ScheduleGenerationException($state['progress']['impediments'] === []
+                        ? 'Las semifinales deben estar validadas o resueltas antes de generar la final.'
+                        : 'Una doble retirada en semifinal impide generar las fases posteriores.');
                 }
+                $winners = $later['final']['entry_ids'];
+                $losers = $later['third_place']['entry_ids'];
+            } else {
+                if ($this->draws->read($category->id)['current'] !== null) {
+                    throw new ScheduleGenerationException('El cuadro acreditado requiere el recorrido de Copa v2.');
+                }
+                [$winners, $losers] = $this->legacyFinalists($structure);
+                $this->locks->lockEntriesAndTeams([$category->id]);
+                $this->withdrawals->assertCupGenerationAllowed($category->id);
             }
 
-            // eliminar finales existentes si las hubiera
-            $existingFinals = $structure['rounds']
-                ->where('type', 'cup')
-                ->where('phase', 'cup')
-                ->whereIn('stage', ['final', 'third_place'])
-                ->values();
-
-            $this->locks->lockEntriesAndTeams([$category->id]);
-            $this->withdrawals->assertCupGenerationAllowed($category->id);
+            $existingFinals = $structure['rounds']->where('type', 'cup')->where('phase', 'cup')
+                ->whereIn('stage', ['final', 'third_place'])->values();
             $hour = $this->schedule->finalHour($category);
             $friday = $this->window->weekends($championship, 0)['cup'][1];
             $this->assertReplaceable($existingFinals, $structure['matches']);
 
-            return function (CompetitionTransactionContext $tx, Collection $rounds, Collection $matches, Collection $venues) use ($category, $championship, $winners, $losers, $hour, $friday): array {
+            return function (CompetitionTransactionContext $tx, Collection $rounds, Collection $matches, Collection $venues) use ($category, $championship, $winners, $losers, $hour, $friday, $state): array {
                 $courts = $this->schedule->finalCourts($category, $championship->type);
-                // Replacement is transactional: old fixtures do not block their own
-                // allocation, and any failure restores both old rounds and matches.
                 $this->deleteCupRounds($tx, $category, $rounds, $matches);
-                $finalSlot = $this->availableSlots($this->schedule->slots($friday, [$hour], $venues, $courts), 1, 'Final (pistas '.implode(', ', $courts).')')[0];
-                $thirdSlot = $this->availableSlots($this->schedule->slots($friday, [17], $venues), 1, '3º y 4º puesto')[0];
+                $progress = $state['progress'] ?? null;
+                $finalSlot = ($progress['later']['final']['withdrawal_ids'] ?? []) !== []
+                    ? null : $this->availableSlots($this->schedule->slots($friday, [$hour], $venues, $courts), 1, 'Final (pistas '.implode(', ', $courts).')')[0];
+                $thirdSlot = ($progress['later']['third_place']['withdrawal_ids'] ?? []) !== []
+                    ? null : $this->availableSlots($this->schedule->slots($friday, [17], $venues), 1, '3º y 4º puesto')[0];
 
-                // FINAL
-                $finalRound = $this->insertRound($tx, [
-                    'category_id' => $category->id,
-                    'name' => 'Final',
-                    'order' => 200,
-                    'type' => 'cup',
-                    'phase' => 'cup',
-                    'stage' => 'final',
-                ]);
+                $final = $this->insertFinalFixture($tx, $category, 'final', 'Final', 200, $winners, $finalSlot);
+                $third = $this->insertFinalFixture($tx, $category, 'third_place', '3º y 4º', 201, $losers, $thirdSlot);
+                if ($progress !== null) {
+                    $progress['later']['final']['match_id'] = (int) $final->id;
+                    $progress['later']['third_place']['match_id'] = (int) $third->id;
+                    $this->cupResolutions->append($tx, $progress, $state['resolutions'], CarbonImmutable::now()->format('Y-m-d H:i:s.u'));
+                    $this->cupEvidence->readLocked($category->id, $this->locks->lockRoundsAndMatches([$category->id]));
+                }
 
-                $final = $this->insertMatch($tx, [
-                    'round_id' => $finalRound->id,
-                    'venue_id' => $finalSlot['venue_id'],
-                    'home_entry_id' => $winners[0],
-                    'away_entry_id' => $winners[1],
-                    'scheduled_date' => $finalSlot['scheduled_at'],
-                    'status' => 'scheduled',
-                ]);
-
-                // 3º y 4º
-                $thirdRound = $this->insertRound($tx, [
-                    'category_id' => $category->id,
-                    'name' => '3º y 4º',
-                    'order' => 201,
-                    'type' => 'cup',
-                    'phase' => 'cup',
-                    'stage' => 'third_place',
-                ]);
-
-                $third = $this->insertMatch($tx, [
-                    'round_id' => $thirdRound->id,
-                    'venue_id' => $thirdSlot['venue_id'],
-                    'home_entry_id' => $losers[0],
-                    'away_entry_id' => $losers[1],
-                    'scheduled_date' => $thirdSlot['scheduled_at'],
-                    'status' => 'scheduled',
-                ]);
-
-                return ['rounds' => [$finalRound->id, $thirdRound->id], 'matches' => [$final->id, $third->id]];
+                return ['rounds' => [$final->round_id, $third->round_id], 'matches' => [$final->id, $third->id]];
             };
         });
     }
 
-    /** Consume provenance at the immediate HTTP boundary, once and by identity. */
+    private function legacyFinalists(array $structure): array
+    {
+        $semiRound = $structure['rounds']->where('type', 'cup')->where('phase', 'cup')->where('stage', 'semifinal')->first();
+        if (! $semiRound) {
+            throw new ScheduleGenerationException('No existen semifinales.');
+        }
+        $matches = $structure['matches']->where('round_id', $semiRound->id)->sortBy('id')->values();
+        if ($matches->count() !== 2) {
+            throw new ScheduleGenerationException('Las semifinales no están correctamente definidas.');
+        }
+        $validated = $matches->filter(fn ($match) => $match->status === GameMatchStatus::VALIDATED
+            && $match->home_score !== null && $match->away_score !== null);
+        if ($validated->count() !== 2) {
+            throw new ScheduleGenerationException('Las semifinales deben estar validadas antes de generar la final.');
+        }
+
+        $winners = $losers = [];
+        foreach ($validated as $match) {
+            if ($match->home_score === $match->away_score) {
+                throw new ScheduleGenerationException('Las semifinales no pueden terminar en empate.');
+            }
+            $homeWins = $match->home_score > $match->away_score;
+            $winners[] = $homeWins ? $match->home_entry_id : $match->away_entry_id;
+            $losers[] = $homeWins ? $match->away_entry_id : $match->home_entry_id;
+        }
+
+        return [$winners, $losers];
+    }
+
+    private function insertFinalFixture(CompetitionTransactionContext $tx, Category $category, string $stage, string $name, int $order, array $entries, ?array $slot): GameMatch
+    {
+        $round = $this->insertRound($tx, [
+            'category_id' => $category->id, 'name' => $name, 'order' => $order,
+            'type' => 'cup', 'phase' => 'cup', 'stage' => $stage,
+        ]);
+
+        return $this->insertMatch($tx, [
+            'round_id' => $round->id, 'venue_id' => $slot['venue_id'] ?? null,
+            'home_entry_id' => $entries[0], 'away_entry_id' => $entries[1],
+            'scheduled_date' => $slot['scheduled_at'] ?? null, 'status' => 'scheduled',
+        ]);
+    }
+
     public function consumeConfirmedRootAbsence(Throwable $failure, array $requiredRoots): bool
     {
         $confirmed = $failure === $this->confirmedRootAbsence && $requiredRoots === $this->absenceRoots;
@@ -431,7 +436,7 @@ class GenerateCupService
     private function assertReplaceable(Collection $rounds, Collection $matches): void
     {
         $matches = $matches->whereIn('round_id', $rounds->modelKeys());
-        $this->withdrawals->assertMatchesReplaceable($matches->modelKeys());
+        $this->withdrawals->assertMatchesReplaceable($matches->modelKeys(), cup: true);
         foreach ($matches as $match) {
             if ($match->status !== GameMatchStatus::SCHEDULED
                 || $match->home_score !== null || $match->away_score !== null

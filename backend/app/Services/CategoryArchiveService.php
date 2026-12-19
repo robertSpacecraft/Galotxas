@@ -134,6 +134,8 @@ final class CategoryArchiveService
         $entries = $read('category_entries', 'category_id', [$category->id], ['id', 'status']);
         $withdrawals = $read('category_entry_withdrawals', 'category_entry_id', $entries->pluck('id')->all(), ['id', 'category_entry_id']);
         $causes = $read('category_entry_withdrawal_matches', 'game_match_id', $matchIds, ['id', 'game_match_id', 'withdrawal_id']);
+        $cupWithdrawals = $read('cup_withdrawals', 'source_game_match_id', $matchIds, ['id', 'source_game_match_id']);
+        $cupResolutions = $read('cup_withdrawal_resolutions', 'game_match_id', $matchIds, ['id', 'game_match_id']);
         $officialMatches = DB::table('category_official_result_match_snapshots')->whereIn('source_game_match_id', $matchIds)
             ->orderBy('id')->get(['id', 'official_result_id', 'source_game_match_id']);
         $withdrawnEntryIds = $entries->where('status', 'withdrawn')->pluck('id')->merge($withdrawals->pluck('category_entry_id'));
@@ -179,6 +181,7 @@ final class CategoryArchiveService
                 if ($officialMatches->contains('source_game_match_id', $match->id) || $reports->contains('game_match_id', $match->id)
                     || $requests->contains('game_match_id', $match->id) || $revisions->contains('game_match_id', $match->id)
                     || $causes->contains('game_match_id', $match->id) || $withdrawnEntryIds->intersect([$match->home_entry_id, $match->away_entry_id])->isNotEmpty()
+                    || $cupWithdrawals->contains('source_game_match_id', $match->id) || $cupResolutions->contains('game_match_id', $match->id)
                     || collect([...GameMatchResultRevisionWriter::RESULT, ...GameMatchResultRevisionWriter::ACTORS])->contains(fn ($key) => $match->$key !== null)) {
                     $blockers[] = "La reserva del partido {$match->id} tiene historia protegida y no se puede liberar.";
 
