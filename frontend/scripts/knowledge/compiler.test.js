@@ -12,7 +12,7 @@ import {
 import {
   buildKnowledge,
   compileKnowledge,
-  discoverKnowledge,
+  compileKnowledgeArtifacts,
   serializeArtifact,
   validateCorpusUniqueness,
   validateReferencePublication,
@@ -80,7 +80,8 @@ describe('descubrimiento del corpus', () => {
     const root = await createTemporaryDirectory()
     await writeFiles(root, {
       'README.md': '# README\n',
-      'AGENTS.md': '# AGENTS\n',
+      'AGENTS.md': '# Instrucciones internas del corpus\n',
+      'CLAUDE.md': '@AGENTS.md\n',
       'conceptos/README.md': '# Índice\n',
       'referencias/institucionales/EST-REF-001_estatutos_club_galotxes_de_monover_1980.md':
         '# Estatutos históricos\n',
@@ -90,7 +91,7 @@ describe('descubrimiento del corpus', () => {
       'reglamento/notas.txt': 'no Markdown',
     })
 
-    const discovery = await discoverKnowledge(root)
+    const { artifact, publicArtifact, discovery } = await compileKnowledgeArtifacts(root)
 
     expect(discovery.included.map(({ sourcePath }) => sourcePath)).toEqual([
       'reglamento/01_primero.md',
@@ -98,17 +99,32 @@ describe('descubrimiento del corpus', () => {
     ])
     expect(discovery.excluded.map(({ sourcePath }) => sourcePath)).toEqual([
       'AGENTS.md',
+      'CLAUDE.md',
       'README.md',
       'conceptos/README.md',
       'referencias/institucionales/EST-REF-001_estatutos_club_galotxes_de_monover_1980.md',
       'reglamento/00_metodologia.md',
     ])
     expect(discovery.ignored).toEqual(['reglamento/notas.txt'])
+    expect(artifact.documents.map(({ sourcePath }) => sourcePath)).toEqual([
+      'reglamento/01_primero.md',
+      'reglamento/02_segundo.md',
+    ])
+    expect(publicArtifact.documents.map(({ id }) => id)).toEqual(['REG-001', 'REG-002'])
+    for (const output of [artifact, publicArtifact]) {
+      const bytes = serializeArtifact(output)
+      expect(bytes).not.toContain('CLAUDE.md')
+      expect(bytes).not.toContain('@AGENTS.md')
+      expect(bytes).not.toContain('Instrucciones internas del corpus')
+    }
   })
 
-  it('rechaza Markdown en una colección no aprobada', async () => {
+  it.each([
+    'conceptos/instalaciones/cancha.md',
+    'conceptos/instalaciones/CLAUDE.md',
+  ])('rechaza Markdown en una colección no aprobada (%s)', async (sourcePath) => {
     await expectCorpusError(
-      { 'conceptos/instalaciones/cancha.md': documentSource() },
+      { [sourcePath]: documentSource() },
       'COLLECTION_UNKNOWN',
     )
   })
@@ -546,7 +562,8 @@ describe('corpus real y artefacto', () => {
     )
     expect(artifact.documents.map(({ id }) => id)).not.toContain('REG-000')
     expect(artifact.documents.every(({ sourcePath }) => !sourcePath.endsWith('README.md'))).toBe(true)
-    expect(discovery.excluded).toHaveLength(5)
+    expect(discovery.excluded).toHaveLength(6)
+    expect(discovery.excluded.map(({ sourcePath }) => sourcePath)).toContain('CLAUDE.md')
     expect(discovery.excluded.map(({ sourcePath }) => sourcePath)).toContain(
       'referencias/institucionales/EST-REF-001_estatutos_club_galotxes_de_monover_1980.md',
     )

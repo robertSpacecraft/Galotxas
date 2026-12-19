@@ -9441,3 +9441,50 @@ en el [contrato B4.3](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2).
 - `docs/40-category-administrative-archive.md`
 - `docs/41-cup-withdrawals.md`
 - `docs/CURRENT_STATE.md`
+
+## FRONTEND-REGRESSION-FIX — Compilación de Knowledge
+
+Base `0a10708` de `feature/withdrawals`, con B4.3a consolidado y árbol
+limpio. Se reprodujeron los cinco fallos con el runner ordinario de
+Vitest sobre el corpus real.
+
+| Archivo de pruebas | Casos que fallaban |
+| --- | --- |
+| `frontend/scripts/knowledge/compiler.test.js` | `valida el corpus completo, sus colecciones y exclusiones`, `mantiene versionado el artefacto exactamente sincronizado con el corpus`, `mantiene sincronizada la proyección pública versionada` |
+| `frontend/scripts/knowledge/publicProjection.test.js` | `produce bytes deterministas para los dos artefactos del corpus real`, `mantiene sincronizada la proyección real con 40 documentos y la tabla REG-006` |
+
+Los cinco casos lanzaron `KnowledgeValidationError: CLAUDE.md: documento
+Markdown fuera de las colecciones aprobadas.` La CLI `knowledge:check`
+reprodujo el mismo diagnóstico con el código `COLLECTION_UNKNOWN`.
+`discoverKnowledge` encontró el archivo en la raíz y, al no estar en
+`EXCLUDED_MARKDOWN`, intentó asignarle colección antes de cualquier
+compilación o proyección. La inspección del historial muestra que
+`0c4da82` añadió `knowledge/CLAUDE.md` con `@AGENTS.md` y mantuvo la
+configuración de exclusiones de su padre. La reproducción se hizo en
+`0a10708`. La atribución al commit de origen procede de esa comparación
+de Git.
+
+La corrección añade la ruta exacta `CLAUDE.md` a la lista existente de
+exclusiones. El fixture de descubrimiento compila documentos válidos
+junto a ambos archivos de instrucciones y comprueba su ausencia en las
+salidas canónica y pública. El caso negativo sigue rechazando Markdown
+desconocido y también comprueba que un `CLAUDE.md` con el mismo nombre
+fuera de la ruta permitida recibe `COLLECTION_UNKNOWN`.
+[Contrato de descubrimiento](11-knowledge-pipeline.md#4-colecciones-actuales).
+
+| Validación con Node 22.23.0 | Resultado |
+| --- | --- |
+| Selección de los cinco fallos después de corregir | 5 de 5 correctos |
+| Suites completas de compilación y proyección de Knowledge | 63 pruebas correctas en 2 archivos |
+| `npm run test:run` | 827 pruebas correctas en 99 archivos |
+| `npm run knowledge:check` | 40 documentos en 4 colecciones en cada artefacto, 6 exclusiones explícitas |
+| `npm run lint` y `npm run build` | Correctos, incluidas las comprobaciones Legal y SEO del build |
+| Tipos | El frontend JavaScript carece de comprobador de tipos configurado |
+
+La compilación en memoria reprodujo los dos JSON versionados byte a byte
+y la salida de Vite carece de referencias a las instrucciones. Se
+conservan el contenido y los archivos de control versionados de
+`knowledge/`, el backend y sus evidencias de B4.3a.
+
+**GO local para la corrección frontend.** B4.3b y B4.3c siguen pendientes.
+E6 integrada permanece **NOT_VALIDATED**.
