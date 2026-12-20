@@ -37,8 +37,15 @@ B2.c3+c4, B2.c5+c6 y B2.c6-FIX aceptados localmente.
 - **B4.3c y cierre funcional de B4:** GO local. Blade, API y React completan
   el recorrido de Liga oficial a Copa v2 oficial, con compatibilidad v1.
   [Validación e inventario](05-testing.md#g03-b43c--activación-operacional-de-copa-v2).
-- **Pendiente:** B5 y G0.4. G0.5 conserva la validación integrada y la puesta
-  en funcionamiento.
+- **B4 consolidado en `99201d7`.**
+- **G0.3-B5:** GO local. La matriz integrada de B1–B4 y un recorrido
+  sintético (retirada de Liga → Liga v2 → Copa v2 con renuncia y retirada)
+  cierran la lógica competitiva de G0.3 sin defectos de aplicación.
+  [Validación](05-testing.md#g03-b5--cierre-integrado-de-la-lógica-competitiva).
+- **Pendiente:** G0.4 (Blade/API/React de la retirada de Liga y resolución
+  auditada de incidencias). G0.5 conserva la regresión completa, la
+  aceptación integrada de E6, la auditoría global y la puesta en
+  funcionamiento. [Alcance](06-roadmap.md#retiradas-de-jugadores-g0).
 
 **Decisiones de producto del 2026-12-14:** relevo DP-1 hacia la generación
 instrumentada, dirección DM-2 de archivo preservador, E1–E5, mínimo de dos
@@ -55,8 +62,8 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-Revisar y consolidar el checkpoint B4.3c en `feature/withdrawals` antes de
-continuar con B5. E6 integrada permanece **NOT_VALIDATED**. La auditoría global
+Revisar y consolidar el checkpoint B5 en `feature/withdrawals` antes de
+iniciar G0.4. E6 integrada permanece **NOT_VALIDATED**. La auditoría global
 y el despliegue quedan pendientes.
 
 ## Otros bloques

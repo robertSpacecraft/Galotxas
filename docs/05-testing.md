@@ -42,7 +42,8 @@ delimita el runner ordinario, HIGH-1 y W2/P-2 o equivalente.
 | [E6 D01–D06](39-competitive-history-deletion-guards.md#estado-por-operación) | Validación local previa de borrado directo y ancestral. C1.2-C-M1: **4.492 / 67.722 PASS** en suite completa, incluida la corrección de portadas compartidas. Regresión posterior de B1+H-1: **4.637 / 68.506 PASS**. | Esos resultados son anteriores a la integración de Copa y Liga. |
 | [E6 D08–D10](39-competitive-history-deletion-guards.md#estado-por-operación) | **Copa B2 validada localmente.** Servicio, Blade, rollback, 234 carreras sobre MariaDB aislada y regresión dirigida. | Cerrada localmente. Las ejecuciones de D07 la repiten como regresión. |
 | [E6 D07](39-competitive-history-deletion-guards.md#33-e6-d07--integración-del-generador-de-liga-y-dp-1) | **Liga validada localmente con DP-1.** Servicio, Blade, rollback, 89 casos concurrentes y regresión dirigida de **2.270 pruebas**. | E6 sigue **NOT_VALIDATED** hasta la aceptación integrada y la auditoría global. |
-| G0.4 y G0.5 | Pendientes. | Recorrido administrativo y React, integración competitiva, regresión local completa y aceptación posterior por entorno. |
+| [G0.3 B3–B5](#g03-b5--cierre-integrado-de-la-lógica-competitiva) | Liga v2, Copa v2 y recorrido integrado retirada de Liga → Liga v2 → Copa con renuncia y retirada. Última regresión completa en B4.3c: **5.393 / 107.553 PASS**. B5: **1 / 38 PASS** focal. | Nivel 1 sintético. E6 integrada **NOT_VALIDATED**. |
+| G0.4 y G0.5 | Pendientes. | Recorrido administrativo y React de la retirada de Liga, regresión local completa, auditoría global y aceptación posterior por entorno. |
 
 #### Niveles de validación de retiradas
 
@@ -9794,4 +9795,120 @@ El bloque afecta a 62 archivos. Los tres archivos nuevos aparecen con el estado 
 - `docs/39-competitive-history-deletion-guards.md`
 - `docs/40-category-administrative-archive.md`
 - `docs/41-cup-withdrawals.md`
+- `docs/CURRENT_STATE.md`
+
+## G0.3-B5 — Cierre integrado de la lógica competitiva
+
+Base `feature/withdrawals@99201d7`, árbol limpio. El bloque revisa la
+composición de B1–B4 sin cambiar código de aplicación, contratos ni vectores.
+Los contratos de referencia son los documentos [01](01-domain.md),
+[36](36-league-provenance-and-official-evidence.md),
+[38](38-result-revision-writers.md),
+[39](39-competitive-history-deletion-guards.md),
+[40](40-category-administrative-archive.md) y [41](41-cup-withdrawals.md),
+junto con las decisiones E1–E5 de [07](07-decisions.md#g03--continuidad-de-liga-v2-dp-1-dm-2-y-e1e5).
+
+### Matriz integrada
+
+| Interacción | Evidencia que la acredita | Estado tras B5 |
+| --- | --- | --- |
+| Retirada de Liga y rankings (B1) | `RankingServicesTest`: categoría y campeonato excluyen el partido completo, mientras temporada y general conservan el resultado genuino. | Acreditada también dentro del recorrido integrado. |
+| Procedencia, revisiones y Liga v2 con retirada (B2.c3–c6, B3) | `LeagueOfficialEvidenceV2Test`, `LeagueProvenanceOperationalTest` y carreras B3: participante no elegible, cancelaciones `not_played`, vectores y verificador. | Reutilizada. Sin cambios desde B3. |
+| Selección de Copa desde Liga oficial (B4.1) | `CupDrawFromOfficialLeagueTest`: solo v2 vigente y verificable, top cuatro, renuncias sucesivas, renuncias que sobreviven a la reapertura y bloqueo `league_reopen_cup_draw`. | Las fixtures partían de Ligas sin retirada. **Brecha cubierta en B5.** |
+| Renuncias, retiradas y resoluciones de Copa (B4.2) | `CupWithdrawalTest`, `CupWithdrawalConcurrencyTest`, `CupWithdrawalAdminTest` y `CupOperationalHttpTest`. | Reutilizada. Ahora también se compone con una Liga v2 que contiene una retirada. |
+| Oficialización y reconstrucción histórica de Copa v2 (B4.3) | `CupOfficialSourceV2Test`, `CupOfficialResultV2Test`, cruces W2/P-2 de B4.3b–c y cuatro vectores. | Reutilizada. La referencia de Liga se verifica ahora con una retirada previa. |
+| E4: frontera de composición | Pruebas de B2.c3+c4. `CupProtectedMutationConcurrencyTest` comprueba el rechazo «existe una ronda de Copa». | El recorrido integrado observa la precedencia efectiva: con Liga oficial vigente, `OfficialResultMutationGuard` (impacto `PARTICIPANTS`) rechaza la retirada de Liga antes de comprobar la Copa. Ambas guardas cierran el paso y no se escribe evidencia. |
+| E6 y DM-2 entre bloques | Registro D01–D10 de [39](39-competitive-history-deletion-guards.md#estado-por-operación), `CategoryArchiveTest` y `CupWithdrawalTest::test_direct_and_ancestral_guards_delegate_to_b4_history_and_archive_preserves_it`. | Reutilizada. Sin cruce nuevo. E6 integrada sigue **NOT_VALIDATED**. |
+| Compatibilidad v1 y E1–E5 | Vector `league-source-v1`, Copa v1 en `CupOfficialResultV2Test`, `CupDrawFromOfficialLeagueTest` y Playwright B4.3c. E1/E2 excluyen la adopción legacy. | Reutilizada. No se implementa adopción ni regularización retroactiva. |
+
+### Prueba añadida
+
+`backend/tests/Feature/CompetitiveWithdrawalJourneyTest.php` recorre un
+campeonato sintético individual de seis entradas con calendario D07 real:
+
+1. La entrada más fuerte gana un partido genuino y se retira. Sus otros
+   cuatro partidos quedan `not_played`. El partido genuino conserva sus
+   bytes y la evidencia de retirada se captura.
+2. La retirada no altera la temporada ni el general. La categoría tiene
+   cinco filas con cuatro partidos cada una, y el campeonato excluye al
+   jugador retirado.
+3. Blade oficializa la Liga v2. El retirado figura como participante no
+   elegible y la clasificación tiene cinco posiciones.
+4. El primero de Liga renuncia. Blade genera la Copa con las posiciones 2–5
+   (1v4 y 2v3), sin el retirado ni el renunciante.
+5. Una retirada de Liga posterior queda rechazada sin escribir evidencia.
+6. Una retirada en semifinal no modifica ningún ranking. Las finales
+   proceden del cuadro acreditado y se juega la final.
+7. Blade oficializa la Copa v2. La referencia de Liga coincide en ID,
+   versión, esquema y digest. La selección registra las posiciones 2–5, con
+   una renuncia, una retirada y las fuentes `played, played, walkover,
+   walkover`.
+8. Al final, el verificador de Liga reproduce el mismo payload y los mismos
+   participantes. La evidencia de retirada, el partido genuino y el ranking
+   de categoría quedan intactos. La API pública devuelve cinco filas de Liga
+   y cuatro posiciones de Copa, sin el motivo privado.
+
+La prueba es secuencial y no introduce un cruce concurrente nuevo. Los
+cruces físicos de cada par siguen acreditados por B3 y B4.1–B4.3c, por lo
+que no se repite W2/P-2.
+
+### Ejecuciones
+
+Runner ordinario con `--without-tty --fail-on-warning
+--fail-on-empty-test-suite --fail-on-skipped`. Logs en `tmp/b5/`.
+
+| Ejecución | Resultado |
+| --- | --- |
+| `focal-1` | 1 error. La fixture de Liga no crea `CategoryRegistration` y la retirada exige con razón la inscripción aprobada. Se añadieron inscripciones aprobadas. |
+| `focal-2` | 1 error de test. La tabla de versiones de confirmación no tiene `id`, por lo que el snapshot ordena por fila completa. |
+| `focal-3` | 1 fallo de expectativa. La guarda de Liga oficial precede a la de Copa, como se describe en la matriz. |
+| `focal-4` | 1 fallo de expectativa. El payload canónico ordena las claves de la referencia de Liga y se compara sin depender del orden. |
+| `focal-5` | **1 prueba, 38 aserciones.** `result=0 cleanup=0 gate=0`. |
+| `focal-joint` con `CupOperationalHttpTest` | **5 pruebas, 148 aserciones.** `result=0 cleanup=0 gate=0`. Comprueba el aislamiento entre clases con `DatabaseTruncation`. |
+
+Ningún fallo procede del código de aplicación. Las cuatro correcciones
+afectan solo a la prueba nueva.
+
+### Evidencias reutilizadas
+
+No cambia código de aplicación, migraciones, fixtures compartidas ni el
+runner. Se reutiliza sin repetir la regresión de cierre de B4.3c: backend
+completo **5.393 pruebas / 107.553 aserciones**, frontend **830 pruebas**,
+tres recorridos Playwright, W2/P-2 de B3 y B4.1–B4.3c, y HIGH-1. La
+suite completa no se repite porque el bloque solo añade una clase de prueba
+independiente.
+
+### HIGH-1 y vectores
+
+Los inventarios `tmp/b5/before.*` y `tmp/b5/after.*` coinciden en
+contenedores, redes y volúmenes, en la identidad, arranque, reinicios y
+montajes de `galotxas-app-1`, `galotxas-db-1` y `galotxas-web-1`, y en cero
+transacciones InnoDB abiertas. Los nueve vectores de
+`backend/tests/Fixtures/official-results/` coinciden byte a byte con
+`tmp/b43c/vectors.sha256`.
+
+### Límites
+
+- La evidencia es de nivel 1: PHPUnit con MariaDB desechable y datos
+  sintéticos. No sustituye la aceptación funcional local con copia
+  anonimizada ni la de staging.
+- El recorrido integrado es individual. Dobles conserva su cobertura por
+  bloque: Liga v2 dobles, renuncia de un miembro y retirada de pareja en
+  Copa.
+- La retirada de Liga no tiene superficie Blade ni API. El recorrido la
+  invoca por servicio, igual que las pruebas de B1–B3. Corresponde a G0.4.
+- E6 integrada permanece **NOT_VALIDATED** hasta G0.5.
+
+### Dictamen
+
+**GO local de B5 y cierre de la lógica competitiva G0.3.** No se detectaron
+defectos de aplicación. La única brecha verificable era la composición
+retirada de Liga → Liga v2 → Copa v2 con renuncia y retirada. Queda cubierta
+por una prueba integrada.
+
+### Inventario exacto
+
+- `backend/tests/Feature/CompetitiveWithdrawalJourneyTest.php` (nuevo)
+- `docs/05-testing.md`
+- `docs/06-roadmap.md`
 - `docs/CURRENT_STATE.md`
