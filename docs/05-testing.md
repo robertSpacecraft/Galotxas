@@ -9628,3 +9628,170 @@ conservan el contenido y los archivos de control versionados de
 
 **GO local para la corrección frontend.** B4.3b y B4.3c siguen pendientes.
 E6 integrada permanece **NOT_VALIDATED**.
+
+## G0.3 B4.3c — Activación operacional de Copa v2
+
+Base `feature/withdrawals@af0ed3a`, árbol limpio y rama remota coincidente al
+inicio. La implementación conserva B4.1, B4.2, B4.3a y B4.3b como fuentes
+de la generación, la resolución y la evidencia acreditada.
+[Contrato activo](41-cup-withdrawals.md#79-activación-operacional-b43c).
+
+### Recorridos
+
+- HTTP Blade de Liga oficial, renuncia previa y sustitución, generación de
+  semifinales, retirada, cierre de fases, emisión y reapertura. El detalle
+  reconstruye las cuatro posiciones y la versión reabierta.
+- HTTP público y de participante de resultados, cuadro, partido, calendario,
+  workflows y acciones pendientes. La exportación distingue tanteos y
+  resoluciones. Las pruebas comprueban identidad pública en la emisión y
+  revocación posterior, reservas previas y exclusión de motivos privados.
+- La regresión histórica comprueba la generación de fases posteriores, la
+  consulta de campeón, la emisión y reapertura de v1, y mantiene su contrato
+  de resultado histórico. Los rankings siguen consumiendo marcadores
+  genuinamente validados.
+- Playwright usa perfiles sintéticos en el runner E2E ordinario. La Copa v1
+  empieza con un cuadro histórico. Las dos Copas v2 completan Liga oficial y
+  generación desde Blade, una con partidos disputados y la otra con retirada.
+
+### W2/P-2
+
+Se observaron seis esperas físicas en la fila PRIMARY de la categoría, con
+dos conexiones de aplicación y un observador MariaDB independientes en
+cada cruce.
+
+| Cruce HTTP, ambos órdenes | Bloqueos | Resultado observado |
+| --- | --- | --- |
+| D08 frente a renuncia | X/X, READ COMMITTED | El sorteo consume la renuncia si esta confirma primero. En el otro orden, la renuncia revierte y se conservan las primeras cuatro plazas. |
+| Emisión frente a retirada en tercer puesto | X/X, READ COMMITTED | Si la retirada confirma primero, la emisión acredita dos posiciones por retirada y tres resultados genuinos. Si emite primero, revierte por clasificación incompleta y luego confirma la retirada. |
+| Consulta pública frente a reapertura Blade | X/S y S/X, READ COMMITTED en el writer y REPEATABLE READ en el lector | La respuesta contiene las cuatro posiciones vigentes o una Copa nula tras la reapertura, con la Liga intacta. |
+
+Cada petición efectúa una sola transacción física. Se comprobaron diez
+COMMIT y dos ROLLBACK, la salida de los doce workers sin transacción abierta,
+el estado anterior a liberar la espera y el resultado final. Las barreras PDO
+y los ACK se correlacionaron con la espera de InnoDB. El resumen local vive
+en `tmp/b43c/w2-p2-http.json` y la evidencia completa en el log del runner.
+La regresión vuelve a ejecutar los cruces internos de B4.1 a B4.3b.
+
+### Resultados locales
+
+| Ejecución | Resultado |
+| --- | --- |
+| Backend focal estricto sobre código corregido | 41 pruebas y 2.374 aserciones. PHPUnit, limpieza y gate con salida 0. |
+| Frontend completo final | 99 archivos y 830 pruebas correctas. |
+| Frontend dirigido a los consumidores de Copa | 9 archivos y 73 pruebas correctas. |
+| Calidad frontend | ESLint y compilación Vite de producción correctos. |
+| Playwright ordinario `bash frontend/scripts/run-e2e.sh cup.spec.js` | 3 recorridos Chromium correctos en 32,7 s. |
+| Backend completo estricto | 5.393 pruebas y 107.553 aserciones en 1.102,69 s. PHPUnit, limpieza y gate con salida 0. |
+
+El paso E2E de retirada descubrió que el normalizador React descartaba
+`cup_sporting_state` aunque el calendario lo devolviera. Se conserva ahora
+su forma pública tipada y hay una prueba del normalizador. La ejecución
+también comprobó CSRF, la ausencia de tanteos y reportes en la Copa
+resuelta por retirada y la conservación del campeón de v1.
+
+La lista de mensajes seguros de calendario incorpora los rechazos
+controlados de B4.1 y B4.2. La proyección de lectura se integró sin cambiar
+el modelo de partido cubierto por la huella de D07–D10. Se corrigieron
+fixtures sintéticos con empate de Liga o colisión de pista y la barrera
+del lector que observaba la reapertura.
+
+### HIGH-1
+
+Los inventarios `before.*` y `after.*` de `tmp/b43c/` conservan la evidencia
+anterior y posterior. Coinciden la identidad, el arranque y los montajes de
+`galotxas-app-1`, `galotxas-db-1` y `galotxas-web-1`. Los tres registran
+cero reinicios y MariaDB registra cero transacciones físicas abiertas en
+ambos inventarios. Los runners retiraron sus contenedores, redes y volúmenes.
+Playwright también limpió sus directorios de resultados.
+
+En el inventario final figuran cuatro contenedores, un volumen y una red del
+proyecto ajeno `galis`, identificados mediante sus etiquetas Compose. El
+inventario inicial incluía además el contenedor Node `peaceful_burnell`,
+ausente al final. Los recursos de otros proyectos quedaron fuera de las
+operaciones del bloque. Se conservaron los cinco contenedores detenidos
+que ya figuraban en el inventario inicial.
+
+### Dictamen
+
+**GO local para B4.3c y para el cierre funcional de B4.** Los logs completos
+se conservan en `tmp/b43c/`. Los nueve vectores canónicos coinciden byte a
+byte con `af0ed3a`. El contrato histórico de Copa v1 pasa sus pruebas de
+regresión y Playwright. E6 integrada permanece **NOT_VALIDATED**.
+
+### Inventario exacto
+
+El bloque afecta a 62 archivos. Los tres archivos nuevos aparecen con el estado «nuevo».
+
+#### Backend de aplicación y fixtures E2E
+
+- `backend/app/Http/Controllers/Admin/CategoryController.php`
+- `backend/app/Http/Controllers/Admin/CategoryCupParticipationController.php`
+- `backend/app/Http/Controllers/Admin/CategoryOfficialResultController.php`
+- `backend/app/Http/Controllers/Api/V1/CategoryController.php`
+- `backend/app/Http/Controllers/Api/V1/MatchController.php`
+- `backend/app/Http/Controllers/Api/V1/MyDashboardController.php`
+- `backend/app/Http/Resources/CategoryScheduleRoundResource.php`
+- `backend/app/Http/Resources/ParticipantMatchResource.php`
+- `backend/app/Http/Resources/PublicMatchResource.php`
+- `backend/app/Http/Resources/PublicOfficialCupResultResource.php`
+- `backend/app/Http/Responses/ScheduleMutationResponse.php`
+- `backend/app/Services/Admin/CategoryOfficialResultsPresentationService.php`
+- `backend/app/Services/Admin/OfficialResultReadinessIssueFormatter.php`
+- `backend/app/Services/CompetitionExport/BuildCategoryCompetitionExportDocumentService.php`
+- `backend/app/Services/CompetitionExport/CompetitionExportResultProjector.php`
+- `backend/app/Services/CupCompetition/CupOfficialSchemaResolver.php`
+- `backend/app/Services/EvaluateCupOfficializationReadinessService.php`
+- `backend/app/Services/GenerateCupService.php`
+- `backend/app/Services/MatchWritePrecondition.php`
+- `backend/app/Services/PublicCategoryOfficialResultsService.php`
+- `backend/database/seeders/E2ESmokeSeeder.php`
+- `backend/resources/views/admin/categories/_archived-match-row.blade.php`
+- `backend/resources/views/admin/categories/cup-participation.blade.php`
+- `backend/resources/views/admin/categories/official-results/show.blade.php`
+- `backend/resources/views/admin/categories/show.blade.php`
+- `backend/routes/web.php`
+- `backend/app/Services/CupCompetition/CupMatchSportingState.php` (nuevo)
+- `backend/app/Services/CupCompetition/CupOfficialResultWorkflow.php` (nuevo)
+
+#### Pruebas backend
+
+- `backend/tests/Feature/AdminCategoryOfficialResultTest.php`
+- `backend/tests/Feature/CupDrawConcurrencyTest.php`
+- `backend/tests/Feature/CupOfficialResultV2ConcurrencyTest.php`
+- `backend/tests/Feature/CupProtectedMutationHttpTest.php`
+- `backend/tests/Feature/CupWithdrawalAdminTest.php`
+- `backend/tests/Feature/GenerateCupServiceTest.php`
+- `backend/tests/Feature/ResultRevisionRegenerationFailureTest.php`
+- `backend/tests/Support/AncestorRaceWorker.php`
+- `backend/tests/Feature/CupOperationalHttpTest.php` (nuevo)
+
+#### Frontend y Playwright
+
+- `frontend/e2e/cup.spec.js`
+- `frontend/src/components/Competition/CupBracket.jsx`
+- `frontend/src/components/Competition/CupBracket.test.jsx`
+- `frontend/src/components/MatchCard.jsx`
+- `frontend/src/components/MatchWorkflow/MatchWorkflow.jsx`
+- `frontend/src/features/competition/categoryScheduleContract.js`
+- `frontend/src/features/competition/categoryScheduleContract.test.js`
+- `frontend/src/pages/Competition/competitionPresentation.js`
+- `frontend/src/pages/Cup/CupPage.jsx`
+- `frontend/src/pages/Cup/CupPage.test.jsx`
+- `frontend/src/pages/MatchDetails.jsx`
+- `frontend/src/pages/Schedule.module.css`
+
+#### Documentación
+
+- `docs/01-domain.md`
+- `docs/02-architecture.md`
+- `docs/03-api-contract.md`
+- `docs/04-admin-panel.md`
+- `docs/05-testing.md`
+- `docs/06-roadmap.md`
+- `docs/21-privacy-hardening-and-public-identity.md`
+- `docs/36-league-provenance-and-official-evidence.md`
+- `docs/38-result-revision-writers.md`
+- `docs/39-competitive-history-deletion-guards.md`
+- `docs/40-category-administrative-archive.md`
+- `docs/41-cup-withdrawals.md`
+- `docs/CURRENT_STATE.md`

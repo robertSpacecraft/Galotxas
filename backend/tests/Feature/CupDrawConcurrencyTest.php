@@ -23,6 +23,39 @@ use Tests\Support\AncestorRaceTestCase;
 class CupDrawConcurrencyTest extends AncestorRaceTestCase
 {
     #[DataProvider('orders')]
+    public function test_blade_draw_and_renunciation_share_the_category_mutex(bool $drawFirst): void
+    {
+        [$category, $entries, $admin] = $this->officialLeague(5);
+        $renounce = $this->renounce($category, $entries[1], $admin);
+        $http = ['operation' => 'writer-http', 'admin' => $admin->id, 'follow_error' => false];
+        $draw = $http + ['route' => route('admin.categories.generate-cup', $category, false)];
+        $confirm = $http + ['route' => route('admin.categories.cup-participation.confirm', $category, false),
+            'data' => ['operation' => 'renunciation', 'entry_id' => $entries[1]->id,
+                'reason' => 'Renuncia concurrente', 'digest' => $renounce['digest']]];
+        [$first, $second, $before, $after, $wait] = $this->race(
+            $drawFirst ? $draw : $confirm, $drawFirst ? $confirm : $draw, 'categories', 'categories', $category->id,
+        );
+        [$generated, $renounced] = $drawFirst ? [$first, $second] : [$second, $first];
+        foreach ([$generated, $renounced] as $worker) {
+            $this->assertSame(302, $worker['http']);
+            $this->assertSame(1, $worker['begins']);
+            $this->assertFalse($worker['physical_active_on_exit']);
+            $this->assertSame(0, $worker['level_on_exit']);
+        }
+        $this->assertSame('READ COMMITTED', $wait[0]['requester_isolation']);
+        $this->assertSame('READ COMMITTED', $wait[0]['blocker_isolation']);
+        $this->assertArrayHasKey('success', $generated['flash']);
+        $this->assertSame(1, $generated['commits']);
+        $this->assertArrayHasKey($drawFirst ? 'error' : 'success', $renounced['flash']);
+        $this->assertSame($drawFirst ? 1 : 0, $renounced['rollbacks']);
+        $this->assertCount($drawFirst ? 0 : 1, $after['cup_renunciations']);
+        $this->assertSame($before['category_official_results'], $after['category_official_results']);
+        $this->assertCount(1, $after['cup_draw_sources']);
+        $payload = CupDrawSourceV1::decode($after['cup_draw_sources'][0]['canonical_payload']);
+        $this->assertSame($drawFirst ? [1, 2, 3, 4] : [1, 3, 4, 5], array_column($payload['selection'], 'league_position'));
+    }
+
+    #[DataProvider('orders')]
     public function test_draw_and_renunciation_serialize_on_the_category(bool $drawFirst): void
     {
         [$category, $entries, $admin] = $this->officialLeague(5);

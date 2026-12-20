@@ -15,7 +15,6 @@ use App\Services\CupCompetition\CupWithdrawalService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
-/** B4.3 registers these actions inside the existing authenticated admin group. */
 final class CategoryCupParticipationController extends Controller
 {
     private const PAGE = 'admin.categories.cup-participation.index';

@@ -2,6 +2,7 @@
 
 namespace App\Services\CupCompetition;
 
+use App\Models\Category;
 use App\Services\CupCompetition\CupOfficialSourceV2 as Source;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,55 @@ final class CupOfficialSchemaResolver
     public const V1 = 'cup-source-v1';
 
     public const V2 = Source::SCHEMA;
+
+    public function __construct(private readonly CupDrawReader $draws) {}
+
+    public function forCategory(int $categoryId): ?string
+    {
+        return DB::transaction(function () use ($categoryId): ?string {
+            Category::query()->whereKey($categoryId)->lockForUpdate()->firstOrFail();
+
+            return $this->forLockedCategory($categoryId);
+        });
+    }
+
+    /**
+     * Choose the writer without opening a transaction before it. This is a
+     * routing hint: both writers check the bracket again under their mutex.
+     */
+    public function issuanceCandidate(int $categoryId): string
+    {
+        $round = DB::table('rounds')->where('rounds.category_id', $categoryId)
+            ->where(fn ($query) => $query->where('type', 'cup')->orWhere('phase', 'cup'))
+            ->leftJoin('cup_draw_sources as draw', 'draw.semifinal_round_id', '=', 'rounds.id')
+            ->orderByRaw('draw.id IS NULL')->first(['draw.id as draw_id']);
+
+        return $round !== null && $round->draw_id === null ? self::V1 : self::V2;
+    }
+
+    /** The caller holds the category mutex. A null result means no current bracket. */
+    public function forLockedCategory(int $categoryId): ?string
+    {
+        $draws = $this->draws->read($categoryId);
+        if ($draws['current'] !== null) {
+            return self::V2;
+        }
+
+        $db = DB::connection();
+        $hasBracket = $db->table('rounds')->where('category_id', $categoryId)
+            ->where(fn ($query) => $query->where('type', 'cup')->orWhere('phase', 'cup'))->exists();
+        Source::assert(! $db->table('cup_official_sources')->where('category_id', $categoryId)->exists(),
+            'fuente oficial v2 sin cuadro vigente');
+        if (! $hasBracket) {
+            return null;
+        }
+
+        Source::assert($draws['historical'] === []
+            && ! $db->table('cup_renunciations')->where('category_id', $categoryId)->exists(),
+            'rondas de Copa sin su procedencia acreditada');
+
+        return self::V1;
+    }
 
     public function resolve(int $resultId, ?Connection $connection = null): string
     {

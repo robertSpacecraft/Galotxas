@@ -302,3 +302,12 @@ estatutos, Knowledge y `frontend/dist` permanecen intactos. Tras 7D.2C1,
 Tras 7D.2C2B, la capacidad técnica de Contacto y 7D.2 quedan cerradas. 7D.3 se
 implementa después y sus 61 escenarios E2E cierran 7D. Fase 7, despliegue y MVP
 continúan pendientes.
+
+## Publicación de posiciones oficiales de Copa v2
+
+La API verifica el agregado histórico y prepara una proyección independiente.
+La identidad congelada de un menor se publica cuando coincide con la que
+permite su autorización efectiva actual. Ante una identidad no publicable,
+el resultado usa la etiqueta neutra `Participante`. La versión oficial
+histórica conserva sus datos acreditados. El contrato minimizado publica
+posición, tipo, nombre público y origen deportivo.

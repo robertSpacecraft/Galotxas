@@ -2,7 +2,7 @@ import { formatCompetitionDateTime } from '../../utils/competitionDate';
 import { Link } from 'react-router-dom';
 import { getMatchDetailPath } from '../../navigation/competitionRoutes';
 import { getPublicCompetitionDisplayName } from '../../utils/publicCompetitionIdentity';
-import { getMatchStatusLabel } from '../../pages/Competition/competitionPresentation';
+import { getCupResolutionLabel, getMatchStatusLabel } from '../../pages/Competition/competitionPresentation';
 import styles from './CupBracket.module.css';
 
 const STAGES = [
@@ -13,47 +13,57 @@ const STAGES = [
 
 const formatScheduledDate = (value) => formatCompetitionDateTime(value, null);
 
-function CupMatch({ match, label }) {
+function CupMatch({ match, label, stage }) {
   const homeName = getPublicCompetitionDisplayName(match?.home_entry);
   const awayName = getPublicCompetitionDisplayName(match?.away_entry);
+  const resolution = getCupResolutionLabel(match);
+  const winningSide = match?.cup_sporting_state?.winning_side;
+  const resolvedWinner = winningSide === 'home' ? homeName : winningSide === 'away' ? awayName : null;
   const winnerName = match?.status === 'validated' && match?.winner_entry
     ? getPublicCompetitionDisplayName(match.winner_entry)
     : null;
   const scheduledLabel = formatScheduledDate(match?.scheduled_date);
   const detailPath = getMatchDetailPath(match?.id);
   const headingId = `cup-match-${match?.id || label.replaceAll(' ', '-').toLowerCase()}`;
-  const showScores = match?.status === 'validated';
+  const showScores = !resolution && match?.status === 'validated';
 
   return (
     <article className={styles.matchCard} aria-labelledby={headingId}>
       <div className={styles.matchHeader}>
         <h4 id={headingId}>{label}</h4>
-        <span className={styles.status}>{getMatchStatusLabel(match?.status)}</span>
+        <span className={styles.status}>{resolution ?? getMatchStatusLabel(match?.status)}</span>
       </div>
 
       {scheduledLabel ? (
-        <time className={styles.schedule} dateTime={match.scheduled_date}>{scheduledLabel}</time>
-      ) : (
+        <time className={styles.schedule} dateTime={match.scheduled_date}>
+          {resolution ? `Reserva anterior · ${scheduledLabel}` : scheduledLabel}
+        </time>
+      ) : !resolution && (
         <span className={styles.schedule}>Fecha y hora por definir</span>
       )}
 
       <div className={styles.participants}>
         <p>
           <span>{homeName}</span>
-          <strong aria-label={`Tanteo de ${homeName}`}>
+          {!resolution && <strong aria-label={`Tanteo de ${homeName}`}>
             {showScores && Number.isInteger(match?.home_score) ? match.home_score : '—'}
-          </strong>
+          </strong>}
         </p>
         <p>
           <span>{awayName}</span>
-          <strong aria-label={`Tanteo de ${awayName}`}>
+          {!resolution && <strong aria-label={`Tanteo de ${awayName}`}>
             {showScores && Number.isInteger(match?.away_score) ? match.away_score : '—'}
-          </strong>
+          </strong>}
         </p>
       </div>
 
-      <p className={styles.venue}>Pista: {match?.venue?.name || 'Por definir'}</p>
-      {winnerName ? <p className={styles.winner}>Ganador: <strong>{winnerName}</strong></p> : null}
+      {(!resolution || match?.venue?.name) && <p className={styles.venue}>Pista: {match?.venue?.name || 'Por definir'}</p>}
+      {resolvedWinner ? (
+        <p className={styles.winner}>
+          {stage === 'semifinal' ? 'Avanza por retirada' : 'Ganador por retirada'} <strong>{resolvedWinner}</strong>
+        </p>
+      ) : null}
+      {!resolution && winnerName ? <p className={styles.winner}>Ganador: <strong>{winnerName}</strong></p> : null}
       {detailPath ? (
         <Link className={styles.detailLink} to={detailPath} aria-label={`Ver detalle de ${label}`}>
           Ver partido
@@ -106,6 +116,7 @@ export function CupBracket({ rounds = [] }) {
                     <CupMatch
                       key={match.id || `${stage.id}-${index}`}
                       match={match}
+                      stage={stage.id}
                       label={round.matches.length > 1 ? `${stage.matchLabel} ${index + 1}` : stage.matchLabel}
                     />
                   ))}

@@ -1395,3 +1395,8 @@ también alrededor de una reapertura concurrente de Copa v2.
 `VerifyLeagueOfficialResult::assertRoot` admite ahora la parte de competición
 como parámetro y conserva `league` por defecto.
 [Contrato B4.3b](41-cup-withdrawals.md#7-b43b--agregado-oficial-de-copa-v2).
+
+B4.3c activa la dependencia desde Blade. La generación ordinaria consulta
+Liga v2 vigente y verificable. Una renuncia vigente cambia la selección de
+Copa. La emisión y reapertura de Copa conservan la evidencia de Liga y
+mantienen la protección de su reapertura mientras exista el cuadro vinculado.

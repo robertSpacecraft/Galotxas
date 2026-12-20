@@ -25,7 +25,7 @@ B2.c3+c4, B2.c5+c6 y B2.c6-FIX aceptados localmente.
   `cup-source-v2`, reconstrucción de cuatro posiciones y cuatro vectores.
   [Contrato](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2)
   y [pruebas](05-testing.md#g03-b43--preparación-y-reconstrucción-de-copa-v2).
-- **B4.3b implementado localmente:** agregado oficial inmutable de Copa v2,
+- **B4.3b consolidado en `af0ed3a`:** agregado oficial inmutable de Copa v2,
   discriminación v1/v2, coordenadas acreditadas, emisión, verificador
   histórico, reapertura y protección del tercer puesto como servicios
   internos sin activación. [Contrato](41-cup-withdrawals.md#7-b43b--agregado-oficial-de-copa-v2)
@@ -34,8 +34,11 @@ B2.c3+c4, B2.c5+c6 y B2.c6-FIX aceptados localmente.
   excluye por ruta exacta el alias de instrucciones `CLAUDE.md`. La suite
   frontend pasa completa y los artefactos editoriales conservan sus bytes.
   [Validación](05-testing.md#frontend-regression-fix--compilación-de-knowledge).
-- **Pendiente:** B4.3c, B5 y G0.4. G0.5 conserva la validación
-  integrada y la puesta en funcionamiento.
+- **B4.3c y cierre funcional de B4:** GO local. Blade, API y React completan
+  el recorrido de Liga oficial a Copa v2 oficial, con compatibilidad v1.
+  [Validación e inventario](05-testing.md#g03-b43c--activación-operacional-de-copa-v2).
+- **Pendiente:** B5 y G0.4. G0.5 conserva la validación integrada y la puesta
+  en funcionamiento.
 
 **Decisiones de producto del 2026-12-14:** relevo DP-1 hacia la generación
 instrumentada, dirección DM-2 de archivo preservador, E1–E5, mínimo de dos
@@ -52,13 +55,9 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-Continuar con **B4.3c**: conectar juntos Blade, API y React a la Copa v2
-persistida, la generación ordinaria del cuadro acreditado y las rutas de
-renuncia y retirada. La lista exacta está en el
-[contrato B4.3b](41-cup-withdrawals.md#79-conexiones-pendientes-de-b43c).
-El flujo ordinario sigue en Copa v1 y B4 no está cerrado. E6 integrada
-permanece **NOT_VALIDATED**. La auditoría global y el despliegue quedan
-pendientes.
+Revisar y consolidar el checkpoint B4.3c en `feature/withdrawals` antes de
+continuar con B5. E6 integrada permanece **NOT_VALIDATED**. La auditoría global
+y el despliegue quedan pendientes.
 
 ## Otros bloques
 

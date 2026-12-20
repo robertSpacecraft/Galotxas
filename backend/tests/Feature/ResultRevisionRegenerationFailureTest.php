@@ -14,6 +14,7 @@ use App\Services\CupSchedulePolicy;
 use App\Services\GenerateCupService;
 use App\Services\LeagueWeekendAllocator;
 use App\Services\MatchResultService;
+use App\Services\OfficializeLeagueResultService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\CleansTruncatedDatabase;
+use Tests\Concerns\CreatesOfficialLeagueFixture;
 use Tests\Concerns\CreatesWithdrawalWriterFixtures;
 use Tests\Support\AdministrativeMatchPrecondition;
 use Tests\Support\ScheduleMutationFaultPdo;
@@ -29,19 +31,20 @@ use Tests\TestCase;
 class ResultRevisionRegenerationFailureTest extends TestCase
 {
     use CleansTruncatedDatabase;
+    use CreatesOfficialLeagueFixture;
     use CreatesWithdrawalWriterFixtures;
     use DatabaseTruncation;
 
     #[DataProvider('operations')]
     public function test_fk_rejection_is_not_disclosed_and_rolls_back_regeneration_or_deletion(string $operation): void
     {
-        $f = $this->writerFixture(withMatch: false);
+        $f = $operation === 'cup' ? $this->officialCupInput() : $this->writerFixture(withMatch: false);
         foreach (range(1, 6) as $court) {
             if (! Venue::where('court_number', $court)->exists()) {
                 Venue::factory()->create(['court_number' => $court]);
             }
         }
-        if ($operation !== 'league') {
+        if (in_array($operation, ['finals', 'delete-cup'], true)) {
             // Genuine legacy league fixtures provide the four actual Cup seeds.
             $round = $this->round($f, 'league', 'matchday');
             for ($home = 0; $home < 4; $home++) {
@@ -63,12 +66,13 @@ class ResultRevisionRegenerationFailureTest extends TestCase
         $spare = $this->match($f, $this->round($f, $type, $stage), 2, 3);
         $f['match'] = $this->match($f, $this->round($f, $type, $stage), 0, 1);
         $service = app(MatchResultService::class);
+        $revisionDate = CarbonImmutable::parse($operation === 'cup' ? '2027-09-09 17:00:00' : '2027-07-02 17:00:00');
         foreach (['validated', 'scheduled'] as $status) {
-            $service->updateFromAdmin($f['match'], $f['category']->id, CarbonImmutable::parse('2027-07-02 17:00:00'),
+            $service->updateFromAdmin($f['match'], $f['category']->id, $revisionDate,
                 $f['venue']->id, $status, $status === 'validated' ? 10 : null, $status === 'validated' ? 0 : null,
                 $f['admin'], AdministrativeMatchPrecondition::for($f['match']));
         }
-        $this->assertDatabaseCount('game_match_result_revisions', 2);
+        $this->assertDatabaseCount('game_match_result_revisions', $operation === 'cup' ? 8 : 2);
         $before = $this->snapshot();
         // PDO capture without application listeners: DB::listen is not admitted by the E6 preflight.
         $pdo = new ScheduleMutationFaultPdo;
@@ -106,7 +110,7 @@ class ResultRevisionRegenerationFailureTest extends TestCase
     #[DataProvider('calendarValidationFailures')]
     public function test_calendar_validation_messages_are_visible_without_partial_generation(string $operation, array $championshipChanges, array $categoryChanges, string $message): void
     {
-        $f = $this->writerFixture();
+        $f = $operation === 'cup' ? $this->officialCupInput() : $this->writerFixture();
         $f['category']->championship->update($championshipChanges);
         if (array_key_exists('gender', $categoryChanges) && $categoryChanges['gender'] === null) {
             // The persisted column is NOT NULL. Exercise the policy's missing
@@ -121,12 +125,6 @@ class ResultRevisionRegenerationFailureTest extends TestCase
         }
         $f['category']->update($categoryChanges);
         if ($operation === 'cup') {
-            $round = $this->round($f, 'league', 'matchday');
-            for ($home = 0; $home < 4; $home++) {
-                for ($away = $home + 1; $away < 4; $away++) {
-                    $this->match($f, $round, $home, $away, true);
-                }
-            }
             $this->match($f, $this->round($f, 'cup', 'semifinal'), 0, 1);
         }
         $message = sprintf($message, $f['category']->id);
@@ -230,6 +228,16 @@ class ResultRevisionRegenerationFailureTest extends TestCase
     private function round(array $f, string $type, string $stage): Round
     {
         return Round::factory()->create(['category_id' => $f['category']->id, 'type' => $type, 'phase' => $type, 'stage' => $stage]);
+    }
+
+    private function officialCupInput(): array
+    {
+        $fixture = $this->createReadySinglesLeague(4, instrumented: true);
+        $fixture['admin'] = $this->createActiveAdmin();
+        $fixture['venue'] = Venue::query()->where('court_number', 2)->firstOrFail();
+        app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $fixture['admin']);
+
+        return $fixture;
     }
 
     private function match(array $f, Round $round, int $home, int $away, bool $validated = false): GameMatch

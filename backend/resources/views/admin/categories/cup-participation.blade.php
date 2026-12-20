@@ -8,6 +8,8 @@
             <h1 class="h3">Participación en Copa · {{ $category->name }}</h1>
             @if ($renunciation)
                 <p>* Las renuncias anteriores a generar Copa son irrevocables. Su plaza será ocupada por el siguiente participante disponible según la clasificación oficial de Liga.</p>
+            @else
+                <p>La retirada es irrevocable.</p>
             @endif
             <p>* Las retiradas de Copa no afectan a la clasificación oficial de Liga. Los partidos pendientes se resolverán conforme a las reglas de retirada de Copa, sin asignar marcadores ficticios.</p>
             @foreach (['error' => 'danger', 'success' => 'success'] as $key => $style)

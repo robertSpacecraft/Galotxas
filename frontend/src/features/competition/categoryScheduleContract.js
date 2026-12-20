@@ -6,6 +6,7 @@ export class InvalidCategoryScheduleResponseError extends Error {
 }
 
 const CUP_STAGES = new Set(['semifinal', 'final', 'third_place']);
+const CUP_OUTCOMES = new Set(['pending', 'pending_report', 'played', 'walkover', 'double_withdrawal']);
 
 const normalizeEntry = (entry) => {
   if (
@@ -29,8 +30,18 @@ const normalizeMatch = (match) => {
     return null;
   }
 
+  const sporting = match.cup_sporting_state;
+  const cupSportingState = CUP_OUTCOMES.has(sporting?.outcome) && typeof sporting.playable === 'boolean'
+    ? {
+      outcome: sporting.outcome,
+      playable: sporting.playable,
+      winning_side: ['home', 'away'].includes(sporting.winning_side) ? sporting.winning_side : null,
+    }
+    : null;
+
   return {
     id: match.id,
+    ...(cupSportingState ? { cup_sporting_state: cupSportingState } : {}),
     scheduled_date: typeof match.scheduled_date === 'string' ? match.scheduled_date : null,
     status: typeof match.status === 'string' ? match.status : null,
     home_score: Number.isInteger(match.home_score) ? match.home_score : null,

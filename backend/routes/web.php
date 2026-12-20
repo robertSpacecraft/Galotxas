@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\CategoryArchiveController;
+use App\Http\Controllers\Admin\CategoryCupParticipationController;
 use App\Http\Controllers\Admin\CategoryCompetitionExportController;
 use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Http\Controllers\Admin\CategoryOfficialResultController;
@@ -304,6 +305,14 @@ Route::prefix('admin')->group(function () {
             ->whereIn('action', ['archived', 'reactivated'])->name('admin.categories.archive.confirm');
         Route::get('/categories/{category}', [AdminCategoryController::class, 'show'])
             ->name('admin.categories.show');
+        Route::controller(CategoryCupParticipationController::class)
+            ->prefix('/categories/{category}/cup-participation')
+            ->name('admin.categories.cup-participation.')
+            ->group(function (): void {
+                Route::get('/', 'index')->name('index');
+                Route::post('/preview', 'preview')->name('preview');
+                Route::post('/confirm', 'confirm')->name('confirm');
+            });
         Route::post(
             '/categories/{category}/official-results/league/officialize',
             [CategoryOfficialResultController::class, 'officializeLeague']

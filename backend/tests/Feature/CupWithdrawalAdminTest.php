@@ -2,12 +2,9 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Admin\CategoryCupParticipationController;
-use App\Http\Middleware\IsAdmin;
+use App\Models\CategoryEntry;
 use App\Models\User;
-use App\Services\GenerateCupService;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
-use Illuminate\Support\Facades\Route;
 use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesAccreditedCupFixture;
 use Tests\Concerns\CreatesOfficialLeagueFixture;
@@ -20,13 +17,9 @@ class CupWithdrawalAdminTest extends TestCase
     use CreatesOfficialLeagueFixture;
     use DatabaseTruncation;
 
-    public function test_b42_has_no_operational_routes_and_legacy_generator_cannot_ignore_a_renunciation(): void
+    public function test_operational_draw_uses_the_next_eligible_entry_after_renunciation(): void
     {
         [$category, $admin, $entries] = $this->accreditedCup(count: 5, draw: false);
-        foreach (['index', 'preview', 'confirm'] as $action) {
-            $this->assertFalse(Route::has('admin.categories.cup-participation.'.$action));
-        }
-        $this->registerAdminActions();
         $url = route('admin.categories.cup-participation.index', $category);
         $this->get($url)->assertRedirect();
         $this->actingAs(User::factory()->create(['active' => true]))->get($url)->assertForbidden();
@@ -42,16 +35,18 @@ class CupWithdrawalAdminTest extends TestCase
         $this->assertDatabaseHas('cup_renunciations', ['category_entry_id' => $entries[0]->id]);
         $this->post(route('admin.categories.cup-participation.preview', $category), [...$form, 'entry_id' => $entries[1]->id])
             ->assertOk()->assertSee('Con menos de cuatro participantes disponibles no se podrá generar la Copa.');
-        $this->post(route('admin.categories.generate-cup', $category))->assertSessionHas('error');
-        $this->assertDatabaseMissing('rounds', ['category_id' => $category->id, 'type' => 'cup']);
-        app(GenerateCupService::class)->generateSemifinalsFromOfficialLeague($category, $admin);
+        $this->post(route('admin.categories.generate-cup', $category))->assertSessionHas('success');
+        $semifinals = $this->cupFixtures($category, 'semifinal');
+        $selected = collect($semifinals)->flatMap(fn ($match) => [$match->home_entry_id, $match->away_entry_id]);
+        $this->assertCount(4, $selected);
+        $this->assertNotContains($entries[0]->id, $selected);
+        $this->assertDatabaseCount('cup_draw_sources', 1);
         $this->get($url)->assertOk()->assertSee('Las retiradas de Copa no afectan a la clasificación oficial de Liga.');
     }
 
     public function test_pending_report_preview_and_confirmation_of_cup_withdrawal_use_existing_admin_auth(): void
     {
         [$category, $admin, $first, $second] = $this->accreditedCup();
-        $this->registerAdminActions();
         $this->actingAs($admin);
         $previewUrl = route('admin.categories.cup-participation.preview', $category);
         $confirmUrl = route('admin.categories.cup-participation.confirm', $category);
@@ -70,15 +65,21 @@ class CupWithdrawalAdminTest extends TestCase
         $this->get($index)->assertOk()->assertSee('Resolución por retirada')->assertSee('Resultado de partido disputado');
     }
 
-    private function registerAdminActions(): void
+    public function test_foreign_participant_and_stale_preview_cannot_confirm_a_withdrawal(): void
     {
-        Route::middleware(['web', 'auth', IsAdmin::class])
-            ->prefix('admin/categories/{category}/cup-participation')->name('admin.categories.cup-participation.')
-            ->group(function (): void {
-                Route::get('/', [CategoryCupParticipationController::class, 'index'])->name('index');
-                Route::post('/preview', [CategoryCupParticipationController::class, 'preview'])->name('preview');
-                Route::post('/confirm', [CategoryCupParticipationController::class, 'confirm'])->name('confirm');
-            });
-        Route::getRoutes()->refreshNameLookups();
+        [$category, $admin, $first] = $this->accreditedCup();
+        $this->actingAs($admin);
+        $preview = route('admin.categories.cup-participation.preview', $category);
+        $confirm = route('admin.categories.cup-participation.confirm', $category);
+        $foreign = CategoryEntry::factory()->create();
+        $form = ['operation' => 'withdrawal', 'entry_id' => $first->home_entry_id, 'reason' => 'Lesión'];
+        $initial = $this->post($preview, $form)->assertOk()->assertSee('Confirmar retirada');
+        $digest = $initial->viewData('preview')['digest'];
+        $this->post($preview, [...$form, 'entry_id' => $foreign->id])->assertOk()->assertDontSee('Confirmar retirada');
+        $this->post($confirm, [...$form, 'entry_id' => $foreign->id, 'digest' => $digest])->assertSessionHas('error');
+        $this->cupResult($category, $first, $admin, 'submitted');
+        $this->post($confirm, [...$form, 'digest' => $digest])
+            ->assertSessionHas('error', 'La previsualización ha caducado; vuelve a previsualizar.');
+        $this->assertDatabaseCount('cup_withdrawals', 0);
     }
 }

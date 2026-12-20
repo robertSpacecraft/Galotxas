@@ -47,6 +47,99 @@ class CupOfficialResultV2ConcurrencyTest extends AncestorRaceTestCase
         $this->assertVerified($first['official_result']);
     }
 
+    #[DataProvider('orders')]
+    public function test_blade_officialization_and_withdrawal_serialize_on_the_writer_root(bool $emitFirst): void
+    {
+        [$category, $admin, , $third] = $this->pendingFixture('third');
+        $entryId = $third->home_entry_id;
+        $withdraw = $this->withdraw($category, $admin, $entryId);
+        $http = ['operation' => 'writer-http', 'admin' => $admin->id, 'follow_error' => false];
+        $issuance = $http + ['route' => route('admin.categories.official-results.cup.officialize', $category, false)];
+        $withdrawal = $http + ['route' => route('admin.categories.cup-participation.confirm', $category, false),
+            'data' => ['operation' => 'withdrawal', 'entry_id' => $entryId, 'reason' => 'Retirada concurrente', 'digest' => $withdraw['digest']]];
+        [$first, $second, , $after, $wait] = $this->race(
+            $emitFirst ? $issuance : $withdrawal, $emitFirst ? $withdrawal : $issuance,
+            'categories', 'categories', $category->id,
+        );
+
+        [$issued, $withdrawn] = $emitFirst ? [$first, $second] : [$second, $first];
+        foreach ([$issued, $withdrawn] as $worker) {
+            $this->assertSame(302, $worker['http']);
+            $this->assertSame(1, $worker['begins']);
+            $this->assertFalse($worker['physical_active_on_exit']);
+            $this->assertSame(0, $worker['level_on_exit']);
+        }
+        $this->assertSame('READ COMMITTED', $wait[0]['requester_isolation']);
+        $this->assertSame('READ COMMITTED', $wait[0]['blocker_isolation']);
+        $this->assertSame('Retirada registrada.', $withdrawn['flash']['success']);
+        $this->assertSame(1, $withdrawn['commits']);
+        $this->assertArrayHasKey($emitFirst ? 'error' : 'success', $issued['flash']);
+        $this->assertSame($emitFirst ? 1 : 0, $issued['rollbacks']);
+        $this->assertSame($emitFirst ? 0 : 1, $issued['commits']);
+        $this->assertCount(1, $after['cup_withdrawal_resolutions']);
+        $this->assertCount($emitFirst ? 0 : 1, $after['cup_official_sources']);
+        if (! $emitFirst) {
+            $verified = $this->assertVerified($after['cup_official_sources'][0]['official_result_id']);
+            $this->assertSame(['played', 'played', 'walkover', 'walkover'], array_column($verified['participants'], 'position_source'));
+        }
+    }
+
+    #[DataProvider('orders')]
+    public function test_public_cup_reader_and_blade_reopen_observe_one_committed_version(bool $readFirst): void
+    {
+        [$category, $admin] = $this->resolvedCup();
+        $category->forceFill(['is_public' => true])->save();
+        $category->championship->forceFill(['is_public' => true])->save();
+        $category->championship->season->forceFill(['is_public' => true])->save();
+        $official = app(PersistCupOfficialResultV2::class)->persist($category->id, $admin);
+        $read = ['operation' => 'writer-http', 'route' => "/api/v1/categories/{$category->id}/official-results",
+            'method' => 'GET', 'accept' => 'application/json'];
+        if ($readFirst) {
+            $read['barriers'] = [['contains' => 'lock in share mode', 'for_update' => false]];
+        }
+        $reopen = ['operation' => 'writer-http', 'admin' => $admin->id,
+            'route' => route('admin.categories.official-results.reopen', [$category, $official], false),
+            'data' => ['reason' => 'Reapertura concurrente']];
+
+        [$first, $second, $before, $after, $waits] = $this->race(
+            $readFirst ? $read : $reopen, $readFirst ? $reopen : $read, 'categories', 'categories',
+        );
+        [$public, $reopened] = $readFirst ? [$first, $second] : [$second, $first];
+        $this->assertSame(200, $public['http']);
+        $this->assertSame(302, $reopened['http']);
+        $this->assertArrayHasKey('success', $reopened['flash']);
+        foreach ([$public, $reopened] as $worker) {
+            $this->assertSame([1, 1, 0], [$worker['begins'], $worker['commits'], $worker['rollbacks']]);
+            $this->assertFalse($worker['physical_active_on_exit']);
+            $this->assertSame(0, $worker['level_on_exit']);
+        }
+        $this->assertSame('PRIMARY', $waits[0]['lock_index']);
+        $this->assertSame('PRIMARY', $waits[0]['blocking_index']);
+        $this->assertSame((string) $category->id, $waits[0]['lock_data']);
+        $this->assertSame($waits[0]['lock_data'], $waits[0]['blocking_data']);
+        $this->assertSame($readFirst ? 'READ COMMITTED' : 'REPEATABLE READ', $waits[0]['requester_isolation']);
+        $this->assertSame($readFirst ? 'REPEATABLE READ' : 'READ COMMITTED', $waits[0]['blocker_isolation']);
+        $this->assertStringStartsWith($readFirst ? 'X' : 'S', $waits[0]['lock_mode']);
+        $this->assertStringStartsWith($readFirst ? 'S' : 'X', $waits[0]['blocking_mode']);
+        $commit = collect($first['events'])->sole('event', 'commit_ack');
+        $observed = $this->evidence['wait_observed_ns'];
+        $this->assertGreaterThan($observed, $commit['sent_ns']);
+        $waitedStatement = collect($second['sql'])->sole(fn ($statement) => isset($statement['sent_ns'], $statement['ack_ns'])
+            && $statement['sent_ns'] <= $observed && $statement['ack_ns'] >= $commit['sent_ns']);
+        $this->assertStringContainsString($readFirst ? 'for update' : 'lock in share mode', $waitedStatement['sql']);
+        $this->assertSame($before['cup_official_sources'], $after['cup_official_sources']);
+        $this->assertSame($before['cup_official_participants'], $after['cup_official_participants']);
+        $this->assertSame('reopened', $this->assertVerified($official->id)['root']['status']);
+        $this->assertSame(1, $public['json']['data']['league']['version']);
+        $cup = $public['json']['data']['cup'];
+        if ($readFirst) {
+            $this->assertSame(1, $cup['version']);
+            $this->assertSame([1, 2, 3, 4], array_column($cup['positions'], 'position'));
+        } else {
+            $this->assertNull($cup);
+        }
+    }
+
     #[DataProvider('pendingFixtures')]
     public function test_a_withdrawal_in_a_pending_fixture_is_seen_only_if_committed_first(bool $emitFirst, string $stage): void
     {

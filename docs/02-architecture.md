@@ -511,8 +511,8 @@ verificaciones completas. `CupOfficialSchemaResolver` discrimina v1 y v2
 por evidencia y falla cerrado ante un agregado v2 incompleto.
 `OfficialResultConflict` clasifica los conflictos recuperables de Liga v2 y
 Copa v2. `OfficialResultMutationGuard` protege el tercer puesto solo con
-Copa v2 vigente. Ningún controlador, API ni consumidor React invoca todavía
-estos servicios; el panel muestra un aviso explícito ante una raíz v2.
+Copa v2 vigente. B4.3c conecta los lectores y writers acreditados con Blade
+y con la proyección pública que consume React.
 [Contrato](41-cup-withdrawals.md#7-b43b--agregado-oficial-de-copa-v2).
 
 ## Administración Blade e histórico de resultados oficiales
@@ -522,8 +522,7 @@ persistencia oficiales ya existentes. `CategoryOfficialResultsPresentationServic
 carga el histórico por categoría bajo un lock compartido, valida la evidencia
 v2 y distingue el current official de cada parte. Sólo evalúa
 `EvaluateLeagueOfficializationReadinessService` o
-`EvaluateCupOfficializationReadinessService` cuando la parte no tiene una
-versión vigente. `OfficialResultReadinessIssueFormatter` transforma
+`CupOfficialResultWorkflow` cuando la parte no tiene una versión vigente. `OfficialResultReadinessIssueFormatter` transforma
 exclusivamente los códigos y contextos seguros del dominio en mensajes
 administrativos en español; no replica reglas deportivas.
 
@@ -1373,3 +1372,14 @@ Las FK, los triggers de inmutabilidad y la verificación de pertenencia
 previenen pérdida de evidencia y referencias transversales. API y Blade
 exponen el contrato correspondiente a su audiencia.
 [Contrato de DM-2](40-category-administrative-archive.md).
+
+### Activación de Copa v2 (G0.3-B4.3c)
+
+`CupOfficialResultWorkflow` conecta el panel con los escritores por esquema.
+La selección previa de escritor se vuelve a verificar bajo el bloqueo de
+categoría. Los lectores de oficiales verifican la evidencia v2 antes de
+extraer posiciones. La API calcula `cup_sporting_state` en la consulta del
+partido, usando la resolución efectiva, y mantiene separados marcador,
+avance y clasificación. Los listados no verifican el agregado oficial por
+partido. React presenta la proyección en cuadro, partidos y Mi Panel.
+[Contrato de Copa](41-cup-withdrawals.md#79-activación-operacional-b43c).

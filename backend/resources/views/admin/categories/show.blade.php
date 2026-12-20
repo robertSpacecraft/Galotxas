@@ -412,12 +412,13 @@
                         <h2 class="h4 section-title mb-0">Copa</h2>
 
                         @if (!$category->archived_at)
-                        <div class="d-flex gap-2">
+                        <div class="d-flex flex-wrap gap-2">
+                            <a class="btn btn-outline-secondary" href="{{ route('admin.categories.cup-participation.index', $category) }}">Participación en Copa</a>
                             <form method="POST" action="{{ route('admin.categories.generate-cup', $category) }}">
                                 @csrf
                                 <button type="submit"
                                         class="btn btn-warning"
-                                        onclick="return confirm('¿Generar o regenerar las semifinales de copa desde el ranking actual?')">
+                                        onclick="return confirm('¿Generar las semifinales de Copa desde la clasificación oficial de Liga?')">
                                     Generar copa
                                 </button>
                             </form>
@@ -435,7 +436,7 @@
                                 @csrf
                                 <button type="submit"
                                         class="btn btn-success"
-                                        onclick="return confirm('¿Generar final y 3º/4º desde semifinales validadas?')">
+                                        onclick="return confirm('¿Generar final y 3º/4º desde semifinales validadas o resueltas?')">
                                     Generar finales
                                 </button>
                             </form>
@@ -463,7 +464,7 @@
                                     </thead>
                                     <tbody>
                                     @foreach ($round->matches->sortBy('id') as $match)
-                                        @if ($category->archived_at)
+                                        @if ($category->archived_at || \App\Services\CupCompetition\CupMatchSportingState::isResolved($match))
                                             @include('admin.categories._archived-match-row', ['match' => $match])
                                             @continue
                                         @endif

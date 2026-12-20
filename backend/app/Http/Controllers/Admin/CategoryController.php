@@ -19,6 +19,7 @@ use App\Models\Venue;
 use App\Services\Admin\CategoryOfficialResultsPresentationService;
 use App\Services\CategoryArchiveService;
 use App\Services\CategoryMutationService;
+use App\Services\CupCompetition\CupMatchSportingState;
 use App\Services\GenerateCupService;
 use App\Services\MatchWritePrecondition;
 use App\Services\OfficialResultProtectedDeletionService;
@@ -84,6 +85,7 @@ class CategoryController extends Controller
             'teams.players.user',
             'entries.player.user',
             'entries.team.players.user',
+            'rounds.matches' => fn ($query) => CupMatchSportingState::select($query),
             'rounds.matches.homeEntry.player.user',
             'rounds.matches.homeEntry.team.players.user',
             'rounds.matches.awayEntry.player.user',
@@ -226,7 +228,7 @@ class CategoryController extends Controller
     public function generateCup(Request $request, Category $category, GenerateCupService $cupService, ScheduleMutationResponse $response)
     {
         try {
-            $cupService->generateSemifinals($category);
+            $cupService->generateSemifinalsFromOfficialLeague($category, $request->user());
         } catch (Throwable $failure) {
             return $response->fromCupRootFailure($request, $failure, [
                 Category::class => (int) $category->id,

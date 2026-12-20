@@ -29,7 +29,16 @@ class OfficialResultReadinessIssueFormatter
         array $context,
     ): string {
         return match ($code) {
-            'archived_category' => 'La categoría está archivada. Reactívala antes de oficializar la Liga.',
+            'archived_category' => $part === OfficialResultCompetitionPart::CUP
+                ? 'La categoría está archivada. Reactívala antes de oficializar la Copa.'
+                : 'La categoría está archivada. Reactívala antes de oficializar la Liga.',
+            'cup_source_integrity' => 'La evidencia competitiva de Copa es incoherente.',
+            'no_accredited_draw' => 'Genera las semifinales desde la Liga oficial.',
+            'missing_draw_provenance' => 'Falta la procedencia acreditada del cuadro de Copa.',
+            'required_match_pending' => 'Hay un partido de Copa pendiente'.$this->id($context, 'match_id', 'partido').'.',
+            'resolve_pending_report' => 'Valida o rechaza primero el reporte'.$this->id($context, 'match_id', 'partido').'.',
+            'double_withdrawal' => 'Una doble retirada impide la clasificación'.$this->id($context, 'match_id', 'partido').'.',
+            'cup_classification_incomplete' => 'La clasificación de Copa requiere las cuatro posiciones.',
             'league_manifest_missing' => 'Falta la procedencia acreditada del calendario de Liga.',
             'league_unproven_withdrawal' => 'Hay retiradas cuya procedencia es insuficiente para oficializar la Liga.',
             'league_revision_integrity' => 'La cadena de revisiones de Liga está incompleta o es incoherente.',

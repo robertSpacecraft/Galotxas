@@ -149,7 +149,7 @@ if ($payload['controlled_lost_ack'] ?? false) {
 }
 $identity = AncestorConcurrencyPdo::identity($pdo);
 $connection = (int) $identity['connection'];
-$performHttp = static function (string $uri, string $method, array $data, string $accept) use ($app): array {
+$performHttp = static function (string $uri, string $method, array $data, string $accept, bool $followError = true) use ($app): array {
     $request = Request::create($uri, $method, $data, server: ['HTTP_ACCEPT' => $accept]);
     $kernel = $app->make(HttpKernel::class);
     $response = $kernel->handle($request);
@@ -158,7 +158,7 @@ $performHttp = static function (string $uri, string $method, array $data, string
     $result = ['status' => 'http', 'http' => $response->getStatusCode(), 'body' => $response->getContent(),
         'json' => json_decode($response->getContent(), true), 'location' => $response->headers->get('Location'),
         'flash' => $flash, 'headers' => $response->headers->all()];
-    if ($response->isRedirect() && isset($flash['error'])) {
+    if ($followError && $response->isRedirect() && isset($flash['error'])) {
         $cookies = [];
         foreach ($response->headers->getCookies() as $cookie) {
             $cookies[$cookie->getName()] = $cookie->getValue();
@@ -196,7 +196,8 @@ try {
             app(OfficialResultProtectedDeletionService::class)->{'delete'.ucfirst($kind)}($root);
         }
     } elseif ($operation === 'writer-http') {
-        $outcome = $performHttp($payload['route'], $payload['method'] ?? 'POST', $payload['data'] ?? [], $payload['accept'] ?? 'text/html');
+        $outcome = $performHttp($payload['route'], $payload['method'] ?? 'POST', $payload['data'] ?? [], $payload['accept'] ?? 'text/html',
+            $payload['follow_error'] ?? true);
     } elseif ($operation === 'payment') {
         $outcome = $performHttp('/admin/championships/'.$payload['championship'].'/registration-requests/'.$payload['request'].'/payment-status',
             'POST', ['payment_status' => $payload['payment_status']], 'application/json');

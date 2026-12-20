@@ -45,6 +45,21 @@ describe('categoryScheduleContract', () => {
     expect(result.matches[0]).not.toHaveProperty('winner_entry_id');
   });
 
+  it('retains the sporting resolution projection with its public fields only', () => {
+    const [result] = normalizeCategorySchedule([round({
+      matches: [match({
+        status: 'scheduled',
+        home_score: null,
+        away_score: null,
+        cup_sporting_state: { outcome: 'walkover', playable: false, winning_side: 'away', reason: 'private' },
+      })],
+    })]);
+
+    expect(result.matches[0].cup_sporting_state).toEqual({ outcome: 'walkover', playable: false, winning_side: 'away' });
+    expect(result.matches[0].scheduled_date).toBe('2026-09-12T18:30:00.000Z');
+    expect(result.matches[0].home_score).toBeNull();
+  });
+
   it.each(['quarterfinal', 'unknown', null])('fails closed for an unknown cup stage %s', (stage) => {
     expect(normalizeCategorySchedule([round({ stage })])).toEqual([]);
   });

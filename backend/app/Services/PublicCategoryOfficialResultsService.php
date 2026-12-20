@@ -6,12 +6,21 @@ use App\Enums\OfficialResultCompetitionPart;
 use App\Exceptions\OfficialResultSourceIntegrityException;
 use App\Models\Category;
 use App\Models\CategoryOfficialResult;
+use App\Models\Player;
+use App\Services\CupCompetition\CupOfficialSchemaResolver;
+use App\Services\CupCompetition\VerifyCupOfficialResult;
 use App\Services\LeagueCompetition\VerifyLeagueOfficialResult;
 use Illuminate\Support\Facades\DB;
 
 class PublicCategoryOfficialResultsService
 {
-    public function __construct(private readonly VerifyLeagueOfficialResult $verifier) {}
+    public function __construct(
+        private readonly VerifyLeagueOfficialResult $verifier,
+        private readonly CupOfficialSchemaResolver $cupSchemas,
+        private readonly VerifyCupOfficialResult $cupVerifier,
+        private readonly PublicPlayerIdentityService $identities,
+        private readonly PublicIdentityAuthorizationService $authorizations,
+    ) {}
 
     /**
      * @return array{
@@ -87,12 +96,41 @@ class PublicCategoryOfficialResultsService
         if ($league !== null) {
             $this->verifier->verifyStored($league->id);
         }
+        if ($cup !== null && $this->cupSchemas->resolve($cup->id) === CupOfficialSchemaResolver::V2) {
+            $verified = $this->cupVerifier->verify($cup->id);
+            $cup->setAttribute('public_cup_positions', $this->publicCupPositions($verified['participants']));
+        }
         $this->assertComplete($league, $cup);
 
         return [
             'league' => $league,
             'cup' => $cup,
         ];
+    }
+
+    private function publicCupPositions(array $participants): array
+    {
+        $players = Player::query()->whereKey(array_filter(array_column($participants, 'source_player_id')))
+            ->with(['user', 'publicIdentityAuthorizations'])->get()->keyBy('id');
+
+        return array_map(function (array $participant) use ($players): array {
+            $name = $participant['public_display_name'];
+            if ($participant['entry_type'] === 'player') {
+                $player = $players->get($participant['source_player_id']);
+                if ($player?->birth_date === null
+                    || ($this->authorizations->isMinor($player)
+                        && $this->identities->resolve($player)->displayName !== $name)) {
+                    $name = PublicPlayerIdentityService::NEUTRAL_LABEL;
+                }
+            }
+
+            return [
+                'position' => $participant['final_position'],
+                'entry_type' => $participant['entry_type'],
+                'public_display_name' => $name,
+                'source' => $participant['position_source'],
+            ];
+        }, $participants);
     }
 
     private function assertComplete(
@@ -114,7 +152,7 @@ class PublicCategoryOfficialResultsService
         if ($cup !== null
             && (
                 $cup->officialized_at === null
-                || $cup->cupWinner === null
+                || ($cup->public_cup_positions === null && $cup->cupWinner === null)
                 || $cup->leagueRows->isNotEmpty()
             )
         ) {

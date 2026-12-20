@@ -64,6 +64,34 @@ describe('CupPage', () => {
     });
   });
 
+  it('renders the four v2 positions and the decisive withdrawal from the official projection', async () => {
+    championshipsService.getCategory.mockResolvedValue(category);
+    championshipsService.getCategorySchedule.mockResolvedValue([semifinalRound()]);
+    championshipsService.getCategoryOfficialResults.mockResolvedValue({
+      league: null,
+      cup: {
+        version: 1,
+        source_schema: 'cup-source-v2',
+        positions: [
+          { position: 1, public_display_name: 'Primer clasificado', source: 'played' },
+          { position: 2, public_display_name: 'Segundo clasificado', source: 'played' },
+          { position: 3, public_display_name: 'Tercer clasificado', source: 'walkover' },
+          { position: 4, public_display_name: 'Cuarto clasificado', source: 'walkover' },
+        ],
+      },
+    });
+
+    renderCup();
+
+    const positions = within(await screen.findByRole('region', { name: 'Clasificación oficial de Copa' }));
+    expect(positions.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Campeón · Primer clasificado',
+      'Subcampeón · Segundo clasificado',
+      'Tercero · Tercer clasificado · Por retirada',
+      'Cuarto · Cuarto clasificado · Por retirada',
+    ]);
+  });
+
   it('shows an accessible loading state while category and schedule are pending', () => {
     championshipsService.getCategory.mockReturnValue(new Promise(() => {}));
     championshipsService.getCategorySchedule.mockReturnValue(new Promise(() => {}));

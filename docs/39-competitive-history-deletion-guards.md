@@ -5629,3 +5629,12 @@ física del segundo proceso sobre el registro bloqueado y una única
 resolución COMMIT o ROLLBACK por proceso.
 E6 integrada permanece **NOT_VALIDATED**.
 [Contrato B4.3b](41-cup-withdrawals.md#7-b43b--agregado-oficial-de-copa-v2).
+
+### Activación de los recorridos de Copa (B4.3c)
+
+D08 genera el cuadro acreditado desde Liga v2. D10 selecciona el recorrido
+acreditado o histórico bajo el mutex, y D09 conserva las reglas de protección
+del cuadro y sus hechos. El writer de Copa v2 protege las dos semifinales,
+la final y el tercer puesto cuando la versión está vigente. La reapertura
+conserva la historia y las fronteras de retirada. La aceptación integrada
+de E6 sigue **NOT_VALIDATED**.

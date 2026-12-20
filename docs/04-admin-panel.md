@@ -512,55 +512,31 @@ Fase base de la competición.
 
 ## Copa
 
-Fase eliminatoria generada a partir de la clasificación de liga.
+Para una nueva Copa, oficializa primero la Liga v2. **Participación en Copa**
+muestra los elegibles en orden oficial y permite previsualizar y confirmar
+su renuncia irrevocable. Con cuatro disponibles, **Generar copa** constituye
+los cruces 1.º–4.º y 2.º–3.º y acredita la versión de Liga que los originó.
 
-El flujo esperado para la gestión administrativa de la Copa es:
+Una vez generado el cuadro, **Participación en Copa** muestra los efectos de
+la retirada de un jugador o una pareja. Permite comprobar partidos, avance
+por retirada, posiciones, reportes pendientes y dobles retiradas. El motivo
+y el autor forman parte del historial administrativo. El bloqueo impide
+confirmar y obliga a volver a previsualizar cuando cambia el estado.
 
-1. Generar manualmente las semifinales (1.º vs 4.º y 2.º vs 3.º) tras finalizar la Liga. Desde 5.7-F5 se asignan fecha y pista durante la generación.
-2. Tras la validación de resultados de ambas semifinales, generar manualmente la Final (con los ganadores) y el tercer/cuarto puesto (con los perdedores).
+**Generar finales** usa semifinales genuinamente validadas o resueltas.
+La final y el tercer puesto se generan juntos. Una resolución ya conocida
+puede determinar un enfrentamiento sin reserva. Si existía una reserva al
+confirmar la retirada, la tabla conserva su fecha, hora y pista. Esa fila
+muestra la resolución y se consulta sin formulario de resultado.
 
-La caracterización posterior descartó el supuesto defecto general de
-persistencia: la actualización directa de un partido de Copa, la confirmación
-coincidente entre participantes y la resolución administrativa de un conflicto
-persisten el resultado oficial y vuelven a mostrarlo en el detalle de
-categoría. Liga y Copa comparten controlador, servicio y reglas deportivas.
-
-Las rondas generadas registran `phase=cup` y el `stage` explícito de
-semifinal, final o tercer puesto. Final y tercer puesto sólo se generan cuando
-hay exactamente dos semifinales validadas, con tanteos completos y sin empate;
-la operación conserva los emparejamientos ganador/ganador y perdedor/perdedor y
-reemplaza finales previas sólo si son sustituibles, dentro de la misma
-transacción. Puede cambiar los IDs; no constituye idempotencia por identidad.
-
-Fecha, hora y pista continúan siendo obligatorias al guardar desde Blade. Los
-partidos recién generados tienen estado `scheduled`, fecha y pista reales,
-según las políticas de ventana y ocupación de 5.7-F. Si se envían tanteos con
-un estado que no admite resultado, el Form Request muestra un error comprensible; ya no se borran
-silenciosamente. Esta regla común no introduce estados, automatismos ni un
-workflow exclusivo de Copa.
-
-### Participación en Copa acreditada (B4.2)
-
-El panel de participación preparado para B4.3 consulta las inscripciones,
-presenta renuncias previas al sorteo y permite previsualizar y confirmar
-retiradas de jugador o pareja. Los reportes pendientes remiten al recorrido
-ordinario. Las vistas muestran partidos disputados, resoluciones, posiciones,
-impedimentos deportivos y el historial de retiradas con su motivo y autor.
-
-La administración ordinaria conserva el flujo v1. Las acciones de
-participación de Copa acreditada se conectarán bajo el grupo de administrador
-activo cuando B4.3 incorpore la oficialización y sus lectores.
-[Contrato de Copa](41-cup-withdrawals.md#53-administración-y-consumidores).
-
-### Estado de la oficialización de Copa v2
-
-B4.3b dispone de evaluador, emisión persistente, verificador histórico y
-reapertura internos de Copa v2. Las rutas de generación, participación,
-disponibilidad, oficialización, reapertura y consulta histórica de v2 esperan
-la activación coordinada de B4.3c. El panel activo mantiene el recorrido de
-Copa v1. La consulta del histórico oficial muestra un aviso explícito ante
-una versión v2 y la reapertura v1 la rechaza.
-[Contrato B4.3b](41-cup-withdrawals.md#7-b43b--agregado-oficial-de-copa-v2).
+**Oficializar Copa** requiere las cuatro posiciones en v2. El detalle de la
+versión muestra el ordinal, el formato de evidencia, campeón, subcampeón,
+tercero y cuarto, junto con los resultados genuinos. **Reabrir** cambia el
+lifecycle y conserva la evidencia. La reapertura de Liga sigue condicionada
+por la existencia del cuadro acreditado. Una Copa v1 histórica conserva la
+generación de fases posteriores, oficialización, reapertura y consulta de
+campeón según su contrato.
+[Contrato de Copa](41-cup-withdrawals.md#79-activación-operacional-b43c).
 
 ## Configuración de pistas
 
@@ -682,7 +658,8 @@ control aparece deshabilitado y no contiene enlace.
 La descarga reúne las partes de Liga y Copa que existan, muestra el estado
 `live` y mantiene la proyección pública de identidad sin PII administrativa.
 No oficializa ni reabre resultados, no consulta snapshots oficiales y no
-guarda el archivo generado.
+guarda el archivo generado. Una resolución de Copa aparece como retirada o
+doble retirada, sin tanteo, y conserva la reserva existente.
 
 El backend rechaza de forma controlada una categoría sin partidos, una
 estructura ambigua, participantes inválidos, un resultado `validated`

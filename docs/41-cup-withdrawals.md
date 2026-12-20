@@ -10,15 +10,12 @@ Las decisiones de producto se registran en
 
 | Sub-bloque | Estado |
 | --- | --- |
-| **B4.1** — fuente oficial, selección, renuncias y concurrencia | **Implementado y revisado localmente** (B4.1-REVIEW), sin activar en Blade. Regresión global recuperada en [B3-REGRESSION-FIX](05-testing.md#b3-regression-fix--recuperación-de-la-regresión-global). |
+| **B4.1** — fuente oficial, selección, renuncias y concurrencia | **Implementado y revisado localmente** (B4.1-REVIEW). Regresión global recuperada en [B3-REGRESSION-FIX](05-testing.md#b3-regression-fix--recuperación-de-la-regresión-global). |
 | **B4.2** — retiradas de Copa tras el sorteo | Implementación local de persistencia, resolución, guardas y adaptador Blade. La [sección 5](#5-b42--retiradas-tras-el-sorteo) define sus entradas para B4.3. |
-| **B4.3** — oficialización `cup-source-v2` y activación | **Checkpoint parcial.** Preparación, contrato canónico y reconstrucción interna implementados. Emisión persistente, reapertura y activación pendientes. [Sección 6](#6-b43--evidencia-cup-source-v2). |
+| **B4.3a y B4.3b** — evidencia, emisión y reapertura | Contrato canónico verificado y agregado oficial persistente. [Secciones 6](#6-b43--evidencia-cup-source-v2) y [7](#7-b43b--agregado-oficial-de-copa-v2). |
+| **B4.3c** — activación operacional | Recorridos de Blade, API y React conectados. La aceptación local se registra en [validación](05-testing.md#g03-b43c--activación-operacional-de-copa-v2). |
 
-La ruta ordinaria de Blade sigue llamando a `GenerateCupService::generateSemifinals`,
-que siembra desde la clasificación viva y conserva el veto de retirada. No se
-activa parcialmente: la nueva generación solo se conecta cuando B4.2 y B4.3
-puedan resolver y oficializar todas sus consecuencias. E6 integrado sigue
-**NOT_VALIDATED**.
+E6 integrada sigue **NOT_VALIDATED**.
 
 ## 1. Principios
 
@@ -134,9 +131,8 @@ reoficialización de Liga y no puede revocarse en este bloque.
   histórica. Entonces la Liga puede reabrirse y reoficializarse. Una nueva
   generación usa la versión oficial vigente y la secuencia siguiente. Las
   renuncias anteriores siguen aplicándose a la nueva clasificación.
-- La ruta Blade continúa llamando a la generación v1 y rechaza el uso de esa
-  ruta si encuentra una renuncia registrada o un cuadro acreditado vigente.
-  El adaptador Blade de B4 queda sin rutas registradas hasta B4.3.
+- La ruta Blade usa la generación acreditada. Los cuadros históricos v1
+  conservan su recorrido de fases posteriores, consulta y resultados oficiales.
 - El lector E6 añade `cup_renunciations` y `cup_draws` como razones protegidas
   de contenedor y valida su alcance. No protegen el reemplazo de Copa intacta.
 - `CompetitiveHistoryDeletionGuard` impide borrar una inscripción con renuncia.
@@ -221,17 +217,14 @@ guarda común impide reescribir los partidos acreditados por esa decisión.
 ### 5.3 Administración y consumidores
 
 `CategoryCupParticipationController`, el Form Request y las vistas Blade
-preparan consulta, motivo, selección de jugador o pareja, previsualización y
-confirmación. Muestran las notas sobre irrevocabilidad, sustitución previa al
-sorteo e independencia de Liga, y distinguen resultados disputados,
-resoluciones y dobles retiradas. Las acciones se prueban con los middleware
-ordinarios de administración y carecen de rutas registradas en aplicación.
-
-API y React conservan sus contratos de Copa v1. Los rankings de campeonato,
-temporada e histórico agregan marcadores genuinamente validados. La
-clasificación de categoría usa Liga. Los juegos, las victorias, los partidos
-jugados y los puntos por resultado proceden de partidos disputados. Las posiciones se
-obtienen de la proyección de Copa. [Validación B4.2](05-testing.md#g03-b42--retiradas-de-copa).
+gestionan consulta, motivo, selección de jugador o pareja, previsualización y
+confirmación. Las rutas se sirven bajo los middleware ordinarios de
+administración. Las vistas presentan irrevocabilidad, sustitución previa al
+sorteo, independencia de Liga, partidos disputados, resoluciones y dobles
+retiradas. Los rankings agregan marcadores genuinamente validados según sus
+ámbitos. La clasificación de categoría usa Liga. Las posiciones de Copa
+proceden de su proyección oficial.
+[Validación B4.2](05-testing.md#g03-b42--retiradas-de-copa).
 
 ## 6. B4.3 — Evidencia `cup-source-v2`
 
@@ -328,20 +321,19 @@ vigentes estos límites del documento canónico:
   preservando el hecho original. B4.3b conserva las guardas de B4.2 y no
   añade esa facultad.
 
-La conexión operacional debe abarcar las rutas Blade de renuncia y retirada,
+La conexión operacional abarca las rutas Blade de renuncia y retirada,
 la generación ordinaria desde Liga, los oficiales actuales e históricos y
 los consumidores de calendario, partidos, reportes, Mi Panel, cuadro de Copa,
 clasificaciones y exportación. Para cuadros nuevos, la falta de procedencia
 impide generar semifinales. El recorrido v1 queda reservado a cuadros
 históricos constituidos. Los rankings preservan su fuente de partidos
-genuinos. El API y React necesitarán un estado deportivo derivado por el
-backend, sin divulgar motivos, reportes privados, actores ni trazas.
+genuinos. La API sirve el estado deportivo derivado por el backend. React consume
+la proyección pública.
 
 ## 7. B4.3b — Agregado oficial de Copa v2
 
 B4.3b persiste, verifica, reabre y protege la versión oficial de Copa v2.
-Los servicios son internos: ninguna ruta Blade, API ni consumidor React los
-invoca todavía. La activación coordinada corresponde a B4.3c (sección 7.9).
+B4.3c conecta estos servicios con Blade, API y React (sección 7.9).
 
 ### 7.1 Persistencia inmutable
 
@@ -470,17 +462,28 @@ versión y una vista previa anterior a la emisión queda obsoleta. El lector
 E6 incorpora `cup_official_sources` y `cup_official_participants`, verifica
 cada fuente y protege sus partidos e identidades.
 
-### 7.9 Conexiones pendientes de B4.3c
+### 7.9 Activación operacional B4.3c
 
-- Rutas y vistas Blade de renuncia y retirada de Copa (adaptador preparado
-  en B4.2, sin rutas activas).
-- Generación ordinaria de semifinales desde la Liga oficial hacia el cuadro
-  acreditado y retirada del recorrido v1 para cuadros nuevos.
-- Despacho en `CategoryOfficialResultController` de oficialización,
-  reapertura y consulta v2; hoy la consulta de una raíz v2 muestra un aviso
-  explícito y la tarjeta de disponibilidad sigue en v1.
-- `PublicCategoryOfficialResultsService`, recursos API, React (oficiales,
-  cuadro, Mi Panel, calendario, partidos y reportes) y exportación PDF: hoy
-  una raíz v2 falla cerrada en el lector público.
-- Estado deportivo derivado por backend para el API, sin motivos, reportes
-  privados, actores ni trazas.
+- Blade genera nuevas semifinales con `GenerateCupService::generateSemifinalsFromOfficialLeague`
+  y usa el cuadro efectivo bajo el bloqueo de la categoría para generar fases
+  posteriores. Las rondas v1 conservan la selección de finalistas histórica.
+- Participación en Copa ofrece la consulta y las operaciones en dos pasos.
+  El servicio vuelve a validar el digest, el alcance, el actor y el estado
+  bajo bloqueo. Un reintento exacto recupera el registro original.
+- La emisión entra en el writer de su esquema y vuelve a comprobarlo bajo
+  bloqueo. La reapertura usa la raíz esperada. El detalle administrativo de
+  una versión v2 verifica el agregado y muestra cuatro posiciones, el formato
+  de evidencia y sus snapshots genuinos. El ordinal pertenece al lifecycle.
+- El calendario, el cuadro, el detalle y Mi Panel reciben el estado deportivo
+  del partido en la misma consulta que la fila de calendario. Una resolución
+  se acredita con los hechos inmutables de B4.2 y conserva las reservas
+  anteriores cuando existan. Las guardas de escritura mantienen el rechazo
+  bajo concurrencia. El PDF distingue resolución y tanteo.
+- El lector público verifica el agregado antes de proyectar las cuatro
+  posiciones. Aplica la autorización actual cuando publica una identidad de
+  menor. La reconstrucción conserva la identidad congelada. El endpoint
+  histórico de v1 conserva el campeón y su forma de respuesta.
+  [Contrato API](03-api-contract.md#calendario-público-común-para-liga-y-copa).
+
+**GO local para B4.3c y para el cierre funcional de B4.**
+[Validación B4.3c](05-testing.md#g03-b43c--activación-operacional-de-copa-v2).

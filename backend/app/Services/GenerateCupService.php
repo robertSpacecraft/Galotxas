@@ -23,6 +23,7 @@ use App\Services\CompetitionHistory\CompetitiveHistoryProtection;
 use App\Services\CompetitionHistory\ScheduleGenerationPrerequisites;
 use App\Services\CupCompetition\CupDrawReader;
 use App\Services\CupCompetition\CupDrawSourceV1;
+use App\Services\CupCompetition\CupOfficialSchemaResolver;
 use App\Services\CupCompetition\CupQualification;
 use App\Services\CupCompetition\CupQualificationReader;
 use App\Services\CupCompetition\CupWithdrawalEvidenceReader;
@@ -61,14 +62,10 @@ class GenerateCupService
         private readonly CupDrawReader $draws,
         private readonly CupWithdrawalEvidenceReader $cupEvidence,
         private readonly CupWithdrawalEvidenceWriter $cupResolutions,
+        private readonly CupOfficialSchemaResolver $cupSchemas,
     ) {}
 
-    /**
-     * B4.1 draw from the current official League v2 version. Not yet wired to
-     * the ordinary Blade route: B4.3 activates it once withdrawal resolution,
-     * officialization and reconstruction are complete. The live-ranking path
-     * and its withdrawal veto stay unchanged for v1 history.
-     */
+    /** Constitutes a draw from the current verified League v2 result. */
     public function generateSemifinalsFromOfficialLeague(Category $category, User $actor): void
     {
         $this->mutate($category, 'semifinals', function (Category $category, Championship $championship, array $structure) use ($actor): Closure {
@@ -193,21 +190,21 @@ class GenerateCupService
 
     public function generateFinals(Category $category): void
     {
-        $this->generateFinalPair($category, false);
+        $this->generateFinalPair($category, null);
     }
 
-    /** B4.2 generation remains available to B4.3 without a Blade caller. */
     public function generateFinalsFromAccreditedDraw(Category $category): void
     {
         $this->generateFinalPair($category, true);
     }
 
-    private function generateFinalPair(Category $category, bool $accredited): void
+    private function generateFinalPair(Category $category, ?bool $requireAccredited): void
     {
-        $this->mutate($category, 'finals', function (Category $category, Championship $championship, array $structure) use ($accredited): Closure {
+        $this->mutate($category, 'finals', function (Category $category, Championship $championship, array $structure) use ($requireAccredited): Closure {
             $state = null;
+            $this->locks->lockEntriesAndTeams([$category->id]);
+            $accredited = $requireAccredited ?? ($this->cupSchemas->forLockedCategory($category->id) === CupOfficialSchemaResolver::V2);
             if ($accredited) {
-                $this->locks->lockEntriesAndTeams([$category->id]);
                 $state = $this->cupEvidence->readLocked($category->id, $structure);
                 if ($state === null) {
                     throw new ScheduleGenerationException('El cuadro de Copa no dispone de procedencia acreditada.');
@@ -221,11 +218,7 @@ class GenerateCupService
                 $winners = $later['final']['entry_ids'];
                 $losers = $later['third_place']['entry_ids'];
             } else {
-                if ($this->draws->read($category->id)['current'] !== null) {
-                    throw new ScheduleGenerationException('El cuadro acreditado requiere el recorrido de Copa v2.');
-                }
                 [$winners, $losers] = $this->legacyFinalists($structure);
-                $this->locks->lockEntriesAndTeams([$category->id]);
                 $this->withdrawals->assertCupGenerationAllowed($category->id);
             }
 

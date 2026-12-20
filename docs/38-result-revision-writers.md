@@ -655,3 +655,9 @@ corrección legítima añade revisiones al diario; la versión anterior sigue
 verificando su prefijo original y la nueva emisión referencia el prefijo
 ampliado.
 [Contrato B4.3b](41-cup-withdrawals.md#7-b43b--agregado-oficial-de-copa-v2).
+
+Con B4.3c, los workflows de resultado y de reprogramación informan del
+bloqueo `cup_match_resolved`. Los writers de ambos recorridos mantienen
+la comprobación bajo el bloqueo de categoría cuando reciben una petición
+directa o desde una vista obsoleta. La resolución se guarda en la evidencia
+de Copa. El diario de revisiones continúa acreditando los resultados genuinos.

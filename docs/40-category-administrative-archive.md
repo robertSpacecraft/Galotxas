@@ -208,3 +208,8 @@ acreditados con procesos concurrentes. El archivo conserva la versión v2,
 que sigue verificando, y la clasificación de impacto del archivo usa la
 protección de tercer puesto de Copa v2.
 [Contrato B4.3b](41-cup-withdrawals.md#7-b43b--agregado-oficial-de-copa-v2).
+
+B4.3c aplica estas restricciones desde las rutas ordinarias de Blade.
+El modo archivado conserva la consulta de la versión oficial y distingue
+resoluciones y reservas anteriores. Una versión v2 archivada sigue
+publicándose si la rama de competición cumple la visibilidad efectiva.

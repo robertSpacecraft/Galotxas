@@ -157,8 +157,15 @@ datos internos de jugador o equipo. El frontend reconoce las fases de Copa por
 sustituye al campeón oficial de Copa, que React obtiene exclusivamente de
 `officialResults.cup.champion` tras consumir `official-results`.
 
-Este endpoint común alimenta dos vistas React distintas sin ampliar el
-contrato API: `/categories/{category}/schedule` selecciona sólo
+Los partidos de Copa acreditada añaden `cup_sporting_state` en el calendario
+y en el detalle público. `outcome` toma los valores `pending`, `pending_report`,
+`played`, `walkover` o `double_withdrawal`. `playable` indica si el partido
+está pendiente y programado. `winning_side` indica `home` o `away` en un
+avance por retirada, y es `null` en los demás casos. En ambas resoluciones
+los tanteos y el ganador de marcador son nulos. La fecha y la pista conservan
+la reserva cuando ya existía. No se publica la causa privada.
+
+Este endpoint común alimenta dos vistas React distintas: `/categories/{category}/schedule` selecciona sólo
 `type=league`, mientras `/categories/{category}/cup` exige conjuntamente
 `type=cup`, `phase=cup` y un stage `semifinal`, `final` o `third_place`. El
 frontend no infiere rondas legadas por `name` u `order`.
@@ -418,16 +425,20 @@ seguir publicándose. Si existe una versión vigente de cada parte, el payload e
 }
 ```
 
-`version` es el ordinal de la versión oficial. Una primera emisión de Liga
-puede tener ordinal 1 y fuente `league-source-v2`. `ranking` respeta la
-`position` persistida y contiene sólo elegibles E para v2. El servidor
-comprueba íntegramente esa evidencia antes de devolverla. No se publican históricos,
-subcampeón, tercero, snapshots de partidos, identificadores `source_*`, digest,
-actor, estado, parte, metadatos de reapertura, `display_name_snapshot` interno
-ni timestamps técnicos. La identidad procede exclusivamente del
-`public_display_name` congelado; `public_anonymized_at` no nulo o un nombre
-público nulo/vacío se proyectan como `Participante` sin consultar identidades
-vivas.
+`version` es el ordinal de la versión oficial. La primera Copa v2 tiene
+ordinal 1 y `source_schema: "cup-source-v2"`. Este formato conserva
+`champion` y añade `positions` con las posiciones 1 a 4 en orden oficial.
+Cada fila contiene `position`, `entry_type`, `public_display_name` y
+`source` (`played` o `walkover`). La Copa v1 conserva el objeto de campeón
+del ejemplo.
+
+El servidor verifica el agregado v2 antes de publicarlo. Para un menor, la
+identidad congelada se publica únicamente si su autorización actual permite
+esa misma identidad. Una identidad no publicable se presenta como
+`Participante`. Los documentos y snapshots de evidencia, identificadores
+de origen, actores, motivos, reportes y metadatos de reapertura quedan en
+sus ámbitos autorizados. Liga conserva su orden oficial y sus reglas de
+proyección de snapshots.
 
 Desde 6.F.4, React usa `league.ranking` como única clasificación oficial y
 `cup.champion` como único campeón oficial. El resumen puede proyectar el Top 3
@@ -708,6 +719,14 @@ Estas rutas no publican la foto ni amplían `public_competition_identity`.
 ```
 
 Cada elemento de `matches` se serializa mediante `ParticipantMatchResource`, igual que `GET /api/v1/me/matches`. `MatchResource` deja de usarse en estos dos contratos de Mi Panel y queda reservado al contrato administrativo amplio; los endpoints de reprogramación también utilizan el contrato mínimo de participante donde devuelven un partido.
+
+Mi Panel recibe `cup_sporting_state` en `/me/calendar` y `/me/matches`.
+El calendario conserva las reservas previas y el listado de partidos incluye
+también los enfrentamientos resueltos sin reserva. `/me/matches/pending-actions`
+omite estas resoluciones. Los workflows de reportes y reprogramación informan
+del bloqueo `cup_match_resolved`. Las escrituras directas pasan por las
+guardas transaccionales y pueden devolver el conflicto de oficialización
+vigente.
 
 El controlador del calendario no carga `winnerEntry`, `resultReports`, `submittedBy`, `validatedBy` ni `season`; `ParticipantMatchResource` usa `whenLoaded`, por lo que `winner_entry` no aparece en el calendario y `round.category.championship.season` es `null` en este contexto.
 

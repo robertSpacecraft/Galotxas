@@ -32,7 +32,7 @@ class CupProtectedMutationHttpTest extends TestCase
     use CreatesWithdrawalWriterFixtures;
     use DatabaseTruncation;
 
-    public function test_d08_exposes_the_exact_tied_league_points_error_without_mutation(): void
+    public function test_d08_requires_official_league_and_never_uses_the_live_ranking(): void
     {
         $f = $this->writerFixture(withMatch: false);
         GameMatch::factory()->create([
@@ -43,7 +43,7 @@ class CupProtectedMutationHttpTest extends TestCase
         ]);
         $before = $this->writerSnapshot();
         $page = route('admin.categories.show', $f['category']);
-        $message = 'No se pueden repartir puntos para un partido empatado.';
+        $message = 'La Copa se genera desde la clasificación oficial de Liga: oficializa antes la Liga.';
         $this->actingAs($f['admin'])->from($page)->post(route('admin.categories.generate-cup', $f['category']))
             ->assertRedirect($page)->assertSessionHas('error', $message)->assertSessionMissing('success');
         $this->assertSame($before, $this->writerSnapshot());
@@ -252,11 +252,14 @@ class CupProtectedMutationHttpTest extends TestCase
         $this->assertSame(0, DB::transactionLevel());
     }
 
-    public function test_b1_missing_root_marker_from_ranking_is_not_cup_absence_provenance(): void
+    public function test_unaccredited_missing_root_marker_is_not_cup_absence_provenance(): void
     {
         $f = $this->writerFixture(withMatch: false);
         $failure = ScheduleMutationConflictException::missingRoot(Category::class, $f['category']->id);
-        $this->mock(BuildCategoryRankingService::class)->shouldReceive('build')->once()->andThrow($failure);
+        $this->mock(GenerateCupService::class, function ($mock) use ($failure): void {
+            $mock->shouldReceive('generateSemifinalsFromOfficialLeague')->once()->andThrow($failure);
+            $mock->shouldReceive('consumeConfirmedRootAbsence')->once()->andReturn(false);
+        });
         $page = route('admin.categories.show', $f['category']);
         $this->actingAs($f['admin'])->from($page)->post(route('admin.categories.generate-cup', $f['category']))
             ->assertRedirect($page)->assertSessionHas('error', ScheduleMutationResponse::TECHNICAL)

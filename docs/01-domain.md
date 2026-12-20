@@ -604,13 +604,13 @@ evidencia conserva tanto el origen de la posición como la trayectoria desde
 semifinal. La reapertura libera el slot oficial y debe preservar la frontera
 de cierre de las resoluciones, la versión anterior y la fuente de Liga.
 La preparación, la reconstrucción, la emisión persistente, el verificador
-histórico y la reapertura de v2 están implementados como servicios internos
-(B4.3b). La versión v2 continúa el ordinal de Copa de la categoría y nunca
+histórico y la reapertura de v2 están activos desde Blade (B4.3c). La versión v2 continúa el ordinal de Copa de la categoría y nunca
 convierte una resolución por retirada en tanteo. Con una versión v2 vigente
 quedan protegidos las dos semifinales, la final y el tercer puesto; en Copa
 v1 el tercer puesto conserva su edición histórica. La reapertura no permite
-retiradas posteriores ni rectifica resoluciones oficializadas. La activación
-en Blade, API y React corresponde a B4.3c.
+retiradas posteriores ni rectifica resoluciones oficializadas. La consulta
+pública muestra las cuatro posiciones de v2. Los cuadros históricos v1
+conservan sus fases posteriores y la consulta de su campeón.
 [Contrato de Copa](41-cup-withdrawals.md#7-b43b--agregado-oficial-de-copa-v2).
 
 ## Elegibilidad competitiva tras retirada (G0.3-B1)

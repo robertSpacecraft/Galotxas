@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\OfficialResultCompetitionPart;
 use App\Enums\OfficialResultStatus;
 use App\Exceptions\CategoryArchivedException;
+use App\Exceptions\CompetitionScopeIntegrityException;
+use App\Exceptions\CompetitionTransactionFailureException;
 use App\Exceptions\CupParticipationException;
 use App\Exceptions\CupAlreadyOfficialException;
 use App\Exceptions\CupOfficializationNotReadyException;
@@ -22,10 +24,8 @@ use App\Models\Category;
 use App\Models\CategoryOfficialResult;
 use App\Services\Admin\CategoryOfficialResultsPresentationService;
 use App\Services\Admin\OfficialResultReadinessIssueFormatter;
-use App\Services\CupCompetition\CupOfficialSchemaResolver;
-use App\Services\OfficializeCupResultService;
+use App\Services\CupCompetition\CupOfficialResultWorkflow;
 use App\Services\OfficializeLeagueResultService;
-use App\Services\ReopenCupResultService;
 use App\Services\ReopenLeagueResultService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -68,7 +68,7 @@ class CategoryOfficialResultController extends Controller
     public function officializeCup(
         Request $request,
         Category $category,
-        OfficializeCupResultService $service,
+        CupOfficialResultWorkflow $service,
         OfficialResultReadinessIssueFormatter $issues,
     ): RedirectResponse {
         try {
@@ -84,12 +84,15 @@ class CategoryOfficialResultController extends Controller
             );
         } catch (
             CupAlreadyOfficialException
+            |CategoryArchivedException
             |OfficialResultConcurrencyConflictException
             |InvalidOfficialResultActorException $exception
         ) {
             return $this->error($category, $exception->getMessage());
-        } catch (OfficialResultSourceIntegrityException) {
+        } catch (OfficialResultSourceIntegrityException|CompetitionScopeIntegrityException) {
             return $this->integrityError($category);
+        } catch (CompetitionTransactionFailureException $exception) {
+            return $this->transactionError($category, $exception);
         }
 
         return redirect()
@@ -105,6 +108,7 @@ class CategoryOfficialResultController extends Controller
         $this->assertBelongsToCategory($category, $officialResult);
         $category->loadMissing('championship.season');
         $sourceSchema = null;
+        $cupPositions = [];
 
         if ($officialResult->competition_part === OfficialResultCompetitionPart::LEAGUE) {
             try {
@@ -116,29 +120,20 @@ class CategoryOfficialResultController extends Controller
             }
         } else {
             try {
-                // B4.3b: a v2 version is never rendered through the v1 cup aggregate.
-                // Its detail is connected together with the operational activation (B4.3c).
-                if (app(CupOfficialSchemaResolver::class)->resolve((int) $officialResult->id) === CupOfficialSchemaResolver::V2) {
-                    return $this->error($category, 'La versión oficial de Copa v2 todavía no dispone de consulta en el panel.');
-                }
+                ['result' => $officialResult, 'schema' => $sourceSchema, 'positions' => $cupPositions] =
+                    $presentation->cupDetail($category, $officialResult);
             } catch (OfficialResultSourceIntegrityException $error) {
                 report($error);
 
                 return $this->integrityError($category);
             }
-            $officialResult->load([
-                'leagueRows' => fn ($query) => $query->orderBy('position'),
-                'cupWinner',
-                'matchSnapshots' => fn ($query) => $query
-                    ->orderByRaw("case stage when 'semifinal' then 1 when 'final' then 2 else 3 end")
-                    ->orderBy('source_game_match_id'),
-            ]);
         }
 
         return view('admin.categories.official-results.show', [
             'category' => $category,
             'officialResult' => $officialResult,
             'sourceSchema' => $sourceSchema,
+            'cupPositions' => $cupPositions,
         ]);
     }
 
@@ -152,16 +147,18 @@ class CategoryOfficialResultController extends Controller
             return redirect()->route('admin.categories.show', $category)
                 ->with('error', CategoryArchivedException::MESSAGE);
         }
-        if ($officialResult->competition_part === OfficialResultCompetitionPart::LEAGUE) {
-            try {
+        try {
+            if ($officialResult->competition_part === OfficialResultCompetitionPart::LEAGUE) {
                 ['result' => $officialResult] = $presentation->leagueDetail($category, $officialResult, loadProjections: false);
-            } catch (OfficialResultSourceIntegrityException $error) {
-                report($error);
-
-                return $this->integrityError($category);
+            } else {
+                ['result' => $officialResult] = $presentation->cupDetail($category, $officialResult, loadProjections: false);
             }
-            abort_unless($officialResult->status === OfficialResultStatus::OFFICIAL, 404);
+        } catch (OfficialResultSourceIntegrityException $error) {
+            report($error);
+
+            return $this->integrityError($category);
         }
+        abort_unless($officialResult->status === OfficialResultStatus::OFFICIAL, 404);
         $category->loadMissing('championship.season');
 
         return view('admin.categories.official-results.reopen', [
@@ -175,7 +172,7 @@ class CategoryOfficialResultController extends Controller
         Category $category,
         CategoryOfficialResult $officialResult,
         ReopenLeagueResultService $leagueService,
-        ReopenCupResultService $cupService,
+        CupOfficialResultWorkflow $cupService,
     ): RedirectResponse {
         $this->assertCurrentOfficialResult($category, $officialResult);
 
@@ -206,10 +203,14 @@ class CategoryOfficialResultController extends Controller
             return $this->error($category, $exception->getMessage());
         } catch (CupParticipationException $exception) {
             return $this->error($category, $exception->getMessage());
+        } catch (CategoryArchivedException $exception) {
+            return $this->error($category, $exception->getMessage());
         } catch (InvalidOfficialResultActorException) {
             return $this->error($category, 'No se ha podido identificar un administrador activo.');
-        } catch (OfficialResultSourceIntegrityException) {
+        } catch (OfficialResultSourceIntegrityException|CompetitionScopeIntegrityException) {
             return $this->integrityError($category);
+        } catch (CompetitionTransactionFailureException $exception) {
+            return $this->transactionError($category, $exception);
         }
 
         return redirect()
@@ -267,6 +268,16 @@ class CategoryOfficialResultController extends Controller
             $category,
             'No se ha podido completar la operación porque el histórico oficial es incoherente.',
         );
+    }
+
+    private function transactionError(Category $category, CompetitionTransactionFailureException $exception): RedirectResponse
+    {
+        report($exception);
+
+        return $this->error($category, match ($exception->outcome) {
+            'not_started', 'rolled_back' => 'No se completó la operación de Copa. Vuelve a consultar la categoría.',
+            default => 'Consulta el estado y el historial de Copa antes de volver a actuar.',
+        });
     }
 
     private function error(Category $category, string $message): RedirectResponse

@@ -7,6 +7,7 @@ use App\Exceptions\CategoryCompetitionExportException;
 use App\Models\Category;
 use App\Models\GameMatch;
 use App\Models\Round;
+use App\Services\CupCompetition\CupMatchSportingState;
 use App\Services\PublicPlayerIdentityService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -51,7 +52,7 @@ final readonly class BuildCategoryCompetitionExportDocumentService
                     'rounds' => fn ($query) => $query
                         ->orderBy('order')
                         ->orderBy('id'),
-                    'rounds.matches' => fn ($query) => $query
+                    'rounds.matches' => fn ($query) => CupMatchSportingState::select($query)
                         ->orderByRaw('scheduled_date IS NULL')
                         ->orderBy('scheduled_date')
                         ->orderBy('id'),

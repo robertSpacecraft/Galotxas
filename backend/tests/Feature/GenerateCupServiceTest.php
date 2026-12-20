@@ -601,11 +601,14 @@ class GenerateCupServiceTest extends TestCase
         $this->assertSame(0, $category->rounds()->count());
     }
 
-    public function test_category_admin_cup_actions_remain_available_and_schedule_matches(): void
+    public function test_category_admin_requires_an_official_league_for_a_new_cup_and_keeps_legacy_finals(): void
     {
         [$category] = $this->createCategoryWithApprovedEntries();
         $this->actingAs(User::factory()->admin()->create());
-        $this->post(route('admin.categories.generate-cup', $category))->assertSessionHas('success');
+        $this->post(route('admin.categories.generate-cup', $category))->assertSessionHas('error',
+            'La Copa se genera desde la clasificación oficial de Liga: oficializa antes la Liga.');
+        $this->assertCount(0, $this->cupMatches($category));
+        app(GenerateCupService::class)->generateSemifinals($category);
         $this->assertCount(2, $this->cupMatches($category));
         foreach ($this->cupMatches($category) as $match) {
             $this->assertNotNull($match->scheduled_date);

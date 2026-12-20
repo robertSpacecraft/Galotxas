@@ -28,6 +28,27 @@ const cupRound = (stage, matches, overrides = {}) => ({
 });
 
 describe('CupBracket', () => {
+  it('distinguishes withdrawal resolutions from results and preserves a previous reservation', () => {
+    renderWithProviders(<CupBracket rounds={[
+      cupRound('semifinal', [
+        cupMatch({
+          scheduled_date: '2026-09-20T19:15:00.000Z',
+          cup_sporting_state: { outcome: 'walkover', playable: false, winning_side: 'away' },
+        }),
+        cupMatch({
+          id: 52,
+          cup_sporting_state: { outcome: 'double_withdrawal', playable: false, winning_side: null },
+        }),
+      ]),
+    ]} />);
+
+    expect(screen.getByText('Resuelto por retirada · No disputado')).toBeInTheDocument();
+    expect(screen.getByText('Impedido por doble retirada · No disputado')).toBeInTheDocument();
+    expect(screen.getByText(/Avanza por retirada/)).toHaveTextContent('Pilotari Roig');
+    expect(screen.getByText(/Reserva anterior/)).toHaveAttribute('datetime', '2026-09-20T19:15:00.000Z');
+    expect(screen.queryByLabelText(/Tanteo de/)).not.toBeInTheDocument();
+  });
+
   it('shows both semifinals and explicit pending final stages', () => {
     renderWithProviders(<CupBracket rounds={[
       cupRound('semifinal', [cupMatch(), cupMatch({ id: 52 })]),

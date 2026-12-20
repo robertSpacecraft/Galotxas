@@ -128,6 +128,31 @@
                     </div>
                 </div>
             </div>
+        @elseif ($cupPositions !== [])
+            <div class="col-12">
+                <div class="card page-card">
+                    <div class="card-body">
+                        <h2 class="h4 section-title">Clasificación oficial de Copa</h2>
+                        <div class="table-responsive">
+                            <table class="table table-bordered align-middle mb-0">
+                                <thead class="table-dark">
+                                    <tr><th scope="col">Puesto</th><th scope="col">Participante</th><th scope="col">Identidad pública al emitir</th><th scope="col">Resolución</th></tr>
+                                </thead>
+                                <tbody>
+                                    @foreach ($cupPositions as $position)
+                                        <tr>
+                                            <th scope="row">{{ ['Campeón', 'Subcampeón', 'Tercero', 'Cuarto'][$loop->index] }}</th>
+                                            <td>{{ $position['display_name_snapshot'] }}</td>
+                                            <td>{{ $position['public_display_name'] }}</td>
+                                            <td>{{ $position['position_source'] === 'walkover' ? 'Por retirada' : 'Partido disputado' }}</td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
         @else
             <div class="col-12">
                 <div class="card page-card">

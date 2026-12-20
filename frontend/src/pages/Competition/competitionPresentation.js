@@ -94,6 +94,15 @@ export const getMatchStatusLabel = (status) => (
   getKnownLabel(matchStatusLabels, status) ?? getStatusFallback(status)
 );
 
+const cupResolutionLabels = {
+  walkover: 'Resuelto por retirada · No disputado',
+  double_withdrawal: 'Impedido por doble retirada · No disputado',
+};
+
+export const getCupResolutionLabel = (match) => (
+  getKnownLabel(cupResolutionLabels, match?.cup_sporting_state?.outcome)
+);
+
 export const getCompetitionDateLabel = (value) => {
   if (!value) {
     return null;

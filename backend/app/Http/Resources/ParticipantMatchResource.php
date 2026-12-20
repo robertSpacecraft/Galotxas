@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Services\CompetitionScheduleDateTimeFormatter;
+use App\Services\CupCompetition\CupMatchSportingState;
 use App\Services\PublicPlayerIdentityService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -15,10 +16,13 @@ class ParticipantMatchResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $isValidated = ($this->status?->value ?? $this->status) === 'validated';
+        $sporting = CupMatchSportingState::project($this->resource);
+        $isValidated = ($this->status?->value ?? $this->status) === 'validated'
+            && ! CupMatchSportingState::isResolved($this->resource);
 
         return [
             'id' => $this->id,
+            ...($sporting === null ? [] : ['cup_sporting_state' => $sporting]),
             'scheduled_date' => CompetitionScheduleDateTimeFormatter::format($this->scheduled_date),
             'status' => $this->status?->value,
             'home_score' => $isValidated ? $this->home_score : null,

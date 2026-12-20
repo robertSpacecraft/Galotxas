@@ -8,10 +8,12 @@ use App\Http\Resources\CalendarDayResource;
 use App\Http\Resources\MyRankingResource;
 use App\Models\GameMatch;
 use App\Models\Player;
+use App\Services\CupCompetition\CupMatchSportingState;
 use App\Services\Ranking\BuildMyRankingsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class MyDashboardController extends Controller
 {
@@ -26,6 +28,11 @@ class MyDashboardController extends Controller
             return $this->successResponse([]);
         }
 
+        return DB::transaction(fn (): JsonResponse => $this->readCalendar($player));
+    }
+
+    private function readCalendar(Player $player): JsonResponse
+    {
         $matches = $this->resolvePlayerMatches($player);
 
         $calendar = $matches
@@ -64,7 +71,7 @@ class MyDashboardController extends Controller
     //Helpers
     private function resolvePlayerMatches(Player $player): Collection
     {
-        return GameMatch::query()
+        return CupMatchSportingState::select(GameMatch::query())
             ->whereHas('round.category', fn ($query) => $query->whereNull('archived_at'))
             ->with([
                 'round.category.championship',

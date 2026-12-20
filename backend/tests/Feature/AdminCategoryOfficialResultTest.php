@@ -48,10 +48,8 @@ class AdminCategoryOfficialResultTest extends TestCase
             ->assertSee('Resultados oficiales')
             ->assertSee('No lista para oficializar')
             ->assertSee('Hay 0 participantes elegibles. Se necesitan al menos dos para oficializar la Liga.')
-            ->assertSee('Hay 0 inscripciones aprobadas; se necesitan al menos 4 para oficializar la Copa.')
             ->assertSee('Falta la procedencia acreditada del calendario de Liga.')
-            ->assertSee('Falta la ronda de semifinales.')
-            ->assertSee('Falta la ronda final.')
+            ->assertSee('Genera las semifinales desde la Liga oficial.')
             ->assertSee('Oficializar Liga')
             ->assertSee('Oficializar Copa')
             ->assertSee('para poder oficializar la Liga.')
@@ -59,10 +57,8 @@ class AdminCategoryOfficialResultTest extends TestCase
 
         $this->assertIssuesOnlyInsideCollapsedDetails($html, [
             'Hay 0 participantes elegibles. Se necesitan al menos dos para oficializar la Liga.',
-            'Hay 0 inscripciones aprobadas; se necesitan al menos 4 para oficializar la Copa.',
             'Falta la procedencia acreditada del calendario de Liga.',
-            'Falta la ronda de semifinales.',
-            'Falta la ronda final.',
+            'Genera las semifinales desde la Liga oficial.',
         ]);
 
         $this->assertOfficializationUnavailable(

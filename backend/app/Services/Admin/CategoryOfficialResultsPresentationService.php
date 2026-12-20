@@ -4,10 +4,13 @@ namespace App\Services\Admin;
 
 use App\Enums\OfficialResultCompetitionPart;
 use App\Enums\OfficialResultStatus;
+use App\Exceptions\CompetitionTransactionFailureException;
 use App\Exceptions\OfficialResultSourceIntegrityException;
 use App\Models\Category;
 use App\Models\CategoryOfficialResult;
-use App\Services\EvaluateCupOfficializationReadinessService;
+use App\Services\CupCompetition\CupOfficialResultWorkflow;
+use App\Services\CupCompetition\CupOfficialSchemaResolver;
+use App\Services\CupCompetition\VerifyCupOfficialResult;
 use App\Services\EvaluateLeagueOfficializationReadinessService;
 use App\Services\LeagueCompetition\LeagueOfficialSourceV2;
 use App\Services\LeagueCompetition\VerifyLeagueOfficialResult;
@@ -18,9 +21,11 @@ class CategoryOfficialResultsPresentationService
 {
     public function __construct(
         private readonly EvaluateLeagueOfficializationReadinessService $leagueReadiness,
-        private readonly EvaluateCupOfficializationReadinessService $cupReadiness,
+        private readonly CupOfficialResultWorkflow $cupReadiness,
         private readonly OfficialResultReadinessIssueFormatter $issues,
         private readonly VerifyLeagueOfficialResult $verifier,
+        private readonly VerifyCupOfficialResult $cupVerifier,
+        private readonly CupOfficialSchemaResolver $cupSchemas,
     ) {}
 
     /**
@@ -85,6 +90,28 @@ class CategoryOfficialResultsPresentationService
         });
     }
 
+    public function cupDetail(Category $category, CategoryOfficialResult $result, bool $loadProjections = true): array
+    {
+        return DB::transaction(function () use ($category, $result, $loadProjections): array {
+            Category::query()->whereKey($category->id)->sharedLock()->firstOrFail();
+            $current = $category->officialResults()->cup()->whereKey($result->id)->firstOrFail();
+            $schema = $this->cupSchemas->resolve($current->id);
+            $positions = $schema === CupOfficialSchemaResolver::V2
+                ? $this->cupVerifier->verify($current->id)['participants']
+                : [];
+            if ($loadProjections) {
+                $current->load([
+                    'cupWinner',
+                    'matchSnapshots' => fn ($query) => $query
+                        ->orderByRaw("case stage when 'semifinal' then 1 when 'final' then 2 else 3 end")
+                        ->orderBy('source_game_match_id'),
+                ]);
+            }
+
+            return ['result' => $current, 'schema' => $schema, 'positions' => $positions];
+        });
+    }
+
     private function history(Category $category): Collection
     {
         return CategoryOfficialResult::query()
@@ -140,7 +167,14 @@ class CategoryOfficialResultsPresentationService
             return $this->officialState('Copa', $current);
         }
 
-        $readiness = $this->cupReadiness->evaluate($category);
+        try {
+            $readiness = $this->cupReadiness->evaluate($category);
+        } catch (OfficialResultSourceIntegrityException|CompetitionTransactionFailureException $error) {
+            report($error);
+
+            return ['label' => 'Copa', 'current' => null, 'ready' => false,
+                'issues' => $this->issues->format(OfficialResultCompetitionPart::CUP, [['code' => 'cup_source_integrity', 'context' => []]])];
+        }
 
         return [
             'label' => 'Copa',

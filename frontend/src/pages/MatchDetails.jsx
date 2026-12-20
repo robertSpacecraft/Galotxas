@@ -10,7 +10,7 @@ import {
     TOURNAMENTS_PATH,
 } from '../navigation/competitionRoutes';
 import { getPublicCompetitionDisplayName } from '../utils/publicCompetitionIdentity';
-import { getMatchStatusLabel } from './Competition/competitionPresentation';
+import { getCupResolutionLabel, getMatchStatusLabel } from './Competition/competitionPresentation';
 import styles from './MatchDetails.module.css';
 
 const formatDateTime = (value) => formatCompetitionDateTime(value, value || 'Fecha sin definir');
@@ -91,6 +91,7 @@ export default function MatchDetails() {
     const backLabel = category?.id ? 'Volver al calendario de la categoría' : 'Volver a Campeonatos';
     const homeName = getPublicCompetitionDisplayName(match.home_entry);
     const awayName = getPublicCompetitionDisplayName(match.away_entry);
+    const resolution = getCupResolutionLabel(match);
 
     return (
         <div className={styles.container}>
@@ -117,7 +118,7 @@ export default function MatchDetails() {
                         {homeName}
                     </div>
 
-                    <div className={styles.scoreBox} aria-label={`${homeName} contra ${awayName}`}>
+                    {!resolution && <div className={styles.scoreBox} aria-label={`${homeName} contra ${awayName}`}>
                         <span className={`${styles.score} ${match.status === 'validated' ? styles.scoreValidated : styles.scorePending}`}>
                             {scoreValue(match.home_score)}
                         </span>
@@ -125,7 +126,7 @@ export default function MatchDetails() {
                         <span className={`${styles.score} ${match.status === 'validated' ? styles.scoreValidated : styles.scorePending}`}>
                             {scoreValue(match.away_score)}
                         </span>
-                    </div>
+                    </div>}
 
                     <div className={`${styles.teamName} ${styles.awayTeam}`}>
                         {awayName}
@@ -134,14 +135,14 @@ export default function MatchDetails() {
 
                 <div className={styles.statusContainer}>
                     <span className={`${styles.statusBadge} ${styles[`status_${match.status}`] || styles.statusDefault}`}>
-                        {getMatchStatusLabel(match.status)}
+                        {resolution ?? getMatchStatusLabel(match.status)}
                     </span>
                 </div>
             </header>
 
             {!category?.archived_at && (isAuthenticated ? (
                 <MatchWorkflow matchId={matchId} onMatchChange={handleWorkflowMatchChange} />
-            ) : (
+            ) : !resolution && (
                 <section className={styles.workflowPrompt}>
                     <h2>Gestión del resultado</h2>
                     <p>
@@ -155,7 +156,7 @@ export default function MatchDetails() {
                 <h2 className={styles.sectionTitle}>Detalles de la partida</h2>
                 <div className={styles.detailsGrid}>
                     <div>
-                        <div className={styles.detailItemLabel}>Fecha</div>
+                        <div className={styles.detailItemLabel}>{resolution && match.scheduled_date ? 'Fecha reservada' : 'Fecha'}</div>
                         <div className={styles.detailItemValue}>{formatDateTime(match.scheduled_date)}</div>
                     </div>
                     <div>
