@@ -22,6 +22,7 @@ use App\Models\Category;
 use App\Models\CategoryOfficialResult;
 use App\Services\Admin\CategoryOfficialResultsPresentationService;
 use App\Services\Admin\OfficialResultReadinessIssueFormatter;
+use App\Services\CupCompetition\CupOfficialSchemaResolver;
 use App\Services\OfficializeCupResultService;
 use App\Services\OfficializeLeagueResultService;
 use App\Services\ReopenCupResultService;
@@ -114,6 +115,17 @@ class CategoryOfficialResultController extends Controller
                 return $this->integrityError($category);
             }
         } else {
+            try {
+                // B4.3b: a v2 version is never rendered through the v1 cup aggregate.
+                // Its detail is connected together with the operational activation (B4.3c).
+                if (app(CupOfficialSchemaResolver::class)->resolve((int) $officialResult->id) === CupOfficialSchemaResolver::V2) {
+                    return $this->error($category, 'La versión oficial de Copa v2 todavía no dispone de consulta en el panel.');
+                }
+            } catch (OfficialResultSourceIntegrityException $error) {
+                report($error);
+
+                return $this->integrityError($category);
+            }
             $officialResult->load([
                 'leagueRows' => fn ($query) => $query->orderBy('position'),
                 'cupWinner',

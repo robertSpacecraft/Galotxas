@@ -1385,3 +1385,13 @@ identidades de procedencia con `cup-draw-v1`. Las renuncias se comprueban
 contra la versión de Liga que justificó cada una, aunque una posterior haya
 determinado el cuadro. La preparación y la reconstrucción son lecturas.
 [Contrato B4.3](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2).
+
+La emisión persistente de Copa v2 (B4.3b) no modifica filas de Liga: una
+versión de Copa nunca escribe `category_official_league_rows` ni las tablas
+`category_official_result_sources/participants`, y la reapertura de Copa v2
+conserva intacta la versión de Liga que acredita el cuadro. La reapertura de
+Liga sigue bloqueada por el cuadro acreditado (`league_reopen_cup_draw`),
+también alrededor de una reapertura concurrente de Copa v2.
+`VerifyLeagueOfficialResult::assertRoot` admite ahora la parte de competición
+como parámetro y conserva `league` por defecto.
+[Contrato B4.3b](41-cup-withdrawals.md#7-b43b--agregado-oficial-de-copa-v2).

@@ -554,11 +554,13 @@ activo cuando B4.3 incorpore la oficialización y sus lectores.
 
 ### Estado de la oficialización de Copa v2
 
-B4.3 dispone de un evaluador interno que distingue bloqueos deportivos de
-fallos de integridad. Las rutas de generación, participación, disponibilidad,
-oficialización, reapertura y consulta histórica de v2 esperan una activación
-coordinada con la evidencia persistida. El panel activo mantiene el
-recorrido de Copa v1. [Contrato B4.3](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2).
+B4.3b dispone de evaluador, emisión persistente, verificador histórico y
+reapertura internos de Copa v2. Las rutas de generación, participación,
+disponibilidad, oficialización, reapertura y consulta histórica de v2 esperan
+la activación coordinada de B4.3c. El panel activo mantiene el recorrido de
+Copa v1. La consulta del histórico oficial muestra un aviso explícito ante
+una versión v2 y la reapertura v1 la rechaza.
+[Contrato B4.3b](41-cup-withdrawals.md#7-b43b--agregado-oficial-de-copa-v2).
 
 ## Configuración de pistas
 

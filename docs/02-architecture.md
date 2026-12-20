@@ -495,9 +495,25 @@ evaluación de disponibilidad y la preparación del candidato.
 y entrega bytes, digest y proyecciones verificadas dentro de esa raíz.
 `VerifyCupOfficialSourceV2` reconstruye con el cuadro acreditado, la versión
 histórica de Liga, las filas inmutables de participación y el prefijo del
-diario. La preparación solo lee. La raíz persistente, su inmutabilidad,
-el writer oficial y los consumidores esperan la continuación de B4.3.
+diario. La preparación solo lee.
 [Contrato](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2).
+
+### Agregado oficial de Copa v2 (G0.3-B4.3b)
+
+`cup_official_sources` y `cup_official_participants` son tablas CREATE-only
+con FKs RESTRICT y triggers de inmutabilidad. `PersistCupOfficialResultV2`
+escribe raíz, fuente, coordenadas, posiciones y snapshots genuinos en la
+misma raíz E6 del cargador y relee el agregado con
+`VerifyCupOfficialResult` antes del COMMIT.
+`EvaluateCupOfficializationReadinessV2` clasifica la disponibilidad sin
+escribir. `ReopenCupOfficialResultV2` cambia solo el lifecycle entre dos
+verificaciones completas. `CupOfficialSchemaResolver` discrimina v1 y v2
+por evidencia y falla cerrado ante un agregado v2 incompleto.
+`OfficialResultConflict` clasifica los conflictos recuperables de Liga v2 y
+Copa v2. `OfficialResultMutationGuard` protege el tercer puesto solo con
+Copa v2 vigente. Ningún controlador, API ni consumidor React invoca todavía
+estos servicios; el panel muestra un aviso explícito ante una raíz v2.
+[Contrato](41-cup-withdrawals.md#7-b43b--agregado-oficial-de-copa-v2).
 
 ## Administración Blade e histórico de resultados oficiales
 

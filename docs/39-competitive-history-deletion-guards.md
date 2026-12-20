@@ -5595,7 +5595,7 @@ sustitución si las fases posteriores ya contienen historia protegida.
 La aceptación integrada de E6 sigue **NOT_VALIDATED**.
 [Contrato B4.2](41-cup-withdrawals.md#5-b42--retiradas-tras-el-sorteo).
 
-## B4.3 — Protección oficial pendiente
+## B4.3 — Protección oficial de Copa v2
 
 La preparación interna de `cup-source-v2` verifica la evidencia de B4.1 y
 B4.2 bajo el mutex de categoría. Las guardas de D01–D10 siguen operando con
@@ -5608,10 +5608,24 @@ intactas y la preservación de la evidencia semifinal. E4 conserva la
 frontera de composición y DM-2 debe incluir la nueva evidencia en su
 previsualización cuando exista una emisión.
 
-La persistencia de B4.3 deberá enlazar y proteger la raíz, el cuadro y sus
-cuatro partidos. `OfficialResultMutationGuard::classifyMatchImpact` necesita
-protección de `third_place` para Copa v2 y conservar su política histórica
-para v1. Sigue pendiente acreditar las carreras de la emisión persistente
-y de la reapertura.
+B4.3b enlaza la raíz, el cuadro y sus cuatro partidos con FKs RESTRICT y
+triggers de inmutabilidad. `CompetitiveHistoryEvidenceReader` incorpora
+`cup_official_sources` y `cup_official_participants`, verifica cada fuente con
+`VerifyCupOfficialResult`, contrasta las coordenadas de sus partidos con el
+calendario y protege los partidos e identidades enlazados.
+`CompetitiveHistoryDeletionGuard` incluye las identidades congeladas de Copa
+v2 en sus comprobaciones de jugador. `OfficialResultMutationGuard::classifyMatchImpact`
+clasifica `third_place` como decisivo con Copa v2 vigente y conserva la
+política histórica de v1. DM-2 usa la misma clasificación con su bloqueo.
+
+Carreras acreditadas con dos procesos y PDO independientes sobre MariaDB
+aislada (`CupOfficialResultV2ConcurrencyTest`): emisión contra emisión,
+retirada en final y en tercer puesto, reporte, validación, reset y
+corrección, generación D10, borrado D09, borrado directo y ancestral, archivo,
+desactivación del emisor y revocación de identidad; reapertura contra
+emisión, reapertura, escritor del tercer puesto, reapertura de Liga, archivo
+y borrado directo y ancestral. En todos los cruces se observa la espera
+física del segundo proceso sobre el registro bloqueado y una única
+resolución COMMIT o ROLLBACK por proceso.
 E6 integrada permanece **NOT_VALIDATED**.
-[Contrato B4.3](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2).
+[Contrato B4.3b](41-cup-withdrawals.md#7-b43b--agregado-oficial-de-copa-v2).

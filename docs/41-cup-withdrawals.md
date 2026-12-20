@@ -310,29 +310,23 @@ reloj y UUID deterministas.
 | `cup-source-v2-semi.json` | Resolución de semifinal y derrota por retirada en tercer puesto | `989e12cc1e918f7b56d05cab199ed690ddfafa2fc2a59e3f9c46391027306da8` |
 | `cup-source-v2-later.json` | Parejas, retirada tras semifinal genuina y resoluciones en final y tercer puesto | `9a1464ca3340d8a7d4187fce27c0fd6e91bfa10b021192ec371259c2a28fcf3f` |
 
-### 6.4 Frontera del checkpoint
+### 6.4 Frontera del checkpoint B4.3a
 
-El candidato todavía carece de una raíz oficial persistida que fije su
-digest, ordinal, auditoría y proyecciones. Los digests de referencia
-acreditan correspondencia de bytes con las filas conservadas. Un operador
-con capacidad para reescribir simultáneamente los testimonios y los digests
-puede construir otra historia coherente. La pertenencia de las fases
-posteriores sin revisiones se acredita por avance, IDs de partido y causas.
-En esos partidos, B4.2 no aporta una referencia independiente al ID de
-ronda. La persistencia deberá fijar las coordenadas del agregado observadas
-bajo bloqueo. El verificador histórico comprueba la forma de las identidades
-congeladas. Su autorización corresponde a la preparación y al instante
-acreditado, sin consultar autorizaciones vivas al reconstruir.
+B4.3a dejaba el candidato sin raíz oficial persistida. B4.3b fija ahora su
+digest, ordinal, auditoría, coordenadas y proyecciones (sección 7). Siguen
+vigentes estos límites del documento canónico:
 
-La activación requiere persistencia inmutable, discriminación de esquema,
-cotejo del agregado tras escribir, reapertura y protección oficial de los
-cuatro partidos. La reapertura no debe reabrir la frontera de una
-resolución por retirada. B4.2 contiene una guarda conservadora de retiradas
-con histórico oficial y una guarda para el partido resuelto o ancla de
-retirada. Una corrección que pretendiera sustituir una resolución ya
-oficializada por otro desenlace requeriría decidir cómo acreditar la
-rectificación preservando el hecho original. Esta fase conserva las
-guardas existentes y no añade esa facultad.
+- Un operador con capacidad para reescribir a la vez testimonios, digests,
+  raíz y coordenadas puede construir otra historia coherente. Ningún
+  verificador interno lo impide; la defensa es la inmutabilidad física y la
+  restricción de privilegios de base de datos.
+- El verificador histórico comprueba la forma de las identidades congeladas.
+  Su autorización corresponde a la preparación y al instante acreditado, sin
+  consultar autorizaciones vivas al reconstruir.
+- Una corrección que pretendiera sustituir una resolución ya oficializada por
+  otro desenlace requeriría decidir cómo acreditar la rectificación
+  preservando el hecho original. B4.3b conserva las guardas de B4.2 y no
+  añade esa facultad.
 
 La conexión operacional debe abarcar las rutas Blade de renuncia y retirada,
 la generación ordinaria desde Liga, los oficiales actuales e históricos y
@@ -342,3 +336,151 @@ impide generar semifinales. El recorrido v1 queda reservado a cuadros
 históricos constituidos. Los rankings preservan su fuente de partidos
 genuinos. El API y React necesitarán un estado deportivo derivado por el
 backend, sin divulgar motivos, reportes privados, actores ni trazas.
+
+## 7. B4.3b — Agregado oficial de Copa v2
+
+B4.3b persiste, verifica, reabre y protege la versión oficial de Copa v2.
+Los servicios son internos: ninguna ruta Blade, API ni consumidor React los
+invoca todavía. La activación coordinada corresponde a B4.3c (sección 7.9).
+
+### 7.1 Persistencia inmutable
+
+La migración forward-only `2026_12_19_000002_create_cup_official_evidence`
+crea dos tablas con el patrón CREATE-only de B4.1/B4.2: SQL literal con
+SHA-256 fijado, artefactos `.effective.sql` de MariaDB 11.4, `GET_LOCK`,
+diario de ejecución, comprobación del predecesor
+`2026_12_19_000001_create_cup_withdrawal_evidence` y `down()` prohibido. Los
+artefactos viven en `backend/database/schema/cup-official-v2/`.
+
+| Tabla | Contenido |
+| --- | --- |
+| `cup_official_sources` | Una fila por raíz v2: `official_result_id` único, categoría, `official_version`, cuadro `cup_draw_source_id`, documento `cup-source-v2` y su digest, documento de coordenadas `cup-official-coordinates-v1` y su digest, copia inmutable del emisor (`actor_user_id` sin FK y `actor_name_snapshot`) y `recorded_at`. `UNIQUE(category_id, official_version)`. |
+| `cup_official_participants` | Cuatro filas por raíz: posición 1–4, inscripción, tipo, jugador o pareja con miembros, cabeza de serie, posición de Liga, partido decisivo, origen `played` o `walkover` e identidad pública congelada. Claves únicas por raíz y posición, inscripción y cabeza de serie. |
+
+Las claves foráneas hacia `category_official_results`, `categories` y
+`cup_draw_sources` son RESTRICT. Los CHECK fijan esquemas, digests SHA-256
+de los bytes exactos, combinaciones de tipo e identidad y orígenes válidos.
+Cuatro triggers `no_update`/`no_delete` rechazan con `SIGNAL 45000` toda
+mutación. Una versión v2 no escribe `category_official_cup_winners` ni filas
+de Liga. Los snapshots de resultado se crean solo para partidos genuinos
+validados: una resolución por retirada nunca se convierte en tanteo. El
+ordinal continúa la historia de Copa de la categoría con independencia del
+formato.
+
+La migración no hace backfill. Las raíces de Copa v1 existentes conservan su
+contrato. El despliegue exige ejecutar antes B4.1 y B4.2 y no requiere
+mantenimiento de datos. En una ejecución con ACK de DDL perdido, el diario
+queda sin resolver y bloquea el replay hasta la intervención de un operador,
+igual que en Liga v2.
+
+### 7.2 Discriminación v1/v2
+
+`CupOfficialSchemaResolver` resuelve cada raíz de Copa:
+
+- `cup-source-v2` si existe su fila en `cup_official_sources`; el verificador
+  exige entonces el agregado completo.
+- `cup-source-v1` solo si no hay filas de participantes v2 para la raíz, no
+  hay fuentes v2 en la categoría y ningún cuadro acreditado de la categoría
+  conserva su ronda semifinal ni aparece en los snapshots de la raíz.
+
+Todas las raíces de Copa de una categoría pertenecen a un único cuadro: la
+generación y el borrado de Copa se rechazan con historial oficial de Copa, y
+el recorrido v1 rechaza cuadros acreditados. La discriminación se ancla en
+evidencia B4.1 inmutable anterior a la emisión. Por tanto, borrar con
+privilegios las filas v2 falla cerrado y nunca se lee como v1. El límite
+documentado es el de la sección 6.4: reescribir a la vez las filas v2, la
+ronda del cuadro y su evidencia sí puede producir una historia
+indistinguible. No se simula historia v2 para raíces anteriores.
+
+### 7.3 Coordenadas acreditadas
+
+`CupOfficialCoordinatesV1` observa, con los bloqueos de la emisión, la
+raíz (ID, categoría, parte y versión), la fuente (esquema y digest), la
+categoría con campeonato, temporada y modalidad, el cuadro con su secuencia,
+digest y ronda semifinal, las tres rondas de Copa con fase y etapa, los
+cuatro partidos con ronda y emparejamiento, y las inscripciones del cuadro
+con estado, tipo y miembros. El documento canónico se guarda junto al
+documento `cup-source-v2`, sin modificar el contrato congelado ni los
+vectores. El verificador comprueba su coherencia con la raíz, el documento
+verificado, el cuadro y las posiciones sin consultar tablas vivas.
+
+### 7.4 Emisión
+
+`PersistCupOfficialResultV2::persist` usa la raíz E6 de
+`LoadCupOfficialSourceV2`: READ COMMITTED antes de BEGIN, PDO fijado, rechazo
+de transacción ambiente y bloqueos en el orden categoría, oficiales,
+estructura, inscripciones y composición, evidencia e identidad. Dentro de la
+misma transacción evalúa la disponibilidad, prepara el candidato, crea la
+raíz, observa las coordenadas, inserta fuente, posiciones y snapshots,
+relee el agregado con el verificador histórico y lo compara con lo
+preparado. Si cualquier paso falla se hace ROLLBACK completo. Un COMMIT sin
+acuse se propaga como `commit_uncertain` sin reintento: el siguiente intento
+encuentra la versión vigente y falla con `CupAlreadyOfficialException`.
+Los interbloqueos, esperas agotadas y colisiones de ranura de raíz se
+traducen a `OfficialResultConcurrencyConflictException` mediante el
+clasificador compartido `OfficialResultConflict`, que también usa Liga v2.
+
+### 7.5 Disponibilidad
+
+`EvaluateCupOfficializationReadinessV2` no escribe. Devuelve un estado:
+`ready` con el siguiente ordinal, `cup_already_official`,
+`archived_category`, `no_accredited_draw`, `missing_draw_provenance` (rondas
+de Copa sin cuadro acreditado), `sporting_blocker` con códigos de partido
+pendiente, reporte sin resolver, doble retirada y clasificación incompleta,
+o `technical_failure` ante una incoherencia de integridad. Final y tercer
+puesto son obligatorios; una doble retirada en el tercer puesto bloquea la
+emisión. Con historia previa, exige versiones 1..N reabiertas, todas v2,
+verificadas y del mismo cuadro.
+
+### 7.6 Verificador histórico
+
+`VerifyCupOfficialResult::verify` reconstruye la versión sin estado vivo:
+raíz y lifecycle, ordinal y digest de la fuente, auditoría de emisión
+contra la copia inmutable, ausencia de proyecciones v1 y de Liga, documento
+`cup-source-v2` mediante el verificador de B4.3a (fuente de Liga, cuadro,
+renuncias, retiradas, resoluciones causales, prefijos de revisiones),
+coordenadas, posiciones con identidades congeladas y snapshots de los
+partidos genuinos. `verifyStored` despacha por esquema y devuelve `null`
+para una raíz v1. Las versiones anteriores siguen verificando tras cambios
+de alias, revisiones legítimas posteriores, reaperturas y nuevas emisiones.
+
+### 7.7 Reapertura
+
+`ReopenCupOfficialResultV2` usa una raíz E6 propia: bloquea categoría y
+oficiales, rechaza archivo, exige una única versión vigente y la versión
+esperada, exige esquema v2, verifica antes, acredita al actor, actualiza
+solo el lifecycle sin tocar marcas de tiempo, verifica después y compara
+ambas lecturas salvo los campos de lifecycle. No modifica la evidencia de
+Liga ni deshace fronteras deportivas: tras una reapertura,
+`CupWithdrawalService` sigue bloqueando nuevas retiradas por
+`cup_official_history`. `ReopenCupResultService` (v1) rechaza una raíz v2.
+
+### 7.8 Protección oficial
+
+`OfficialResultMutationGuard::classifyMatchImpact` clasifica el tercer
+puesto como decisivo cuando la Copa vigente de la categoría es v2, con el
+bloqueo de la categoría tomado. En v1 el tercer puesto sigue editable. Con
+una versión v2 vigente quedan bloqueados ambas semifinales, final y tercer
+puesto (reportes, validación, corrección, reset y resolución de
+reprogramaciones mediante `lockAndGuardMatch`), la generación D10 y el
+borrado D09. Las retiradas de Copa se rechazan por `cup_already_official` y,
+tras reabrir, por `cup_official_history`. El borrado directo y ancestral y la
+reapertura de Liga permanecen bloqueados. El archivo DM-2 preserva la
+versión y una vista previa anterior a la emisión queda obsoleta. El lector
+E6 incorpora `cup_official_sources` y `cup_official_participants`, verifica
+cada fuente y protege sus partidos e identidades.
+
+### 7.9 Conexiones pendientes de B4.3c
+
+- Rutas y vistas Blade de renuncia y retirada de Copa (adaptador preparado
+  en B4.2, sin rutas activas).
+- Generación ordinaria de semifinales desde la Liga oficial hacia el cuadro
+  acreditado y retirada del recorrido v1 para cuadros nuevos.
+- Despacho en `CategoryOfficialResultController` de oficialización,
+  reapertura y consulta v2; hoy la consulta de una raíz v2 muestra un aviso
+  explícito y la tarjeta de disponibilidad sigue en v1.
+- `PublicCategoryOfficialResultsService`, recursos API, React (oficiales,
+  cuadro, Mi Panel, calendario, partidos y reportes) y exportación PDF: hoy
+  una raíz v2 falla cerrada en el lector público.
+- Estado deportivo derivado por backend para el API, sin motivos, reportes
+  privados, actores ni trazas.

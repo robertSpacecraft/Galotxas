@@ -105,9 +105,10 @@ final class VerifyLeagueOfficialResult
         return ['root' => $root, 'payload' => $this->v1->leaguePayload($legacy)];
     }
 
-    public static function assertRoot(array $root): void
+    /** Cup v2 shares the lifecycle invariants of the official root. */
+    public static function assertRoot(array $root, string $part = 'league'): void
     {
-        Source::assert(($root['competition_part'] ?? null) === 'league' && $root['version'] > 0
+        Source::assert(($root['competition_part'] ?? null) === $part && $root['version'] > 0
             && $root['officialized_at'] !== null && trim($root['officialized_by_name_snapshot']) !== ''
             && preg_match('/^[0-9a-f]{64}$/D', $root['source_digest']) === 1, 'raíz oficial de Liga');
         Source::assert(match ($root['status']) {

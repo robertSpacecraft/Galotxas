@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Category;
 use App\Support\Migrations\CupDrawEvidenceMigration;
+use App\Support\Migrations\CupOfficialEvidenceMigration;
 use App\Support\Migrations\CupWithdrawalEvidenceMigration;
 use App\Support\Migrations\LeagueOfficialEvidenceMigration;
 use Illuminate\Database\Migrations\Migration;
@@ -356,6 +357,7 @@ class CategoryOfficialResultMigrationTest extends TestCase
     private function removeEmptyV2TablesFromFixture(): void
     {
         $tables = [
+            ...array_reverse(CupOfficialEvidenceMigration::TABLES),
             ...array_reverse(CupWithdrawalEvidenceMigration::TABLES),
             ...array_reverse(CupDrawEvidenceMigration::TABLES),
             'category_official_result_participants',
@@ -372,6 +374,7 @@ class CategoryOfficialResultMigrationTest extends TestCase
         (new LeagueOfficialEvidenceMigration)->up();
         (new CupDrawEvidenceMigration)->up();
         (new CupWithdrawalEvidenceMigration)->up();
+        (new CupOfficialEvidenceMigration)->up();
     }
 
     private function migration(): Migration

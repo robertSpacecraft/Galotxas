@@ -20,6 +20,8 @@ use App\Services\ChampionshipRegistrationPaymentService;
 use App\Services\ChampionshipRegistrationRequestService;
 use App\Services\CupCompetition\CupRenunciationService;
 use App\Services\CupCompetition\CupWithdrawalService;
+use App\Services\CupCompetition\PersistCupOfficialResultV2;
+use App\Services\CupCompetition\ReopenCupOfficialResultV2;
 use App\Services\GenerateCupService;
 use App\Services\GenerateLeagueScheduleService;
 use App\Services\LeagueCompetition\LoadLeagueCompetitionSource;
@@ -278,6 +280,11 @@ try {
         $stored = app(CupWithdrawalService::class)->confirm($payload['category'], $payload['entry'],
             User::findOrFail($payload['user']), 'Retirada concurrente', $payload['digest']);
         $outcome['cup_withdrawal'] = (int) $stored['id'];
+    } elseif ($operation === 'cup-officialize-v2') {
+        $outcome['official_result'] = app(PersistCupOfficialResultV2::class)->persist($payload['category'], User::findOrFail($payload['user']))->id;
+    } elseif ($operation === 'cup-reopen-v2') {
+        app(ReopenCupOfficialResultV2::class)->reopen($payload['category'], User::findOrFail($payload['user']),
+            'Reapertura concurrente', $payload['expected_result'] ?? null);
     } elseif (in_array($operation, ['cup-report', 'cup-validate', 'cup-score', 'cup-reschedule'], true)) {
         $match = GameMatch::findOrFail($payload['match']);
         $user = User::findOrFail($payload['user']);

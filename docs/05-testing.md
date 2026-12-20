@@ -9442,6 +9442,146 @@ en el [contrato B4.3](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2).
 - `docs/41-cup-withdrawals.md`
 - `docs/CURRENT_STATE.md`
 
+## G0.3-B4.3b — Agregado oficial de Copa v2
+
+Base `e2d1a16` de `feature/withdrawals`, árbol limpio y sincronizado con
+origin. El bloque implementa servicios internos de Copa v2 sin activar rutas
+Blade, generación ordinaria ni consumidores React.
+[Contrato](41-cup-withdrawals.md#7-b43b--agregado-oficial-de-copa-v2).
+
+| Área | Comprobación |
+| --- | --- |
+| Vectores | Los cuatro vectores de B4.3a emitidos con `PersistCupOfficialResultV2` producen los bytes y digests fijados. Primera versión con ordinal 1, cuatro posiciones, orígenes `played`/`walkover`, snapshots solo de partidos genuinos y ninguna fila de Copa v1. La verificación histórica excluye por inspección de consultas categorías, inscripciones, partidos, rondas, jugadores, parejas, usuarios, reportes y autorizaciones vivas. La evidencia de Liga queda intacta. |
+| Historia | Cambio de alias tras emitir, reapertura, corrección genuina del tercer puesto, segunda y tercera emisión. La primera versión conserva sus filas salvo el lifecycle, sigue verificando byte a byte y el diario solo crece por su final. |
+| Disponibilidad | Sin cuadro acreditado, cuadro sin procedencia (v1), reporte y partidos pendientes, doble retirada en tercer puesto, `ready` con ordinal, ya oficial, archivo y fallo técnico ante un tanteo alterado. El evaluador no escribe y el writer rechaza cada bloqueo con su excepción. |
+| Discriminación | Copa v1 resuelve como v1, conserva su ganador y su reapertura, y deja editable el tercer puesto. La reapertura v1 rechaza v2 y viceversa. El borrado privilegiado de las filas v2 falla cerrado en resolutor, reaperturas y guarda de partido. |
+| Integridad | Once manipulaciones rechazadas: tanteo de snapshot, ordinal, digest y auditoría de la raíz, ganador v1 insertado, identidad y origen de posición, coordenadas con digest recalculado, coordenadas de otra raíz, trayectoria y prefijo de revisiones con digests recalculados. El emisor eliminado conserva su copia inmutable. |
+| Protección | Con v2 vigente se bloquean resultado de semifinales, final y tercer puesto, reporte y reprogramación del tercer puesto, generación D10, borrado D09 y retiradas. El archivo preserva la versión y la reapertura vuelve a liberar el tercer puesto. |
+| Atomicidad | Fallos controlados tras insertar raíz, fuente, posiciones o snapshots y alteración de la raíz antes del cotejo final: ROLLBACK completo, contadores [1,0,1], estado idéntico y reintento correcto. COMMIT sin acuse: `commit_uncertain`, versión verificable y reintento rechazado por versión vigente. Rechazo de transacción ambiental. |
+| Migración | DDL efectivo literal, cuatro triggers, CHECK (4025), UNIQUE (1062), FK (1452), inmutabilidad (45000), raíz, cuadro y categoría protegidos, ausencia de backfill, colisión sin diario, ACK perdido con diario `prepared, ddl_in_flight` que bloquea el replay y `down()` prohibido. |
+
+### Concurrencia W2/P-2
+
+`CupOfficialResultV2ConcurrencyTest` ejecuta 46 casos con dos procesos PHP,
+PDO independientes y un observador root. Cruces de emisión contra emisión,
+retirada en final y en tercer puesto, reporte, validación, reset y
+corrección del tercer puesto, generación D10, borrado D09, borrado directo y
+ancestral de categoría, campeonato y temporada, archivo, desactivación del
+emisor y revocación de identidad. Cruces de reapertura contra emisión,
+reapertura, reset y corrección del tercer puesto, reapertura de Liga,
+archivo y borrado directo y ancestral. Cada cruce con efecto dependiente del
+orden se ejecuta en ambos órdenes.
+
+Se observaron 46 esperas físicas sobre registros PRIMARY X/X. Hubo 42 en
+`categories` con READ COMMITTED en ambas conexiones, y dos en `users` y dos
+en `public_identity_authorizations` con READ COMMITTED en la raíz E6 y
+REPEATABLE READ en el escritor de cuenta o autorización, en ambos órdenes.
+Las 92 resoluciones de workers fueron 56 COMMIT con contadores [1,1,0] y 36
+ROLLBACK con [1,0,1], sin transacción física abierta al salir. Ningún estado
+intermedio se publicó durante la espera.
+
+| Ejecución | Pruebas | Aserciones | PHPUnit / limpieza / gate |
+| --- | ---: | ---: | --- |
+| Base focal B4.3a antes de cambiar código | 7 | 141 | 0 / 0 / 0 |
+| `CupOfficialResultV2Test` | 28 | 314 | 0 / 0 / 0 |
+| `CupOfficialEvidenceMigrationTest` | 4 | 49 | 0 / 0 / 0 |
+| `CupOfficialResultV2ConcurrencyTest` | 46 | 3.479 | 0 / 0 / 0 |
+| Suite backend completa | 5.381 | 106.996 | 0 / 0 / 0 |
+| Suite backend completa con `--fail-on-warning --fail-on-empty-test-suite --fail-on-skipped` | 5.381 | 106.999 | 0 / 0 / 0 |
+
+**HIGH-1.** Todas las ejecuciones usaron el runner ordinario con MariaDB
+11.4.10 aislada y terminaron con `test-stack-gate: result=0 cleanup=0
+gate=0`, salvo las iteraciones intermedias con fallos de prueba ya
+corregidos, que también limpiaron el stack (`cleanup=0 gate=0`). Los
+inventarios de contenedores, volúmenes y redes anteriores y posteriores
+coinciden. Los tres contenedores de desarrollo conservaron identidad,
+instante de arranque y cero reinicios. No quedaron recursos de testing ni
+E2E; el único nombre coincidente es un contenedor Sail detenido desde mayo,
+ya presente en el inventario inicial. Los inventarios quedan fuera del
+repositorio.
+
+Se cotejaron byte a byte con HEAD los nueve vectores congelados: cinco de
+Liga, incluido `league-source-v1`, y cuatro de Copa v2. El frontend no se
+modificó y no se ejecutó su regresión completa.
+
+### Reprogramación del tercer puesto
+
+`test_third_place_rescheduling_keeps_v1_history_and_is_rejected_under_current_v2`
+usa los recorridos reales: las rutas API `request-reschedule` y
+`confirm-reschedule` con usuarios participantes y el cambio administrativo
+de calendario de `MatchResultService`.
+
+| Caso | Resultado |
+| --- | --- |
+| Copa v1 oficial | Con el tercer puesto devuelto a `scheduled`, la solicitud y la confirmación pactadas responden 200, trasladan horario y pista, validan ambas solicitudes y no añaden revisiones de resultado. El cambio administrativo posterior también se aplica. El agregado v1 queda intacto. |
+| Copa v2 vigente | Una solicitud registrada antes de la emisión no puede confirmarse después: 409 con el mensaje de `OfficialResultMutationBlockedException`. Una solicitud nueva sobre el partido validado mantiene el 422 histórico y el cambio administrativo de calendario queda bloqueado por la guarda. |
+| Conservación | `game_matches`, incluida la ocupación de pista derivada de horario y pista, `match_reschedule_requests`, `game_match_result_revisions`, `match_result_reports` y las seis tablas del agregado oficial quedan idénticos, y el verificador devuelve la misma reconstrucción. |
+| Reapertura | Tras reabrir la versión v2 y devolver el partido a `scheduled`, la misma confirmación se aplica. La versión reabierta conserva su documento. |
+
+El cambio solo añade la prueba y no modifica código de aplicación, así que no se
+repitieron las dos suites backend completas.
+
+| Ejecución | Pruebas | Aserciones | PHPUnit / limpieza / gate |
+| --- | ---: | ---: | --- |
+| Prueba de reprogramación aislada | 1 | 22 | 0 / 0 / 0 |
+| `CupOfficialResultV2Test`, `CupOfficialEvidenceMigrationTest`, `CupOfficialSourceV2Test`, `CupOfficialResultLifecycleTest` y `MatchRescheduleWorkflowTest` | 106 | 941 | 0 / 0 / 0 |
+
+El equipo se reinició a las 05:30:30 del 2026-12-20, antes de estas dos
+ejecuciones. El reinicio vació los inventarios temporales del día anterior
+y arrancó los contenedores de desarrollo. Tras las ejecuciones, los tres
+contenedores de desarrollo mantienen el arranque del sistema y cero
+reinicios. No quedan contenedores, volúmenes ni redes de testing o E2E,
+salvo el contenedor Sail detenido desde mayo y ya inventariado.
+
+**GO local para revisar el checkpoint B4.3b.** B4 sigue abierto hasta B4.3c.
+E6 integrada permanece **NOT_VALIDATED**.
+
+### Inventario de B4.3b
+
+- `backend/app/Http/Controllers/Admin/CategoryOfficialResultController.php`
+- `backend/app/Services/CategoryArchiveService.php`
+- `backend/app/Services/CompetitionHistory/CompetitiveHistoryEvidenceReader.php`
+- `backend/app/Services/CompetitiveHistoryDeletionGuard.php`
+- `backend/app/Services/CupCompetition/CupOfficialCoordinatesV1.php`
+- `backend/app/Services/CupCompetition/CupOfficialSchemaResolver.php`
+- `backend/app/Services/CupCompetition/EvaluateCupOfficializationReadinessV2.php`
+- `backend/app/Services/CupCompetition/LoadCupOfficialSourceV2.php`
+- `backend/app/Services/CupCompetition/PersistCupOfficialResultV2.php`
+- `backend/app/Services/CupCompetition/ReopenCupOfficialResultV2.php`
+- `backend/app/Services/CupCompetition/VerifyCupOfficialResult.php`
+- `backend/app/Services/CupOfficializationReadiness.php`
+- `backend/app/Services/LeagueCompetition/VerifyLeagueOfficialResult.php`
+- `backend/app/Services/OfficialResultConflict.php`
+- `backend/app/Services/OfficialResultMutationGuard.php`
+- `backend/app/Services/OfficializeLeagueResultService.php`
+- `backend/app/Services/ReopenCupResultService.php`
+- `backend/app/Support/Migrations/CupOfficialEvidenceMigration.php`
+- `backend/database/migrations/2026_12_19_000002_create_cup_official_evidence.php`
+- `backend/database/schema/cup-official-v2/cup_official_participants.effective.sql`
+- `backend/database/schema/cup-official-v2/cup_official_participants.sql`
+- `backend/database/schema/cup-official-v2/cup_official_sources.effective.sql`
+- `backend/database/schema/cup-official-v2/cup_official_sources.sql`
+- `backend/database/schema/cup-official-v2/immutability.sql`
+- `backend/tests/Concerns/CreatesAccreditedCupFixture.php`
+- `backend/tests/Feature/CategoryOfficialResultMigrationTest.php`
+- `backend/tests/Feature/CupOfficialEvidenceMigrationTest.php`
+- `backend/tests/Feature/CupOfficialResultV2ConcurrencyTest.php`
+- `backend/tests/Feature/CupOfficialResultV2Test.php`
+- `backend/tests/Feature/CupOfficialSourceV2Test.php`
+- `backend/tests/Support/AncestorRaceState.php`
+- `backend/tests/Support/AncestorRaceWorker.php`
+- `docs/01-domain.md`
+- `docs/02-architecture.md`
+- `docs/04-admin-panel.md`
+- `docs/05-testing.md`
+- `docs/06-roadmap.md`
+- `docs/36-league-provenance-and-official-evidence.md`
+- `docs/38-result-revision-writers.md`
+- `docs/39-competitive-history-deletion-guards.md`
+- `docs/40-category-administrative-archive.md`
+- `docs/41-cup-withdrawals.md`
+- `docs/CURRENT_STATE.md`
+
 ## FRONTEND-REGRESSION-FIX — Compilación de Knowledge
 
 Base `0a10708` de `feature/withdrawals`, con B4.3a consolidado y árbol

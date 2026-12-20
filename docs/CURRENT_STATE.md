@@ -23,14 +23,18 @@ B2.c3+c4, B2.c5+c6 y B2.c6-FIX aceptados localmente.
   [validación local](05-testing.md#g03-b42--retiradas-de-copa).
 - **B4.3a consolidado en `0a10708`:** preparación bajo bloqueo, contrato canónico
   `cup-source-v2`, reconstrucción de cuatro posiciones y cuatro vectores.
-  Quedan pendientes el agregado oficial persistente, sus guardas y lifecycle,
-  y la activación coordinada. [Contrato](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2)
+  [Contrato](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2)
   y [pruebas](05-testing.md#g03-b43--preparación-y-reconstrucción-de-copa-v2).
+- **B4.3b implementado localmente:** agregado oficial inmutable de Copa v2,
+  discriminación v1/v2, coordenadas acreditadas, emisión, verificador
+  histórico, reapertura y protección del tercer puesto como servicios
+  internos sin activación. [Contrato](41-cup-withdrawals.md#7-b43b--agregado-oficial-de-copa-v2)
+  y [validación](05-testing.md#g03-b43b--agregado-oficial-de-copa-v2).
 - **Dependencia frontend cerrada localmente:** el compilador de Knowledge
   excluye por ruta exacta el alias de instrucciones `CLAUDE.md`. La suite
   frontend pasa completa y los artefactos editoriales conservan sus bytes.
   [Validación](05-testing.md#frontend-regression-fix--compilación-de-knowledge).
-- **Pendiente:** cierre de B4.3, B5 y G0.4. G0.5 conserva la validación
+- **Pendiente:** B4.3c, B5 y G0.4. G0.5 conserva la validación
   integrada y la puesta en funcionamiento.
 
 **Decisiones de producto del 2026-12-14:** relevo DP-1 hacia la generación
@@ -48,14 +52,13 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-Continuar con **B4.3b** para completar la persistencia, emisión, reapertura
-y guardas de Copa v2 sobre el candidato verificado. Acreditar atomicidad y
-concurrencia del lifecycle y conectar juntos Blade, API y React en B4.3c.
-El flujo ordinario sigue en Copa v1. E6 integrada permanece
-**NOT_VALIDATED**. La auditoría global
-y el despliegue quedan pendientes.
-[Contrato de Copa](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2) y
-[operaciones E6](39-competitive-history-deletion-guards.md#estado-por-operación).
+Continuar con **B4.3c**: conectar juntos Blade, API y React a la Copa v2
+persistida, la generación ordinaria del cuadro acreditado y las rutas de
+renuncia y retirada. La lista exacta está en el
+[contrato B4.3b](41-cup-withdrawals.md#79-conexiones-pendientes-de-b43c).
+El flujo ordinario sigue en Copa v1 y B4 no está cerrado. E6 integrada
+permanece **NOT_VALIDATED**. La auditoría global y el despliegue quedan
+pendientes.
 
 ## Otros bloques
 

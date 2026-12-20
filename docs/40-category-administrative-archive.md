@@ -201,6 +201,10 @@ El cargador interno de Copa v2 comprueba el archivo después de bloquear
 la categoría y lo devuelve como impedimento de disponibilidad. La
 reconstrucción histórica trabaja con evidencia de solo lectura y puede
 verificar los eventos DM-2 ya vinculados a las revisiones del partido.
-La inclusión de la nueva versión oficial en el recorrido de archivo y
-la prueba concurrente con su emisión esperan el writer persistente.
-[Contrato B4.3](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2).
+Con B4.3b, la emisión y la reapertura de Copa v2 rechazan una categoría
+archivada (`CategoryArchivedException`) y la vista previa de archivo queda
+obsoleta si una emisión o reapertura se confirma antes. Ambos órdenes están
+acreditados con procesos concurrentes. El archivo conserva la versión v2,
+que sigue verificando, y la clasificación de impacto del archivo usa la
+protección de tercer puesto de Copa v2.
+[Contrato B4.3b](41-cup-withdrawals.md#7-b43b--agregado-oficial-de-copa-v2).

@@ -12,6 +12,7 @@ use App\Exceptions\OfficialResultSourceIntegrityException;
 use App\Models\Category;
 use App\Models\CategoryOfficialResult;
 use App\Models\User;
+use App\Services\CupCompetition\CupOfficialSchemaResolver;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -22,6 +23,7 @@ class ReopenCupResultService
         private readonly OfficialResultActorSnapshotService $actorSnapshots,
         private readonly OfficialResultReopenReasonService $reasons,
         private readonly CupOfficialResultAggregateValidator $aggregateValidator,
+        private readonly CupOfficialSchemaResolver $schemas,
     ) {}
 
     public function reopen(
@@ -53,6 +55,10 @@ class ReopenCupResultService
             $result = $cupResults->first();
             if ($expectedResultId !== null && (int) $result->id !== $expectedResultId) {
                 throw new OfficialResultConcurrencyConflictException;
+            }
+            // B4.3b: never treat accredited v2 evidence as a v1 aggregate.
+            if ($this->schemas->resolve((int) $result->id) !== CupOfficialSchemaResolver::V1) {
+                throw new OfficialResultSourceIntegrityException('La versión oficial de Copa v2 requiere su propio recorrido de reapertura.');
             }
 
             $identityLock = $this->locks->lockIdentitySources([], $actor);

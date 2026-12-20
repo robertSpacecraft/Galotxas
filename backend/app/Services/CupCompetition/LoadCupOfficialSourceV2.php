@@ -42,19 +42,25 @@ final class LoadCupOfficialSourceV2
             }
 
             $structure = $this->locks->lockRoundsAndMatches([$categoryId]);
-            $this->locks->lockEntriesAndTeams([$categoryId]);
+            $composition = $this->locks->lockEntriesAndTeams([$categoryId]);
             $state = $this->evidence->readLocked($categoryId, $structure);
-            $issues = $this->sportingIssues($state);
+            $issues = $this->sportingIssues($state, $structure);
+            if ($state !== null) {
+                // B4.3b accredits the observed coordinates from these same locked rows.
+                $state['locked'] = ['category' => $lock->category, 'structure' => $structure, 'composition' => $composition];
+            }
             $tx->assertActive();
 
             return $consume($state, $issues, $tx);
         }, reportPreflightFailure: true);
     }
 
-    private function sportingIssues(?array $state): array
+    private function sportingIssues(?array $state, array $structure): array
     {
         if ($state === null) {
-            return [new CupOfficializationIssue('no_accredited_draw')];
+            // Cup rounds without a current B4.1 draw lack provenance: they are never read as v2.
+            return [new CupOfficializationIssue($structure['rounds']->contains(fn ($round): bool => $round->type === 'cup'
+                || $round->phase === 'cup') ? 'missing_draw_provenance' : 'no_accredited_draw')];
         }
 
         $progress = $state['progress'];

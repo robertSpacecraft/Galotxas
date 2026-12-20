@@ -167,7 +167,7 @@ final class CategoryArchiveService
                 }
 
                 $round = $rounds[$match->round_id];
-                $impact = $this->guard->classifyMatchImpact($round);
+                $impact = $this->guard->classifyMatchImpact($round, $lock);
                 try {
                     if ($impact !== null) {
                         $this->guard->assertOfficialAllows($lock, $impact);

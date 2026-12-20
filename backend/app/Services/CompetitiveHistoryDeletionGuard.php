@@ -108,7 +108,9 @@ class CompetitiveHistoryDeletionGuard
         $this->assertNoOfficialIdentityReferences('source_player_id', [$player->id]);
         $this->assertNoOfficialIdentityReferences('source_team_id', $teamIds->all());
         if (DB::table('category_official_result_participants')
-            ->whereJsonContains('members_payload', ['player_id' => (int) $player->id])->exists()) {
+            ->whereJsonContains('members_payload', ['player_id' => (int) $player->id])->exists()
+            || DB::table('cup_official_participants')
+                ->whereJsonContains('members_payload', ['player_id' => (int) $player->id])->exists()) {
             throw new CompetitiveHistoryDeletionBlockedException;
         }
         // The global Player cascade cannot stand in for the category's
@@ -185,7 +187,7 @@ class CompetitiveHistoryDeletionGuard
     /** @param list<int> $ids */
     private function assertNoOfficialIdentityReferences(string $column, array $ids): void
     {
-        foreach (['category_official_league_rows', 'category_official_cup_winners', 'category_official_result_participants'] as $table) {
+        foreach (['category_official_league_rows', 'category_official_cup_winners', 'category_official_result_participants', 'cup_official_participants'] as $table) {
             if (DB::table($table)->whereIn($column, $ids)->exists()) {
                 throw new CompetitiveHistoryDeletionBlockedException;
             }

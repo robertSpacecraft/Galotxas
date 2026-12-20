@@ -7,7 +7,6 @@ use App\Exceptions\OfficialResultSourceIntegrityException;
 use App\Models\Category;
 use App\Models\User;
 use App\Services\CompetitionHistory\CompetitionTransactionContext;
-use App\Services\CupCompetition\CupRenunciationService;
 use App\Services\CupCompetition\LoadCupOfficialSourceV2;
 use App\Services\CupCompetition\PrepareCupOfficialEvidenceV2;
 use App\Services\CupCompetition\VerifyCupOfficialSourceV2;
@@ -15,12 +14,10 @@ use App\Services\GenerateCupService;
 use App\Services\MatchResultReportService;
 use App\Services\PublicPlayerIdentityService;
 use App\Services\ResultRevisionCanonicalJson as Json;
-use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Ramsey\Uuid\Uuid;
 use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesAccreditedCupFixture;
 use Tests\Concerns\CreatesOfficialCupFixture;
@@ -53,59 +50,8 @@ class CupOfficialSourceV2Test extends TestCase
     #[DataProvider('draws')]
     public function test_reconstructs_four_positions_from_accredited_draw_and_journal(bool $doubles, string $scenario, int $count, array $outcomes): void
     {
-        $reset = ['seasons', 'championships', 'categories', 'category_entries', 'players', 'users', 'teams', 'team_members',
-            'venues', 'rounds', 'game_matches', 'game_match_result_revisions', 'match_result_reports',
-            'category_official_results', 'category_official_result_sources', 'cup_draw_sources', 'cup_renunciations',
-            'cup_withdrawals', 'cup_withdrawal_resolutions', 'league_category_geneses', 'league_generation_manifests'];
-        DB::connection()->getSchemaBuilder()->withoutForeignKeyConstraints(function () use ($reset): void {
-            foreach ($reset as $table) {
-                DB::table($table)->truncate();
-            }
-        });
-        $this->travelTo(CarbonImmutable::parse('2026-12-19 10:00:00', 'UTC'));
-        $counter = 0;
-        Str::createUuidsUsing(static function () use (&$counter) {
-            return Uuid::fromString(sprintf('43000000-0000-4000-8000-%012d', ++$counter));
-        });
         try {
-            [$category, $admin, $entries, $league] = $this->accreditedCup($doubles, $count, draw: false);
-            if ($scenario === 'renunciation') {
-                $entry = $league->leagueRows()->where('position', 1)->sole()->source_entry_id;
-                $renunciations = app(CupRenunciationService::class);
-                $preview = $renunciations->preview($category->id, $entry);
-                $renunciations->confirm($category->id, $entry, $admin, 'Renuncia de prueba', $preview['digest']);
-            }
-            app(GenerateCupService::class)->generateSemifinalsFromOfficialLeague($category, $admin);
-            [$first, $second] = $this->cupFixtures($category, 'semifinal');
-            $target = $doubles ? 12 : 10;
-            if ($scenario === 'semi') {
-                $this->confirmCupWithdrawal($category, $admin, $first->home_entry_id);
-            } else {
-                $this->cupResult($category, $first, $admin, target: $target);
-                if ($scenario === 'later') {
-                    // After a genuine semifinal but before the final is generated.
-                    $player = $first->homeEntry->team->players()->orderBy('players.id')->firstOrFail();
-                    $this->confirmCupWithdrawal($category, $admin, $first->home_entry_id, $player->id);
-                }
-            }
-            $this->cupResult($category, $second, $admin, target: $target);
-            app(GenerateCupService::class)->generateFinalsFromAccreditedDraw($category);
-            [$final] = $this->cupFixtures($category, 'final');
-            [$third] = $this->cupFixtures($category, 'third_place');
-            if ($scenario === 'later') {
-                $this->confirmCupWithdrawal($category, $admin, $third->away_entry_id);
-            } else {
-                $this->cupResult($category, $final, $admin, target: $target);
-            }
-            if (! in_array($scenario, ['semi', 'later'], true)) {
-                $this->cupResult($category, $third, $admin, target: $target);
-            }
-
-            $minor = null;
-            if ($scenario === 'played') {
-                $minor = $entries->first()->player;
-                $minor->update(['birth_date' => '2012-01-01']);
-            }
+            [$category, $admin, $entries, $third, $minor] = $this->vectorScenario($doubles, $scenario, $count);
             $candidate = $this->prepare($category, $admin);
             $payload = $candidate['verified']['payload'];
             $bytes = $candidate['bytes'];

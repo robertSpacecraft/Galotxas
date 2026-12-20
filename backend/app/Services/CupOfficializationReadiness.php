@@ -8,11 +8,15 @@ final readonly class CupOfficializationReadiness
     public function __construct(
         public array $issues,
         public ?CupOfficializationSource $source = null,
+        // B4.3b v2 evaluation: ready, archived_category, cup_already_official,
+        // no_accredited_draw, missing_draw_provenance, sporting_blocker or technical_failure.
+        public string $status = 'sporting_blocker',
+        public ?int $nextVersion = null,
     ) {}
 
     public function isReady(): bool
     {
-        return $this->issues === [] && $this->source !== null;
+        return $this->issues === [] && ($this->source !== null || ($this->status === 'ready' && $this->nextVersion !== null));
     }
 
     /** @return list<string> */

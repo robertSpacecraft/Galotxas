@@ -645,3 +645,13 @@ se verifican mediante B4.2. La reconstrucción sigue recuperando el mismo
 prefijo cuando el diario contiene revisiones posteriores. Los snapshots
 derivados corresponden a partidos genuinos validados.
 [Contrato B4.3](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2).
+
+En B4.3b, con Copa v2 vigente, los escritores que usan
+`OfficialResultMutationGuard::lockAndGuardMatch` (`MatchResultService`,
+`MatchResultReportService` y la resolución de reprogramaciones) rechazan
+también el tercer puesto. Las pruebas cubren reset, corrección, reporte y
+confirmación de una reprogramación pactada. Tras la reapertura, una
+corrección legítima añade revisiones al diario; la versión anterior sigue
+verificando su prefijo original y la nueva emisión referencia el prefijo
+ampliado.
+[Contrato B4.3b](41-cup-withdrawals.md#7-b43b--agregado-oficial-de-copa-v2).

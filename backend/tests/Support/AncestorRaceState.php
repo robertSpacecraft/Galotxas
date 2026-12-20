@@ -13,7 +13,8 @@ final class AncestorRaceState
         'league_generation_manifests', 'category_entry_withdrawal_observations', 'game_match_result_revisions',
         'category_official_results', 'category_official_league_rows', 'category_official_cup_winners',
         'category_official_result_match_snapshots', 'category_official_result_sources', 'category_official_result_participants',
-        'category_archive_events', 'cup_renunciations', 'cup_draw_sources', 'cup_withdrawals', 'cup_withdrawal_resolutions'];
+        'category_archive_events', 'cup_renunciations', 'cup_draw_sources', 'cup_withdrawals', 'cup_withdrawal_resolutions',
+        'cup_official_sources', 'cup_official_participants'];
 
     public static function snapshot(PDO $pdo): array
     {
