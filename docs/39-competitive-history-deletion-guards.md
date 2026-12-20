@@ -21,8 +21,11 @@ estado en el [documento 36](36-league-provenance-and-official-evidence.md#e1e6-d
 | D10 | Regenerar final y tercer puesto preservando semifinales, resultados, reportes y revisiones. | **PASS local.** Reemplazo acotado y atómico, rollback tras inserciones y por concurrencia, relectura de semifinales y serialización en la misma Copa. |
 
 El [registro de validación](05-testing.md#retiradas-estado-de-validación)
-vincula los resultados con sus versiones históricas. E6 global sigue
-**NOT_VALIDATED**. §29 contiene DP-1…DP-8, §32 el alcance de Copa y §33 el
+vincula los resultados con sus versiones históricas. G0.5a ejecutó la regresión
+final del conjunto D01–D10 sobre `12f7937` y la
+[matriz integrada](#g05a--matriz-integrada-e6-sobre-el-checkpoint-g04).
+E6 global sigue **NOT_VALIDATED** hasta la auditoría global y la aceptación con
+datos representativos. §29 contiene DP-1…DP-8, §32 el alcance de Copa y §33 el
 de Liga.
 Los diagnósticos de los primeros apartados describen sus baselines históricos.
 
@@ -5651,3 +5654,75 @@ de E6 sigue **NOT_VALIDATED**.
   la solicitud resueltos, y también la propia resolución.
 
 E6 integrada sigue **NOT_VALIDATED** hasta G0.5.
+
+## G0.5a — Matriz integrada E6 sobre el checkpoint G0.4
+
+Base `feature/withdrawals@12f7937`. La matriz contrasta las evidencias de E6
+con las incorporaciones de Liga v2, Copa v2, revisiones, retiradas e
+incidencias. Es una **validación técnica local de nivel 1** (PHPUnit, MariaDB
+desechable y datos sintéticos). No equivale a la aceptación definitiva de E6,
+que requiere la auditoría global, la aceptación funcional con datos
+representativos y la validación por entorno. E6 sigue **NOT_VALIDATED**.
+[Ejecuciones](05-testing.md#g05a--validación-técnica-integral-local).
+
+| Evidencia protegida | D01–D06 directo y ancestral | D07 | D08–D10 | DM-2 | Oficialización y reapertura |
+| --- | --- | --- | --- | --- | --- |
+| Revisiones (E3) | `CategoryProtectedDeletionHttpTest`, `AncestorProtectedDeletionTest` (writers Stage 2 reales) y carreras C1.1/C1.2/M1 | `LeagueProtectedMutationTest` (revisión de reinicio en cualquier categoría bloquea el campeonato) | `CupProtectedMutationConcurrencyTest` (semifinales validadas y sus revisiones) | `CategoryArchiveTest` (resultados y revisiones exactos) | Revisiones dentro de `league-source-v2` y `cup-source-v2` (vectores) |
+| Retirada de Liga, causas y observaciones | `CategoryEntryWithdrawalPersistenceTest`, `AncestorProtectedDeletionTest` y `AncestorPhysicalConcurrencyTest` | `LeagueProtectedMutationTest` (observación ajena) y `assertMatchesReplaceable` | Fuera del alcance de Copa por diseño | `CategoryArchiveTest` (retirada y procedencia) | `LeagueOfficializationWithdrawalTest`, carreras B3 y `CompetitiveWithdrawalJourneyTest` |
+| Procedencia c3 (genesis y manifests) | `LeagueProvenancePersistenceTest` (cinco evidencias × rutas de borrado) | `LeagueProvenanceOperationalTest` (relevo DP-1) | — | `CategoryArchiveTest` | Cadena acreditada en el cargador c4 |
+| Liga v2 oficial (fuente y participantes) | B2.c5 (directo y ancestral tras reabrir) y `LeagueOfficializationOperationalConcurrencyTest` (emisión frente a borrado) | Prohibición previa de historial oficial | La fuente de Liga conserva su alcance frente a D08–D10 | `LeagueOfficializationOperationalConcurrencyTest` (archivo frente a emisión) | `LeagueOfficialEvidenceV2Test`, carreras B3 y vectores v2 |
+| Copa B4.1 (renuncias y sorteo acreditado) | Lector E6 de contenedor y `CupDrawFromOfficialLeagueTest` | — | `CupDrawConcurrencyTest` (D09 frente a reapertura de Liga) | `CupDrawConcurrencyTest` (archivo) | `league_reopen_cup_draw` y renuncias que sobreviven a la reapertura |
+| Copa B4.2 (retiradas y resoluciones) | `CupWithdrawalTest::test_direct_and_ancestral_guards_delegate_to_b4_history_and_archive_preserves_it` | — | `CupWithdrawalTest` (D09 bloqueado y D10 acotado) y `CupWithdrawalConcurrencyTest` | Mismo caso de `CupWithdrawalTest` | `CupOfficialResultV2Test` |
+| Copa v2 oficial | `CupOfficialResultV2ConcurrencyTest::test_protected_direct_and_ancestral_deletion_keeps_the_v2_aggregate` | — | `CupOfficialResultV2ConcurrencyTest` (D09, D10 y tercer puesto) | `CupOfficialResultV2ConcurrencyTest` (archivo frente a emisión) | Emisión, reapertura e historia contigua en la misma clase |
+| Resoluciones de incidencia G0.4 | `LeagueIncidentResolutionTest` (D01, FK y triggers) y **`LeagueIncidentHistoryProtectionTest` (nuevo)** | **`LeagueIncidentHistoryProtectionTest`** | Excluidas del alcance de Copa (lector) | **`LeagueIncidentHistoryProtectionTest`** | `LeagueIncidentEvidenceV2Test` y `LeagueIncidentResolutionConcurrencyTest` |
+
+E4 (frontera de composición) conserva su evidencia:
+`CupProtectedMutationConcurrencyTest` comprueba el rechazo «existe una ronda
+de Copa» y el recorrido B5 observa la precedencia de la Liga oficial vigente.
+Una incidencia no puede resolverse con Copa generada, porque la generación
+exige una Liga oficial vigente y la resolución la rechaza (`official_result`).
+
+### Brecha cubierta: resolución como única historia
+
+Las pruebas de G0.4 partían de Ligas instrumentadas con resultados, de modo que
+la resolución nunca era la única causa del rechazo. La prueba nueva parte de
+una categoría legacy con un único partido programado y una solicitud pendiente:
+
+1. Antes del cierre, los alcances de categoría, campeonato, temporada y Liga
+   informan solo `DR-1` y D02 responde 409 con el mensaje diferido.
+2. Después del cierre, los cuatro alcances informan
+   `incident_resolutions = 1` y ningún `DR-1`. Los alcances de Copa y de
+   finales no la cuentan.
+3. D01–D06, por Blade y por API, rechazan como historia protegida, sin fallos
+   técnicos de FK. Las tablas de la competición conservan sus bytes.
+4. D07 rechaza antes por la precedencia deportiva ya existente (reportes o
+   solicitudes en el calendario) y no reemplaza nada.
+5. DM-2 no trata la solicitud cerrada como pendiente. Mientras el partido sea
+   futuro, la reserva con historia bloquea el archivo, conforme al
+   [documento 40](40-category-administrative-archive.md#interacción-con-g04).
+   Cuando el partido ya no es futuro, el archivo se confirma y conserva la
+   resolución, que sigue protegiendo la categoría.
+
+El cierre convierte una decisión diferida en historia protegida y nunca hace
+destruible la categoría.
+
+### Cruces concurrentes
+
+G0.5a no añade operaciones concurrentes. Los cruces de G0.4 (12 esperas
+físicas sobre `categories`) y los de B3 y B4.1–B4.3c se vuelven a ejecutar
+en la suite completa. Resolución y archivo no forman un cruce material: el
+archivo exige que no haya incidencias abiertas y la resolución rechaza una
+categoría archivada, y ambos se serializan sobre la categoría. Tampoco lo forman
+resolución y D01–D06: con la incidencia abierta, el borrado ya se rechaza
+(`DR-1` o evidencia protegida).
+
+### Límites
+
+- Nivel 1 únicamente. Falta la aceptación funcional con datos representativos
+  y la auditoría global.
+- D07 frente a una resolución se acredita por la precedencia deportiva y por
+  el recuento del lector en el alcance de Liga, no por un rechazo atribuido
+  solo a E6.
+- La interrupción física del proceso no se ensaya. La cubren, por equivalencia,
+  el ROLLBACK de InnoDB y la incertidumbre del COMMIT acreditadas en
+  [42](42-league-incidents-and-withdrawal-administration.md#6-atomicidad-del-writer-g05a).

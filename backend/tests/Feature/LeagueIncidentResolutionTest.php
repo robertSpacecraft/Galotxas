@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\LeagueIncidentResolutionException;
 use App\Models\Category;
 use App\Models\CategoryEntry;
 use App\Models\CategoryRegistration;
@@ -11,6 +12,7 @@ use App\Models\Team;
 use App\Models\User;
 use App\Services\LeagueCompetition\LeagueOfficialSourceV2;
 use App\Services\LeagueCompetition\VerifyLeagueOfficialResult;
+use App\Services\LeagueIncident\LeagueIncidentResolutionService;
 use App\Services\MatchRescheduleRequestService;
 use App\Services\MatchResultReportService;
 use App\Services\MatchResultService;
@@ -24,9 +26,11 @@ use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Laravel\Sanctum\Sanctum;
+use RuntimeException;
 use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesOfficialLeagueFixture;
 use Tests\Support\AdministrativeMatchPrecondition;
+use Tests\Support\ScheduleMutationFaultPdo;
 use Tests\TestCase;
 
 /**
@@ -257,6 +261,94 @@ final class LeagueIncidentResolutionTest extends TestCase
         $this->assertDatabaseCount('league_incident_resolutions', 1);
     }
 
+    public function test_a_fault_after_the_first_of_several_resolutions_rolls_back_the_operation_and_keeps_prior_evidence(): void
+    {
+        [$f, $match, $service] = $this->twoOrphanReports();
+        $preview = $service->preview($f['category']->id, $match->id, 'result_report');
+        $this->assertCount(2, $preview['open_ids']);
+        $before = $this->incidentTables();
+        $this->assertCount(1, $before['league_incident_resolutions']);
+        $pdo = new ScheduleMutationFaultPdo;
+        $inserts = 0;
+        $pdo->afterStatement = static function (string $sql) use (&$inserts): void {
+            if (str_starts_with($sql, 'insert into `league_incident_resolutions`') && ++$inserts === 1) {
+                throw new RuntimeException('Fallo controlado tras la primera resolución');
+            }
+        };
+        DB::connection()->setPdo($pdo)->setReadPdo($pdo);
+        $resolve = fn (): array => $service->resolve($f['category']->id, $match->id, 'result_report', $f['admin'], 'Sin acta', $preview['digest'], $preview['open_ids']);
+        try {
+            $resolve();
+            $this->fail('La resolución debía fallar.');
+        } catch (QueryException $exception) {
+            // Laravel wraps the injected fault of the statement; nothing maps it to a conflict.
+            $this->assertInstanceOf(RuntimeException::class, $exception->getPrevious());
+            $this->assertSame('Fallo controlado tras la primera resolución', $exception->getPrevious()->getMessage());
+        }
+        $this->assertSame(1, $inserts);
+        $this->assertSame([1, 0, 1], [$pdo->begins, $pdo->commits, $pdo->rollbacks]);
+        $this->assertFalse($pdo->inTransaction());
+        $this->assertSame(0, DB::transactionLevel());
+        $this->assertSame($before, $this->incidentTables());
+        $this->assertSame($preview['digest'], $service->preview($f['category']->id, $match->id, 'result_report')['digest']);
+
+        $pdo->afterStatement = null;
+        $rows = $resolve();
+        $this->assertSame($preview['open_ids'], array_column($rows, 'result_report_id'));
+        $this->assertCount(1, array_unique(array_column($rows, 'operation_id')));
+        $after = $this->incidentTables();
+        $this->assertCount(3, $after['league_incident_resolutions']);
+        $this->assertSame($before['league_incident_resolutions'][0], $after['league_incident_resolutions'][0]);
+        foreach (['match_result_reports', 'match_reschedule_requests', 'game_matches', 'game_match_result_revisions'] as $table) {
+            $this->assertSame($before[$table], $after[$table], $table);
+        }
+    }
+
+    public function test_a_lost_commit_acknowledgment_propagates_uncertainty_and_only_the_exact_retry_returns_the_committed_rows(): void
+    {
+        [$f, $match, $service] = $this->twoOrphanReports();
+        $preview = $service->preview($f['category']->id, $match->id, 'result_report');
+        $before = $this->incidentTables();
+        $pdo = new ScheduleMutationFaultPdo;
+        $lost = new RuntimeException('Acuse COMMIT perdido de forma controlada');
+        $pdo->afterCommit = static fn () => throw $lost;
+        DB::connection()->setPdo($pdo)->setReadPdo($pdo);
+        $resolve = fn (string $reason = 'Sin acta'): array => $service->resolve($f['category']->id, $match->id, 'result_report', $f['admin'],
+            $reason, $preview['digest'], $preview['open_ids']);
+        try {
+            $resolve();
+            $this->fail('El acuse perdido debía propagarse.');
+        } catch (RuntimeException $exception) {
+            // Neither a conflict, a rejection nor a confirmed rollback: the original uncertainty.
+            $this->assertSame($lost, $exception);
+        }
+        $this->assertSame([1, 1, 0], [$pdo->begins, $pdo->commits, $pdo->rollbacks]);
+        $this->assertFalse($pdo->inTransaction());
+        $this->assertSame(0, DB::transactionLevel());
+        $pdo->afterCommit = null;
+
+        $committed = $this->incidentTables();
+        $written = array_slice($committed['league_incident_resolutions'], 1);
+        $this->assertSame($preview['open_ids'], array_map('intval', array_column($written, 'result_report_id')));
+        $this->assertCount(1, array_unique(array_column($written, 'operation_id')));
+        foreach (['match_result_reports', 'match_reschedule_requests', 'game_matches', 'game_match_result_revisions'] as $table) {
+            $this->assertSame($before[$table], $committed[$table], $table);
+        }
+
+        $retry = $resolve();
+        $this->assertSame(array_column($written, 'id'), array_column($retry, 'id'));
+        $this->assertSame([2, 2, 0], [$pdo->begins, $pdo->commits, $pdo->rollbacks]);
+        $this->assertSame($committed, $this->incidentTables());
+        try {
+            $resolve('Otro motivo');
+            $this->fail('Un reintento discordante debía rechazarse.');
+        } catch (LeagueIncidentResolutionException $exception) {
+            $this->assertSame('La evidencia ya fue resuelta por otra operación.', $exception->getMessage());
+        }
+        $this->assertSame($committed, $this->incidentTables());
+        $this->assertContains('no_open_evidence', $service->preview($f['category']->id, $match->id, 'result_report')['blockers']);
+    }
+
     public function test_doubles_withdrawal_through_blade_requires_special_attestation_and_keeps_the_pair(): void
     {
         $f = $this->doublesLeague();
@@ -373,6 +465,36 @@ final class LeagueIncidentResolutionTest extends TestCase
         }
 
         return $f + ['orphan' => $orphan->fresh(), 'requested' => $requested->fresh(), 'other' => $other->fresh()];
+    }
+
+    /**
+     * Prior closure of the pending request, plus a fixture with two orphan
+     * reports (both sides disagreed, then the organisation returned it to scheduled).
+     *
+     * @return array{0: array<string, mixed>, 1: GameMatch, 2: LeagueIncidentResolutionService}
+     */
+    private function twoOrphanReports(): array
+    {
+        $f = $this->singlesWithIncidents();
+        $service = app(LeagueIncidentResolutionService::class);
+        $request = $service->preview($f['category']->id, $f['requested']->id, 'reschedule_request');
+        $service->resolve($f['category']->id, $f['requested']->id, 'reschedule_request', $f['admin'], 'Previa', $request['digest'], $request['open_ids']);
+        $match = $this->ownMatches($f)[2];
+        app(MatchResultReportService::class)->submitReport($match, $match->homeEntry->player->user, 10, 4);
+        app(MatchResultReportService::class)->submitReport($match->fresh(), $match->awayEntry->player->user, 4, 10);
+        $this->assertSame('under_review', $match->fresh()->status->value);
+        $this->adminResult($f['category'], $match->fresh(), $f['admin'], 'scheduled');
+
+        return [$f, $match->fresh(), $service];
+    }
+
+    /** @return array<string, list<array<string, mixed>>> */
+    private function incidentTables(): array
+    {
+        $tables = ['league_incident_resolutions', 'match_result_reports', 'match_reschedule_requests', 'game_matches', 'game_match_result_revisions'];
+
+        return array_combine($tables, array_map(fn (string $table): array => DB::table($table)->orderBy('id')->get()
+            ->map(fn ($row): array => (array) $row)->all(), $tables));
     }
 
     private function ownMatches(array $f)

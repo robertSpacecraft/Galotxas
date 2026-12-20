@@ -31,6 +31,39 @@ Las pruebas de integración usan MariaDB desechable y fixtures sintéticos
 mediante Docker. El [procedimiento de aislamiento](13-docker-environment-isolation.md#recuperación-del-entorno-local)
 delimita el runner ordinario, HIGH-1 y W2/P-2 o equivalente.
 
+### Regresión backend completa por particiones
+
+Decisión del usuario del 2026-12-20, tomada en G0.5a. La suite backend ya no
+cabe en un único proceso PHPUnit con el límite oficial de 256 MB. Por eso la
+regresión completa oficial se ejecuta por particiones y no cambian el runner,
+el límite de memoria, el gate ni las comprobaciones del runtime
+(`MonotonicDeadlineTest`).
+
+- **Particiones base.** Las dos suites de `backend/phpunit.xml`:
+  `--testsuite Unit` (`tests/Unit`) y `--testsuite Feature` (`tests/Feature`).
+  Cada una se ejecuta con el runner ordinario y los criterios estrictos
+  (`--without-tty --fail-on-warning --fail-on-empty-test-suite
+  --fail-on-skipped`), y debe terminar con `result=0 cleanup=0 gate=0`. Una
+  partición solo cuenta si termina así.
+- **Cobertura obligatoria.** Cada regresión particionada demuestra que la
+  unión de las clases ejecutadas coincide exactamente con los archivos
+  `*Test.php` de `tests/Unit` y `tests/Feature`, sin omisiones ni duplicidades.
+  Sirve la lista de clases `PASS`/`FAIL` de cada log comparada con `find`.
+  `tests/TestCase.php` y `tests/Support/AncestorRaceTestCase.php` son clases
+  abstractas, y `tests/Unit/Media/ResponsiveImageFixtures.php` es un trait, así
+  que no contienen pruebas propias.
+- **Particiones adicionales.** Si `Feature` sigue acercándose al límite, se
+  admiten más particiones siempre que sean deterministas, es decir, rutas o
+  listas de archivos fijas y ordenadas, nunca filtros por nombre. También hay
+  que registrar las particiones exactas y verificar la cobertura completa con
+  el mismo método. Hacerlo no exige cambiar la infraestructura de testing.
+- **Evidencia que no vale.** Ninguna ejecución monoproceso que agote la
+  memoria, ni ninguna ejecución con otro `memory_limit`, acredita la
+  aceptación. Una ejecución así solo sirve como diagnóstico.
+- **Deuda técnica no bloqueante.** Reducir la huella de memoria de la suite
+  ([roadmap](06-roadmap.md#calidad)). En G0.5a, `Feature` alcanzó un pico de
+  242,5 MB.
+
 ### Retiradas: estado de validación
 
 | Alcance | Resultado registrado | Límite |
@@ -43,7 +76,8 @@ delimita el runner ordinario, HIGH-1 y W2/P-2 o equivalente.
 | [E6 D08–D10](39-competitive-history-deletion-guards.md#estado-por-operación) | **Copa B2 validada localmente.** Servicio, Blade, rollback, 234 carreras sobre MariaDB aislada y regresión dirigida. | Cerrada localmente. Las ejecuciones de D07 la repiten como regresión. |
 | [E6 D07](39-competitive-history-deletion-guards.md#33-e6-d07--integración-del-generador-de-liga-y-dp-1) | **Liga validada localmente con DP-1.** Servicio, Blade, rollback, 89 casos concurrentes y regresión dirigida de **2.270 pruebas**. | E6 sigue **NOT_VALIDATED** hasta la aceptación integrada y la auditoría global. |
 | [G0.3 B3–B5](#g03-b5--cierre-integrado-de-la-lógica-competitiva) | Liga v2, Copa v2 y recorrido integrado retirada de Liga → Liga v2 → Copa con renuncia y retirada. Última regresión completa en B4.3c: **5.393 / 107.553 PASS**. B5: **1 / 38 PASS** focal. | Nivel 1 sintético. E6 integrada **NOT_VALIDATED**. |
-| G0.4 y G0.5 | Pendientes. | Recorrido administrativo y React de la retirada de Liga, regresión local completa, auditoría global y aceptación posterior por entorno. |
+| [G0.4](#g04--incidencias-de-liga-retirada-administrativa-y-presentación) | Consolidado en `12f7937`. Validación selectiva y carreras del writer de incidencias: **12 / 840 PASS**. | Sin regresión completa propia. La cubre G0.5a. |
+| [G0.5a](#g05a--validación-técnica-integral-local) | Atomicidad del writer, matriz E6 y regresión integral: **730 + 4.698 pruebas / 108.739 aserciones PASS** en dos particiones bajo el runtime oficial, frontend **836**, Playwright **5 / 5**. Regresión particionada [aceptada](#regresión-backend-completa-por-particiones) con cobertura verificada. | La suite no cabe en un único proceso de 256 MB; la huella de memoria queda como deuda no bloqueante. Nivel 1. E6 **NOT_VALIDATED** hasta la auditoría global y la aceptación con datos representativos. |
 
 #### Niveles de validación de retiradas
 
@@ -10006,3 +10040,147 @@ HIGH-1 en esta revisión: captura antes y después de las ejecuciones,
 idéntica (`galotxas-app-1`, `galotxas-db-1` y `galotxas-web-1`, con arranque
 2026-12-20T04:30Z y cero reinicios). No quedan contenedores, redes ni
 volúmenes de testing o E2E.
+
+## G0.5a — Validación técnica integral local
+
+Base `feature/withdrawals@12f7937` (G0.4 consolidado), con el árbol limpio y
+sincronizado. La validación es de nivel 1, con datos exclusivamente sintéticos
+y sin operaciones sobre staging ni producción. Los logs completos están en
+`tmp/g05a/`.
+
+### Atomicidad del writer de incidencias
+
+Se añaden dos casos a `LeagueIncidentResolutionTest` con
+`ScheduleMutationFaultPdo` sobre MariaDB real. El partido tiene dos reportes
+huérfanos y la categoría ya tiene una resolución previa.
+[Contrato](42-league-incidents-and-withdrawal-administration.md#6-atomicidad-del-writer-g05a).
+
+| Caso | Acredita |
+| --- | --- |
+| Fallo tras la primera de varias inserciones | `[begin, commit, rollback] = [1, 0, 1]`, sin transacción abierta. Resoluciones, reportes, solicitudes, partidos y revisiones conservan sus bytes, incluida la resolución previa, y la huella no cambia. El mismo envío escribe después dos filas con un único `operation_id`. |
+| Pérdida del acuse de COMMIT | La excepción original se propaga sin reclasificarse, con `[1, 1, 0]`. Las filas confirmadas existen. El reintento exacto las devuelve sin escribir (`[2, 2, 0]` y tablas idénticas). Un reintento con otro motivo se rechaza y la previsualización informa `no_open_evidence`. |
+
+Primera ejecución focal: 1 fallo de la prueba, porque Laravel envuelve el
+fallo inyectado en `QueryException`. Se corrigió la aserción para comprobar la
+causa. Segunda ejecución: **9 / 209 PASS**. No hubo defectos de aplicación.
+
+### Integración E6
+
+La matriz D01–D10 está en el
+[documento 39](39-competitive-history-deletion-guards.md#g05a--matriz-integrada-e6-sobre-el-checkpoint-g04).
+Una brecha concreta: ninguna prueba aislaba la resolución de incidencia como
+única historia. La cubre `LeagueIncidentHistoryProtectionTest` (nuevo), con
+lector por alcance, D01–D06 por Blade y API, D07 y DM-2.
+
+| Ejecución focal | Resultado |
+| --- | --- |
+| 1 | D07 rechaza antes por la precedencia deportiva existente (`ScheduleGenerationException`). Expectativa corregida. |
+| 2 | DM-2 bloquea por la reserva futura con historia, conforme al documento 40. La prueba cubre ahora ambos estados. |
+| 3 | **1 / 43 PASS.** |
+
+Se reutilizan sin repetirlas focalmente las evidencias de B3, B4.1–B4.3c, B5
+y G0.4. La suite completa vuelve a ejecutar todas sus clases.
+
+### Regresión integral final
+
+Runner ordinario con `--without-tty --fail-on-warning
+--fail-on-empty-test-suite --fail-on-skipped`, MariaDB 11.4 desechable.
+
+| Ejecución | Resultado |
+| --- | --- |
+| Suite backend completa en un proceso (`final-backend-strict.log`) | **Fallida por agotamiento de memoria.** `Fatal error` al llegar a 256 MB en `ResponsiveUploadLifecycleTest` tras 208 clases. `result=255 cleanup=0 gate=0`. Sin fallos de aserción previos. |
+| Diagnóstico focal de `ResponsiveUploadLifecycleTest` | 65 / 2.497 PASS por sí sola. |
+| Diagnóstico de memoria (`--log-events-verbose-text`) | Crecimiento de 72 a 238 MB repartido entre clases preexistentes: `ResponsiveMediaResolverTest` 26 MB, `CategoryCompetitionPdfExportTest` 23,5 MB, `CategoryParticipantFlowsTest` 18,5 MB y `BackfillSafetyPrimitivesTest` 17,7 MB. G0.4, B4.3c y G0.5a suman menos de 2 MB. Las pruebas repetidas de una misma clase apenas retienen memoria: es la huella de código y bibliotecas cargadas en un proceso, no una fuga de una prueba. |
+| Suite completa con `-d memory_limit=512M` | 5.427 PASS y 1 fallo: `MonotonicDeadlineTest` exige el runtime oficial sin cambios (256M). **No es evidencia de aceptación.** Es solo un diagnóstico. |
+| `--testsuite Unit` con el runtime oficial | **730 / 3.209 PASS**, `result=0 cleanup=0 gate=0`. |
+| `--testsuite Feature` con el runtime oficial | **4.698 / 105.530 PASS** en 1.121,75 s, `result=0 cleanup=0 gate=0`. Pico de memoria de 242,5 MB. |
+| Frontend completo | **99 archivos / 836 pruebas PASS**. |
+| ESLint | Sin hallazgos. |
+| Compilación Vite de producción | Correcta, 273 módulos. |
+| Playwright `league-withdrawal.spec.js cup.spec.js dashboard-navigation.spec.js` | **5 / 5 PASS** (Copa v1, Copa v2 disputada y retirada, Mi Panel y retirada de Liga). |
+
+Entre las dos particiones cubren la suite una vez, con **5.428 pruebas /
+108.739 aserciones PASS**. El runner, el gate y el runtime no cambian.
+
+**Decisión del usuario (2026-12-20).** Las ejecuciones `Unit` y `Feature`
+anteriores se aceptan como la regresión integral particionada de G0.5a y no
+se repiten. La [regla general](#regresión-backend-completa-por-particiones)
+rige las regresiones futuras. Queda registrado lo siguiente:
+
+- La ejecución monoproceso a 256 MB falló por agotamiento de memoria.
+- La ejecución a 512 MB es solo un diagnóstico y no acredita la aceptación.
+
+#### Cobertura de las particiones
+
+Comprobación documental sobre `backend/phpunit.xml` y los logs, sin volver a
+ejecutar nada:
+
+| Comprobación | Resultado |
+| --- | --- |
+| Suites de `phpunit.xml` | Hay dos, `Unit` → `tests/Unit` y `Feature` → `tests/Feature`, en directorios disjuntos y sin `<exclude>`. |
+| Archivos `*Test.php` | 30 en `tests/Unit` y 223 en `tests/Feature`, 253 en total. Ninguno fuera de esos directorios. |
+| Otros `.php` | `tests/TestCase.php` y `tests/Support/AncestorRaceTestCase.php` son clases abstractas. `tests/Unit/Media/ResponsiveImageFixtures.php` es un trait. Ninguno contiene pruebas propias. |
+| Clases ejecutadas (`final-backend-unit.log`, `final-backend-feature.log`) | 30 en `Unit` y 223 en `Feature`, sin ninguna en ambas. Su unión es exactamente la lista de los 253 archivos. |
+| Contraste con el diagnóstico monoproceso de 512 MB | Mismas 253 clases. 730 + 4.698 = 5.428 = 5.427 PASS + 1 fallo. Sirve solo para comprobar el descubrimiento de pruebas, no la aceptación. |
+
+No hay omisiones ni duplicidades.
+
+### W2/P-2 y HIGH-1
+
+G0.5a no introduce operaciones concurrentes. La partición `Feature` vuelve a
+ejecutar todas las carreras con el arnés ordinario: 32 clases y 1.047 casos
+PASS. Entre ellos están los 12 casos de G0.4
+(`LeagueIncidentResolutionConcurrencyTest`), los 50 de
+`CupOfficialResultV2ConcurrencyTest`, los 33 de `CupWithdrawalConcurrencyTest`,
+los 15 de `CupDrawConcurrencyTest`, los 16 de
+`LeagueOfficializationOperationalConcurrencyTest`, los 4 cruces HTTP de
+`CupOperationalHttpTest`, los 112 de `CupProtectedMutationConcurrencyTest` y
+los 42 de `LeagueProtectedMutationConcurrencyTest`. Sus carreras comprueban la
+espera física y que cada proceso termina con una sola resolución, como en los
+bloques de origen. Resolución frente a archivo y
+resolución frente a D01–D06 no forman cruces materiales
+([39](39-competitive-history-deletion-guards.md#cruces-concurrentes)).
+
+`tmp/g05a/before.*` se capturó antes de la primera ejecución y
+`tmp/g05a/after.*` después de la última (E2E). Ambos coinciden en
+contenedores, redes y volúmenes, y en la identidad, arranque
+(2026-12-20T04:30Z), reinicios (0) y montajes de `galotxas-app-1`,
+`galotxas-db-1` y `galotxas-web-1`. Hay 0 transacciones InnoDB abiertas. No
+quedan recursos de testing ni E2E.
+
+Los diez vectores de `backend/tests/Fixtures/official-results/` coinciden byte
+a byte antes y después, y con `12f7937`. Los nueve anteriores coinciden además
+con `tmp/b43c/vectors.sha256`. El contrato de Copa v1 pasa en
+`CupOfficialResultV2Test` y en Playwright.
+
+### Riesgos y límites
+
+- **Margen de memoria de la suite.** Con el runtime oficial, la suite no cabe
+  en un único proceso PHPUnit, y la partición `Feature` llega a 242,5 MB de
+  256 MB. Ya se decidió el tratamiento: regresión oficial particionada, con
+  más particiones deterministas si hacen falta. Reducir la huella de memoria
+  es deuda técnica no bloqueante.
+- El aviso de Pint en `LeagueIncidentResolutionTest::doublesLeague` (FQCN de
+  `Championship`) ya existía en `12f7937`.
+- Nivel 1 únicamente. E6 sigue **NOT_VALIDATED** hasta la auditoría global y
+  la aceptación con datos representativos.
+
+### Dictamen
+
+**GO técnico local.** Las brechas de atomicidad y la de E6 están cerradas, y
+no hay defectos de aplicación. La regresión integral pasa en dos particiones
+bajo el runtime oficial, que el usuario aceptó como regresión oficial el
+2026-12-20. Su cobertura está verificada, sin omisiones ni duplicidades. El
+checkpoint queda listo para la auditoría global, que no se ha iniciado. E6
+integrada sigue **NOT_VALIDATED** hasta la auditoría global, la aceptación
+con datos representativos y la validación por entorno.
+
+### Inventario exacto
+
+- `backend/tests/Feature/LeagueIncidentResolutionTest.php`
+- `backend/tests/Feature/LeagueIncidentHistoryProtectionTest.php` (nuevo)
+- `docs/05-testing.md`
+- `docs/06-roadmap.md`
+- `docs/39-competitive-history-deletion-guards.md`
+- `docs/42-league-incidents-and-withdrawal-administration.md`
+- `docs/CURRENT_STATE.md`

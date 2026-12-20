@@ -42,12 +42,23 @@ B2.c3+c4, B2.c5+c6 y B2.c6-FIX aceptados localmente.
   sintético (retirada de Liga → Liga v2 → Copa v2 con renuncia y retirada)
   cierran la lógica competitiva de G0.3 sin defectos de aplicación.
   [Validación](05-testing.md#g03-b5--cierre-integrado-de-la-lógica-competitiva).
-- **G0.4:** GO local, sin consolidar. Resolución auditada de incidencias de
+- **G0.4 consolidado en `12f7937`.** Resolución auditada de incidencias de
   Liga (opción A aprobada el 2026-12-20), retirada de Liga desde Blade y
   presentación en API y React. [Contrato](42-league-incidents-and-withdrawal-administration.md)
   y [validación](05-testing.md#g04--incidencias-de-liga-retirada-administrativa-y-presentación).
-- **Pendiente:** G0.5 conserva la regresión completa, la aceptación
-  integrada de E6, la auditoría global y la puesta en funcionamiento.
+- **G0.5a:** GO técnico local, sin consolidar. Se cierran las brechas de
+  atomicidad del writer de incidencias y la resolución como única historia en
+  E6. La regresión integral pasa en dos particiones bajo el runtime oficial:
+  730 + 4.698 pruebas, frontend 836 y Playwright 5/5. En un único proceso
+  agota los 256 MB.
+  [Validación](05-testing.md#g05a--validación-técnica-integral-local)
+  y [matriz E6](39-competitive-history-deletion-guards.md#g05a--matriz-integrada-e6-sobre-el-checkpoint-g04).
+- **Regresión backend oficial particionada** (decisión del 2026-12-20), con
+  cobertura verificada y particiones adicionales deterministas si hacen falta.
+  [Regla](05-testing.md#regresión-backend-completa-por-particiones). Reducir
+  la huella de memoria es deuda no bloqueante.
+- **Pendiente:** la auditoría global, la aceptación de nivel 2 y la puesta en
+  funcionamiento.
   [Alcance](06-roadmap.md#retiradas-de-jugadores-g0).
 
 **Decisiones de producto del 2026-12-14:** relevo DP-1 hacia la generación
@@ -65,9 +76,9 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-Revisar y consolidar el checkpoint G0.4 en `feature/withdrawals` antes de
-iniciar G0.5. E6 integrada permanece **NOT_VALIDATED**. La auditoría global
-y el despliegue quedan pendientes.
+Consolidar el checkpoint G0.5a y, después, abrir la auditoría global, que no
+se ha iniciado. E6 permanece **NOT_VALIDATED**. La validación con datos
+representativos y el despliegue quedan pendientes.
 
 ## Otros bloques
 

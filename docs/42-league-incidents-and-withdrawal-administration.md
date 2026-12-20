@@ -215,8 +215,35 @@ nueva clasificación lo detecta como `inconsistent_incident_resolution`.
 - Una solicitud cerrada impide que los jugadores pidan otra reprogramación de
   ese partido.
 - Las carreras acreditan la serialización sobre la categoría y la relectura
-  bajo bloqueo. No se probó la pérdida de la confirmación del COMMIT ni la
-  interrupción del proceso durante la resolución, que escribe todas sus filas
-  en una única transacción.
-- La regresión completa, E6 integrada y la auditoría global corresponden a
-  G0.5.
+  bajo bloqueo. La atomicidad ante fallos se acredita en G0.5a (§6). La
+  interrupción física del proceso PHP no se ensaya por separado: equivale a un
+  ROLLBACK de InnoDB antes del COMMIT o a la incertidumbre del §6.
+- La aceptación definitiva de E6 y la auditoría global corresponden a G0.5.
+
+## 6. Atomicidad del writer (G0.5a)
+
+La resolución escribe todas sus filas en una única transacción física de
+`MatchParticipantTransaction`. Dos pruebas de `LeagueIncidentResolutionTest`
+inyectan fallos con `ScheduleMutationFaultPdo` sobre MariaDB real. El partido
+tiene dos reportes huérfanos y la categoría ya contiene una resolución previa.
+
+- **Fallo tras la primera de varias inserciones.** El fallo se inyecta después
+  de insertar la primera de las dos filas. La transacción registra un `begin`,
+  ningún `commit` y un `rollback`. No queda transacción abierta ni en el PDO ni
+  en Laravel. Las tablas de resoluciones, reportes, solicitudes, partidos y
+  revisiones conservan sus bytes, incluida la resolución previa. La huella de
+  previsualización no cambia. El mismo envío, sin fallo, escribe las dos filas
+  con un único `operation_id`.
+- **Pérdida del acuse de COMMIT.** El servidor confirma, pero el cliente
+  recibe un error. Se propaga la excepción original, sin convertirla en
+  conflicto de concurrencia, rechazo de dominio ni ROLLBACK confirmado. La
+  transacción registra un `begin`, un `commit` y ningún `rollback`. El
+  controlador Blade solo captura excepciones de dominio, así que la propaga
+  como error técnico, sin mensaje de éxito. Esto se comprueba en el código,
+  no con una prueba HTTP. El reintento exacto
+  (mismos identificadores, administrador, motivo, tipo y partido) devuelve las
+  filas confirmadas en una nueva transacción, sin escribir y sin duplicados.
+  Un reintento con otro motivo se rechaza («La evidencia ya fue resuelta por
+  otra operación») y la previsualización informa `no_open_evidence`.
+
+No se detectó ningún defecto de aplicación.
