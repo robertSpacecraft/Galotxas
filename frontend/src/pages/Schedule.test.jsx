@@ -127,6 +127,50 @@ describe('Schedule', () => {
     expect(screen.queryByText('98')).not.toBeInTheDocument();
   });
 
+  it('presents League withdrawal cancellations without scores and keeps the withdrawn entry visible', async () => {
+    championshipsService.getCategory.mockResolvedValue(category);
+    championshipsService.getCategorySchedule.mockResolvedValue([{
+      id: 23,
+      name: 'Jornada 3',
+      type: 'league',
+      phase: 'league',
+      stage: 'matchday',
+      matches: [
+        {
+          id: 103,
+          scheduled_date: '2027-08-02T18:00:00.000Z',
+          status: 'cancelled',
+          home_score: null,
+          away_score: null,
+          league_withdrawal: { outcome: 'not_played', withdrawn_side: 'home', upcoming: true },
+          home_entry: { entry_type: 'player', public_display_name: 'Pilotari Retirat', withdrawn: true },
+          away_entry: { entry_type: 'player', public_display_name: 'Pilotari Rival' },
+          venue: null,
+        },
+        {
+          id: 104,
+          scheduled_date: '2026-08-02T18:00:00.000Z',
+          status: 'cancelled',
+          home_score: null,
+          away_score: null,
+          league_withdrawal: { outcome: 'not_played', withdrawn_side: 'away', upcoming: false },
+          home_entry: { entry_type: 'player', public_display_name: 'Pilotari Rival' },
+          away_entry: { entry_type: 'player', public_display_name: 'Pilotari Retirat', withdrawn: true },
+          venue: null,
+        },
+      ],
+    }]);
+
+    renderSchedule();
+
+    expect(await screen.findByText('No se disputará · Retirada de Pilotari Retirat')).toBeInTheDocument();
+    expect(screen.getByText('No disputado por retirada')).toBeInTheDocument();
+    expect(screen.getAllByText('Pilotari Retirat · Retirado')).toHaveLength(2);
+    expect(screen.getAllByText('Pilotari Rival')).toHaveLength(2);
+    expect(screen.queryByText('Cancelado')).not.toBeInTheDocument();
+    expect(screen.queryByText('-')).not.toBeInTheDocument();
+  });
+
   it('keeps exact cup rounds out of Calendario y resultados', async () => {
     championshipsService.getCategory.mockResolvedValue(category);
     championshipsService.getCategorySchedule.mockResolvedValue([

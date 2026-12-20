@@ -609,9 +609,14 @@
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
                         <h2 class="h4 section-title mb-0">Liga</h2>
 
-                        <a href="{{ route('admin.championships.show', $category->championship) }}" class="btn btn-outline-success">
-                            Gestionar calendario del campeonato
-                        </a>
+                        <div class="d-flex flex-wrap gap-2">
+                            <a href="{{ route('admin.categories.league-withdrawals.index', $category) }}" class="btn btn-outline-secondary">
+                                Retiradas de Liga
+                            </a>
+                            <a href="{{ route('admin.championships.show', $category->championship) }}" class="btn btn-outline-success">
+                                Gestionar calendario del campeonato
+                            </a>
+                        </div>
                     </div>
 
                     @forelse ($leagueRounds as $round)
@@ -636,6 +641,12 @@
                                     @foreach ($round->matches->sortBy('scheduled_date') as $match)
                                         @if ($category->archived_at)
                                             @include('admin.categories._archived-match-row', ['match' => $match])
+                                            @continue
+                                        @endif
+                                        @if (\App\Services\LeagueCompetition\LeagueMatchWithdrawalState::project($match) !== null
+                                            || $match->homeEntry?->status === 'withdrawn' || $match->awayEntry?->status === 'withdrawn')
+                                            {{-- G0.4: the withdrawal guard rejects edits; genuine results stay visible. --}}
+                                            @include('admin.categories._archived-match-row', ['match' => $match, 'consultLabel' => 'Protegido por retirada'])
                                             @continue
                                         @endif
                                         @php

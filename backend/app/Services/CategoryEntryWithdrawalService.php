@@ -12,6 +12,7 @@ use App\Models\CategoryOfficialResult;
 use App\Models\GameMatch;
 use App\Models\User;
 use App\Services\LeagueCompetition\LeagueProvenance;
+use App\Services\LeagueIncident\LeagueIncidentEvidence;
 use App\Services\LeagueCompetition\LeagueSnapshotProjection;
 use App\Services\LeagueCompetition\LeagueWithdrawalObservation;
 use Carbon\CarbonImmutable;
@@ -20,7 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Internal only: no operational caller until G0.2c, G0.3 and G0.4 are complete.
+ * Operational caller since G0.4: Admin\CategoryEntryWithdrawalController.
  *
  * A caller using an ambient transaction must acquire the category lock before
  * its first consistent read (notably championship modality). Savepoints cannot
@@ -362,7 +363,13 @@ class CategoryEntryWithdrawalService
                 return 'inconsistent_participants';
             }
         }
-        $requests = collect($state['requests'])->where('game_match_id', $match['id']);
+        // G0.4: an audited resolution covers exactly its own row, by value.
+        $coverage = LeagueIncidentEvidence::coverage($state['category'][0]['id'], $match['id'], $state['reports'], $state['requests'], $state['incident_resolutions']);
+        if ($coverage['inconsistent']) {
+            return 'inconsistent_incident_resolution';
+        }
+        $requests = collect($state['requests'])->where('game_match_id', $match['id'])
+            ->reject(fn (array $request): bool => in_array($request['id'], $coverage['request_ids'], true));
         if ($requests->contains(fn (array $request): bool => $request['status'] !== 'validated')) {
             return 'pending_reschedule';
         }
@@ -381,8 +388,11 @@ class CategoryEntryWithdrawalService
         // A validated live result resolves its historical reports, including a
         // conflict later adjudicated by an administrator. An earlier withdrawal
         // also retains its immutable reports when the other entry later leaves.
+        // Reports closed as an incident do not prove that the fixture was not
+        // played: the withdrawal still requires its collective declaration.
         $resolvedReports = $match['status'] === 'validated'
-            || ($match['status'] === 'cancelled' && ($previousWithdrawal['action'] ?? null) === 'legacy_annulled');
+            || ($match['status'] === 'cancelled' && ($previousWithdrawal['action'] ?? null) === 'legacy_annulled')
+            || ($reports->isNotEmpty() && $reports->pluck('id')->diff($coverage['report_ids'])->isEmpty());
         if ($reports->isNotEmpty() && (! $resolvedReports
             || $reports->pluck('side')->unique()->count() !== $reports->count()
             || $reports->contains(fn (array $report): bool => ! $this->sideContainsAuthor($state, $match, $report)))) {
@@ -444,6 +454,9 @@ class CategoryEntryWithdrawalService
         $matchIds = array_column($state['matches'], 'id');
         $state['reports'] = $read(DB::table('match_result_reports')->whereIn('game_match_id', $matchIds), LeagueSnapshotProjection::shape('reports'));
         $state['requests'] = $read(DB::table('match_reschedule_requests')->whereIn('game_match_id', $matchIds), LeagueSnapshotProjection::shape('requests'));
+        $state['incident_resolutions'] = $read(DB::table('league_incident_resolutions')->where(fn (Builder $query) => $query
+            ->whereIn('game_match_id', $matchIds)->orWhereIn('result_report_id', array_column($state['reports'], 'id'))
+            ->orWhereIn('reschedule_request_id', array_column($state['requests'], 'id'))), LeagueIncidentEvidence::ROW);
         $state['revisions'] = $read(DB::table('game_match_result_revisions')->whereIn('game_match_id', $matchIds), [
             'game_match_id' => 'int', 'revision_sequence' => 'int', 'revision_digest' => 'string',
         ]);

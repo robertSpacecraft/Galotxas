@@ -146,6 +146,19 @@ describe('MatchWorkflow', () => {
     expect(screen.queryByRole('button', { name: 'Enviar resultado' })).not.toBeInTheDocument();
   });
 
+  it('shows the League withdrawal closure without offering a result action', () => {
+    useMatchWorkflow.mockReturnValue(createHookState({
+      match: { ...match, league_withdrawal: { outcome: 'not_played', withdrawn_side: 'home', upcoming: false } },
+      workflow: { can_report: false, blocked_reason: 'league_withdrawal', match_status: 'cancelled' },
+    }));
+
+    renderWithProviders(<MatchWorkflow matchId="25" />);
+
+    expect(screen.getByText('No disputado por retirada')).toBeInTheDocument();
+    expect(screen.getByText(/La retirada de un participante cerró este partido/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Enviar resultado' })).not.toBeInTheDocument();
+  });
+
   it('submits numeric scores and a null optional comment', async () => {
     const user = userEvent.setup();
     const hookState = createHookState();

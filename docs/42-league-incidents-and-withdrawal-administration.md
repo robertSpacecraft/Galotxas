@@ -1,0 +1,222 @@
+# G0.4 — Incidencias de Liga, retirada administrativa y presentación
+
+Contrato técnico de G0.4. Las decisiones de producto están en
+[07-decisions.md](07-decisions.md#g04--resolución-auditada-de-incidencias-de-liga).
+El dominio de la retirada está en [01-domain.md](01-domain.md#retirada-competitiva-de-participantes-persistencia-g02a)
+y la evidencia oficial en [36](36-league-provenance-and-official-evidence.md#g04--resoluciones-de-incidencia-en-league-source-v2).
+
+## 1. Resolución auditada de incidencias
+
+Hay dos clases de incidencia de Liga que no tienen un resultado deportivo:
+
+| Tipo | Evidencia | Elegible cuando |
+|---|---|---|
+| `reschedule_request` | Solicitud de reprogramación en `submitted` | La categoría pertenece a la Liga y no está archivada, no existe una Liga oficial vigente, ningún lado está retirado y el partido no tiene evidencia de retirada. Se admite cualquier estado del partido, también `validated`. |
+| `result_report` | Reportes de un partido sin resultado vivo | Mismas guardas, y el partido debe estar `scheduled`, `postponed` o `cancelled` sin campos de resultado. `submitted` y `under_review` siguen la resolución ordinaria; con `validated`, el resultado ya resuelve los reportes. |
+
+La operación se resuelve con `LeagueIncidentResolutionService::preview` y `resolve`:
+
+- La previsualización es de solo lectura. Su huella SHA-256 cubre el estado
+  leído y la decisión, que incluye el conjunto abierto completo.
+- La confirmación vuelve a enviar la huella, todos los identificadores abiertos
+  (no se seleccionan filas sueltas) y el motivo, que es obligatorio y tiene un
+  máximo de 2.000 caracteres. Bajo bloqueo se recalcula todo. Si los hechos
+  cambiaron, se rechaza como previsualización caducada.
+- Si se reintenta exactamente lo mismo (mismos identificadores, administrador,
+  motivo, tipo y partido), se devuelven las filas ya escritas sin escribir de
+  nuevo. Cualquier otro reintento sobre evidencia ya cerrada se rechaza.
+- El orden de bloqueo es categoría → resultados oficiales → ronda → partido →
+  entradas y evidencia de retirada → reportes, solicitudes y resoluciones. Es
+  el mismo de `CompetitionWithdrawalGuard::lockAndGuardMatch`. El administrador
+  se bloquea y debe estar activo.
+
+### Persistencia `league_incident_resolutions`
+
+Es una tabla append-only. La migración `2026_12_20_000000` es forward-only y
+sigue el patrón CREATE-only de Copa: DDL literal verificado por sha256, artefacto
+`.effective.sql`, journal, triggers `BEFORE UPDATE/DELETE` con `SIGNAL 45000` y
+un `down()` que lanza excepción.
+
+Se escribe una fila por evidencia cerrada:
+
+- `operation_id`: UUID v4 de la operación.
+- Coordenadas: categoría y partido.
+- `evidence_type` y exactamente uno de `result_report_id` o
+  `reschedule_request_id`. Cada uno es UNIQUE, así que una evidencia se cierra
+  una sola vez.
+- **Ancla causal:** `revision_sequence` y `revision_digest`, la cabeza de
+  revisiones del partido en el momento de resolver.
+- `evidence_payload` canónico (`league-incident-evidence-v1`) y
+  `evidence_digest`. Es una copia de la evidencia original: no incluye el
+  comentario del jugador.
+- Autoría: `actor_user_id` y `actor_name_snapshot`, más `reason` y
+  `resolved_at`.
+
+Las FK con `RESTRICT` a categoría, partido, reporte y solicitud impiden borrar
+la evidencia resuelta. E6 trata la tabla como historia protegida.
+
+### Cobertura exacta
+
+`LeagueIncidentEvidence::coverage` considera inconsistente una resolución si:
+
+- la categoría o el partido no coinciden;
+- falta la fila viva que cierra;
+- la fila resuelta no está intacta (huella, JSON canónico, tipo, identificador,
+  partido o ancla);
+- está duplicada;
+- su copia difiere de la evidencia viva.
+
+Una cobertura inconsistente nunca vale como cierre:
+
+- el clasificador emite `inconsistent_incident_resolution`;
+- la retirada bloquea el partido;
+- la previsualización de incidencias informa `inconsistent_resolution`.
+
+### Irrevocabilidad de la incidencia, no del partido
+
+Una solicitud cerrada no puede confirmarse, sobrescribirse ni reutilizarse. Por
+la unicidad de solicitudes por partido y lado, los jugadores tampoco pueden
+abrir otra solicitud en ese partido, así que los cambios de horario se hacen
+desde la edición administrativa del partido. Cerrar la solicitud no impide
+reportar un resultado genuino.
+
+Los reportes cerrados no pueden confirmarse ni sustituirse, ni por el mismo lado
+ni por el rival. Un resultado genuino posterior se registra por la edición
+administrativa auditada.
+
+El cierre no prueba que el partido no se disputara: la retirada sigue exigiendo
+sus declaraciones. Cerrar una solicitud sobre un partido `validated` no altera
+su resultado.
+
+## 2. Retirada de Liga desde Blade
+
+Rutas del grupo `auth` + `IsAdmin` (administrador activo; un administrador
+inactivo es expulsado y redirigido al login):
+
+| Ruta | Uso |
+|---|---|
+| `GET admin/categories/{category}/league-withdrawals` | Inscripciones con «Retirado», el historial administrativo (actor, fecha, integrante, motivo interno) y la acción «Registrar retirada». |
+| `POST …/league-withdrawals/preview` | Previsualización de solo lectura. |
+| `POST …/league-withdrawals/confirm` | Confirmación íntegra. |
+| `POST …/league-incidents/preview` | Previsualización de la resolución de una incidencia. |
+| `POST …/league-incidents/confirm` | Resolución auditada. |
+
+- La acción se ofrece sobre un jugador o sobre una pareja. En dobles se puede
+  elegir el integrante que abandona, o dejarlo sin determinar, pero la retirada
+  afecta siempre a la pareja completa y no hay sustitución.
+- La previsualización muestra:
+  - los resultados genuinos que se conservan, con una casilla de anulación
+    legacy explícita que vuelve a previsualizar; un 10-0 no acredita por sí
+    solo un resultado artificial;
+  - los partidos propuestos como no disputados, con aviso cuando tienen fecha
+    pasada o no tienen fecha;
+  - las cancelaciones ya existentes;
+  - los bloqueos, cada uno con su acción: cerrar la incidencia (`pending_reschedule` o
+    `unresolved_reports`) o ir a la resolución ordinaria (`unresolved_result`).
+- Las categorías sin procedencia instrumentada se muestran como no elegibles
+  (E1/E2). Blade nunca ofrece `establishLegacyBoundary` ni la adopción legacy.
+- La confirmación exige dos declaraciones distintas:
+  - `confirm_all_not_played`, que es colectiva y cubre el conjunto completo;
+  - `attest_past_or_undated`, la atestación especial, cuando hay partidos con
+    fecha pasada o sin fecha.
+
+  Además envía la huella, todos los identificadores propuestos y la selección
+  legacy. El servicio rechaza una previsualización caducada y devuelve un
+  reintento exacto sin escribir de nuevo.
+- Se mantienen todas las guardas: archivo, Liga oficial vigente y Copa
+  generada. Con Copa, la retirada se gestiona desde Participación en Copa.
+- En la ficha de la categoría, los partidos protegidos por una retirada (con
+  evidencia o con un lado retirado) se muestran en solo lectura, con su
+  etiqueta.
+
+## 3. API y React
+
+`LeagueMatchWithdrawalState` lee la evidencia tipada
+(`category_entry_withdrawal_matches`) en la misma sentencia que el partido,
+mediante `CupMatchSportingState::select`. Nunca deduce la retirada de un estado
+`cancelled`. Se añade a los contratos de forma aditiva:
+
+- partidos (`PublicMatchResource`, `ParticipantMatchResource` y calendario de
+  categoría): `league_withdrawal` = `{outcome: not_played|legacy_annulled,
+  withdrawn_side: home|away|null, upcoming: bool}`;
+- entradas públicas y de participante: `withdrawn: true` solo cuando la entrada
+  está retirada. La clave no aparece en las demás, así que los contratos
+  existentes no cambian.
+
+No se exponen el motivo, el administrador, los reportes internos, las
+resoluciones ni las huellas. La identidad pública conserva la política de
+protección de menores.
+
+El flujo del participante (`workflow` y `reschedule-workflow`) bloquea con
+`league_withdrawal`. Las acciones pendientes de Mi Panel no incluyen esos
+partidos, porque están `cancelled`.
+
+La exportación PDF de la categoría incluye las inscripciones retiradas: la
+lista de participantes las marca «· Retirado» y los partidos conservan la
+identidad histórica de ambos rivales. Antes de G0.4, cualquier retirada hacía
+fallar la exportación con `INVALID_PARTICIPANTS`.
+
+React se limita a poner texto a lo que decide el backend:
+
+- «No se disputará · Retirada de [nombre público]» cuando el partido es
+  futuro;
+- «No disputado por retirada» cuando el partido ya no es futuro;
+- «Resultado anulado por retirada» en la anulación legacy;
+- «· Retirado» junto al nombre.
+
+No muestra tanteos, acciones de resultado ni la invitación a iniciar sesión.
+Los rankings no cambian en G0.4: la exclusión B1 por categoría y campeonato ya
+la aplica el backend.
+
+## 4. Concurrencia y vinculación oficial
+
+Todos los cruces materiales se serializan sobre el registro de la categoría.
+La resolución bloquea con `lockAndGuardMatch`, igual que los escritores de
+reportes, de solicitudes y administrativos, y la oficialización y la retirada
+bloquean desde su raíz. Quien espera relee bajo bloqueo:
+
+- un writer de jugador que llega tarde encuentra la evidencia cerrada y se
+  rechaza;
+- una resolución que llega tarde detecta los hechos cambiados por su huella y
+  se rechaza por previsualización caducada;
+- la oficialización posterior emite con el cierre;
+- una retirada cuya previsualización estaba bloqueada nunca se habilita: o
+  caduca o sigue bloqueada.
+
+Un resultado administrativo validado sigue siendo posible después del cierre,
+porque es la vía aprobada para un resultado genuino.
+[Registro](05-testing.md#revisión-final-concurrencia-del-writer-de-incidencias).
+
+La copia de una solicitud cerrada queda vinculada al agregado oficial, aunque
+el verificador histórico no consulte las solicitudes vivas:
+
+- forma parte de `canonical_payload`, protegido por `payload_digest` y
+  `source_digest`;
+- se identifica por el `id` de la fila inmutable de la resolución, por el
+  identificador de la solicitud y del partido, y por `evidence_digest`, que es
+  el SHA-256 de los mismos bytes guardados en `evidence_payload`;
+- al emitir, la cobertura exige que coincida con la solicitud viva.
+
+Un cambio posterior de la solicitud viva no altera el agregado emitido. Una
+nueva clasificación lo detecta como `inconsistent_incident_resolution`.
+
+## 5. Límites
+
+- Las solicitudes de reprogramación no forman parte del estado deportivo de
+  `league-source-v2`. El verificador comprueba la forma, la integridad, el
+  autor del lado y el estado `submitted` de la copia, pero no puede contrastarla
+  con la fila viva. Esa comparación se hace al emitir y en toda clasificación
+  posterior.
+- Las filas de `match_reschedule_requests` y `match_result_reports` no tienen
+  triggers de inmutabilidad. Los escritores de la aplicación rechazan la
+  evidencia cerrada y las FK impiden borrarla, pero una actualización SQL
+  directa sería posible. Esa actualización no altera ningún agregado emitido, y
+  la siguiente clasificación la rechaza.
+- Una solicitud cerrada impide que los jugadores pidan otra reprogramación de
+  ese partido.
+- Las carreras acreditan la serialización sobre la categoría y la relectura
+  bajo bloqueo. No se probó la pérdida de la confirmación del COMMIT ni la
+  interrupción del proceso durante la resolución, que escribe todas sus filas
+  en una única transacción.
+- La regresión completa, E6 integrada y la auditoría global corresponden a
+  G0.5.

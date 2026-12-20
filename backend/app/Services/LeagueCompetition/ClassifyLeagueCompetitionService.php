@@ -3,6 +3,7 @@
 namespace App\Services\LeagueCompetition;
 
 use App\Enums\ChampionshipType;
+use App\Services\LeagueIncident\LeagueIncidentEvidence;
 use App\Services\LeagueOfficializationIssue;
 use App\Services\MatchScoreRulesService;
 use App\Services\Ranking\CompetitiveRankingEligibilityService;
@@ -190,7 +191,7 @@ final class ClassifyLeagueCompetitionService
                 }
             }
         }
-        foreach (['withdrawalMatches', 'reports', 'requests'] as $source) {
+        foreach (['withdrawalMatches', 'reports', 'requests', 'incidentResolutions'] as $source) {
             foreach ($s->$source as $row) {
                 if (! collect($s->matches)->contains('id', $row['game_match_id'])) {
                     $add('foreign_fixture_evidence', ['source' => $source, 'evidence_id' => $row['id'], 'match_id' => $row['game_match_id']]);
@@ -264,12 +265,19 @@ final class ClassifyLeagueCompetitionService
                 $add('unknown_withdrawal_action');
             }
         }
-        $requests = collect($s->requests)->where('game_match_id', $m['id']);
+        // G0.4: an intact resolution covers exactly its own row by value; a
+        // foreign, duplicated or discordant one is inconsistent evidence.
+        $coverage = LeagueIncidentEvidence::coverage($s->categoryId, $m['id'], $s->reports, $s->requests, $s->incidentResolutions);
+        if ($coverage['inconsistent']) {
+            $add('inconsistent_incident_resolution');
+        }
+        $allRequests = collect($s->requests)->where('game_match_id', $m['id']);
+        $requests = $allRequests->reject(fn (array $r): bool => in_array($r['id'], $coverage['request_ids'], true));
         if ($requests->contains(fn (array $r): bool => $r['status'] !== 'validated')) {
             $add('pending_reschedule', false);
         }
         $allRequestsValidated = $requests->every(fn (array $r): bool => $r['status'] === 'validated');
-        if ($requests->contains(fn (array $r): bool => ! in_array($r['status'], ['submitted', 'validated'], true)
+        if ($allRequests->contains(fn (array $r): bool => ! in_array($r['status'], ['submitted', 'validated'], true)
             || ! $this->validAuthor($s, $m, $r))
             || ($requests->isNotEmpty() && $allRequestsValidated && ($requests->count() !== 2
                 || $requests->pluck('side')->sort()->values()->all() !== ['away', 'home']
@@ -283,7 +291,8 @@ final class ClassifyLeagueCompetitionService
             $add('inconsistent_reports');
         }
         if ($reports->isNotEmpty() && $m['status'] !== 'validated'
-            && ! ($m['status'] === 'cancelled' && ($witness['action'] ?? null) === 'legacy_annulled')) {
+            && ! ($m['status'] === 'cancelled' && ($witness['action'] ?? null) === 'legacy_annulled')
+            && $reports->pluck('id')->diff($coverage['report_ids'])->isNotEmpty()) {
             $add('unresolved_reports', false);
         }
         if ($m['status'] === 'validated') {

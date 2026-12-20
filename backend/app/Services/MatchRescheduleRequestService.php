@@ -11,10 +11,13 @@ use App\Models\MatchRescheduleRequest;
 use App\Models\Player;
 use App\Models\User;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 class MatchRescheduleRequestService
 {
+    public const CLOSED_MESSAGE = 'La organización cerró la solicitud de reprogramación de este partido. Los cambios de horario se gestionan por la vía administrativa.';
+
     public function __construct(
         private readonly CompetitionWithdrawalGuard $mutationGuard,
         private readonly MatchScheduleTimePolicy $timePolicy,
@@ -73,6 +76,8 @@ class MatchRescheduleRequestService
                 ->where('game_match_id', $lockedMatch->id)
                 ->where('side', $oppositeSide->value)
                 ->lockForUpdate()->first();
+
+            $this->assertNoClosedRequest([$sameSideRequest, $oppositeRequest]);
 
             if ($oppositeRequest !== null) {
                 throw new InvalidArgumentException('Ya existe una solicitud rival pendiente. Debes confirmarla, no crear una nueva.');
@@ -161,6 +166,8 @@ class MatchRescheduleRequestService
                 throw new InvalidArgumentException('No existe ninguna solicitud rival para confirmar.');
             }
 
+            $this->assertNoClosedRequest([$oppositeRequest]);
+
             $requestedDateTime = $oppositeRequest->requested_scheduled_date;
             $requestedVenueId = (int) $oppositeRequest->requested_venue_id;
 
@@ -207,6 +214,22 @@ class MatchRescheduleRequestService
 
             return $confirmation->fresh('requestedVenue');
         });
+    }
+
+    /**
+     * G0.4: an administratively closed request is immutable evidence. It is
+     * never confirmed, overwritten or reused, and its side cannot open another
+     * row (one per side); schedule changes then use the administrative route.
+     *
+     * @param  list<MatchRescheduleRequest|null>  $requests
+     */
+    private function assertNoClosedRequest(array $requests): void
+    {
+        $ids = collect($requests)->filter()->map(fn (MatchRescheduleRequest $request): int => (int) $request->id)->sort()->values()->all();
+        if ($ids !== [] && DB::table('league_incident_resolutions')->whereIn('reschedule_request_id', $ids)
+            ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) {
+            throw new InvalidArgumentException(self::CLOSED_MESSAGE);
+        }
     }
 
     protected function assertMatchAllowsRescheduleRequests(GameMatch $match): void

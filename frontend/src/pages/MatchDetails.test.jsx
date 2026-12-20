@@ -72,6 +72,30 @@ describe('MatchDetails', () => {
       .toHaveAttribute('href', '/categories/4/schedule');
   });
 
+  it('shows a League withdrawal closure with both rivals, no score and no result prompt', async () => {
+    matchesService.getMatch.mockResolvedValue({
+      id: 19,
+      status: 'cancelled',
+      home_score: null,
+      away_score: null,
+      league_withdrawal: { outcome: 'not_played', withdrawn_side: 'away', upcoming: true },
+      home_entry: { entry_type: 'team', public_display_name: 'Pareja Roja' },
+      away_entry: { entry_type: 'team', public_display_name: 'Pareja Blava', withdrawn: true },
+      round: { name: 'Jornada 4', category: { id: 4, name: 'Primera', archived_at: null } },
+    });
+
+    renderWithProviders(<MatchDetails />, {
+      route: '/matches/19',
+      routePath: '/matches/:matchId',
+      authValue: { isAuthenticated: false },
+    });
+
+    expect(await screen.findByText('No se disputará · Retirada de Pareja Blava')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Partido: Pareja Roja contra Pareja Blava · Retirado' })).toBeInTheDocument();
+    expect(screen.queryByText('vs')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Iniciar sesión' })).not.toBeInTheDocument();
+  });
+
   it('allows a failed direct access to retry or return to Campeonatos', async () => {
     const user = userEvent.setup();
     matchesService.getMatch

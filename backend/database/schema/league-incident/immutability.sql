@@ -1,0 +1,2 @@
+CREATE TRIGGER league_incident_resolutions_no_update BEFORE UPDATE ON league_incident_resolutions FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'La resolución de incidencia de Liga es inmutable';
+CREATE TRIGGER league_incident_resolutions_no_delete BEFORE DELETE ON league_incident_resolutions FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'La resolución de incidencia de Liga es inmutable';

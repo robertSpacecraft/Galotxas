@@ -315,7 +315,7 @@ class E2ESmokeSeeder extends Seeder
         });
 
         $admin = User::query()->where('email', 'admin.e2e@example.test')->sole();
-        $championships = Championship::query()->whereIn('slug', ['copa-v2-disputada-e2e', 'copa-v2-retirada-e2e'])->get();
+        $championships = Championship::query()->whereIn('slug', ['copa-v2-disputada-e2e', 'copa-v2-retirada-e2e', 'liga-retirada-e2e'])->get();
         foreach ($championships as $championship) {
             app(GenerateLeagueScheduleService::class)->generate($championship, $admin);
         }
@@ -606,6 +606,8 @@ class E2ESmokeSeeder extends Seeder
         foreach ([
             ['copa-v2-disputada-e2e', 'Copa v2 disputada E2E', '2026-01-02', '2026-03-27'],
             ['copa-v2-retirada-e2e', 'Copa v2 retirada E2E', '2026-04-03', '2026-06-26'],
+            // G0.4: League withdrawal through Blade and its React presentation.
+            ['liga-retirada-e2e', 'Liga retirada E2E', '2026-07-03', '2026-08-28'],
         ] as [$slug, $name, $start, $end]) {
             $current = Championship::query()->updateOrCreate(
                 ['slug' => $slug],
@@ -621,6 +623,12 @@ class E2ESmokeSeeder extends Seeder
             );
             $currentCategory->forceFill(['is_public' => false])->save();
             foreach ($players as $player) {
+                if ($slug === 'liga-retirada-e2e') {
+                    CategoryRegistration::query()->updateOrCreate(
+                        ['category_id' => $currentCategory->id, 'player_id' => $player->id],
+                        ['status' => 'approved'],
+                    );
+                }
                 CategoryEntry::query()->updateOrCreate(
                     ['category_id' => $currentCategory->id, 'player_id' => $player->id],
                     ['entry_type' => 'player', 'status' => 'approved'],

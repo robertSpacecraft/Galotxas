@@ -1702,10 +1702,11 @@ LOW de Claude. M2/N1 y el límite de reconnect se documentan
 separadamente, sin borrar el rastro de L1–L7. No se rediseñan bajas ni datos
 legacy para cerrar estas correcciones.
 
-### Flujo futuro y presentación (G0.4)
+### Flujo y presentación (G0.4)
 
+Implementado localmente en G0.4 ([contrato](42-league-incidents-and-withdrawal-administration.md)).
 El administrador elige «Registrar
-abandono» sobre un jugador o una pareja; la previsualización propone cerrar
+retirada» sobre un jugador o una pareja; la previsualización propone cerrar
 como «no disputado por retirada» los partidos no resueltos y sin reportar y se
 confirma una sola vez el conjunto completo. Un partido sin resultado no es
 necesariamente no jugado: `submitted`, `under_review`, incoherentes o ambiguos
@@ -1715,6 +1716,16 @@ partidos futuros como «No se disputará · Retirada de [participante/equipo]»,
 las cancelaciones registradas como «No disputado por retirada», sin tanteos
 artificiales, y las entradas retiradas siguen visibles en listas históricas y
 calendarios pese a los filtros `approved`.
+
+**Incidencias sin resultado (G0.4).** Una solicitud de reprogramación pendiente
+o los reportes huérfanos de un partido sin resultado bloquean la retirada y la
+oficialización. El administrador puede cerrarlos con una resolución auditada.
+La resolución es irrevocable, se registra en una tabla append-only y conserva
+la evidencia original, la autoría, el motivo y el ancla causal. Cerrar una
+incidencia no crea un resultado ni acredita que el partido no se disputara.
+Tampoco impide registrar un resultado genuino por la vía administrativa. Los
+reportes `submitted` y `under_review` siguen la resolución ordinaria de
+conflictos.
 
 ---
 

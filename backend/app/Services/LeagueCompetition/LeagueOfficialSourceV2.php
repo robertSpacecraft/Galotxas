@@ -35,6 +35,9 @@ final class LeagueOfficialSourceV2
 
     private const CAUSE = ['id' => 'id', 'withdrawal_id' => 'id', 'observation_id' => 'id', 'action' => 's', 'previous' => self::STATE];
 
+    /** G0.4: audited closure of one report/request; present only when the fixture has any. */
+    private const INCIDENT_RESOLUTION = ['id' => 'id', 'revision_sequence' => 'n', 'evidence_digest' => 'digest', 'evidence' => 'array'];
+
     private const GENESIS = [
         'schema' => 's', 'category_id' => 'id', 'championship_id' => 'id', 'modality' => 's',
         'boundary_kind' => 's', 'boundary_origin' => 's', 'observed' => 'array',
@@ -64,6 +67,7 @@ final class LeagueOfficialSourceV2
         'participants' => ['*' => self::ENTRY + ['cohort_member' => 'bool', 'eligible' => 'bool', 'withdrawal' => ['?' => self::WITHDRAWAL]]],
         'fixtures' => ['*' => self::COORDINATES + [
             'outcome' => 's', 'state' => self::STATE, 'revisions' => ['*' => self::REVISION], 'withdrawal_cause' => ['?' => self::CAUSE],
+            '~incident_resolutions' => ['*' => self::INCIDENT_RESOLUTION],
         ]],
         'classification' => ['*' => [
             'position' => 'id', 'entry_id' => 'id', 'played' => 'n', 'wins' => 'n', 'losses' => 'n',
@@ -139,10 +143,20 @@ final class LeagueOfficialSourceV2
                 $cause = ['id' => $record['id'], 'withdrawal_id' => $record['withdrawal_id'],
                     'observation_id' => $observations[$record['withdrawal_id']]['id'], 'action' => $record['action'], 'previous' => $before];
             }
-            $fixtures[] = self::select($row, self::COORDINATES) + [
+            $fixture = self::select($row, self::COORDINATES) + [
                 'state' => $this->state($row + ['reports' => $reports->get($id, collect())->all()]),
                 'outcome' => $outcomes[$id], 'revisions' => $revisions, 'withdrawal_cause' => $cause,
             ];
+            // Byte-compatible extension: the key exists only when resolutions do.
+            $closures = array_values(array_filter($snapshot->incidentResolutions, fn (array $resolution) => $resolution['game_match_id'] === $id));
+            if ($closures !== []) {
+                $fixture['incident_resolutions'] = array_map(fn (array $resolution): array => [
+                    'id' => $resolution['id'], 'revision_sequence' => $resolution['revision_sequence'],
+                    'evidence_digest' => $resolution['evidence_digest'],
+                    'evidence' => json_decode($resolution['evidence_payload'], true, flags: JSON_THROW_ON_ERROR),
+                ], $closures);
+            }
+            $fixtures[] = $fixture;
         }
         $rules = $this->rules->rules($snapshot->type->value);
         $payload = [
@@ -232,8 +246,22 @@ final class LeagueOfficialSourceV2
 
             return;
         }
-        self::assert(count($value) === count($shape) && array_diff_key($shape, $value) === [], $field);
+        $required = $optional = [];
         foreach ($shape as $key => $type) {
+            if (str_starts_with($key, '~')) {
+                $optional[substr($key, 1)] = $type;
+            } else {
+                $required[$key] = $type;
+            }
+        }
+        $present = array_intersect_key($optional, $value);
+        self::assert(count($value) === count($required) + count($present) && array_diff_key($required, $value) === [], $field);
+        foreach ($required as $key => $type) {
+            $this->shape($value[$key], $type, $key);
+        }
+        // An optional extension is never present empty: absence is the v2 baseline.
+        foreach ($present as $key => $type) {
+            self::assert(is_array($value[$key]) && $value[$key] !== [], $key);
             $this->shape($value[$key], $type, $key);
         }
     }

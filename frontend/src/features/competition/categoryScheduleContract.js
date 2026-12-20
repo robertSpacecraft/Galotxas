@@ -7,6 +7,7 @@ export class InvalidCategoryScheduleResponseError extends Error {
 
 const CUP_STAGES = new Set(['semifinal', 'final', 'third_place']);
 const CUP_OUTCOMES = new Set(['pending', 'pending_report', 'played', 'walkover', 'double_withdrawal']);
+const LEAGUE_WITHDRAWAL_OUTCOMES = new Set(['not_played', 'legacy_annulled']);
 
 const normalizeEntry = (entry) => {
   if (
@@ -22,6 +23,7 @@ const normalizeEntry = (entry) => {
   return {
     entry_type: entry.entry_type,
     public_display_name: entry.public_display_name.trim(),
+    ...(entry.withdrawn === true ? { withdrawn: true } : {}),
   };
 };
 
@@ -39,9 +41,19 @@ const normalizeMatch = (match) => {
     }
     : null;
 
+  const league = match.league_withdrawal;
+  const leagueWithdrawal = LEAGUE_WITHDRAWAL_OUTCOMES.has(league?.outcome) && typeof league.upcoming === 'boolean'
+    ? {
+      outcome: league.outcome,
+      withdrawn_side: ['home', 'away'].includes(league.withdrawn_side) ? league.withdrawn_side : null,
+      upcoming: league.upcoming,
+    }
+    : null;
+
   return {
     id: match.id,
     ...(cupSportingState ? { cup_sporting_state: cupSportingState } : {}),
+    ...(leagueWithdrawal ? { league_withdrawal: leagueWithdrawal } : {}),
     scheduled_date: typeof match.scheduled_date === 'string' ? match.scheduled_date : null,
     status: typeof match.status === 'string' ? match.status : null,
     home_score: Number.isInteger(match.home_score) ? match.home_score : null,

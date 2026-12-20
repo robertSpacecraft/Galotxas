@@ -103,6 +103,41 @@ export const getCupResolutionLabel = (match) => (
   getKnownLabel(cupResolutionLabels, match?.cup_sporting_state?.outcome)
 );
 
+const getEntryPublicName = (entry) => (
+  typeof entry?.public_display_name === 'string' && entry.public_display_name.trim() !== ''
+    ? entry.public_display_name.trim()
+    : null
+);
+
+// G0.4: the backend decides the League withdrawal state; React only words it.
+export const getLeagueWithdrawalLabel = (match) => {
+  const state = match?.league_withdrawal;
+
+  if (state?.outcome === 'legacy_annulled') {
+    return 'Resultado anulado por retirada';
+  }
+
+  if (state?.outcome !== 'not_played') {
+    return null;
+  }
+
+  if (!state.upcoming) {
+    return 'No disputado por retirada';
+  }
+
+  const withdrawn = ['home', 'away'].includes(state.withdrawn_side)
+    ? getEntryPublicName(match[`${state.withdrawn_side}_entry`])
+    : null;
+
+  return withdrawn ? `No se disputará · Retirada de ${withdrawn}` : 'No se disputará · Retirada';
+};
+
+export const getMatchResolutionLabel = (match) => (
+  getCupResolutionLabel(match) ?? getLeagueWithdrawalLabel(match)
+);
+
+export const WITHDRAWN_ENTRY_LABEL = 'Retirado';
+
 export const getCompetitionDateLabel = (value) => {
   if (!value) {
     return null;

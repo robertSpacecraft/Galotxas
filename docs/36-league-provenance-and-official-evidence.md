@@ -1400,3 +1400,42 @@ B4.3c activa la dependencia desde Blade. La generación ordinaria consulta
 Liga v2 vigente y verificable. Una renuncia vigente cambia la selección de
 Copa. La emisión y reapertura de Copa conservan la evidencia de Liga y
 mantienen la protección de su reapertura mientras exista el cuadro vinculado.
+
+## G0.4 — Resoluciones de incidencia en league-source-v2
+
+G0.4 amplía `league-source-v2` sin cambiar su esquema ni los bytes de los
+vectores anteriores. Las decisiones están en [07](07-decisions.md#g04--resolución-auditada-de-incidencias-de-liga)
+y la persistencia en [42](42-league-incidents-and-withdrawal-administration.md).
+
+- **Proyección.** Si el partido tiene resoluciones, el fixture incorpora la
+  clave opcional `incident_resolutions`. Cada entrada contiene `id`,
+  `revision_sequence`, `evidence_digest` y la copia canónica `evidence`. La
+  clave no aparece cuando el partido no tiene resoluciones, y nunca aparece
+  vacía. No se proyectan el motivo, el administrador, la fecha, la operación ni
+  el comentario del jugador.
+- **Snapshot.** `LoadLeagueCompetitionSource` lee las resoluciones del partido o
+  de sus reportes y solicitudes, bajo el mismo bloqueo, en
+  `CompetitionSnapshot::$incidentResolutions`.
+- **Clasificación.** Una cobertura inconsistente produce
+  `inconsistent_incident_resolution`. Las solicitudes cerradas dejan de producir
+  `pending_reschedule`, aunque siguen sujetas a la coherencia de estado y autor
+  (`inconsistent_reschedule`). Los reportes cerrados en su totalidad dejan de
+  producir `unresolved_reports`. Una resolución nunca convierte un partido en
+  validado.
+- **Verificación.** `VerifyLeagueOfficialSportV2` comprueba:
+  - orden y unicidad global de las resoluciones;
+  - el payload, y que su huella coincide;
+  - que pertenecen al fixture, sin duplicados por tipo;
+  - que el ancla es como máximo el número de revisiones;
+  - que el jugador corresponde al lado;
+  - para un reporte, que existe en el estado final con los mismos valores y que
+    lo introdujo una revisión anterior al ancla;
+  - para una solicitud, el estado `submitted`.
+
+  El evento `withdrawal_not_played` acepta reportes previos solo si todos están
+  cerrados con un ancla anterior a la revisión de la retirada.
+- **Vector.** El décimo vector es `league-source-v2-incidents.json`
+  (`c4a4221388988f359be22690ca718b6dddc5778e2e849e4987b98d2fc46003af`). Contiene
+  un reporte huérfano cerrado en un partido `not_played` y una solicitud cerrada
+  en un partido validado. Los nueve vectores anteriores no cambian ni contienen
+  la clave.

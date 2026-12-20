@@ -510,6 +510,33 @@ recoge los detalles y el alcance de cada acción.
 
 Fase base de la competición.
 
+**Retiradas de Liga** (en la cabecera de la sección Liga de la categoría)
+lista las inscripciones. Las retiradas aparecen como «Retirado», junto con el
+historial interno: autor, fecha, integrante y motivo.
+
+**Registrar retirada** abre una previsualización de solo lectura con:
+
+- los resultados genuinos que se conservan, con una anulación legacy explícita
+  opcional que vuelve a previsualizar;
+- los partidos propuestos como no disputados por retirada;
+- las cancelaciones existentes;
+- los bloqueos.
+
+Para confirmar hay que declarar que ninguno de los partidos propuestos se
+disputó y, si hay partidos con fecha pasada o sin fecha, hacer además la
+atestación especial. En dobles se puede indicar el integrante que abandona,
+pero la retirada afecta a la pareja completa.
+
+Una solicitud de reprogramación pendiente o los reportes huérfanos se resuelven
+desde el propio bloqueo, con **Resolver la solicitud pendiente** o **Cerrar los
+reportes como incidencia**. Hay que indicar un motivo, y la evidencia original
+se conserva.
+
+Con Copa generada, la retirada se gestiona desde Participación en Copa. Las
+categorías sin procedencia instrumentada no admiten la retirada desde el panel
+(E1/E2). Los partidos protegidos por una retirada se consultan en solo lectura.
+[Contrato](42-league-incidents-and-withdrawal-administration.md).
+
 ## Copa
 
 Para una nueva Copa, oficializa primero la Liga v2. **Participación en Copa**

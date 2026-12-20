@@ -44,7 +44,8 @@ final readonly class BuildCategoryCompetitionExportDocumentService
                 ->with([
                     'championship.season',
                     'entries' => fn ($query) => $query
-                        ->where('status', 'approved')
+                        // G0.4: withdrawn entries keep their historical identity in fixtures.
+                        ->whereIn('status', ['approved', 'withdrawn'])
                         ->orderBy('id'),
                     'entries.player.user',
                     'entries.player.publicIdentityAuthorizations',
@@ -63,9 +64,13 @@ final readonly class BuildCategoryCompetitionExportDocumentService
                 ->findOrFail($category->getKey());
 
             $entryNames = [];
+            $participants = [];
             foreach ($snapshot->entries as $entry) {
                 $entryNames[(int) $entry->id] = $this->publicIdentity
                     ->entryDisplayName($entry, $exportedAt);
+                $participants[] = $entry->status === 'withdrawn'
+                    ? $entryNames[(int) $entry->id].' · Retirado'
+                    : $entryNames[(int) $entry->id];
             }
 
             $leagueRounds = new EloquentCollection;
@@ -98,7 +103,6 @@ final readonly class BuildCategoryCompetitionExportDocumentService
                 );
             }
 
-            $participants = array_values($entryNames);
             $seasonName = trim((string) ($snapshot->championship->season?->name ?? ''));
 
             return new CategoryCompetitionExportDocument(

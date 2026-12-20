@@ -3,6 +3,8 @@
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\CategoryArchiveController;
 use App\Http\Controllers\Admin\CategoryCupParticipationController;
+use App\Http\Controllers\Admin\CategoryEntryWithdrawalController;
+use App\Http\Controllers\Admin\LeagueIncidentResolutionController;
 use App\Http\Controllers\Admin\CategoryCompetitionExportController;
 use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Http\Controllers\Admin\CategoryOfficialResultController;
@@ -310,6 +312,21 @@ Route::prefix('admin')->group(function () {
             ->name('admin.categories.cup-participation.')
             ->group(function (): void {
                 Route::get('/', 'index')->name('index');
+                Route::post('/preview', 'preview')->name('preview');
+                Route::post('/confirm', 'confirm')->name('confirm');
+            });
+        Route::controller(CategoryEntryWithdrawalController::class)
+            ->prefix('/categories/{category}/league-withdrawals')
+            ->name('admin.categories.league-withdrawals.')
+            ->group(function (): void {
+                Route::get('/', 'index')->name('index');
+                Route::post('/preview', 'preview')->name('preview');
+                Route::post('/confirm', 'confirm')->name('confirm');
+            });
+        Route::controller(LeagueIncidentResolutionController::class)
+            ->prefix('/categories/{category}/league-incidents')
+            ->name('admin.categories.league-incidents.')
+            ->group(function (): void {
                 Route::post('/preview', 'preview')->name('preview');
                 Route::post('/confirm', 'confirm')->name('confirm');
             });

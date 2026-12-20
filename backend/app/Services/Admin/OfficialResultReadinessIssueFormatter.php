@@ -52,6 +52,7 @@ class OfficialResultReadinessIssueFormatter
             'unresolved_fixture' => 'Hay un partido de Liga pendiente de resolución'.$this->id($context, 'match_id', 'partido').'.',
             'pending_reschedule' => 'Hay una reprogramación pendiente'.$this->id($context, 'match_id', 'partido').'.',
             'unresolved_reports' => 'Hay reportes pendientes de resolución'.$this->id($context, 'match_id', 'partido').'.',
+            'inconsistent_incident_resolution' => 'Una resolución de incidencia no coincide con su evidencia'.$this->id($context, 'match_id', 'partido').'.',
             'ordinary_cancellation_unresolved' => 'Hay una cancelación sin causa deportiva acreditada'.$this->id($context, 'match_id', 'partido').'.',
             'league_already_official' => 'La Liga ya tiene un resultado oficial vigente.',
             'withdrawals_require_v2' => 'El formato histórico de Liga v1 no admite evidencia de retirada.',

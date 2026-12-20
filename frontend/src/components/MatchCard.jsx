@@ -1,8 +1,8 @@
 import { formatCompetitionDateTime } from '../utils/competitionDate';
 import { Link } from 'react-router-dom';
 import { getMatchDetailPath } from '../navigation/competitionRoutes';
-import { getPublicCompetitionDisplayName } from '../utils/publicCompetitionIdentity';
-import { getCupResolutionLabel } from '../pages/Competition/competitionPresentation';
+import { getCompetitionEntryLabel, getPublicCompetitionDisplayName } from '../utils/publicCompetitionIdentity';
+import { getMatchResolutionLabel } from '../pages/Competition/competitionPresentation';
 import styles from './MatchCard.module.css';
 
 export default function MatchCard({
@@ -50,10 +50,10 @@ export default function MatchCard({
     const homeEntry = match.home_entry || match.homeEntry;
     const awayEntry = match.away_entry || match.awayEntry;
 
-    const homeName = getEntryName(homeEntry, match.home_team_name, match.home_entry_id || match.homeEntryId);
-    const awayName = getEntryName(awayEntry, match.away_team_name, match.away_entry_id || match.awayEntryId);
+    const homeName = getCompetitionEntryLabel(getEntryName(homeEntry, match.home_team_name, match.home_entry_id || match.homeEntryId), homeEntry);
+    const awayName = getCompetitionEntryLabel(getEntryName(awayEntry, match.away_team_name, match.away_entry_id || match.awayEntryId), awayEntry);
 
-    const resolution = getCupResolutionLabel(match);
+    const resolution = getMatchResolutionLabel(match);
     const isValidated = !resolution && match.status === 'validated';
     const canShowScore = !officialScoresOnly || isValidated;
     const statusLabel = resolution ?? (translateStatus

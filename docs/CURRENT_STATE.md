@@ -42,10 +42,13 @@ B2.c3+c4, B2.c5+c6 y B2.c6-FIX aceptados localmente.
   sintético (retirada de Liga → Liga v2 → Copa v2 con renuncia y retirada)
   cierran la lógica competitiva de G0.3 sin defectos de aplicación.
   [Validación](05-testing.md#g03-b5--cierre-integrado-de-la-lógica-competitiva).
-- **Pendiente:** G0.4 (Blade/API/React de la retirada de Liga y resolución
-  auditada de incidencias). G0.5 conserva la regresión completa, la
-  aceptación integrada de E6, la auditoría global y la puesta en
-  funcionamiento. [Alcance](06-roadmap.md#retiradas-de-jugadores-g0).
+- **G0.4:** GO local, sin consolidar. Resolución auditada de incidencias de
+  Liga (opción A aprobada el 2026-12-20), retirada de Liga desde Blade y
+  presentación en API y React. [Contrato](42-league-incidents-and-withdrawal-administration.md)
+  y [validación](05-testing.md#g04--incidencias-de-liga-retirada-administrativa-y-presentación).
+- **Pendiente:** G0.5 conserva la regresión completa, la aceptación
+  integrada de E6, la auditoría global y la puesta en funcionamiento.
+  [Alcance](06-roadmap.md#retiradas-de-jugadores-g0).
 
 **Decisiones de producto del 2026-12-14:** relevo DP-1 hacia la generación
 instrumentada, dirección DM-2 de archivo preservador, E1–E5, mínimo de dos
@@ -62,8 +65,8 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-Revisar y consolidar el checkpoint B5 en `feature/withdrawals` antes de
-iniciar G0.4. E6 integrada permanece **NOT_VALIDATED**. La auditoría global
+Revisar y consolidar el checkpoint G0.4 en `feature/withdrawals` antes de
+iniciar G0.5. E6 integrada permanece **NOT_VALIDATED**. La auditoría global
 y el despliegue quedan pendientes.
 
 ## Otros bloques

@@ -25,6 +25,7 @@ use App\Services\CupCompetition\ReopenCupOfficialResultV2;
 use App\Services\GenerateCupService;
 use App\Services\GenerateLeagueScheduleService;
 use App\Services\LeagueCompetition\LoadLeagueCompetitionSource;
+use App\Services\LeagueIncident\LeagueIncidentResolutionService;
 use App\Services\MatchRescheduleRequestService;
 use App\Services\MatchResultReportService;
 use App\Services\MatchResultService;
@@ -299,6 +300,16 @@ try {
                 $payload['status'] === 'validated' ? 10 : null, $payload['status'] === 'validated' ? 4 : null, $user,
                 $payload['write_precondition']),
         };
+    } elseif ($operation === 'league-incident-resolve') {
+        $rows = app(LeagueIncidentResolutionService::class)->resolve($payload['category'], $payload['match'], $payload['type'],
+            User::findOrFail($payload['user']), $payload['reason'] ?? 'Incidencia concurrente', $payload['digest'], $payload['evidence']);
+        $outcome['resolutions'] = array_column($rows, 'id');
+    } elseif (in_array($operation, ['league-reschedule-confirm', 'league-report-confirm'], true)) {
+        $match = GameMatch::findOrFail($payload['match']);
+        $user = User::findOrFail($payload['user']);
+        $operation === 'league-reschedule-confirm'
+            ? app(MatchRescheduleRequestService::class)->confirmRequest($match, $user)
+            : app(MatchResultReportService::class)->submitReport($match, $user, null, null, null, confirmOpposite: true);
     } elseif (str_starts_with($operation, 'cup-')) {
         $category = Category::findOrFail($payload['category']);
         match ($operation) {

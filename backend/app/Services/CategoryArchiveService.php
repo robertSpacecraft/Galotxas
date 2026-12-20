@@ -136,6 +136,10 @@ final class CategoryArchiveService
         $causes = $read('category_entry_withdrawal_matches', 'game_match_id', $matchIds, ['id', 'game_match_id', 'withdrawal_id']);
         $cupWithdrawals = $read('cup_withdrawals', 'source_game_match_id', $matchIds, ['id', 'source_game_match_id']);
         $cupResolutions = $read('cup_withdrawal_resolutions', 'game_match_id', $matchIds, ['id', 'game_match_id']);
+        // G0.4: closed incidents are protected history, not pending work.
+        $incidents = $read('league_incident_resolutions', 'game_match_id', $matchIds, ['id', 'game_match_id', 'result_report_id', 'reschedule_request_id']);
+        $closedReports = $incidents->pluck('result_report_id')->filter()->map(fn ($id) => (int) $id)->all();
+        $closedRequests = $incidents->pluck('reschedule_request_id')->filter()->map(fn ($id) => (int) $id)->all();
         $officialMatches = DB::table('category_official_result_match_snapshots')->whereIn('source_game_match_id', $matchIds)
             ->orderBy('id')->get(['id', 'official_result_id', 'source_game_match_id']);
         $withdrawnEntryIds = $entries->where('status', 'withdrawn')->pluck('id')->merge($withdrawals->pluck('category_entry_id'));
@@ -150,11 +154,11 @@ final class CategoryArchiveService
         }
 
         if ($action === self::ARCHIVE) {
-            if ($reports->whereIn('status', ['submitted', 'conflict'])->isNotEmpty()
+            if ($reports->whereIn('status', ['submitted', 'conflict'])->reject(fn ($row) => in_array((int) $row->id, $closedReports, true))->isNotEmpty()
                 || $fixtures->contains(fn (GameMatch $match) => in_array($match->status, [GameMatchStatus::SUBMITTED, GameMatchStatus::UNDER_REVIEW], true))) {
                 $blockers[] = 'Hay reportes pendientes o conflictos de resultado. Resuélvelos antes de archivar.';
             }
-            if ($requests->contains('status', 'submitted')) {
+            if ($requests->where('status', 'submitted')->reject(fn ($row) => in_array((int) $row->id, $closedRequests, true))->isNotEmpty()) {
                 $blockers[] = 'Hay solicitudes de reprogramación abiertas.';
             }
 
@@ -182,6 +186,7 @@ final class CategoryArchiveService
                     || $requests->contains('game_match_id', $match->id) || $revisions->contains('game_match_id', $match->id)
                     || $causes->contains('game_match_id', $match->id) || $withdrawnEntryIds->intersect([$match->home_entry_id, $match->away_entry_id])->isNotEmpty()
                     || $cupWithdrawals->contains('source_game_match_id', $match->id) || $cupResolutions->contains('game_match_id', $match->id)
+                    || $incidents->contains('game_match_id', $match->id)
                     || collect([...GameMatchResultRevisionWriter::RESULT, ...GameMatchResultRevisionWriter::ACTORS])->contains(fn ($key) => $match->$key !== null)) {
                     $blockers[] = "La reserva del partido {$match->id} tiene historia protegida y no se puede liberar.";
 

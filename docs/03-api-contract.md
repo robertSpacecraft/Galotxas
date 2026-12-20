@@ -776,6 +776,28 @@ su validación explícita en readiness queda pendiente de G0.3-B2/B3.
 
 ---
 
+## Estado de retirada de Liga (G0.4)
+
+Es una ampliación aditiva, sin cambiar los envelopes:
+
+- `GET /categories/{category}/schedule`, `GET /matches/{match}`, el `workflow`
+  del partido, `GET /me/matches`, `GET /me/matches/pending-actions` y
+  `GET /me/calendar` añaden `league_withdrawal` a los partidos con evidencia de
+  retirada de Liga: `outcome` (`not_played` o `legacy_annulled`),
+  `withdrawn_side` (`home`, `away` o `null`) y `upcoming` (booleano, solo
+  verdadero en `not_played` con fecha futura). Los partidos sin esa evidencia no
+  incluyen la clave.
+- Las entradas públicas y de participante añaden `withdrawn: true` solo cuando
+  la inscripción está retirada. En los demás casos la clave no aparece.
+- `workflow` y `reschedule-workflow` devuelven `blocked_reason:
+  "league_withdrawal"` en esos partidos.
+
+El estado `cancelled` no implica por sí solo una retirada. No se exponen el
+motivo, el administrador, los reportes internos, las resoluciones de incidencia
+ni las huellas. [Contrato](42-league-incidents-and-withdrawal-administration.md#3-api-y-react).
+
+---
+
 ## Rankings privados del participante
 
 `GET /api/v1/me/rankings` mantiene el envelope habitual y devuelve una fila por cada categoría en la que se localiza al jugador autenticado:

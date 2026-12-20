@@ -213,3 +213,10 @@ B4.3c aplica estas restricciones desde las rutas ordinarias de Blade.
 El modo archivado conserva la consulta de la versión oficial y distingue
 resoluciones y reservas anteriores. Una versión v2 archivada sigue
 publicándose si la rama de competición cumple la visibilidad efectiva.
+
+## Interacción con G0.4
+
+Los reportes y las solicitudes cerrados por una resolución de incidencia de
+Liga ya no bloquean el archivo como pendientes. Las resoluciones cuentan como
+historia protegida al liberar reservas. Ni la resolución de incidencias ni la
+retirada de Liga admiten categorías archivadas.

@@ -8,6 +8,8 @@ import {
   getChampionshipTypeLabel,
   getCompetitionDateLabel,
   getCompetitionDateRangeLabel,
+  getLeagueWithdrawalLabel,
+  getMatchResolutionLabel,
   getMatchStatusLabel,
   getSeasonStatusLabel,
 } from './competitionPresentation';
@@ -63,4 +65,23 @@ describe('competitionPresentation', () => {
     expect(formatCompetitionNumber(undefined)).toBe('—');
   });
 
+
+  it('words the backend League withdrawal state without deriving it from status', () => {
+    const entries = {
+      home_entry: { public_display_name: 'Pareja Blava', withdrawn: true },
+      away_entry: { public_display_name: 'Pareja Roja' },
+    };
+
+    expect(getLeagueWithdrawalLabel({ ...entries, league_withdrawal: { outcome: 'not_played', withdrawn_side: 'home', upcoming: true } }))
+      .toBe('No se disputará · Retirada de Pareja Blava');
+    expect(getLeagueWithdrawalLabel({ league_withdrawal: { outcome: 'not_played', withdrawn_side: null, upcoming: true } }))
+      .toBe('No se disputará · Retirada');
+    expect(getLeagueWithdrawalLabel({ ...entries, league_withdrawal: { outcome: 'not_played', withdrawn_side: 'home', upcoming: false } }))
+      .toBe('No disputado por retirada');
+    expect(getLeagueWithdrawalLabel({ league_withdrawal: { outcome: 'legacy_annulled', upcoming: false } }))
+      .toBe('Resultado anulado por retirada');
+    expect(getLeagueWithdrawalLabel({ ...entries, status: 'cancelled' })).toBeNull();
+    expect(getMatchResolutionLabel({ cup_sporting_state: { outcome: 'walkover' } }))
+      .toBe('Resuelto por retirada · No disputado');
+  });
 });

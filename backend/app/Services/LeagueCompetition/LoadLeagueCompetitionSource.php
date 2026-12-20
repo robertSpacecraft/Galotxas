@@ -78,11 +78,14 @@ final class LoadLeagueCompetitionSource
         $players = $read('players', $db->table('players')->whereIntegerInRaw('id', array_filter([...array_column($entries, 'player_id'), ...array_column($members, 'player_id')])));
         $reports = $read('reports', $db->table('match_result_reports')->whereIntegerInRaw('game_match_id', $matchIds));
         $requests = $read('requests', $db->table('match_reschedule_requests')->whereIntegerInRaw('game_match_id', $matchIds));
+        $resolutions = $read('incidentResolutions', $db->table('league_incident_resolutions')->where(fn (Builder $query) => $query
+            ->whereIntegerInRaw('game_match_id', $matchIds)->orWhereIntegerInRaw('result_report_id', array_column($reports, 'id'))
+            ->orWhereIntegerInRaw('reschedule_request_id', array_column($requests, 'id'))));
         $withdrawals = $read('withdrawals', $db->table('category_entry_withdrawals')->whereIntegerInRaw('category_entry_id', $ids['entries']));
         $causes = $read('withdrawalMatches', $db->table('category_entry_withdrawal_matches')->where(
             fn (Builder $query) => $query->whereIntegerInRaw('withdrawal_id', array_column($withdrawals, 'id'))->orWhereIntegerInRaw('game_match_id', $ids['matches']),
         ));
-        $snapshot = new CompetitionSnapshot($category, $type, $entries, $rounds, $matches, $withdrawals, $causes, $teams, $members, $players, $reports, $requests);
+        $snapshot = new CompetitionSnapshot($category, $type, $entries, $rounds, $matches, $withdrawals, $causes, $teams, $members, $players, $reports, $requests, $resolutions);
 
         $chain = $this->provenance->read($category);
         $genesis = $chain['genesis'];

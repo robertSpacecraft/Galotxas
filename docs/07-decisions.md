@@ -3544,3 +3544,41 @@ vive en el [documento 41](41-cup-withdrawals.md).
   reinterpretar las restricciones de `game_match_result_revisions`. La
   oficialización B4 usará una nueva evidencia `cup-source-v2` y conservará
   íntegro el contrato histórico de Copa v1.
+
+## G0.4 — Resolución auditada de incidencias de Liga
+
+Estado: **APPROVED** por el usuario el 2026-12-20 (opción A con precisiones).
+Implementado y validado localmente en G0.4. El contrato técnico vive en el
+[documento 42](42-league-incidents-and-withdrawal-administration.md).
+
+- **Contrato.** Se mantiene `league-source-v2`. Cuando un partido tiene
+  resoluciones, la evidencia las incorpora en la clave aditiva
+  `incident_resolutions`. Los vectores anteriores conservan sus bytes y sus
+  digests, y un vector nuevo fija los casos con incidencias resueltas. El
+  clasificador y el verificador comprueban identidad, pertenencia, integridad,
+  cobertura exacta y causalidad. Una resolución posterior nunca reinterpreta una
+  versión oficial anterior, porque solo se admite sin Liga oficial vigente.
+- **Irrevocabilidad de la incidencia, no del partido.**
+  - Una solicitud cerrada no puede confirmarse, sobrescribirse ni
+    reutilizarse.
+  - Cerrar una solicitud no impide reportar un resultado genuino. Si la
+    unicidad impide abrir otra solicitud, el horario se cambia por la vía
+    administrativa ordinaria.
+  - Los reportes cerrados tampoco pueden sobrescribirse ni reutilizarse. Un
+    resultado genuino posterior va por la vía administrativa auditada.
+  - Cerrar reportes no acredita que el partido no se disputara.
+  - Una solicitud pendiente en un partido validado puede cerrarse sin alterar
+    el resultado.
+  - Los reportes `submitted` o `under_review` siguen las vías ordinarias.
+- **Alcance.** Es un mecanismo general de Liga. No sustituye la resolución de
+  conflictos ni convierte una incidencia en resultado. La vinculación a la
+  evidencia afectada es exacta. La persistencia es independiente y append-only,
+  con autoría, motivo, fecha, huella, ancla causal y copia de la evidencia
+  original, que no se modifica ni se borra.
+- **Procedencia legacy.** Se mantienen E1/E2. Blade no habilita
+  `establishLegacyBoundary` ni la adopción legacy.
+- **Presentación (aplicación del doc 01, sin decisión nueva).** El estado de
+  retirada lo proyecta el backend y React lo muestra tal cual. Los partidos
+  afectados se muestran sin tanteos y sin acciones. Los retirados siguen
+  visibles con su identidad histórica. Nunca se publican el motivo, el actor ni
+  la evidencia interna.

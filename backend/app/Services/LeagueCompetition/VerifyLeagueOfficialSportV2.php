@@ -3,6 +3,7 @@
 namespace App\Services\LeagueCompetition;
 
 use App\Services\LeagueCompetition\LeagueOfficialSourceV2 as Source;
+use App\Services\LeagueIncident\LeagueIncidentEvidence;
 use App\Services\ResultRevisionCanonicalJson as Json;
 
 /** Rebuild the sporting meaning of a decoded v2 document without a live lookup. */
@@ -22,10 +23,11 @@ final class VerifyLeagueOfficialSportV2
         $fixtureIds = array_column($payload['fixtures'], 'id');
         Source::assert($fixtureIds === array_column($manifest['document']['fixtures'], 'id'), 'fixtures del manifest vigente');
         $seen = [];
+        $closures = [];
         foreach ($payload['fixtures'] as $index => $fixture) {
             $coordinates = $manifest['document']['fixtures'][$index];
             Source::assert(array_intersect_key($fixture, $coordinates) === $coordinates, 'coordenadas de fixture');
-            $this->fixture($fixture, $entries, $manifest['id'], $payload['rules']['match_target_score'], $seen);
+            $this->fixture($fixture, $entries, $manifest['id'], $payload['rules']['match_target_score'], $seen, $closures);
         }
         Source::assert(Json::encode($payload['classification'])
             === Json::encode($this->rules->classify($payload['rules'], $payload['sets']['E'], $payload['fixtures'])), 'clasificación recalculada');
@@ -196,7 +198,7 @@ final class VerifyLeagueOfficialSportV2
         Source::assert($ids === $sorted, 'identificadores ordenados y únicos');
     }
 
-    private function fixture(array $fixture, array $entries, int $manifest, int $target, array &$seen): void
+    private function fixture(array $fixture, array $entries, int $manifest, int $target, array &$seen, array &$closures): void
     {
         $home = $entries[$fixture['home_entry_id']];
         $away = $entries[$fixture['away_entry_id']];
@@ -215,6 +217,7 @@ final class VerifyLeagueOfficialSportV2
         $state = $fixture['state'];
         $this->state($state, $home, $away, $target, $fixture);
         Source::assert($prior === Json::encode($state), 'cabeza deportiva del fixture');
+        $closedReports = $this->incidentResolutions($fixture, $home, $away, $closures);
         if ($state['status'] === 'validated') {
             $outcome = $home['eligible'] && $away['eligible'] ? 'genuine_eligible' : 'genuine_withdrawn';
             Source::assert($cause === null && $linked === 0 && $fixture['outcome'] === $outcome, 'resultado genuino');
@@ -228,10 +231,61 @@ final class VerifyLeagueOfficialSportV2
         Source::assert(count($owners) === 1, 'titular de la retirada');
         $before = $cause['previous'];
         Source::assert(match ($cause['action']) {
-            'not_played' => in_array($before['status'], ['scheduled', 'postponed'], true) && $this->emptyScore($before) && $before['reports'] === [],
+            'not_played' => in_array($before['status'], ['scheduled', 'postponed'], true) && $this->emptyScore($before)
+                && $this->closedBefore($before['reports'], $closedReports, $fixture['revisions'], $cause['withdrawal_id']),
             'legacy_annulled' => $before['status'] === 'validated',
             default => false,
         }, 'valores previos de la cancelación');
+    }
+
+    /**
+     * G0.4: identity, membership, integrity, exact coverage and causality of
+     * each audited closure. Returns closed report IDs with their anchor.
+     *
+     * @return array<int, int>
+     */
+    private function incidentResolutions(array $fixture, array $home, array $away, array &$closures): array
+    {
+        $rows = $fixture['incident_resolutions'] ?? [];
+        $this->ordered(array_column($rows, 'id'));
+        $reports = array_column($fixture['state']['reports'], null, 'id');
+        $covered = [LeagueIncidentEvidence::REPORT => [], LeagueIncidentEvidence::REQUEST => []];
+        foreach ($rows as $row) {
+            $evidence = $row['evidence'];
+            Source::assert(! isset($closures[$row['id']]) && LeagueIncidentEvidence::validPayload($evidence)
+                && Json::digest($evidence) === $row['evidence_digest'] && $evidence['game_match_id'] === $fixture['id']
+                && ! isset($covered[$evidence['type']][$evidence['id']])
+                && $row['revision_sequence'] <= count($fixture['revisions'])
+                && in_array($evidence['player_id'], $this->players($evidence['side'] === 'home' ? $home : $away), true), 'resolución de incidencia');
+            $closures[$row['id']] = true;
+            if ($evidence['type'] === LeagueIncidentEvidence::REPORT) {
+                $report = $reports[$evidence['id']] ?? null;
+                $introduced = array_values(array_filter($fixture['revisions'], fn (array $revision) => $revision['report_id'] === $evidence['id']));
+                Source::assert($report !== null && Json::encode($report) === Json::encode(array_intersect_key($evidence, $report))
+                    && count($introduced) === 1 && $introduced[0]['sequence'] <= $row['revision_sequence'], 'cobertura causal de reporte');
+            } else {
+                Source::assert($evidence['status'] === 'submitted', 'resolución de reprogramación pendiente');
+            }
+            $covered[$evidence['type']][$evidence['id']] = $row['revision_sequence'];
+        }
+
+        return $covered[LeagueIncidentEvidence::REPORT];
+    }
+
+    /** Every report present before a not-played withdrawal was closed before that event. */
+    private function closedBefore(array $reports, array $closed, array $revisions, int $withdrawalId): bool
+    {
+        $event = array_values(array_filter($revisions, fn (array $revision) => $revision['withdrawal_id'] === $withdrawalId));
+        if (count($event) !== 1) {
+            return false;
+        }
+        foreach ($reports as $report) {
+            if (! isset($closed[$report['id']]) || $closed[$report['id']] >= $event[0]['sequence']) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function state(array $state, array $home, array $away, int $target, array $fixture): void

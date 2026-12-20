@@ -661,3 +661,14 @@ bloqueo `cup_match_resolved`. Los writers de ambos recorridos mantienen
 la comprobación bajo el bloqueo de categoría cuando reciben una petición
 directa o desde una vista obsoleta. La resolución se guarda en la evidencia
 de Copa. El diario de revisiones continúa acreditando los resultados genuinos.
+
+## Evidencia cerrada por una resolución de incidencia (G0.4)
+
+`MatchResultReportService` rechaza cualquier envío o confirmación de un jugador
+si algún reporte del partido, de su lado o del rival, está cerrado en
+`league_incident_resolutions`. `MatchRescheduleRequestService` rechaza enviar,
+reenviar o confirmar una solicitud cerrada. Las consultas bloquean las filas de
+resolución dentro de la transacción del escritor. Las resoluciones no escriben
+revisiones de resultado: anclan la cabeza vigente. La edición administrativa
+auditada sigue siendo la vía de un resultado genuino posterior.
+[Contrato](42-league-incidents-and-withdrawal-administration.md#irrevocabilidad-de-la-incidencia-no-del-partido).

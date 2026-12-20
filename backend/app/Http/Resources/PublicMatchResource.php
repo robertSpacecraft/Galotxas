@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Services\CompetitionScheduleDateTimeFormatter;
 use App\Services\CupCompetition\CupMatchSportingState;
+use App\Services\LeagueCompetition\LeagueMatchWithdrawalState;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -22,6 +23,7 @@ class PublicMatchResource extends JsonResource
         return [
             'id' => $this->id,
             ...($sporting === null ? [] : ['cup_sporting_state' => $sporting]),
+            ...(($league = LeagueMatchWithdrawalState::project($this->resource)) === null ? [] : ['league_withdrawal' => $league]),
             'scheduled_date' => CompetitionScheduleDateTimeFormatter::format($this->scheduled_date),
             'status' => $this->status?->value,
             'home_score' => $isValidated ? $this->home_score : null,

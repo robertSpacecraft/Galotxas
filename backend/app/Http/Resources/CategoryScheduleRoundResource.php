@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Services\CompetitionScheduleDateTimeFormatter;
 use App\Services\CupCompetition\CupMatchSportingState;
+use App\Services\LeagueCompetition\LeagueMatchWithdrawalState;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -30,6 +31,7 @@ class CategoryScheduleRoundResource extends JsonResource
                     return [
                         'id' => $match->id,
                         ...($sporting === null ? [] : ['cup_sporting_state' => $sporting]),
+                        ...(($league = LeagueMatchWithdrawalState::project($match)) === null ? [] : ['league_withdrawal' => $league]),
                         'scheduled_date' => CompetitionScheduleDateTimeFormatter::format($match->scheduled_date),
                         'status' => $match->status?->value ?? $match->status,
                         'home_score' => $isValidated ? $match->home_score : null,

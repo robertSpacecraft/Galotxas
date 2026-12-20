@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Services\CompetitionScheduleDateTimeFormatter;
 use App\Services\CupCompetition\CupMatchSportingState;
+use App\Services\LeagueCompetition\LeagueMatchWithdrawalState;
 use App\Services\PublicPlayerIdentityService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -23,6 +24,7 @@ class ParticipantMatchResource extends JsonResource
         return [
             'id' => $this->id,
             ...($sporting === null ? [] : ['cup_sporting_state' => $sporting]),
+            ...(($league = LeagueMatchWithdrawalState::project($this->resource)) === null ? [] : ['league_withdrawal' => $league]),
             'scheduled_date' => CompetitionScheduleDateTimeFormatter::format($this->scheduled_date),
             'status' => $this->status?->value,
             'home_score' => $isValidated ? $this->home_score : null,
@@ -93,6 +95,8 @@ class ParticipantMatchResource extends JsonResource
         return [
             'id' => $entry->id,
             'entry_type' => $entry->entry_type,
+            // G0.4: present only for a withdrawn entry; the existing contract is unchanged.
+            ...($entry->status === 'withdrawn' ? ['withdrawn' => true] : []),
             'public_display_name' => app(PublicPlayerIdentityService::class)->entryDisplayName($entry),
             'player' => $entry->relationLoaded('player') && $entry->player
                 ? [

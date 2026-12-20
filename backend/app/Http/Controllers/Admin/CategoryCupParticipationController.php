@@ -10,6 +10,7 @@ use App\Exceptions\OfficialResultSourceIntegrityException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CupParticipationRequest;
 use App\Models\Category;
+use App\Services\Admin\CategoryEntryAdminLabels;
 use App\Services\CupCompetition\CupRenunciationService;
 use App\Services\CupCompetition\CupWithdrawalService;
 use Illuminate\Http\RedirectResponse;
@@ -94,12 +95,6 @@ final class CategoryCupParticipationController extends Controller
 
     private function entries(Category $category): array
     {
-        return $category->entries()->with(['player.user', 'team.players.user'])->get()->mapWithKeys(function ($entry): array {
-            $players = $entry->team?->players ?? collect([$entry->player])->filter();
-            $members = $players->mapWithKeys(fn ($player): array => [$player->id => $player->nickname
-                ?: trim(($player->user?->name ?? '').' '.($player->user?->lastname ?? '')) ?: 'Jugador '.$player->id])->all();
-
-            return [$entry->id => ['label' => $entry->team?->name ?? (reset($members) ?: 'Inscripción '.$entry->id), 'members' => $members]];
-        })->all();
+        return app(CategoryEntryAdminLabels::class)->forCategory($category);
     }
 }

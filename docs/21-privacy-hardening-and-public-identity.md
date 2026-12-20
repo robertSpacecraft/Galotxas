@@ -311,3 +311,13 @@ permite su autorización efectiva actual. Ante una identidad no publicable,
 el resultado usa la etiqueta neutra `Participante`. La versión oficial
 histórica conserva sus datos acreditados. El contrato minimizado publica
 posición, tipo, nombre público y origen deportivo.
+
+## Retiradas de Liga e incidencias (G0.4)
+
+`league_withdrawal` y `withdrawn` solo publican el estado deportivo y el lado
+retirado. El nombre del retirado sigue la identidad pública resuelta (E5), con
+protección de menores. El motivo, el administrador, los reportes, sus
+comentarios, las resoluciones de incidencia y las huellas no salen de Blade.
+Las pruebas de G0.4 comprueban que el calendario, el partido, el flujo del
+participante y los resultados oficiales no los contienen.
+[Contrato](42-league-incidents-and-withdrawal-administration.md#3-api-y-react).

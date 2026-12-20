@@ -21,6 +21,7 @@ use App\Models\GameMatch;
 use App\Models\MatchResultReport;
 use App\Models\Player;
 use App\Services\CupCompetition\CupMatchSportingState;
+use App\Services\LeagueCompetition\LeagueMatchWithdrawalState;
 use App\Services\MatchRescheduleRequestService;
 use App\Services\MatchResultReportService;
 use Illuminate\Http\JsonResponse;
@@ -244,6 +245,8 @@ class MatchController extends Controller
 
             if (CupMatchSportingState::isResolved($gameMatch)) {
                 $blockedReason = 'cup_match_resolved';
+            } elseif (LeagueMatchWithdrawalState::project($gameMatch) !== null) {
+                $blockedReason = 'league_withdrawal';
             } elseif ($gameMatch->round?->category?->archived_at !== null) {
                 $blockedReason = 'category_archived';
             } elseif (
@@ -523,6 +526,8 @@ class MatchController extends Controller
 
         if (CupMatchSportingState::isResolved($gameMatch)) {
             $blockedReason = 'cup_match_resolved';
+        } elseif (LeagueMatchWithdrawalState::project($gameMatch) !== null) {
+            $blockedReason = 'league_withdrawal';
         } elseif ($gameMatch->round?->category?->archived_at !== null) {
             $blockedReason = 'category_archived';
         } elseif (

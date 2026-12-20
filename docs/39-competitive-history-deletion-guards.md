@@ -5638,3 +5638,16 @@ del cuadro y sus hechos. El writer de Copa v2 protege las dos semifinales,
 la final y el tercer puesto cuando la versión está vigente. La reapertura
 conserva la historia y las fronteras de retirada. La aceptación integrada
 de E6 sigue **NOT_VALIDATED**.
+
+## G0.4 — Resoluciones de incidencia de Liga
+
+`league_incident_resolutions` forma parte de la historia protegida:
+
+- `CompetitiveHistoryEvidenceReader` la incluye en sus columnas y alcances
+  (`incident_resolution_scope`).
+- Sus partidos cuentan como protegidos.
+- Una solicitud cerrada deja de contar como solicitud abierta (DR-1).
+- Las FK `RESTRICT` y los triggers de inmutabilidad impiden borrar el reporte o
+  la solicitud resueltos, y también la propia resolución.
+
+E6 integrada sigue **NOT_VALIDATED** hasta G0.5.

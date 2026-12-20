@@ -9,8 +9,8 @@ import {
     getCategorySchedulePath,
     TOURNAMENTS_PATH,
 } from '../navigation/competitionRoutes';
-import { getPublicCompetitionDisplayName } from '../utils/publicCompetitionIdentity';
-import { getCupResolutionLabel, getMatchStatusLabel } from './Competition/competitionPresentation';
+import { getCompetitionEntryLabel, getPublicCompetitionDisplayName } from '../utils/publicCompetitionIdentity';
+import { getMatchResolutionLabel, getMatchStatusLabel } from './Competition/competitionPresentation';
 import styles from './MatchDetails.module.css';
 
 const formatDateTime = (value) => formatCompetitionDateTime(value, value || 'Fecha sin definir');
@@ -89,9 +89,9 @@ export default function MatchDetails() {
     const championship = category?.championship;
     const backTarget = getCategorySchedulePath(category?.id) || TOURNAMENTS_PATH;
     const backLabel = category?.id ? 'Volver al calendario de la categoría' : 'Volver a Campeonatos';
-    const homeName = getPublicCompetitionDisplayName(match.home_entry);
-    const awayName = getPublicCompetitionDisplayName(match.away_entry);
-    const resolution = getCupResolutionLabel(match);
+    const homeName = getCompetitionEntryLabel(getPublicCompetitionDisplayName(match.home_entry), match.home_entry);
+    const awayName = getCompetitionEntryLabel(getPublicCompetitionDisplayName(match.away_entry), match.away_entry);
+    const resolution = getMatchResolutionLabel(match);
 
     return (
         <div className={styles.container}>

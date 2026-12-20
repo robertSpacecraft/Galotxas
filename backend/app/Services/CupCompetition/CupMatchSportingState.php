@@ -4,16 +4,20 @@ namespace App\Services\CupCompetition;
 
 use App\Enums\GameMatchStatus;
 use App\Models\GameMatch;
+use App\Services\LeagueCompetition\LeagueMatchWithdrawalState;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\DB;
 
 final class CupMatchSportingState
 {
-    /** Read the effective immutable resolution in the same statement as the fixture. */
+    /**
+     * Read the effective immutable resolution in the same statement as the fixture.
+     * G0.4: every sporting-state read also projects the League withdrawal evidence.
+     */
     public static function select(Builder|Relation $query): Builder|Relation
     {
-        return $query->addSelect([
+        return LeagueMatchWithdrawalState::select($query)->addSelect([
             'cup_accredited' => DB::table('rounds as fixture_round')
                 ->join('cup_draw_sources as draw', 'draw.category_id', '=', 'fixture_round.category_id')
                 ->join('rounds as semifinal', 'semifinal.id', '=', 'draw.semifinal_round_id')

@@ -9912,3 +9912,97 @@ por una prueba integrada.
 - `docs/05-testing.md`
 - `docs/06-roadmap.md`
 - `docs/CURRENT_STATE.md`
+
+## G0.4 — Incidencias de Liga, retirada administrativa y presentación
+
+Base: `feature/withdrawals@660dc5c` con el árbol limpio. El contrato está en
+[42](42-league-incidents-and-withdrawal-administration.md) y la decisión en
+[07](07-decisions.md#g04--resolución-auditada-de-incidencias-de-liga). La
+validación es selectiva: la regresión completa, la aceptación de E6 integrada
+y la auditoría global corresponden a G0.5.
+
+### Pruebas añadidas
+
+| Prueba | Acredita |
+| --- | --- |
+| `LeagueIncidentResolutionTest` (7) | Recorrido Blade completo: reporte huérfano y solicitud pendiente bloquean la retirada; cierre con conjunto incorrecto, huella caducada y motivo vacío rechazados; reintento exacto idempotente y reintento discordante rechazado; jugadores sin poder confirmar ni reutilizar la evidencia cerrada; evidencia original intacta; retirada con declaración colectiva, previsualización caducada e idempotencia; temporada y general sin cambios y categoría sin el retirado; solicitud pendiente en partido validado que bloquea la oficialización y se cierra sin alterar el resultado; Liga v2 por Blade con `incident_resolutions` y generación de Copa sin el retirado; API pública con `league_withdrawal` y `withdrawn`, sin motivo ni evidencia. También: cierre de solicitud compatible con un resultado genuino posterior; guardas `ordinary_result_route`, `reports_resolved_by_result`, `no_open_evidence`, archivo y pertenencia (404); copias vivas discordantes o ajenas → `inconsistent_incident_resolution`; triggers 45000, FK y protección E6 al borrar la categoría; dobles por Blade con integrante, atestación especial obligatoria, pareja íntegra, `workflow` y `reschedule-workflow` con `league_withdrawal`, Mi Panel y exportación PDF; invitado, no administrador, administrador inactivo y CSRF (419) en las cinco rutas nuevas. |
+| `LeagueIncidentEvidenceV2Test` (11) | Vector nuevo `league-source-v2-incidents.json` emitido y reconstruido desde fuentes reales (digest `c4a42213…03af`), sin motivo, actor, fecha, operación ni comentario. `decode` rechaza nueve daños: resolución eliminada, evidencia o digest alterados, ancla posterior a la retirada, partido ajeno, lista vacía, duplicado, marcador y jugador. Los vectores v2 anteriores no contienen la clave y siguen decodificando. |
+| Frontend (Vitest) | Contrato del calendario (`league_withdrawal`, `withdrawn`, rechazo de outcomes desconocidos), etiquetas de presentación, calendario, detalle del partido y flujo del participante. |
+| Playwright `league-withdrawal.spec.js` | Admin valida la primera jornada, registra la retirada desde Blade con las dos declaraciones y React muestra «No disputado por retirada» y «· Retirado» sin el motivo. CSRF ausente → 419. Seeder E2E: categoría `liga-retirada-e2e`. |
+
+### Resultados
+
+- Backend focal (35 clases: retirada, Liga v2, clasificador, E6, archivo,
+  escritores, Copa v1/v2, privacidad, exportación y API):
+  **902 / 7.254 PASS**. La regresión focal intermedia sobre el mismo núcleo
+  dio 600 / 4.505 PASS tras la etapa 1.
+- Frontend: **99 archivos / 836 pruebas PASS**. ESLint sin hallazgos en los
+  archivos modificados.
+- Playwright: `league-withdrawal.spec.js` y `cup.spec.js` (Copa v1, v2
+  disputada y v2 retirada): **4 / 4 PASS**. `dashboard-navigation.spec.js`
+  también PASS.
+- `php -l` sin errores. UTF-8, LF y sin espacios finales.
+- HIGH-1: `galotxas-app-1`, `galotxas-db-1` y `galotxas-web-1` conservaron
+  ID, arranque (2026-12-20T04:30Z) y cero reinicios entre la captura
+  intermedia y la final. No quedaron contenedores, redes ni volúmenes de
+  testing o E2E. La captura inicial se tomó tras las primeras ejecuciones
+  focales; el arranque de los contenedores es anterior a la sesión.
+
+### Defectos corregidos
+
+- La exportación PDF de categoría solo cargaba inscripciones `approved`. Tras
+  cualquier retirada, de Liga o de Copa G0.3, fallaba con
+  `INVALID_PARTICIPANTS`.
+- La primera proyección de `withdrawn: false` rompía el contrato exacto de la
+  entrada pública (lo detectó Playwright Copa v1). Ahora la clave solo aparece
+  como `true`.
+
+### Evidencias reutilizadas
+
+Sin cambios desde B4 y B5: las carreras W2/P-2 de Copa y Liga, la matriz B1–B4,
+los vectores de Copa v2 y `CompetitiveWithdrawalJourneyTest`.
+
+### Revisión final: concurrencia del writer de incidencias
+
+`LeagueIncidentResolutionConcurrencyTest` usa el arnés `AncestorRaceTestCase`
+con dos procesos PHP y conexiones MariaDB independientes. El primer worker
+retiene su transacción tras el `SELECT … FOR UPDATE` de la categoría. El
+observador acredita en `INNODB_LOCK_WAITS` que el segundo espera ese mismo
+registro. Al liberarse, cada worker termina con exactamente un `begin` y un
+`commit` o `rollback`, y el que esperó relee la evidencia con `FOR UPDATE`.
+Resultado: **12 / 840 PASS** y 12 esperas físicas verificadas sobre
+`categories`.
+
+| Cruce | Resolución primero | Writer primero |
+| --- | --- | --- |
+| Confirmación de la solicitud por el rival | Se cierra la incidencia. La confirmación se rechaza con `CLOSED_MESSAGE`. Solicitudes y horario intactos. | La confirmación reprograma el partido. La resolución se rechaza por previsualización caducada. Cero resoluciones. |
+| Modificación de la solicitud por el mismo lado | Se cierra la incidencia. La modificación se rechaza. Solicitudes intactas. | La solicitud cambia de fecha. La resolución caduca. Cero resoluciones. |
+| Confirmación del reporte huérfano por el rival | Se cierran los reportes. La confirmación se rechaza. Reportes intactos y partido `scheduled`. | El partido queda `validated`. La resolución caduca. |
+| Resultado administrativo validado | Se cierran los reportes y el resultado administrativo genuino se registra igualmente (vía aprobada). | El resultado se valida y la resolución caduca. En ambos órdenes, reportes intactos. |
+| Oficialización de Liga | La oficialización relee el cierre y emite v2 con `incident_resolutions`. | La oficialización se rechaza (`not_ready`) y revierte. La resolución procede con su huella intacta. En ambos órdenes, el resultado validado no cambia. |
+| Retirada con una previsualización bloqueada | La retirada relee el cierre y su previsualización caduca. | La retirada se rechaza porque persiste el bloqueo `pending_reschedule`. En ningún orden se habilita una retirada confirmada sobre una previsualización bloqueada. |
+
+El arnés incorpora tres operaciones nuevas al worker compartido
+(`league-incident-resolve`, `league-reschedule-confirm` y
+`league-report-confirm`). Las demás operaciones no cambian. No se repitieron
+carreras anteriores ni suites completas.
+
+**Vinculación al agregado oficial.**
+`LeagueIncidentEvidenceV2Test::test_request_copy_is_bound_to_the_official_aggregate_independently_of_live_rows`
+comprueba que la copia de la solicitud forma parte de `canonical_payload`,
+cubierta por `payload_digest` igual a `source_digest`, y que es única en el
+agregado. Comprueba también que su `id`, el partido, el identificador de la
+solicitud, `revision_sequence`, `evidence_digest` y los bytes de
+`evidence_payload` coinciden con la fila inmutable de la resolución, y que los
+campos coinciden con la solicitud viva al emitir.
+
+Después se altera la solicitud viva directamente en la base. La verificación
+histórica devuelve el mismo payload, los bytes de la fuente no cambian y, tras
+la reapertura, una nueva clasificación informa
+`inconsistent_incident_resolution`. La clase vectorial pasa a
+**12 / 43 PASS**.
+
+HIGH-1 en esta revisión: captura antes y después de las ejecuciones,
+idéntica (`galotxas-app-1`, `galotxas-db-1` y `galotxas-web-1`, con arranque
+2026-12-20T04:30Z y cero reinicios). No quedan contenedores, redes ni
+volúmenes de testing o E2E.

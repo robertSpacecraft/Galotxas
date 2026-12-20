@@ -50,6 +50,7 @@ final class CompetitiveHistoryEvidenceReader
         'cup_withdrawal_resolutions' => ['id', 'game_match_id', 'first_withdrawal_id', 'second_withdrawal_id'],
         'cup_official_sources' => ['id', 'official_result_id', 'category_id', 'cup_draw_source_id'],
         'cup_official_participants' => ['id', 'official_result_id', 'source_entry_id', 'source_player_id', 'source_team_id', 'entry_type', 'decisive_match_id'],
+        'league_incident_resolutions' => ['id', 'category_id', 'game_match_id', 'result_report_id', 'reschedule_request_id'],
     ];
 
     public function read(CompetitionTransactionContext $tx, CompetitionDestructionScope $scope): CompetitiveHistoryEvidence
@@ -124,6 +125,21 @@ final class CompetitiveHistoryEvidenceReader
             $scope->isContainer() ? $c : []);
         $reports = $this->rows($tx, 'match_result_reports', 'game_match_id', $m);
         $reschedules = $this->rows($tx, 'match_reschedule_requests', 'game_match_id', $m);
+        // G0.4 closures are immutable, category-owned evidence of their fixture.
+        $incidents = $this->related($tx, 'league_incident_resolutions', [
+            'category_id' => $scope->isContainer() ? $c : [], 'game_match_id' => $m,
+            'result_report_id' => $reports->pluck('id')->all(), 'reschedule_request_id' => $reschedules->pluck('id')->all(),
+        ]);
+        $incidents = $this->rows($tx, 'league_incident_resolutions', 'id', $incidents->pluck('id')->all());
+        foreach ($incidents as $incident) {
+            $match = $matches->firstWhere('id', $incident->game_match_id);
+            $round = $match === null ? null : $rounds->firstWhere('id', $match->round_id);
+            $evidence = $incident->result_report_id !== null
+                ? $reports->firstWhere('id', $incident->result_report_id) : $reschedules->firstWhere('id', $incident->reschedule_request_id);
+            if ($round === null || $round->category_id != $incident->category_id || $evidence === null || $evidence->game_match_id != $match->id) {
+                throw new CompetitionScopeIntegrityException('incident_resolution_scope');
+            }
+        }
         $withdrawals = $this->rows($tx, 'category_entry_withdrawals', 'category_entry_id', $entries->pluck('id')->all());
         $w = $scope->isContainer() ? $withdrawals->pluck('id')->all() : [];
         $causes = $this->related($tx, 'category_entry_withdrawal_matches', [
@@ -237,6 +253,7 @@ final class CompetitiveHistoryEvidenceReader
             ...$causes->pluck('game_match_id')->all(),
             ...$cupWithdrawals->pluck('source_game_match_id')->all(), ...$cupResolutions->pluck('game_match_id')->all(),
             ...$reschedules->where('status', 'validated')->pluck('game_match_id')->all(),
+            ...$incidents->pluck('game_match_id')->all(),
             ...$officialSources['matches'],
         ], true);
         foreach ($selectedMatches as $match) {
@@ -256,7 +273,10 @@ final class CompetitiveHistoryEvidenceReader
         $add($protected, 'reports', $reports->count());
         $add($protected, 'result_revisions', $revisions->count());
         $add($protected, 'validated_rescheduling', $reschedules->where('status', 'validated')->count());
-        $add($unresolved, 'DR-1', $reschedules->where('status', 'submitted')->count());
+        $closedRequests = $incidents->pluck('reschedule_request_id')->filter()->map(fn ($id) => (int) $id)->all();
+        $add($unresolved, 'DR-1', $reschedules->where('status', 'submitted')
+            ->reject(fn ($row) => in_array((int) $row->id, $closedRequests, true))->count());
+        $add($protected, 'incident_resolutions', $incidents->count());
         foreach ($reschedules as $request) {
             if (! in_array($request->status, ['submitted', 'validated'], true)) {
                 throw new CompetitionScopeIntegrityException('unknown_rescheduling_status');
@@ -298,6 +318,7 @@ final class CompetitiveHistoryEvidenceReader
             'cup_draw_sources' => [$draws, fn ($row) => $row->category_id],
             'cup_withdrawals' => [$cupWithdrawals, fn ($row) => $matchCategory($row->source_game_match_id)],
             'cup_withdrawal_resolutions' => [$cupResolutions, fn ($row) => $matchCategory($row->game_match_id)],
+            'league_incident_resolutions' => [$incidents, fn ($row) => $row->category_id],
         ] as $table => [$rows, $categoryOf]) {
             foreach ($rows as $row) {
                 $categoryId = (int) $categoryOf($row);
