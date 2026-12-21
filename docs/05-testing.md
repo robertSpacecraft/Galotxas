@@ -78,6 +78,7 @@ el límite de memoria, el gate ni las comprobaciones del runtime
 | [G0.3 B3–B5](#g03-b5--cierre-integrado-de-la-lógica-competitiva) | Liga v2, Copa v2 y recorrido integrado retirada de Liga → Liga v2 → Copa con renuncia y retirada. Última regresión completa en B4.3c: **5.393 / 107.553 PASS**. B5: **1 / 38 PASS** focal. | Nivel 1 sintético. E6 integrada **NOT_VALIDATED**. |
 | [G0.4](#g04--incidencias-de-liga-retirada-administrativa-y-presentación) | Consolidado en `12f7937`. Validación selectiva y carreras del writer de incidencias: **12 / 840 PASS**. | Sin regresión completa propia. La cubre G0.5a. |
 | [G0.5a](#g05a--validación-técnica-integral-local) | Atomicidad del writer, matriz E6 y regresión integral: **730 + 4.698 pruebas / 108.739 aserciones PASS** en dos particiones bajo el runtime oficial, frontend **836**, Playwright **5 / 5**. Regresión particionada [aceptada](#regresión-backend-completa-por-particiones) con cobertura verificada. | La suite no cabe en un único proceso de 256 MB; la huella de memoria queda como deuda no bloqueante. Nivel 1. E6 **NOT_VALIDATED** hasta la auditoría global y la aceptación con datos representativos. |
+| [G0.5b-FINAL](#g05b-final--regresión-integral-definitiva) | **GO técnico local hacia G0.5c** en `4d6f048`. Backend **5.464 pruebas / 109.886 aserciones** en tres particiones exhaustivas. Vitest **848**, ESLint y build PASS, Playwright **10 / 10**. HIGH-1, W2/P-2 y diez vectores verificados. | Nivel 1 con datos sintéticos. E6 integrada **NOT_VALIDATED** hasta completar la aceptación con datos representativos y la validación por entorno. |
 
 #### Niveles de validación de retiradas
 
@@ -10677,3 +10678,123 @@ Modificados (11):
 - `docs/38-result-revision-writers.md`
 - `docs/42-league-incidents-and-withdrawal-administration.md`
 - `docs/CURRENT_STATE.md`
+
+## G0.5b-FINAL — Regresión integral definitiva
+
+**GO técnico local hacia G0.5c** el 2026-12-21. Checkpoint
+`feature/withdrawals@4d6f048b540d0cf8f3670409a8d3bd09c13c39ff`, con árbol
+limpio al inicio y alineado con la referencia local
+`origin/feature/withdrawals` (0 commits a cada lado). La validación de nivel 1
+se realizó con datos sintéticos después de FIX, FIX2 y CLOCK. La evidencia
+local se conserva en `tmp/g05b-final/`, con inventario en `evidence.files`.
+
+### Backend y cobertura
+
+Runner oficial `backend/scripts/run-tests.sh`, con `--without-tty
+--fail-on-warning --fail-on-empty-test-suite --fail-on-skipped`, MariaDB
+11.4.10 desechable y PHP 8.2.32 con límite `256M`, confirmado por
+`MonotonicDeadlineTest`. El preflight de cada partición comprobó Laravel y el
+PDO instrumental sobre `test-db:3306/galotxas_testing`, con esquema inicial
+vacío. El runner, el gate, Compose, PHPUnit, el bootstrap y la configuración
+de Playwright coinciden con el checkpoint aceptado `12b0ced`. Sus hashes
+iniciales y finales coinciden. El registro de eventos de PHPUnit recoge el
+pico de memoria de cada proceso.
+
+| Partición | Clases | Pruebas | Aserciones | Pico (MiB) | Duración (s) | Resultado del gate |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Unit | 30 | 730 | 3.209 | 106,94 | 16,52 | `result=0 cleanup=0 gate=0` |
+| Feature 1 | 115 | 2.373 | 64.839 | 194,46 | 543,57 | `result=0 cleanup=0 gate=0` |
+| Feature 2 | 114 | 2.361 | 41.838 | 160,09 | 557,40 | `result=0 cleanup=0 gate=0` |
+| **Total** | **259** | **5.464** | **109.886** | **194,46 máx.** | **1.117,49** | **PASS** |
+
+`Unit` se ejecutó con `--testsuite Unit`. Por el margen de memoria registrado
+en G0.5a y el crecimiento de 223 a 229 clases, `Feature` se dividió en los
+primeros 115 y los 114 archivos restantes de la lista de rutas ordenada con
+`LC_ALL=C`. Cada lista se pasó como argumentos de ruta a PHPUnit. Los
+inventarios `backend-*.files` y `backend-*.executed.tsv` cotejan, para cada
+partición, los archivos previstos, la clase cualificada y los casos
+aprobados. El número de casos descubiertos por PHPUnit coincide con el de
+eventos `Test Passed` únicos y con el total de cada log. La unión contiene
+exactamente los 259 archivos `*Test.php` de `tests/Unit` y `tests/Feature`,
+sin omisiones ni duplicidades. `backend-summary.json` conserva los recuentos,
+los picos en bytes y la verificación de cobertura.
+
+### Frontend y Playwright
+
+| Ejecución | Resultado | Evidencia |
+| --- | --- | --- |
+| Vitest completa | **99 archivos / 848 pruebas PASS** | `frontend-test-run.log` |
+| ESLint | **PASS**, sin hallazgos | `frontend-lint.log` |
+| Build de producción | **PASS**, 273 módulos, comprobaciones de legales y SEO correctas | `frontend-build.log` |
+| Playwright de G0.5a | **5 / 5 PASS** en 37,8 s. Copa v1 histórica, Copa v2 disputada, Copa v2 con retirada, las cinco secciones de Mi Panel y retirada de Liga desde Blade hasta React. | `e2e-acceptance.log` |
+| Playwright de identidad pública | **5 / 5 PASS** en 16,7 s. Flujo desde Escuela, confirmación y revocación del alias en menores de 14, conformidad entre 14 y 17, enlaces caducados, denegados e inválidos y privacidad del recorrido. | `e2e-public-identity.log` |
+
+Cada lote Playwright usó un stack E2E desechable nuevo con los datos del
+seeder oficial. Se usaron las aserciones, timeouts, reintentos y configuración
+vigentes, con un worker Chromium y Vite de desarrollo con StrictMode.
+
+### Remediación, historia y concurrencia
+
+| Corrección | Evidencia de regresión |
+| --- | --- |
+| H01 y captura de enlace de FIX2 | `OfficialResultPublicIdentityTest` (5), los casos de montaje, StrictMode y desmontaje de `PublicIdentityConfirmationPage.test.jsx` y los cinco recorridos de identidad pública. |
+| H02 | `LeagueWithdrawalOrdinaryCancellationTest` (3), `CategoryEntryWithdrawalConcurrencyTest` (6) y `ResultRevisionStage2Test` (63), incluidos el rechazo sin escrituras parciales y el caso de anulación legacy que conserva resultados genuinos y una cancelación causada. |
+| M01 y CLOCK | `LeagueIncidentAnchorTest` (10) y `HistoricalEvidenceClockTest` (8), con retirada, reintento, reapertura y verificación ante retroceso del reloj. |
+| M02 y M03 | `LeagueIncidentWorkflowAlignmentTest` (3), la regresión de Mi Panel y la matriz E6, incluida la resolución como única historia protegida de `LeagueIncidentHistoryProtectionTest`. |
+| L01 y etiqueta de Copa de FIX2 | `MatchDetails.test.jsx`, `competitionPresentation.test.js`, `categoryScheduleContract.test.js` y `CupResolvedFixtureReservationTest` (3). |
+| L02 | Matrices de resolución de incidencias, retirada de Copa y Copa v2 con cardinalidad transaccional exacta. |
+
+Los diez vectores de `backend/tests/Fixtures/official-results/` coinciden
+byte a byte con la captura previa a las pruebas y con los blobs de
+`12f7937` (base de G0.5a). Los manifiestos SHA-256 `before.vectors.sha256`
+y `after.vectors.sha256` coinciden con FIX y CLOCK. La reconstrucción y los
+digests se verificaron en las particiones. La selección histórica v1 de
+FIX2 volvió a pasar sus 91 casos en nueve clases. También pasaron el
+despacho de Liga que conserva los bytes v1, la lectura del cuadro histórico
+de Copa v1 y la publicación de su campeón en Chromium.
+
+Las particiones incluyen las cuatro clases del gate W2 original
+(`AncestorRequestUnionLockTest`, `CategoryDestructiveWriterConcurrencyTest`,
+`CategoryProtectedDeletionConcurrencyTest` y `CompetitiveHistoryConcurrencyTest`),
+con 147 casos aprobados. El inventario de concurrencia recoge 1.062 casos en
+33 clases. Los originales contienen 913 bloques instrumentados y 230
+resultados de procesos C1.1-C sin transacción PDO activa y con nivel
+Laravel cero. La matriz física
+de nueve clases correlacionó **322 esperas InnoDB sobre registros de índice
+primario en 321 casos**, con conexiones de solicitante, bloqueador y
+observador independientes. Los **644 procesos** de la matriz terminaron
+sin transacción PDO activa y con nivel Laravel cero. En 640 hubo una sola
+transacción y cuatro siguieron la excepción C-L1 (tres de Copa y uno de
+Liga). Cada excepción correspondió a un cambio de slug, con interbloqueo
+físico 1213, secuencia BEGIN → ROLLBACK → BEGIN → COMMIT y un único commit
+del cambio de slug. La operación destructiva conservó un solo intento.
+La matriz y los controles de custodia se detallan en `backend-summary.json`
+y en los logs privados del runner.
+
+HIGH-1 se capturó antes de la primera ejecución y se cerró después de ambos
+lotes E2E. `before.*`, `after.*` e `integrity.log` acreditan los mismos
+contenedores, redes y volúmenes del daemon, los mismos IDs, estados,
+arranques, reinicios y montajes de los tres contenedores de desarrollo,
+**cero transacciones InnoDB abiertas** y **cero recursos de testing o E2E**
+al inicio y al cierre.
+
+### Incidencias y riesgos residuales
+
+- Los primeros tres intentos se interrumpieron porque el registrador de
+  eventos de PHPUnit no pudo abrir `/dev/stdout` (código 255 con
+  `cleanup=0 gate=0`). Los originales están en `attempt-dev-stdout/`.
+  La repetición cambió únicamente el destino de telemetría a
+  `php://stdout` y completó las mismas particiones. La cobertura y los
+  resultados de aceptación proceden de esta segunda ejecución.
+- Reducir la memoria de PHPUnit sigue siendo deuda no bloqueante. La
+  regresión oficial conserva la partición determinista y el límite de 256 MB.
+- La garantía causal de las anclas reside en los writers bajo bloqueo. Se
+  conservan los límites del verificador histórico y el rechazo transitorio
+  recuperable de Copa ante retrocesos de reloj.
+  [Registro de FIX2](#g05b-fix2--correcciones-finales-de-la-revisión-diferencial) y
+  [comparaciones CLOCK](36-league-provenance-and-official-evidence.md#comparaciones-examinadas).
+- E6 integrada permanece **NOT_VALIDATED**. Quedan la aceptación local de
+  nivel 2 con datos representativos y la validación por entorno.
+
+El alcance versionable de G0.5b-FINAL es `docs/05-testing.md`,
+`docs/06-roadmap.md` y `docs/CURRENT_STATE.md`.

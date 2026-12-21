@@ -3,9 +3,9 @@
 ## Retiradas de jugadores
 
 **Objetivo vigente: gestionar retiradas desde la aplicación sin perder historia
-deportiva.** La implementación B3 parte del checkpoint
-`c988421bdc054f7acec79278d9aafbf27b16af06` de `feature/withdrawals`, con
-B2.c3+c4, B2.c5+c6 y B2.c6-FIX aceptados localmente.
+deportiva.** El checkpoint validado de `feature/withdrawals` es
+`4d6f048b540d0cf8f3670409a8d3bd09c13c39ff`, consolidación de G0.5b-CLOCK.
+G0.5b-FINAL tiene **GO técnico local hacia G0.5c**.
 
 - **Cerrado localmente:** G0.1 protege el histórico de participantes. G0.2
   aporta persistencia, previsualización, confirmación y guardas de escritura.
@@ -77,7 +77,7 @@ B2.c3+c4, B2.c5+c6 y B2.c6-FIX aceptados localmente.
   frontend 848 y Playwright de identidad 5/5 PASS. HIGH-1 y los diez vectores
   no cambian.
   [Registro](05-testing.md#g05b-fix2--correcciones-finales-de-la-revisión-diferencial).
-- **G0.5b-CLOCK:** GO técnico local, sin consolidar. La observación de
+- **G0.5b-CLOCK:** consolidado en `4d6f048`. La observación de
   retirada y la raíz oficial dejan de depender del reloj. El orden causal
   procede de lo que los writers capturan bajo bloqueo, y el reloj solo emite
   diagnóstico. Las comparaciones de Copa se conservan como rechazo
@@ -89,9 +89,10 @@ B2.c3+c4, B2.c5+c6 y B2.c6-FIX aceptados localmente.
   cobertura verificada y particiones adicionales deterministas si hacen falta.
   [Regla](05-testing.md#regresión-backend-completa-por-particiones). Reducir
   la huella de memoria es deuda no bloqueante.
-- **Pendiente:** la regresión integral particionada sobre el checkpoint de
-  G0.5b-CLOCK, la aceptación de nivel 2 y la puesta en funcionamiento.
-  [Alcance](06-roadmap.md#retiradas-de-jugadores-g0).
+- **G0.5b-FINAL:** 5.464 pruebas y 109.886 aserciones backend en tres
+  particiones exhaustivas, Vitest 848, ESLint, build y Playwright 10/10
+  PASS. HIGH-1, W2/P-2 y los diez vectores verificados.
+  [Registro definitivo](05-testing.md#g05b-final--regresión-integral-definitiva).
 
 **Decisiones de producto del 2026-12-14:** relevo DP-1 hacia la generación
 instrumentada, dirección DM-2 de archivo preservador, E1–E5, mínimo de dos
@@ -108,9 +109,10 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-Regresión integral particionada sobre el checkpoint de G0.5b-CLOCK que
-consoliden el usuario y ChatGPT. El cierre de G0.5b depende de ella. E6 integrada permanece **NOT_VALIDATED**. La validación con datos
-representativos y el despliegue quedan pendientes.
+G0.5c queda pendiente de inicio. Comprende la aceptación local de nivel 2
+con datos representativos. E6 integrada permanece **NOT_VALIDATED** hasta
+completar la aceptación restante y la validación por entorno.
+[Hoja de ruta](06-roadmap.md#retiradas-de-jugadores-g0).
 
 ## Otros bloques
 
