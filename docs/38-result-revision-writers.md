@@ -680,3 +680,18 @@ flujos del participante.
 La validez de una resolución exige además su ancla causal verificada. Las
 resoluciones siguen sin escribir revisiones.
 [Regla](42-league-incidents-and-withdrawal-administration.md#ancla-causal-verificada-m01).
+
+## Instantes de los writers y orden causal (G0.5b-CLOCK)
+
+Los writers de revisiones, observaciones, resoluciones y reaperturas guardan
+el instante de escritura (`recorded_at`, `observed_at`, `resolved_at`,
+`reopened_at`) como dato declarado. El orden entre escrituras se acredita por
+la secuencia y el digest del diario, por el contexto capturado bajo bloqueo y
+por las referencias persistidas, nunca por la comparación de esos instantes.
+Una discrepancia cronológica queda como diagnóstico.
+
+Los writers de Copa (retirada y generación de fases posteriores) conservan una
+comprobación cronológica entre la resolución y su causa. Releen la Copa bajo
+bloqueo antes de confirmar, así que una discrepancia revierte la transacción
+sin dejar evidencia. Es un rechazo transitorio recuperable.
+[Comparaciones examinadas](36-league-provenance-and-official-evidence.md#comparaciones-examinadas).

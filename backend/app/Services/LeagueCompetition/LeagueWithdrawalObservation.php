@@ -120,7 +120,9 @@ final class LeagueWithdrawalObservation
             && ($context['boundary_origin'] ?? null) === $genesis['boundary_origin'], 'withdrawal_genesis_boundary');
         if ($row['generation_context'] === 'manifested_generation') {
             $manifest = collect($chain['manifests'])->firstWhere('id', $row['manifest_id']);
-            $this->require($manifest !== null && $row['observed_at'] >= $manifest['recorded_at']
+            // G0.5b-CLOCK: naming the manifest by id and digest proves that it
+            // preceded the observation; observed_at is only a diagnostic.
+            $this->require($manifest !== null
                 && $manifest['manifest_digest'] === $row['manifest_digest']
                 && $manifest['generation_sequence'] === ($context['generation_sequence'] ?? null)
                 && $manifest['generation_run_id'] === ($context['generation_run_id'] ?? null)
@@ -131,15 +133,49 @@ final class LeagueWithdrawalObservation
                 $this->require($fixture !== null && in_array($data['entry_id'], [$fixture['home_entry_id'], $fixture['away_entry_id']], true), 'withdrawal_cause_fixture');
             }
         } elseif ($row['generation_context'] === 'before_first_generation') {
-            $first = $chain['manifests'][0] ?? null;
+            // G0.5b-CLOCK: the writer captured this context under the category
+            // lock with no manifest, and generation only enrols approved entries.
+            // So no manifest, first or later, may contain the withdrawn entry.
+            $generated = array_merge([], ...array_map(fn (array $manifest): array => array_column($manifest['data']['cohort'], 'id'), $chain['manifests']));
             $this->require($genesis['boundary_kind'] === 'empty_instrumented' && $causes === []
-                && ($first === null || ($row['observed_at'] <= $first['recorded_at']
-                    && ! in_array($data['entry_id'], array_column($first['data']['cohort'], 'id'), true))), 'withdrawal_before_first_generation');
+                && ! in_array($data['entry_id'], $generated, true), 'withdrawal_before_first_generation');
         } else {
             $this->require($row['generation_context'] === 'legacy_unproven' && $genesis['boundary_kind'] === 'legacy_boundary', 'withdrawal_legacy_context');
         }
 
         return $row + ['data' => $data, 'special_verification_match_ids' => $special];
+    }
+
+    /**
+     * G0.5b-CLOCK: clock discrepancies of a verified observation. They are
+     * never a sporting blocker: causal order comes from the context the writer
+     * captured under lock, and persisted instants cannot prove it afterwards.
+     *
+     * @return list<string>
+     */
+    public static function temporalDiagnostics(array $observation, array $chain): array
+    {
+        $manifests = $chain['manifests'] ?? [];
+        $reference = match ($observation['generation_context'] ?? null) {
+            'manifested_generation' => collect($manifests)->firstWhere('id', $observation['manifest_id'] ?? null),
+            'before_first_generation' => $manifests[0] ?? null,
+            default => null,
+        };
+        if ($reference === null) {
+            return [];
+        }
+        try {
+            $observed = CarbonImmutable::parse($observation['observed_at'], 'UTC');
+            $recorded = CarbonImmutable::parse($reference['recorded_at'], 'UTC');
+        } catch (\Throwable) {
+            return ['unreadable_timestamps'];
+        }
+
+        return match (true) {
+            $observation['generation_context'] === 'manifested_generation' && $observed->lessThan($recorded) => ['observation_recorded_before_manifest'],
+            $observation['generation_context'] === 'before_first_generation' && $observed->greaterThan($recorded) => ['observation_recorded_after_first_manifest'],
+            default => [],
+        };
     }
 
     public function causes(array $evidence): array

@@ -584,7 +584,7 @@ retirada y evidencia de partidos.
 
 | `generation_context` propuesto | Relación persistida | Validación de aplicación |
 | --- | --- | --- |
-| `before_first_generation` | Genesis y ningún manifest asociado. | Genesis `empty_instrumented`, cobertura desde creación y ninguna generación acreditada bajo lock. La generación posterior conserva fuera de su cohorte esa retirada previa. |
+| `before_first_generation` | Genesis y ningún manifest asociado. | Genesis `empty_instrumented`, cobertura desde creación y ninguna generación acreditada bajo lock. Ninguna generación posterior, primera o regeneración, incluye la entrada en su cohorte. |
 | `manifested_generation` | Genesis y manifest específico vigente al confirmar. | Misma categoría y cohorte; conserva el tipo del manifest. Una adopción no prueba el pasado anterior a su observación. |
 | `legacy_unproven` | Genesis legacy, sin asociación cronológica afirmada. | Falta prueba suficiente del momento respecto del calendario; permanece no acreditada, sujeta a E2. |
 
@@ -1469,3 +1469,85 @@ comprobación completa del ancla se hace donde el diario vivo está disponible.
   verificando byte a byte. Solo una nueva clasificación en vivo, tras una
   reapertura, lo detectaría.
 - Los diez vectores conservan sus bytes y sus digests.
+
+## G0.5b-CLOCK — Integridad histórica ante discontinuidades del reloj
+
+Los instantes persistidos (`recorded_at`, `observed_at`, `resolved_at`,
+`withdrawn_at`, `officialized_at`, `reopened_at`) declaran cuándo escribió
+cada writer según el reloj de la aplicación (UTC, sin cambio horario). No
+acreditan por sí solos el orden entre escrituras independientes: un ajuste del
+reloj puede retrasar una escritura posterior. El orden causal se acredita con
+lo que los writers capturan bajo bloqueo y con las referencias persistidas.
+Las discrepancias cronológicas que no deciden nada se tratan como diagnóstico,
+con el mismo criterio que
+[M01](42-league-incidents-and-withdrawal-administration.md#ancla-causal-verificada-m01).
+
+### Observación de retirada
+
+`LeagueWithdrawalObservation::read()` conserva las comprobaciones de
+identidad, pertenencia, contexto, génesis, versión, digest, composición,
+calendario y causas. Cambian dos reglas:
+
+- **`manifested_generation`.** Ya no exige `observed_at >=
+  manifest.recorded_at`. La observación nombra el manifiesto por id, digest,
+  secuencia, run y tipo, y la retirada lo leyó bajo el bloqueo de la
+  categoría. Esa referencia prueba que el manifiesto la precedía. La carga de
+  Liga sigue exigiendo que sea el manifiesto vigente
+  (`withdrawal_from_noncurrent_manifest`). La regeneración se niega mientras
+  exista una observación `manifested_generation`.
+- **`before_first_generation`.** Ya no exige `observed_at <=
+  first.recorded_at`. El writer captura el contexto bajo bloqueo sin ningún
+  manifiesto, y la generación solo inscribe entradas aprobadas. Por eso la
+  regla causal es más estricta que la anterior: ningún manifiesto de la
+  cadena, primero o posterior, puede contener la entrada retirada. Antes solo
+  se comprobaba el primero.
+
+`LeagueWithdrawalObservation::temporalDiagnostics` devuelve
+`observation_recorded_before_manifest`,
+`observation_recorded_after_first_manifest` o `unreadable_timestamps`.
+`LoadLeagueCompetitionSource` las registra con `Log::warning`, con categoría,
+retirada y códigos, sin datos personales. No bloquean.
+
+### Ciclo de vida de la raíz oficial
+
+`VerifyLeagueOfficialResult::assertRoot`, compartido por Liga v1/v2 y Copa v2,
+ya no exige `reopened_at >= officialized_at`. Solo los writers de reapertura
+pasan una raíz de `official` a `reopened`, bajo bloqueo, y esa transición
+acredita el orden. Se conservan el estado, la plaza vigente, el autor, el
+motivo y la presencia de `reopened_at`.
+`VerifyLeagueOfficialResult::lifecycleDiagnostics` devuelve
+`reopened_before_officialized` o `unreadable_timestamps`, y la preparación de
+Liga lo registra como aviso.
+
+### Comparaciones examinadas
+
+Revisión acotada de procedencia, observaciones, revisiones, retirada,
+resoluciones, oficialización y reapertura de Liga y Copa.
+
+| Comparación | Clasificación | Decisión |
+| --- | --- | --- |
+| Observación `manifested_generation`: `observed_at >= manifest.recorded_at` | Dependencia temporal capaz de invalidar permanentemente evidencia legítima. Con el reloj retrasado, el reintento falla (`withdrawal_manifest_identity`), la carga pasa a `technical_failure` y la oficialización se rechaza. | Corregida. Orden causal por referencia al manifiesto. Diagnóstico. |
+| Observación `before_first_generation`: `observed_at <= first.recorded_at` | Dependencia permanente. El reintento falla (`withdrawal_before_first_generation`), la regeneración se rechaza (`league_provenance`) y la oficialización también. | Corregida. Ningún cohort puede contener la entrada. Diagnóstico. |
+| Raíz oficial: `reopened_at >= officialized_at` | Permanente en la reapertura v1, que no reverifica: persiste y readiness queda en `league_history_integrity`. Transitoria en Liga v2 y Copa v2, que reverifican antes de confirmar. | Corregida. Orden por la máquina de estados. Diagnóstico. |
+| Copa: `resolved_at >= withdrawn_at` de la causa (`CupSportingProgress::assertResolutions`) | Rechazo transitorio recuperable. La retirada y la generación de fases posteriores releen la Copa bajo bloqueo antes de confirmar. Una discordancia revierte la transacción sin persistir nada y se supera cuando el reloj alcanza el instante de la causa. | Conservada. La causa ya se acredita también por la FK de la resolución. |
+| Copa: `resolved_at` no decreciente entre walkover y doble retirada | Rechazo transitorio recuperable, por la misma relectura bajo bloqueo. El orden se acredita también por el id de la misma tabla. | Conservada. |
+| Resoluciones de incidencias: `recorded_at` frente a `resolved_at` | Ya era diagnóstico desde G0.5b-FIX2. | Sin cambios. |
+| Diario de revisiones, génesis y manifiestos | El orden se acredita por secuencia, digest y encadenamiento. Ninguna comparación de instantes. | Sin cambios. |
+| Atestación especial: fecha del partido frente a `withdrawn_at` (`special_verification_match_ids`) y clasificación pasada/futura | Regla temporal funcional. Se recalcula con el instante de decisión persistido, también en los reintentos. | Conservada. |
+| Reapertura: `reopened_at` igual al instante escrito, en la misma transacción | Comprobación de escritura, no de causalidad entre escrituras. | Conservada. |
+| Archivo de categoría, caducidad y edad de autorizaciones, publicación y retenciones | Reglas temporales funcionales. | Conservadas. |
+
+### Límites de las garantías retrospectivas
+
+- Los instantes persistidos no prueban a posteriori el orden de dos
+  escrituras independientes. La garantía causal reside en los writers, que
+  capturan el contexto bajo bloqueo y en la misma transacción.
+- Una observación `manifested_generation` que nombre un manifiesto anterior
+  real y coherente solo se detecta porque la carga exige el manifiesto
+  vigente. El verificador histórico no puede recomprobarlo en un agregado ya
+  emitido.
+- Los rechazos transitorios de Copa bloquean, durante como mucho la amplitud
+  del retroceso, la generación de fases posteriores o una segunda retirada del
+  mismo partido. No se pierde evidencia.
+- No se añaden migraciones, formatos canónicos ni mecanismos de ordenación
+  persistida. Los diez vectores conservan sus bytes.

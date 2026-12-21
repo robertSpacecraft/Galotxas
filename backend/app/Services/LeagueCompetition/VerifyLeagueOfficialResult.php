@@ -8,6 +8,7 @@ use App\Services\LeagueCompetition\LeagueOfficialSourceV2 as Source;
 use App\Services\LeagueOfficializationSource;
 use App\Services\OfficialResultSourceDigestService;
 use App\Services\ResultRevisionCanonicalJson as Json;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 
@@ -114,11 +115,34 @@ final class VerifyLeagueOfficialResult
         Source::assert(match ($root['status']) {
             'official' => $root['current_slot'] === 1 && $root['reopened_at'] === null && $root['reopened_by_user_id'] === null
                 && $root['reopened_by_name_snapshot'] === null && $root['reopen_reason'] === null,
+            // G0.5b-CLOCK: only the reopen writer moves an official root to
+            // reopened, under lock. That transition proves the order; comparing
+            // reopened_at with officialized_at is only a diagnostic.
             'reopened' => $root['current_slot'] === null && $root['reopened_at'] !== null
-                && $root['reopened_at'] >= $root['officialized_at'] && trim((string) $root['reopened_by_name_snapshot']) !== ''
+                && trim((string) $root['reopened_by_name_snapshot']) !== ''
                 && trim((string) $root['reopen_reason']) !== '',
             default => false,
         }, 'lifecycle de la raíz');
+    }
+
+    /**
+     * G0.5b-CLOCK: clock discrepancies of a root lifecycle. Never a blocker.
+     *
+     * @return list<string>
+     */
+    public static function lifecycleDiagnostics(array $root): array
+    {
+        if (($root['status'] ?? null) !== 'reopened' || ($root['reopened_at'] ?? null) === null) {
+            return [];
+        }
+        try {
+            $officialized = CarbonImmutable::parse($root['officialized_at'], config('app.timezone'));
+            $reopened = CarbonImmutable::parse($root['reopened_at'], config('app.timezone'));
+        } catch (\Throwable) {
+            return ['unreadable_timestamps'];
+        }
+
+        return $reopened->lessThan($officialized) ? ['reopened_before_officialized'] : [];
     }
 
     private static function assertProjection(Connection $db, string $table, int $id, string $order, array $expected): void

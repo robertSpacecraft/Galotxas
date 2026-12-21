@@ -10484,6 +10484,7 @@ pasan.
   (`withdrawal_manifest_identity`). Un retroceso del reloj entre la
   generación y la retirada seguiría cerrando la emisión de forma
   conservadora. No se modifica.
+  *Corregido en [G0.5b-CLOCK](#g05b-clock--integridad-histórica-ante-discontinuidades-del-reloj).*
 - **Verificador histórico.** Sigue sin poder recomprobar el digest ni el
   prefijo anclado de un agregado ya emitido.
 - **Identidad.** Si la pestaña se cierra entre el render y el montaje, el
@@ -10534,3 +10535,145 @@ Modificados (23):
 - `frontend/src/pages/Competition/competitionPresentation.js`
 - `frontend/src/pages/Competition/competitionPresentation.test.js`
 - `frontend/src/pages/MatchDetails.test.jsx`
+
+## G0.5b-CLOCK — Integridad histórica ante discontinuidades del reloj
+
+Base: `feature/withdrawals@b1def7c`, con el árbol limpio. Validación de nivel 1
+con datos sintéticos, runner ordinario, MariaDB 11.4 desechable y runtime
+oficial de 256 MB. Las discontinuidades se simulan con `travelTo`, sin tocar
+el reloj del anfitrión. No hubo operaciones Git de escritura, staging ni
+producción, ni migraciones, formatos canónicos o mecanismos nuevos de
+persistencia. Los artefactos están en `tmp/g05b-clock/` y no se versionan. No
+se ejecutaron la suite integral ni la regresión completa del frontend.
+
+### Defecto y corrección
+
+`LeagueWithdrawalObservation::read()` exigía `observed_at >=
+manifest.recorded_at` (`manifested_generation`) y `observed_at <=
+first.recorded_at` (`before_first_generation`). Un retroceso del reloj entre
+la generación y la retirada invalidaba para siempre una observación legítima.
+La revisión acotada encontró un defecto equivalente: `reopened_at >=
+officialized_at` en la raíz oficial. La corrección separa el orden causal
+acreditado del cronológico declarado, y el reloj pasa a ser diagnóstico.
+[Reglas, clasificación y límites](36-league-provenance-and-official-evidence.md#g05b-clock--integridad-histórica-ante-discontinuidades-del-reloj).
+
+### Reproducción antes y después
+
+`tmp/g05b-clock/ClockConsequencesReproductionTest.php` registra el resultado
+de cada consumidor tras un retroceso de una hora. Se copió temporalmente a
+`backend/tests/Feature` y se retiró después de cada ejecución.
+
+| Operación | Antes, `b1def7c` (`consequences-before.log`) | Después (`consequences-after.log`) |
+| --- | --- | --- |
+| Retirada tras la generación: reintento idempotente | `withdrawal_manifest_identity` | Devuelve la misma retirada |
+| Retirada tras la generación: carga, readiness y oficialización | `technical_failure`, `league_source_integrity`, rechazo | `ready`, `[]`, versión 1 emitida |
+| Retirada previa a la generación: reintento | `withdrawal_before_first_generation` | Devuelve la misma retirada |
+| Retirada previa a la generación: regeneración | `league_provenance` | Regenera |
+| Retirada previa a la generación: carga, readiness y oficialización | `technical_failure`, `league_source_integrity`, rechazo | `ready`, `[]`, versión 1 emitida |
+| Reapertura v1 con el reloj retrasado | Persiste; readiness `league_history_integrity` | Persiste; readiness sin fallo de historia (`league_manifest_missing`, propio de una Liga sin procedencia) |
+| Reapertura v2 con el reloj retrasado | Rechazo transitorio (`lifecycle de la raíz`); prospera al recuperar el reloj | Prospera |
+
+`HistoricalEvidenceClockTest` sobre `b1def7c` (`repro-before.log`): 7 FAIL y
+1 PASS. Los dos fallos de retirada se producen en
+`LeagueWithdrawalObservation.php:123` y `:135`. El caso de Copa, que
+documenta el rechazo transitorio conservado, ya pasaba.
+
+### Pruebas permanentes
+
+| Prueba de `HistoricalEvidenceClockTest` (8 ejecuciones) | Acredita |
+| --- | --- |
+| Retirada tras la generación con retroceso | Observación anterior a su manifiesto. Reintento idempotente, readiness vacía, oficialización v2 verificada y aviso `observation_recorded_before_manifest`. |
+| Retirada previa a la generación con retroceso | Primer manifiesto anterior a la observación. Reintento, regeneración con segundo manifiesto, nuevo reintento, oficialización v2 verificada y aviso `observation_recorded_after_first_manifest`. |
+| Observaciones realmente discordantes | La entrada retirada antes de generar aparece en el primer o en un manifiesto posterior: rechazo. Esto último no se detectaba antes. Manifiesto con otro digest, secuencia, run o id, o sin la entrada en su cohorte: `withdrawal_manifest_identity`. |
+| Diagnósticos de observación | Igualdad, microsegundos, ambos sentidos, cadena vacía, legado, fecha ilegible y manifiesto ausente. |
+| Reapertura anterior a su oficialización (v1 y v2) | La verificación conserva el payload, readiness no informa `league_history_integrity` y emite el aviso. En v2, la reoficialización da la versión 2 verificada. |
+| Raíz discordante | Sin fecha de reapertura, con plaza vigente, sin motivo o autor, vigente con reapertura o estado desconocido: rechazo. Diagnóstico ilegible. |
+| Copa: resolución anterior a su causa | La generación de finales se rechaza sin cambiar cinco tablas y prospera al recuperar el reloj. |
+
+### Ejecuciones
+
+| Ejecución | Resultado |
+| --- | --- |
+| `HistoricalEvidenceClockTest`, primeras ejecuciones | Fallo de la propia prueba: Carbon interpreta `'x'` como zona horaria válida. Corregido. Después, **8 / 67 PASS** (`clock-test-final.log`, tras Pint). |
+| Regresión focal Liga (`regression-league.log`, 27 clases) | **884 PASS y 1 FAIL**, 5.765 aserciones, `result=2 cleanup=0 gate=0`. El fallo es previo y ajeno al bloque (ver riesgos). |
+| Regresión focal de resultados oficiales y Copa (`regression-official.log`, 22 clases) | **294 / 2.979 PASS**, `result=0 cleanup=0 gate=0`. |
+| `ResultRevisionStage2Test` con la aplicación de `b1def7c` (`stage2-head.log`) | El mismo caso falla: **61 PASS y 1 FAIL**. Confirma que el fallo es previo. |
+| `php -l`, UTF-8, LF y espacios finales | Correctos. |
+| Pint `--test` | `LoadLeagueCompetitionSource` conserva los fixers de `b1def7c`. Los demás archivos pasan. |
+
+### W2/P-2 y HIGH-1
+
+No cambia ningún bloqueo, transacción ni orden de escritura.
+`LeagueWithdrawalObservation::read()` solo cambia predicados en memoria. La
+carga y readiness añaden avisos de log. Las carreras W2/P-2 no se ejecutan,
+conforme al alcance del bloque.
+
+`tmp/g05b-clock/before.*` y `after.*` coinciden en contenedores, redes,
+volúmenes, identidad, arranque (2026-12-21T05:13:31Z), reinicios (0) y
+montajes de `galotxas-app-1`, `galotxas-db-1` y `galotxas-web-1`, con 0
+transacciones InnoDB abiertas. Los diez vectores coinciden byte a byte con
+`tmp/g05b-fix/after.vectors`.
+
+### Riesgos y límites
+
+- **Fallo previo, cerrado.**
+  `ResultRevisionStage2Test::test_withdrawal_legacy_annulment_preserves_genuine_and_preexisting_cancelled_matches`
+  contradecía H02 desde G0.5b-FIX (`1b06cf8`). Se alineó con el contrato sin
+  tocar código productivo. Ver
+  [cierre](#cierre-de-la-prueba-incompatible-con-h02).
+- **Rechazos transitorios conservados (Copa).** Ver
+  [clasificación](36-league-provenance-and-official-evidence.md#comparaciones-examinadas).
+- **Garantías retrospectivas.** Los instantes no prueban el orden entre
+  escrituras independientes. La garantía reside en los writers bajo bloqueo.
+- Nivel 1 únicamente. E6 integrada sigue **NOT_VALIDATED**.
+
+### Cierre de la prueba incompatible con H02
+
+El caso único original mezclaba en una retirada una anulación legacy
+explícita, un resultado genuino y una cancelación ordinaria previa sin causa.
+Desde H02, esa cancelación bloquea la retirada. Se sustituye por dos
+escenarios que conservan toda la cobertura compatible. No se modifica código
+productivo, guardas ni contratos.
+
+| Escenario | Acredita |
+| --- | --- |
+| `test_withdrawal_with_an_ordinary_cancellation_is_blocked_without_partial_writes` | La previsualización no es elegible y bloquea solo la cancelación ordinaria (`ordinary_cancellation`), sin tratarla como causada. La confirmación y su reintento se rechazan con el mensaje de bloqueo. Catorce tablas (participación, partidos, reportes, solicitudes, retiradas, causas, observaciones, versiones de confirmación, revisiones, génesis y manifiestos) conservan sus filas. El resultado genuino, el partido legacy y la entrada no cambian. |
+| `test_withdrawal_legacy_annulment_preserves_genuine_results_and_a_cancellation_caused_by_a_prior_withdrawal` | Una retirada legítima anterior del rival cancela su partido. La retirada posterior lo conserva en `cancelled`, con su única causa y sus revisiones intactas. La anulación legacy explícita escribe exactamente una revisión `withdrawal_legacy_annulled`, con el estado previo validado, y una sola causa. El resultado genuino conserva todos sus atributos y no recibe revisiones. El reintento exacto no cambia ninguna de las catorce tablas. |
+
+| Ejecución | Resultado |
+| --- | --- |
+| `ResultRevisionStage2Test` (`stage2-aligned-1.log`) | **63 / 265 PASS**, `result=0 cleanup=0 gate=0`. Antes, 61 PASS y 1 FAIL (`stage2-head.log`). |
+| `ResultRevisionStage2Test`, `LeagueWithdrawalOrdinaryCancellationTest` y `HistoricalEvidenceClockTest` (`h02-alignment.log`) | **74 / 385 PASS**, `result=0 cleanup=0 gate=0`. |
+| HIGH-1 (`tmp/g05b-clock/final.*`) | Idéntico a `before.*`, con 0 transacciones InnoDB abiertas. |
+| Diez vectores | Sin cambios. |
+| `php -l`, Pint, UTF-8, LF y espacios finales | Correctos. |
+
+Las regresiones focales no se repiten, porque el código productivo no cambia
+respecto de su ejecución.
+
+### Dictamen
+
+**GO técnico local hacia la regresión integral.** El defecto de reloj y su
+equivalente se reproducen antes y no después. La regresión focal pasa y la
+única prueba incompatible con H02 está alineada. HIGH-1 y los vectores no
+cambian. E6 integrada sigue **NOT_VALIDATED**.
+
+### Inventario exacto
+
+Sin commit. Creado (1):
+
+- `backend/tests/Feature/HistoricalEvidenceClockTest.php`
+
+Modificados (11):
+
+- `backend/app/Services/EvaluateLeagueOfficializationReadinessService.php`
+- `backend/app/Services/LeagueCompetition/LeagueWithdrawalObservation.php`
+- `backend/app/Services/LeagueCompetition/LoadLeagueCompetitionSource.php`
+- `backend/app/Services/LeagueCompetition/VerifyLeagueOfficialResult.php`
+- `backend/tests/Feature/ResultRevisionStage2Test.php`
+- `docs/05-testing.md`
+- `docs/06-roadmap.md`
+- `docs/36-league-provenance-and-official-evidence.md`
+- `docs/38-result-revision-writers.md`
+- `docs/42-league-incidents-and-withdrawal-administration.md`
+- `docs/CURRENT_STATE.md`

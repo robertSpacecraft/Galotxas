@@ -126,6 +126,13 @@ final class LoadLeagueCompetitionSource
             $observation = $this->observations->read($category, $withdrawal, $this->observations->causes($original), $chain, false);
             if ($observation !== null) {
                 $evidence['observations'][] = $observation;
+                // G0.5b-CLOCK: a clock discontinuity is a diagnostic, never a blocker.
+                $clock = LeagueWithdrawalObservation::temporalDiagnostics($observation, $chain);
+                if ($clock !== []) {
+                    Log::warning('League withdrawal observation has clock discrepancies.', [
+                        'category_id' => $category, 'withdrawal_id' => $withdrawal['id'], 'diagnostics' => $clock,
+                    ]);
+                }
             }
             if ($observation === null || $observation['generation_context'] === 'legacy_unproven') {
                 $unproven[] = $withdrawal['id'];

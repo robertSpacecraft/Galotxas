@@ -346,10 +346,13 @@ La comprobación se aplica en:
   trata como fallo técnico (`league_source_integrity`). La oficialización se
   rechaza antes de escribir.
 
-Fuera de este alcance subsiste una dependencia de reloj: la observación de
-retirada exige `observed_at >= manifest.recorded_at`
-(`withdrawal_manifest_identity`, `LeagueWithdrawalObservation`). G0.5b-FIX2 no
-la modifica y queda como limitación registrada.
+La dependencia de reloj que G0.5b-FIX2 dejó registrada en la observación de
+retirada (`observed_at` frente a `manifest.recorded_at`) se corrige en
+G0.5b-CLOCK con el mismo criterio: el orden causal procede del contexto
+capturado bajo bloqueo y el reloj solo produce diagnóstico. Lo mismo vale para
+la retirada anterior a la primera generación y para la reapertura de la raíz
+oficial.
+[Comparaciones y límites](36-league-provenance-and-official-evidence.md#g05b-clock--integridad-histórica-ante-discontinuidades-del-reloj).
 
 ### Acciones alineadas con los writers (M02/M03)
 

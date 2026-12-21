@@ -10,6 +10,7 @@ use App\Services\LeagueCompetition\LeagueCompetitionSource;
 use App\Services\LeagueCompetition\LeagueOfficialSourceV2;
 use App\Services\LeagueCompetition\LoadLeagueCompetitionSource;
 use App\Services\LeagueCompetition\VerifyLeagueOfficialResult;
+use Illuminate\Support\Facades\Log;
 
 class EvaluateLeagueOfficializationReadinessService
 {
@@ -39,6 +40,12 @@ class EvaluateLeagueOfficializationReadinessService
         try {
             foreach ($history as $offset => $root) {
                 VerifyLeagueOfficialResult::assertRoot((array) $root);
+                $clock = VerifyLeagueOfficialResult::lifecycleDiagnostics((array) $root);
+                if ($clock !== []) {
+                    Log::warning('League official result lifecycle has clock discrepancies.', [
+                        'category_id' => $category, 'official_result_id' => (int) $root->id, 'diagnostics' => $clock,
+                    ]);
+                }
                 LeagueOfficialSourceV2::assert($root->version === $offset + 1
                     && ($root->status === 'reopened' || $offset === $history->count() - 1), 'secuencia de versiones de Liga');
             }
