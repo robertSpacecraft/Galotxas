@@ -46,18 +46,31 @@ B2.c3+c4, B2.c5+c6 y B2.c6-FIX aceptados localmente.
   Liga (opción A aprobada el 2026-12-20), retirada de Liga desde Blade y
   presentación en API y React. [Contrato](42-league-incidents-and-withdrawal-administration.md)
   y [validación](05-testing.md#g04--incidencias-de-liga-retirada-administrativa-y-presentación).
-- **G0.5a:** GO técnico local, sin consolidar. Se cierran las brechas de
+- **G0.5a consolidado en `12b0ced`:** GO técnico local. Se cierran las brechas de
   atomicidad del writer de incidencias y la resolución como única historia en
   E6. La regresión integral pasa en dos particiones bajo el runtime oficial:
   730 + 4.698 pruebas, frontend 836 y Playwright 5/5. En un único proceso
   agota los 256 MB.
   [Validación](05-testing.md#g05a--validación-técnica-integral-local)
   y [matriz E6](39-competitive-history-deletion-guards.md#g05a--matriz-integrada-e6-sobre-el-checkpoint-g04).
+- **G0.5b-FIX:** GO técnico local para revisión independiente, sin
+  consolidar. Corrige los siete hallazgos de la auditoría global de G0.5b:
+  - identidad oficial filtrada por la autorización efectiva (H01);
+  - bloqueo de cancelaciones ordinarias en la retirada (H02);
+  - ancla causal verificada (M01);
+  - workflows alineados con los writers de incidencias (M02 y M03);
+  - «Fecha prevista» en Liga (L01);
+  - cardinalidad transaccional exacta (L02).
+
+  Regresión dirigida 784 / 7.098 y carreras 157 / 8.966 PASS. HIGH-1 y los
+  diez vectores no cambian.
+  [Registro](05-testing.md#g05b-fix--remediación-de-la-auditoría-global).
 - **Regresión backend oficial particionada** (decisión del 2026-12-20), con
   cobertura verificada y particiones adicionales deterministas si hacen falta.
   [Regla](05-testing.md#regresión-backend-completa-por-particiones). Reducir
   la huella de memoria es deuda no bloqueante.
-- **Pendiente:** la auditoría global, la aceptación de nivel 2 y la puesta en
+- **Pendiente:** la revisión independiente de G0.5b-FIX, la regresión
+  integral particionada, la aceptación de nivel 2 y la puesta en
   funcionamiento.
   [Alcance](06-roadmap.md#retiradas-de-jugadores-g0).
 
@@ -76,8 +89,9 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-Consolidar el checkpoint G0.5a y, después, abrir la auditoría global, que no
-se ha iniciado. E6 permanece **NOT_VALIDATED**. La validación con datos
+Revisión independiente de G0.5b-FIX y regresión integral particionada sobre el
+checkpoint que consoliden el usuario y ChatGPT. El cierre de G0.5b depende de
+ambas. E6 integrada permanece **NOT_VALIDATED**. La validación con datos
 representativos y el despliegue quedan pendientes.
 
 ## Otros bloques

@@ -1439,3 +1439,27 @@ y la persistencia en [42](42-league-incidents-and-withdrawal-administration.md).
   un reporte huérfano cerrado en un partido `not_played` y una solicitud cerrada
   en un partido validado. Los nueve vectores anteriores no cambian ni contienen
   la clave.
+
+### Comprobación causal antes de emitir (G0.5b-FIX M01)
+
+La copia canónica de una resolución contiene `revision_sequence`, pero no
+`revision_digest`. G0.5b-FIX no cambia el formato ni los vectores: la
+comprobación completa del ancla se hace donde el diario vivo está disponible.
+
+- **Antes de emitir.** `LoadLeagueCompetitionSource`, bajo el bloqueo de la
+  categoría y tras verificar la cadena de revisiones, aplica
+  `LeagueIncidentEvidence::anchored` a cada resolución. Comprueba la
+  pertenencia a la categoría y al partido, la secuencia, el digest y que el
+  ancla fuera la cabeza cuando se resolvió.
+  [Regla](42-league-incidents-and-withdrawal-administration.md#ancla-causal-verificada-m01).
+  Una discordancia añade `inconsistent_incident_resolution`, readiness la trata
+  como fallo técnico (`league_source_integrity`) y la emisión se rechaza sin
+  escribir.
+- **Límite del verificador histórico.** `VerifyLeagueOfficialSportV2` solo
+  puede comprobar lo que el documento congela: que la secuencia no supera el
+  número de revisiones y que el reporte se introdujo antes del ancla. No puede
+  recomprobar el digest ni el orden temporal de un agregado ya emitido. Un
+  agregado emitido antes de G0.5b-FIX con un ancla discordante seguiría
+  verificando byte a byte. Solo una nueva clasificación en vivo, tras una
+  reapertura, lo detectaría.
+- Los diez vectores conservan sus bytes y sus digests.

@@ -568,10 +568,16 @@ La serialización se divide en Resources públicos específicos:
 `PublicCategoryOfficialResultsResource`,
 `PublicOfficialLeagueResultResource`, `PublicOfficialLeagueRowResource`,
 `PublicOfficialCupResultResource` y `PublicOfficialCupWinnerResource`. Sus
-allowlists publican sólo versión, fecha y evidencia pública mínima. El trait
-`ResolvesOfficialSnapshotPublicName` usa el `public_display_name` congelado y
-proyecta `Participante` ante anonimización, `null` o texto vacío, sin fallback
-al nombre interno.
+allowlists publican sólo versión, fecha y evidencia pública mínima. Desde
+G0.5b-FIX, el servicio decide el nombre con
+`OfficialResultPublicIdentityPolicy` después de verificar el agregado. Parte
+del `public_display_name` congelado y lo conserva o lo neutraliza según la
+autorización efectiva, mediante `PublicPlayerIdentityService` y
+`PublicIdentityAuthorizationService`. Deja el resultado como atributo
+transitorio, sin persistirlo. El trait `ResolvesOfficialSnapshotPublicName`
+solo serializa ese valor y proyecta `Participante` si falta o está vacío, sin
+fallback al nombre interno.
+[Regla](21-privacy-hardening-and-public-identity.md#identidad-histórica-y-autorización-efectiva-en-resultados-oficiales-g05b-fix).
 
 Antes de serializar, el servicio exige filas para una Liga vigente y campeón
 para una Copa vigente, además de rechazar evidencia tipada cruzada. Una

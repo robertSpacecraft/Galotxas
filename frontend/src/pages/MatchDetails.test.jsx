@@ -78,6 +78,7 @@ describe('MatchDetails', () => {
       status: 'cancelled',
       home_score: null,
       away_score: null,
+      scheduled_date: '2027-05-15T10:00:00+02:00',
       league_withdrawal: { outcome: 'not_played', withdrawn_side: 'away', upcoming: true },
       home_entry: { entry_type: 'team', public_display_name: 'Pareja Roja' },
       away_entry: { entry_type: 'team', public_display_name: 'Pareja Blava', withdrawn: true },
@@ -91,6 +92,8 @@ describe('MatchDetails', () => {
     });
 
     expect(await screen.findByText('No se disputará · Retirada de Pareja Blava')).toBeInTheDocument();
+    expect(screen.getByText('Fecha prevista')).toBeInTheDocument();
+    expect(screen.queryByText('Fecha reservada')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Partido: Pareja Roja contra Pareja Blava · Retirado' })).toBeInTheDocument();
     expect(screen.queryByText('vs')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Iniciar sesión' })).not.toBeInTheDocument();

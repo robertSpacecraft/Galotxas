@@ -432,13 +432,29 @@ Cada fila contiene `position`, `entry_type`, `public_display_name` y
 `source` (`played` o `walkover`). La Copa v1 conserva el objeto de campeón
 del ejemplo.
 
-El servidor verifica el agregado v2 antes de publicarlo. Para un menor, la
-identidad congelada se publica únicamente si su autorización actual permite
-esa misma identidad. Una identidad no publicable se presenta como
-`Participante`. Los documentos y snapshots de evidencia, identificadores
-de origen, actores, motivos, reportes y metadatos de reapertura quedan en
-sus ámbitos autorizados. Liga conserva su orden oficial y sus reglas de
-proyección de snapshots.
+El servidor verifica el agregado v2 antes de publicarlo. Los documentos y
+snapshots de evidencia, identificadores de origen, actores, motivos, reportes
+y metadatos de reapertura quedan en sus ámbitos autorizados. Liga conserva su
+orden oficial y sus reglas de proyección de snapshots.
+
+##### Identidad en resultados oficiales (G0.5b-FIX)
+
+Toda `public_display_name` de `league.ranking`, `cup.champion` y
+`cup.positions`, en v1 y v2, sale de la identidad congelada en la
+oficialización, filtrada por la autorización efectiva en el momento de la
+lectura:
+
+- una pareja y un adulto conservan la identidad congelada;
+- un menor la conserva solo si su autorización efectiva actual produce
+  exactamente esa identidad;
+- en cualquier otro caso (revocación, caducidad, flag desactivado,
+  autorización sustituta, jugador inexistente o sin fecha de nacimiento,
+  identidad anonimizada o vacía) se publica `Participante`.
+
+Nunca se sustituye por una identidad más reciente. La forma JSON, el orden y
+los campos deportivos no cambian. Para decidirlo, la lectura consulta
+jugadores, usuarios y autorizaciones, pero no lee entradas ni parejas.
+[Regla](21-privacy-hardening-and-public-identity.md#identidad-histórica-y-autorización-efectiva-en-resultados-oficiales-g05b-fix).
 
 Desde 6.F.4, React usa `league.ranking` como única clasificación oficial y
 `cup.champion` como único campeón oficial. El resumen puede proyectar el Top 3
@@ -790,7 +806,27 @@ Es una ampliación aditiva, sin cambiar los envelopes:
 - Las entradas públicas y de participante añaden `withdrawn: true` solo cuando
   la inscripción está retirada. En los demás casos la clave no aparece.
 - `workflow` y `reschedule-workflow` devuelven `blocked_reason:
-  "league_withdrawal"` en esos partidos.
+  "league_withdrawal"` en esos partidos. Desde G0.5b-FIX, `workflow` devuelve
+  también `my_report`, `same_side_report_by_teammate` y `opposite_report` a
+  `null`: un partido resuelto por retirada no republica marcadores ni
+  comentarios de reportes.
+
+### Incidencias cerradas en los workflows (G0.5b-FIX)
+
+Las acciones ofrecidas siguen las guardas de los writers de incidencias:
+
+- `workflow` devuelve `can_report: false` y `blocked_reason:
+  "incident_closed"` si el partido tiene un reporte cerrado por una resolución.
+  Los reportes cerrados no se serializan;
+- `reschedule-workflow` devuelve `can_submit: false`, `can_confirm: false` y
+  `blocked_reason: "incident_closed"` si el partido tiene una solicitud
+  cerrada, y omite esa solicitud en `my_request` y `opposite_request`;
+- `/me/matches/pending-actions` omite los partidos con reportes cerrados;
+- una solicitud cerrada no bloquea `workflow`: un resultado genuino posterior
+  sigue pudiendo reportarse y confirmarse.
+
+El valor es aditivo dentro del enumerado existente de `blocked_reason`.
+[Contrato](42-league-incidents-and-withdrawal-administration.md#acciones-alineadas-con-los-writers-m02m03).
 
 El estado `cancelled` no implica por sí solo una retirada. No se exponen el
 motivo, el administrador, los reportes internos, las resoluciones de incidencia

@@ -532,6 +532,21 @@ desde el propio bloqueo, con **Resolver la solicitud pendiente** o **Cerrar los
 reportes como incidencia**. Hay que indicar un motivo, y la evidencia original
 se conserva.
 
+Una **cancelación ordinaria sin causa de retirada** de un partido de la entrada
+también bloquea la retirada (G0.5b-FIX). Tras la retirada, la guarda
+congelaría el partido y la Liga no podría oficializarse. El bloqueo enlaza la
+fila del partido en el calendario de Liga: allí se devuelve a «Programado» o
+«Aplazado» con la edición administrativa auditada y se vuelve a previsualizar.
+El panel no convierte la cancelación ni infiere un resultado. Las
+cancelaciones causadas por una retirada anterior se conservan.
+
+Una incidencia cerrada no vuelve a abrirse desde el panel. Una resolución cuya
+ancla causal no coincide con el diario de revisiones no vale como cierre:
+bloquea la retirada con «Una resolución de incidencia no coincide con su
+evidencia» y la oficialización como fallo técnico de integridad. Requiere
+revisión técnica.
+[Contrato](42-league-incidents-and-withdrawal-administration.md#7-remediación-g05b-fix).
+
 Con Copa generada, la retirada se gestiona desde Participación en Copa. Las
 categorías sin procedencia instrumentada no admiten la retirada desde el panel
 (E1/E2). Los partidos protegidos por una retirada se consultan en solo lectura.

@@ -16,6 +16,7 @@ const blockedReasonLabels = {
   category_archived: 'La categoría está archivada.',
   cup_match_resolved: 'La resolución de Copa impide enviar o confirmar un resultado.',
   league_withdrawal: 'La retirada de un participante cerró este partido: no admite resultados ni reprogramaciones.',
+  incident_closed: 'La organización cerró una incidencia de este partido: no admite nuevos reportes ni confirmaciones desde aquí.',
   match_closed: 'El partido ya está cerrado y no admite nuevos reportes.',
   under_review: 'El partido está en revisión por discrepancia de resultados.',
   already_reported_by_you: 'Ya has enviado tu resultado para este partido.',

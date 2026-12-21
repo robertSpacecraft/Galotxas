@@ -12,6 +12,7 @@ use App\Services\CompetitionHistory\CompetitionDestructiveTransaction;
 use App\Services\CompetitionHistory\CompetitionTransactionContext;
 use App\Services\CompetitionHistory\CompetitiveHistoryEvidenceReader;
 use App\Services\GameMatchResultRevisionWriter;
+use App\Services\LeagueIncident\LeagueIncidentEvidence;
 use Closure;
 use Illuminate\Database\Query\Builder;
 
@@ -155,6 +156,14 @@ final class LoadLeagueCompetitionSource
             ], $snapshot, $competition, $sets, $evidence);
         }
         $issues = $competition->blockingIssues;
+        // G0.5b-FIX M01: verify every closure's causal anchor against the
+        // verified journal before emitting. The canonical v2 document freezes
+        // only the sequence, so this is the point where the digest is checked.
+        foreach ($resolutions as $resolution) {
+            if (! LeagueIncidentEvidence::anchored($resolution, $revisionRows[$resolution['game_match_id']] ?? [])) {
+                $issues[] = new LeagueOfficializationIssue('inconsistent_incident_resolution', ['match_id' => $resolution['game_match_id']]);
+            }
+        }
         if ($sets['S'] !== $sets['A'] || array_diff($sets['E'], $sets['A']) !== []) {
             $issues[] = new LeagueOfficializationIssue('accredited_cohort_mismatch');
         }

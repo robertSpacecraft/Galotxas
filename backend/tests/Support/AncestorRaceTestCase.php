@@ -360,6 +360,27 @@ abstract class AncestorRaceTestCase extends TestCase
         return [$first, $second, $before, $after, $locks];
     }
 
+    /**
+     * G0.5b-FIX L02: exact transactional cardinality of one worker. Counts the
+     * recorded events (not merely their kinds) and the physical PDO counters:
+     * one BEGIN and one terminal COMMIT or ROLLBACK, in that order, with the
+     * connection closed at exit. The C-L1 slug retry after a physical 1213 is
+     * a documented exception asserted only by the protected-mutation matrices.
+     */
+    protected function assertSingleTransaction(array $worker): void
+    {
+        $diagnostic = json_encode($worker['chain'] ?? $worker['status'] ?? null);
+        $events = array_column($worker['events'], 'event');
+        $count = static fn (string $event): int => count(array_keys($events, $event, true));
+        $this->assertSame(1, $count('begin'), $diagnostic);
+        $this->assertSame(1, $count('commit_ack') + $count('rollback_ack'), $diagnostic);
+        $this->assertSame(['begin', $count('commit_ack') === 1 ? 'commit_ack' : 'rollback_ack'], $events, $diagnostic);
+        $this->assertSame([1, $count('commit_ack'), $count('rollback_ack')],
+            [$worker['begins'], $worker['commits'], $worker['rollbacks']], $diagnostic);
+        $this->assertFalse($worker['physical_active_on_exit']);
+        $this->assertSame(0, $worker['level_on_exit']);
+    }
+
     protected function isE6Root(string $operation): bool
     {
         return in_array($operation, ['delete', 'league', 'league-regenerate', 'league-source', 'archive', 'reactivate', 'officialize', 'reopen-league', 'correct-league-result'], true) || str_starts_with($operation, 'cup-');

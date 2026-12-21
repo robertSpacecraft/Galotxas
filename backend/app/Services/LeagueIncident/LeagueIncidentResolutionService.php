@@ -146,7 +146,8 @@ final class LeagueIncidentResolutionService
         if (collect($state['entries'])->contains('status', 'withdrawn') || $state['withdrawals'] !== [] || $state['withdrawal_matches'] !== []) {
             $blockers[] = 'withdrawal_protected';
         }
-        $coverage = LeagueIncidentEvidence::coverage($state['category']['id'], $match['id'], $state['reports'], $state['requests'], $state['resolutions']);
+        $coverage = LeagueIncidentEvidence::coverage($state['category']['id'], $match['id'], $state['reports'], $state['requests'],
+            $state['resolutions'], $state['revisions']);
         if ($coverage['inconsistent']) {
             $blockers[] = 'inconsistent_resolution';
         }
@@ -205,11 +206,15 @@ final class LeagueIncidentResolutionService
             ->orWhereIn('result_report_id', array_column($reports, 'id'))->orWhereIn('reschedule_request_id', array_column($requests, 'id'))),
             LeagueIncidentEvidence::ROW);
         $head = DB::table('game_match_result_revisions')->where('game_match_id', $matchId)->orderByDesc('revision_sequence')->first(['revision_sequence', 'revision_digest']);
+        // G0.5b-FIX M01: the journal the existing anchors are verified against.
+        $revisions = $read(DB::table('game_match_result_revisions')->where('game_match_id', $matchId), [
+            'category_id' => 'int', 'game_match_id' => 'int', 'revision_sequence' => 'int', 'revision_digest' => 'string', 'recorded_at' => 'string',
+        ]);
 
         return [
             'category' => ['id' => $categoryId] + $category, 'round' => ['id' => $match['round_id']] + $round, 'match' => $match,
             'official' => $official, 'entries' => $entries, 'withdrawals' => $withdrawals, 'withdrawal_matches' => $causes,
-            'reports' => $reports, 'requests' => $requests, 'resolutions' => $resolutions,
+            'reports' => $reports, 'requests' => $requests, 'resolutions' => $resolutions, 'revisions' => $revisions,
             'revision_head' => $head === null ? null : ['sequence' => (int) $head->revision_sequence, 'digest' => $head->revision_digest],
         ];
     }

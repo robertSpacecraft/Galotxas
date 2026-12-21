@@ -672,3 +672,11 @@ resolución dentro de la transacción del escritor. Las resoluciones no escriben
 revisiones de resultado: anclan la cabeza vigente. La edición administrativa
 auditada sigue siendo la vía de un resultado genuino posterior.
 [Contrato](42-league-incidents-and-withdrawal-administration.md#irrevocabilidad-de-la-incidencia-no-del-partido).
+
+G0.5b-FIX no cambia estos writers. Alinea con ellos las acciones que la API
+ofrece (`incident_closed`) y deja de serializar los reportes cerrados en los
+flujos del participante.
+[Contrato](42-league-incidents-and-withdrawal-administration.md#acciones-alineadas-con-los-writers-m02m03).
+La validez de una resolución exige además su ancla causal verificada. Las
+resoluciones siguen sin escribir revisiones.
+[Regla](42-league-incidents-and-withdrawal-administration.md#ancla-causal-verificada-m01).

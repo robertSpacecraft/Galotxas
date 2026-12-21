@@ -9,6 +9,7 @@ import {
   getCompetitionDateLabel,
   getCompetitionDateRangeLabel,
   getLeagueWithdrawalLabel,
+  getMatchDateLabel,
   getMatchResolutionLabel,
   getMatchStatusLabel,
   getSeasonStatusLabel,
@@ -83,5 +84,19 @@ describe('competitionPresentation', () => {
     expect(getLeagueWithdrawalLabel({ ...entries, status: 'cancelled' })).toBeNull();
     expect(getMatchResolutionLabel({ cup_sporting_state: { outcome: 'walkover' } }))
       .toBe('Resuelto por retirada · No disputado');
+  });
+
+  it('keeps a reserved date only for Cup resolutions and words a released League date as planned', () => {
+    const date = '2027-05-15T10:00:00+02:00';
+
+    expect(getMatchDateLabel({ scheduled_date: date, cup_sporting_state: { outcome: 'walkover' } }))
+      .toBe('Fecha reservada');
+    expect(getMatchDateLabel({ scheduled_date: date, league_withdrawal: { outcome: 'not_played', upcoming: true } }))
+      .toBe('Fecha prevista');
+    expect(getMatchDateLabel({ scheduled_date: date, league_withdrawal: { outcome: 'legacy_annulled', upcoming: false } }))
+      .toBe('Fecha prevista');
+    expect(getMatchDateLabel({ scheduled_date: date, status: 'cancelled' })).toBe('Fecha');
+    expect(getMatchDateLabel({ scheduled_date: null, league_withdrawal: { outcome: 'not_played', upcoming: false } }))
+      .toBe('Fecha');
   });
 });

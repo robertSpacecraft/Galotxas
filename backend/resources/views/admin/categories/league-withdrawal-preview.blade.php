@@ -16,6 +16,7 @@
             'inconsistent_validated_result' => 'Resultado validado incoherente.',
             'inconsistent_incident_resolution' => 'Una resolución de incidencia no coincide con su evidencia.',
             'ambiguous_result' => 'Datos de resultado ambiguos.',
+            'ordinary_cancellation' => 'Cancelación ordinaria sin causa de retirada: tras la retirada el partido quedaría protegido y la Liga no podría oficializarse.',
         ];
         $legacy = $preview['legacy_annulled_ids'];
     @endphp
@@ -52,6 +53,8 @@
                             </form>
                         @elseif ($match['reason'] === 'unresolved_result')
                             <p class="mb-3"><a href="{{ route('admin.match-conflicts.index') }}">Resolver el resultado por el recorrido ordinario</a></p>
+                        @elseif ($match['reason'] === 'ordinary_cancellation')
+                            <p class="mb-3"><a href="{{ route('admin.categories.show', $category) }}#league-match-{{ $match['id'] }}">Devolver el partido a «Programado» o «Aplazado» desde el calendario de Liga</a> y volver a previsualizar: la retirada lo propondrá como no disputado.</p>
                         @endif
                     @endforeach
                 </ul>

@@ -112,7 +112,9 @@ inactivo es expulsado y redirigido al login):
     pasada o no tienen fecha;
   - las cancelaciones ya existentes;
   - los bloqueos, cada uno con su acción: cerrar la incidencia (`pending_reschedule` o
-    `unresolved_reports`) o ir a la resolución ordinaria (`unresolved_result`).
+    `unresolved_reports`), ir a la resolución ordinaria (`unresolved_result`) o
+    devolver al calendario una cancelación ordinaria (`ordinary_cancellation`,
+    [§7](#7-remediación-g05b-fix)).
 - Las categorías sin procedencia instrumentada se muestran como no elegibles
   (E1/E2). Blade nunca ofrece `establishLegacyBoundary` ni la adopción legacy.
 - La confirmación exige dos declaraciones distintas:
@@ -149,7 +151,11 @@ protección de menores.
 
 El flujo del participante (`workflow` y `reschedule-workflow`) bloquea con
 `league_withdrawal`. Las acciones pendientes de Mi Panel no incluyen esos
-partidos, porque están `cancelled`.
+partidos, porque están `cancelled`. Desde G0.5b-FIX, ese flujo tampoco
+serializa los reportes del partido retirado (`my_report`,
+`same_side_report_by_teammate` y `opposite_report` son `null`), y una
+incidencia cerrada bloquea con `incident_closed`
+([§7](#7-remediación-g05b-fix)).
 
 La exportación PDF de la categoría incluye las inscripciones retiradas: la
 lista de participantes las marca «· Retirado» y los partidos conservan la
@@ -200,6 +206,12 @@ el verificador histórico no consulte las solicitudes vivas:
 Un cambio posterior de la solicitud viva no altera el agregado emitido. Una
 nueva clasificación lo detecta como `inconsistent_incident_resolution`.
 
+El documento canónico congela de la resolución solo `revision_sequence`; no
+contiene `revision_digest`. Desde G0.5b-FIX, la carga bajo bloqueo verifica el
+ancla completa contra el diario antes de emitir
+([§7](#7-remediación-g05b-fix)); el verificador histórico no puede repetir esa
+comprobación sobre un agregado ya emitido.
+
 ## 5. Límites
 
 - Las solicitudes de reprogramación no forman parte del estado deportivo de
@@ -247,3 +259,85 @@ tiene dos reportes huérfanos y la categoría ya contiene una resolución previa
   otra operación») y la previsualización informa `no_open_evidence`.
 
 No se detectó ningún defecto de aplicación.
+
+## 7. Remediación G0.5b-FIX
+
+La auditoría global de G0.5b detectó tres defectos en este ámbito. La
+corrección no cambia el esquema, el formato canónico ni los vectores.
+[Registro](05-testing.md#g05b-fix--remediación-de-la-auditoría-global).
+
+### Cancelación ordinaria de la entrada que se retira (H02)
+
+Tras la retirada, `CompetitionWithdrawalGuard` congela los partidos de la
+entrada. Una cancelación ordinaria sin evidencia de retirada quedaba así
+irresoluble, y la clasificación de Liga la bloqueaba para siempre con
+`ordinary_cancellation_unresolved`.
+
+- La previsualización y la confirmación transaccional comparten
+  `matchBlocker`. Un partido `cancelled` sin `category_entry_withdrawal_matches`
+  y sin campos de resultado bloquea con `ordinary_cancellation`. Uno con
+  marcador sigue diagnosticándose como `ambiguous_result`.
+- El bloqueo rechaza la operación completa sin escrituras, como el resto de
+  bloqueos.
+- Blade identifica el partido y enlaza su fila en el calendario de Liga
+  (`#league-match-{id}`). El recorrido de recuperación es la edición
+  administrativa auditada existente: devolver el partido a «Programado» o
+  «Aplazado» y volver a previsualizar. Entonces la retirada lo propone como no
+  disputado con las declaraciones habituales.
+- No se infiere un resultado, no se convierte la cancelación automáticamente
+  y no se relaja ninguna guarda.
+- Una cancelación con causa de retirada válida, la de una retirada anterior
+  del rival, se conserva en «cancelaciones existentes» y no bloquea las
+  retiradas sucesivas.
+
+### Ancla causal verificada (M01)
+
+`LeagueIncidentEvidence::anchored` acepta una resolución solo si su ancla
+nombra la cabeza del diario de su propio partido cuando se escribió:
+
+- `revision_sequence = 0` exige `revision_digest` nulo y que ninguna revisión
+  del partido se registrara antes de la resolución;
+- con secuencia positiva, la revisión debe existir para la misma categoría y
+  el mismo partido, con el mismo digest y registrada no después de
+  `resolved_at`;
+- en ambos casos, si existe la revisión siguiente, no puede haberse registrado
+  estrictamente antes de `resolved_at`. Si fuera así, el ancla no era la
+  cabeza. Un empate exacto no puede decidirse y se acepta, porque las
+  escrituras sobre un partido se serializan;
+- las revisiones posteriores a la resolución no invalidan un ancla anterior
+  legítima. La cabeza actual no se confunde con el ancla.
+
+La comprobación se aplica en:
+
+- la cobertura de la resolución de incidencias, informada como
+  `inconsistent_resolution`;
+- la retirada, en previsualización y confirmación, con
+  `inconsistent_incident_resolution`;
+- la carga de Liga bajo bloqueo, que alimenta la preparación y la emisión. Un
+  ancla discordante produce `inconsistent_incident_resolution`, que readiness
+  trata como fallo técnico (`league_source_integrity`). La oficialización se
+  rechaza antes de escribir.
+
+El orden temporal usa `game_match_result_revisions.recorded_at` (UTC) y
+`league_incident_resolutions.resolved_at` (zona de la aplicación). Ambos
+provienen del reloj de la aplicación. Un retroceso del reloj entre dos
+escrituras del mismo partido cerraría la emisión de forma conservadora. Es un
+límite aceptado.
+
+### Acciones alineadas con los writers (M02/M03)
+
+`MatchController` aplica las guardas de los writers de incidencias:
+
+- un reporte cerrado deja de ofrecerse en las acciones pendientes de Mi Panel;
+- `workflow` bloquea con `incident_closed` (`can_report = false`) cuando el
+  partido tiene reportes cerrados. Esos reportes nunca se serializan, ni su
+  marcador ni su comentario;
+- `reschedule-workflow` bloquea con `incident_closed` (`can_submit` y
+  `can_confirm` en `false`) y oculta la solicitud cerrada;
+- cerrar una solicitud no bloquea un reporte posterior genuino, porque los
+  cierres de reportes y de solicitudes se evalúan por separado;
+- en un partido resuelto por retirada, el flujo no republica el marcador ni
+  el comentario de ningún reporte, cerrado o anulado.
+
+La evidencia original no se modifica. React presenta `incident_closed` como
+texto, sin decidir nada.

@@ -262,12 +262,19 @@ públicos. No se exponen autorización, estado, motivo, correo, nacimiento,
 versión ni relaciones privadas. Si el flag se desactiva, el comportamiento de
 menores vuelve inmediatamente a `Participante`.
 
+Los resultados oficiales conservan la identidad congelada al oficializar, pero
+desde G0.5b-FIX solo la publican mientras la autorización efectiva actual
+produzca exactamente esa identidad. Una revocación, una caducidad, la
+desactivación del flag o una autorización sustituta publican `Participante`
+en Liga y Copa, v1 y v2, sin alterar la evidencia histórica.
+[Regla](21-privacy-hardening-and-public-identity.md#identidad-histórica-y-autorización-efectiva-en-resultados-oficiales-g05b-fix).
+
 ## 18. Revocación
 
 Blade permite revocar una autorización aprobada y conservar un motivo privado
 mínimo. La revocación libera el slot efectivo y cambia inmediatamente todas las
-proyecciones públicas a `Participante`, sin alterar inscripción, jugador ni
-resultados. El canal de derechos publicado permite solicitarla; no existe un
+proyecciones públicas a `Participante`, incluidos los resultados oficiales
+(G0.5b-FIX), sin alterar inscripción, jugador ni resultados. El canal de derechos publicado permite solicitarla; no existe un
 token permanente de revocación.
 
 Los cambios naturales de edad no exigen una revocación automática: la eficacia

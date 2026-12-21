@@ -6,7 +6,6 @@ use App\Enums\OfficialResultCompetitionPart;
 use App\Exceptions\OfficialResultSourceIntegrityException;
 use App\Models\Category;
 use App\Models\CategoryOfficialResult;
-use App\Models\Player;
 use App\Services\CupCompetition\CupOfficialSchemaResolver;
 use App\Services\CupCompetition\VerifyCupOfficialResult;
 use App\Services\LeagueCompetition\VerifyLeagueOfficialResult;
@@ -18,8 +17,7 @@ class PublicCategoryOfficialResultsService
         private readonly VerifyLeagueOfficialResult $verifier,
         private readonly CupOfficialSchemaResolver $cupSchemas,
         private readonly VerifyCupOfficialResult $cupVerifier,
-        private readonly PublicPlayerIdentityService $identities,
-        private readonly PublicIdentityAuthorizationService $authorizations,
+        private readonly OfficialResultPublicIdentityPolicy $identities,
     ) {}
 
     /**
@@ -61,6 +59,7 @@ class PublicCategoryOfficialResultsService
                         'id',
                         'official_result_id',
                         'position',
+                        'source_player_id',
                         'entry_type',
                         'public_display_name',
                         'public_anonymized_at',
@@ -77,6 +76,7 @@ class PublicCategoryOfficialResultsService
                     ->select([
                         'id',
                         'official_result_id',
+                        'source_player_id',
                         'entry_type',
                         'public_display_name',
                         'public_anonymized_at',
@@ -101,6 +101,7 @@ class PublicCategoryOfficialResultsService
             $cup->setAttribute('public_cup_positions', $this->publicCupPositions($verified['participants']));
         }
         $this->assertComplete($league, $cup);
+        $this->applyPublicIdentity($league, $cup);
 
         return [
             'league' => $league,
@@ -110,27 +111,29 @@ class PublicCategoryOfficialResultsService
 
     private function publicCupPositions(array $participants): array
     {
-        $players = Player::query()->whereKey(array_filter(array_column($participants, 'source_player_id')))
-            ->with(['user', 'publicIdentityAuthorizations'])->get()->keyBy('id');
+        $players = $this->identities->players(array_column($participants, 'source_player_id'));
 
-        return array_map(function (array $participant) use ($players): array {
-            $name = $participant['public_display_name'];
-            if ($participant['entry_type'] === 'player') {
-                $player = $players->get($participant['source_player_id']);
-                if ($player?->birth_date === null
-                    || ($this->authorizations->isMinor($player)
-                        && $this->identities->resolve($player)->displayName !== $name)) {
-                    $name = PublicPlayerIdentityService::NEUTRAL_LABEL;
-                }
-            }
+        return array_map(fn (array $participant): array => [
+            'position' => $participant['final_position'],
+            'entry_type' => $participant['entry_type'],
+            'public_display_name' => $this->identities->publicName($participant['entry_type'],
+                $participant['source_player_id'] ?? null, $participant['public_display_name'], null, $players),
+            'source' => $participant['position_source'],
+        ], $participants);
+    }
 
-            return [
-                'position' => $participant['final_position'],
-                'entry_type' => $participant['entry_type'],
-                'public_display_name' => $name,
-                'source' => $participant['position_source'],
-            ];
-        }, $participants);
+    /**
+     * H01: League rows (v1 and v2) and the Cup v1 winner keep their frozen
+     * snapshot; the effective public name is a transient attribute.
+     */
+    private function applyPublicIdentity(?CategoryOfficialResult $league, ?CategoryOfficialResult $cup): void
+    {
+        $rows = collect($league?->leagueRows ?? [])->concat(array_filter([$cup?->cupWinner]));
+        $players = $this->identities->players($rows->pluck('source_player_id'));
+        foreach ($rows as $row) {
+            $row->setAttribute('effective_public_display_name', $this->identities->publicName($row->entry_type,
+                $row->source_player_id, $row->public_display_name, $row->public_anonymized_at, $players));
+        }
     }
 
     private function assertComplete(

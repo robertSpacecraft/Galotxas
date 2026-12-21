@@ -312,6 +312,39 @@ el resultado usa la etiqueta neutra `Participante`. La versión oficial
 histórica conserva sus datos acreditados. El contrato minimizado publica
 posición, tipo, nombre público y origen deportivo.
 
+## Identidad histórica y autorización efectiva en resultados oficiales (G0.5b-FIX)
+
+Desde G0.5b-FIX, la regla anterior se aplica a todos los lectores públicos de
+`GET /api/v1/categories/{category}/official-results`: clasificación oficial de
+Liga v1 y v2, campeón de Copa v1 y posiciones de Copa v2. Antes, la
+clasificación de Liga y el campeón v1 publicaban la identidad congelada aunque
+la autorización se hubiera revocado.
+
+- **Identidad histórica.** `public_display_name` congelado en
+  `category_official_league_rows`, `category_official_cup_winners` y las
+  fuentes canónicas. Nunca se reescribe. Los snapshots, las fuentes, los
+  digests y los verificadores no cambian.
+- **Autorización efectiva.** La decide en cada lectura
+  `OfficialResultPublicIdentityPolicy`, que delega en
+  `PublicPlayerIdentityService` y `PublicIdentityAuthorizationService` sin
+  duplicar sus reglas.
+
+| Caso | Nombre publicado |
+| --- | --- |
+| Pareja (`team`) | Identidad congelada |
+| Jugador adulto | Identidad congelada, aunque hoy tenga otro alias |
+| Menor cuya autorización efectiva produce hoy exactamente la identidad congelada | Identidad congelada |
+| Menor revocado, caducado, con el flag desactivado o con otra autorización que produce otra identidad | `Participante` |
+| Jugador inexistente o sin fecha de nacimiento | `Participante` |
+| Identidad congelada anonimizada o vacía | `Participante` |
+
+Nunca se publica la identidad actual en lugar de la histórica: la proyección
+solo puede conservar o neutralizar. La forma JSON y los campos deportivos no
+cambian. Si un menor cambia de alias después de la oficialización, su alias
+histórico deja de publicarse, porque la autorización vigente ya no lo produce.
+Se publica `Participante`, no el alias nuevo.
+[Contrato API](03-api-contract.md#identidad-en-resultados-oficiales-g05b-fix).
+
 ## Retiradas de Liga e incidencias (G0.4)
 
 `league_withdrawal` y `withdrawn` solo publican el estado deportivo y el lado

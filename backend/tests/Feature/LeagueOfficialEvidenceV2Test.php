@@ -508,24 +508,37 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
         $f['players'][2]->update(['birth_date' => '2013-01-01', 'nickname' => 'Alias público acreditado']);
         PublicIdentityAuthorization::factory()->approved()->create(['player_id' => $f['players'][2]->id, 'mode' => 'alias']);
         $f['players'][0]->update(['nickname' => 'Alias del retirado']);
+        $f['players'][3]->update(['birth_date' => '1990-01-01', 'nickname' => 'Alias adulto congelado']);
 
         $this->actingAs($f['admin'])->post(route('admin.categories.official-results.league.officialize', $category))
             ->assertRedirect(route('admin.categories.show', $category))
             ->assertSessionHas('success', 'Liga oficializada correctamente como v1.');
         $result = CategoryOfficialResult::query()->league()->sole();
-        $f['players'][2]->update(['nickname' => 'Alias vivo actualizado']);
-        $expected = $result->leagueRows->sortBy('position')->values()->map(fn ($row) => $row->only([
+        $frozen = $result->leagueRows->sortBy('position')->values()->map(fn ($row) => $row->only([
             'position', 'entry_type', 'public_display_name', 'played', 'wins', 'losses', 'points', 'games_for', 'games_against', 'games_diff',
         ]))->all();
-        $this->assertContains('Participante', array_column($expected, 'public_display_name'));
-        $this->assertContains('Alias público acreditado', array_column($expected, 'public_display_name'));
-        $this->assertCount(3, $expected);
+        $this->assertContains('Participante', array_column($frozen, 'public_display_name'));
+        $this->assertContains('Alias público acreditado', array_column($frozen, 'public_display_name'));
+        $this->assertContains('Alias adulto congelado', array_column($frozen, 'public_display_name'));
+        $this->assertCount(3, $frozen);
 
         $url = '/api/v1/categories/'.$category->id.'/official-results';
-        $this->getJson($url)->assertOk()->assertExactJson(['message' => null, 'data' => [
-            'league' => ['version' => 1, 'officialized_at' => $result->officialized_at->toISOString(), 'ranking' => $expected],
+        $envelope = fn (array $ranking): array => ['message' => null, 'data' => [
+            'league' => ['version' => 1, 'officialized_at' => $result->officialized_at->toISOString(), 'ranking' => $ranking],
             'cup' => null,
-        ]]);
+        ]];
+        $this->getJson($url)->assertOk()->assertExactJson($envelope($frozen));
+
+        // G0.5b-FIX H01: an adult keeps the historical identity; a minor's frozen
+        // alias is published only while the effective authorization still yields
+        // it, and the newer alias never replaces it.
+        $f['players'][3]->update(['nickname' => 'Alias adulto posterior']);
+        $f['players'][2]->update(['nickname' => 'Alias vivo actualizado']);
+        $gated = array_map(fn (array $row): array => $row['public_display_name'] === 'Alias público acreditado'
+            ? ['public_display_name' => 'Participante'] + $row : $row, $frozen);
+        $this->getJson($url)->assertOk()->assertExactJson($envelope($gated))
+            ->assertDontSee('Alias vivo actualizado')->assertDontSee('Alias adulto posterior');
+        $this->assertSame($frozen, $result->fresh()->leagueRows->sortBy('position')->values()->map(fn ($row) => $row->only(array_keys($frozen[0])))->all());
         $this->get(route('admin.categories.official-results.show', [$category, $result]))
             ->assertOk()->assertSee('league-source-v2')->assertSee($result->source_digest);
         $category->championship->season->forceFill(['is_public' => false])->save();

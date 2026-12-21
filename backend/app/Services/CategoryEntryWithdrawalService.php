@@ -364,7 +364,9 @@ class CategoryEntryWithdrawalService
             }
         }
         // G0.4: an audited resolution covers exactly its own row, by value.
-        $coverage = LeagueIncidentEvidence::coverage($state['category'][0]['id'], $match['id'], $state['reports'], $state['requests'], $state['incident_resolutions']);
+        // G0.5b-FIX M01: a closure counts only with a verified causal anchor.
+        $coverage = LeagueIncidentEvidence::coverage($state['category'][0]['id'], $match['id'], $state['reports'], $state['requests'],
+            $state['incident_resolutions'], $state['revisions']);
         if ($coverage['inconsistent']) {
             return 'inconsistent_incident_resolution';
         }
@@ -414,6 +416,13 @@ class CategoryEntryWithdrawalService
             || collect(self::RESULT_FIELDS)->contains(fn (string $field): bool => $match[$field] !== null)) {
             return 'ambiguous_result';
         }
+        // G0.5b-FIX H02: once this entry is withdrawn the guard freezes the
+        // fixture, so an ordinary cancellation without a withdrawal cause would
+        // stay unresolved forever. Restore it by the ordinary administrative
+        // route first; a withdrawal-caused cancellation is retained as is.
+        if ($match['status'] === 'cancelled' && $previousWithdrawal === null) {
+            return 'ordinary_cancellation';
+        }
 
         return null;
     }
@@ -458,7 +467,7 @@ class CategoryEntryWithdrawalService
             ->whereIn('game_match_id', $matchIds)->orWhereIn('result_report_id', array_column($state['reports'], 'id'))
             ->orWhereIn('reschedule_request_id', array_column($state['requests'], 'id'))), LeagueIncidentEvidence::ROW);
         $state['revisions'] = $read(DB::table('game_match_result_revisions')->whereIn('game_match_id', $matchIds), [
-            'game_match_id' => 'int', 'revision_sequence' => 'int', 'revision_digest' => 'string',
+            'category_id' => 'int', 'game_match_id' => 'int', 'revision_sequence' => 'int', 'revision_digest' => 'string', 'recorded_at' => 'string',
         ]);
         $state['withdrawals'] = $read(DB::table('category_entry_withdrawals')->whereIn('category_entry_id', array_column($state['entries'], 'id')), LeagueSnapshotProjection::shape('withdrawals'));
         $state['withdrawal_matches'] = $read(DB::table('category_entry_withdrawal_matches')->where(fn (Builder $query) => $query->whereIn('withdrawal_id', array_column($state['withdrawals'], 'id'))->orWhereIn('game_match_id', $matchIds)), LeagueSnapshotProjection::shape('withdrawalMatches'));

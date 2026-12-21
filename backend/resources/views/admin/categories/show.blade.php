@@ -659,7 +659,7 @@
                                             @method('PATCH')
                                         </form>
 
-                                        <tr class="match-form-row">
+                                        <tr class="match-form-row" id="league-match-{{ $match->id }}">
                                             <td>
                                                 <input
                                                     type="date"

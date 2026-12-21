@@ -221,9 +221,7 @@ final class LeagueIncidentResolutionConcurrencyTest extends AncestorRaceTestCase
         [$first, $second, , $after] = $this->race($resolveFirst ? $resolve : $other, $resolveFirst ? $other : $resolve,
             'categories', 'categories', $f['category']->id);
         foreach ([$first, $second] as $worker) {
-            $events = array_column($worker['events'], 'event');
-            $this->assertCount(1, array_intersect(['begin'], $events));
-            $this->assertCount(1, array_intersect(['commit_ack', 'rollback_ack'], $events));
+            $this->assertSingleTransaction($worker);
         }
         // The waiter re-read the evidence under the lock released by the first transaction.
         $waiter = $second;

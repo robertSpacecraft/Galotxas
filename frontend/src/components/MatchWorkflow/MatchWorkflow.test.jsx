@@ -159,6 +159,24 @@ describe('MatchWorkflow', () => {
     expect(screen.queryByRole('button', { name: 'Enviar resultado' })).not.toBeInTheDocument();
   });
 
+  it('explains a closed incident without offering report or confirmation actions', () => {
+    useMatchWorkflow.mockReturnValue(createHookState({
+      workflow: {
+        can_report: false,
+        blocked_reason: 'incident_closed',
+        match_status: 'scheduled',
+        my_report: null,
+        opposite_report: null,
+      },
+    }));
+
+    renderWithProviders(<MatchWorkflow matchId="25" />);
+
+    expect(screen.getByText(/La organización cerró una incidencia de este partido/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Confirmar este resultado' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
+  });
+
   it('submits numeric scores and a null optional comment', async () => {
     const user = userEvent.setup();
     const hookState = createHookState();

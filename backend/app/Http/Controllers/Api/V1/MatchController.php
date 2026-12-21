@@ -26,6 +26,7 @@ use App\Services\MatchRescheduleRequestService;
 use App\Services\MatchResultReportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -129,6 +130,10 @@ class MatchController extends Controller
             ->get();
 
         $actions = collect();
+        $reports = $matches->pluck('resultReports')->flatten();
+        $closedIds = $this->closedReportIds($reports);
+        $closedReportMatches = $reports->filter(fn (MatchResultReport $report): bool => $closedIds->contains((int) $report->id))
+            ->mapWithKeys(fn (MatchResultReport $report): array => [(int) $report->game_match_id => true])->all();
 
         foreach ($matches as $match) {
             $userSide = $this->resolvePlayerSide($match, $player);
@@ -151,6 +156,12 @@ class MatchController extends Controller
 
             $oppositeReport = $match->resultReports->first(fn ($report) => $report->side === $oppositeSide
             );
+
+            // G0.5b-FIX M02: the report writer rejects any submission while a
+            // report of the fixture is closed as an incident.
+            if (isset($closedReportMatches[$match->id])) {
+                continue;
+            }
 
             if ($match->status === GameMatchStatus::UNDER_REVIEW) {
                 $actions->push([
@@ -243,10 +254,21 @@ class MatchController extends Controller
             $oppositeReport = $gameMatch->resultReports
                 ->first(fn ($report) => $report->side === $oppositeSide);
 
+            // G0.5b-FIX M02/M03: a report closed as an incident is immutable
+            // evidence; it is neither offered for confirmation nor republished.
+            $closedReports = $this->closedReportIds($gameMatch->resultReports);
+            [$myReport, $sameSideReportByTeammate, $oppositeReport] = array_map(
+                fn (?MatchResultReport $report): ?MatchResultReport => $report !== null && $closedReports->contains((int) $report->id) ? null : $report,
+                [$myReport, $sameSideReportByTeammate, $oppositeReport],
+            );
+
             if (CupMatchSportingState::isResolved($gameMatch)) {
                 $blockedReason = 'cup_match_resolved';
             } elseif (LeagueMatchWithdrawalState::project($gameMatch) !== null) {
                 $blockedReason = 'league_withdrawal';
+                // The withdrawal resolves the fixture: scores and comments of
+                // its earlier reports are not presented again.
+                [$myReport, $sameSideReportByTeammate, $oppositeReport] = [null, null, null];
             } elseif ($gameMatch->round?->category?->archived_at !== null) {
                 $blockedReason = 'category_archived';
             } elseif (
@@ -258,7 +280,9 @@ class MatchController extends Controller
             } elseif ($gameMatch->status === GameMatchStatus::UNDER_REVIEW) {
                 $blockedReason = 'under_review';
             } else {
-                if ($myReport !== null) {
+                if ($closedReports->isNotEmpty()) {
+                    $blockedReason = 'incident_closed';
+                } elseif ($myReport !== null) {
                     $blockedReason = 'already_reported_by_you';
                 } elseif ($sameSideReportByTeammate !== null) {
                     $blockedReason = 'already_reported_by_teammate';
@@ -434,6 +458,20 @@ class MatchController extends Controller
             });
     }
 
+    /**
+     * Report IDs closed by a League incident resolution (G0.4), read in the
+     * caller's transaction.
+     *
+     * @return Collection<int, int>
+     */
+    private function closedReportIds(iterable $reports): Collection
+    {
+        $ids = collect($reports)->map(fn (MatchResultReport $report): int => (int) $report->id)->all();
+
+        return $ids === [] ? collect() : DB::table('league_incident_resolutions')->whereIn('result_report_id', $ids)
+            ->pluck('result_report_id')->map(fn ($id): int => (int) $id);
+    }
+
     protected function resolvePlayerSide(GameMatch $gameMatch, Player $player): ?MatchResultReportSide
     {
         if ($this->entryContainsPlayer($gameMatch->homeEntry, $player)) {
@@ -520,6 +558,15 @@ class MatchController extends Controller
         $oppositeRequest = $gameMatch->rescheduleRequests->first(fn ($item) => $item->side === $oppositeSide
         );
 
+        // G0.5b-FIX M02: the request writer rejects new, modified and confirmed
+        // requests while any request of the fixture is closed as an incident.
+        $closedRequests = $gameMatch->rescheduleRequests->isEmpty() ? collect() : DB::table('league_incident_resolutions')
+            ->whereIn('reschedule_request_id', $gameMatch->rescheduleRequests->modelKeys())->pluck('reschedule_request_id')->map(fn ($id): int => (int) $id);
+        [$myRequest, $sameSideRequestByTeammate, $oppositeRequest] = array_map(
+            fn ($request) => $request !== null && $closedRequests->contains((int) $request->id) ? null : $request,
+            [$myRequest, $sameSideRequestByTeammate, $oppositeRequest],
+        );
+
         $canSubmit = false;
         $canConfirm = false;
         $blockedReason = null;
@@ -537,6 +584,8 @@ class MatchController extends Controller
             || $gameMatch->status === GameMatchStatus::UNDER_REVIEW
         ) {
             $blockedReason = 'match_closed_for_reschedule';
+        } elseif ($closedRequests->isNotEmpty()) {
+            $blockedReason = 'incident_closed';
         } elseif ($sameSideRequestByTeammate !== null) {
             $blockedReason = 'already_requested_by_teammate';
         } elseif ($myRequest !== null) {

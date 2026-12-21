@@ -10,7 +10,7 @@ import {
     TOURNAMENTS_PATH,
 } from '../navigation/competitionRoutes';
 import { getCompetitionEntryLabel, getPublicCompetitionDisplayName } from '../utils/publicCompetitionIdentity';
-import { getMatchResolutionLabel, getMatchStatusLabel } from './Competition/competitionPresentation';
+import { getMatchDateLabel, getMatchResolutionLabel, getMatchStatusLabel } from './Competition/competitionPresentation';
 import styles from './MatchDetails.module.css';
 
 const formatDateTime = (value) => formatCompetitionDateTime(value, value || 'Fecha sin definir');
@@ -156,7 +156,7 @@ export default function MatchDetails() {
                 <h2 className={styles.sectionTitle}>Detalles de la partida</h2>
                 <div className={styles.detailsGrid}>
                     <div>
-                        <div className={styles.detailItemLabel}>{resolution && match.scheduled_date ? 'Fecha reservada' : 'Fecha'}</div>
+                        <div className={styles.detailItemLabel}>{getMatchDateLabel(match)}</div>
                         <div className={styles.detailItemValue}>{formatDateTime(match.scheduled_date)}</div>
                     </div>
                     <div>

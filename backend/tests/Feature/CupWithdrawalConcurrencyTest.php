@@ -260,9 +260,7 @@ class CupWithdrawalConcurrencyTest extends AncestorRaceTestCase
         [$first, $second, , $after] = $this->race($withdrawalFirst ? $withdraw : $other,
             $withdrawalFirst ? $other : $withdraw, 'categories', 'categories', $category->id);
         foreach ([$first, $second] as $worker) {
-            $events = array_column($worker['events'], 'event');
-            $this->assertCount(1, array_intersect(['begin'], $events));
-            $this->assertCount(1, array_intersect(['commit_ack', 'rollback_ack'], $events));
+            $this->assertSingleTransaction($worker);
         }
 
         return $withdrawalFirst ? [$first, $second, $after] : [$second, $first, $after];

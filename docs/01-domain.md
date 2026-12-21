@@ -372,8 +372,18 @@ tipo, identidad pública congelada y estadísticas del snapshot. La evidencia
 v2 se verifica íntegra antes de publicarlas. La Copa expone versión, fecha y únicamente el campeón persistido. La
 identidad procede siempre de `public_display_name`; si el snapshot está
 anonimizado o el nombre público es nulo o vacío, la salida es exactamente
-`Participante`, sin recurrir al `display_name_snapshot` interno ni a entidades
-vivas.
+`Participante`, sin recurrir al `display_name_snapshot` interno.
+
+**Identidad histórica y autorización efectiva (G0.5b-FIX).** La identidad
+congelada es la histórica y nunca se reescribe ni se sustituye por otra más
+reciente. Su publicación depende además de la autorización efectiva en el
+momento de la lectura. Un menor solo conserva su identidad congelada mientras
+su autorización vigente produzca exactamente esa identidad. Revocada,
+caducada, sustituida o con el flag desactivado, se publica `Participante`.
+También se publica `Participante` cuando el jugador no existe o no consta su
+fecha de nacimiento. Las entidades vivas solo se leen para esa decisión, nunca
+como fuente del nombre. Se aplica igual a Liga y Copa, v1 y v2.
+[Regla](21-privacy-hardening-and-public-identity.md#identidad-histórica-y-autorización-efectiva-en-resultados-oficiales-g05b-fix).
 
 Los identificadores y metadatos internos, fuentes, digest, actores, reapertura
 y evidencia de partidos quedan fuera del contrato mediante Resources públicos
@@ -1726,6 +1736,22 @@ incidencia no crea un resultado ni acredita que el partido no se disputara.
 Tampoco impide registrar un resultado genuino por la vía administrativa. Los
 reportes `submitted` y `under_review` siguen la resolución ordinaria de
 conflictos.
+
+**Remediación G0.5b-FIX.**
+
+- Una cancelación ordinaria, sin causa de retirada, de un partido de la
+  entrada bloquea la retirada (`ordinary_cancellation`). La retirada la
+  congelaría irresoluble. Se recupera devolviendo el partido al calendario por
+  la edición administrativa auditada.
+- Una resolución solo cierra su incidencia si su ancla causal coincide con la
+  cabeza del diario de revisiones de su partido en el momento de resolver.
+- Los flujos del participante no ofrecen acciones sobre evidencia cerrada ni
+  republican reportes de partidos resueltos por retirada.
+- Un partido de Liga no disputado por retirada queda `cancelled` y libera su
+  pista. Su fecha se presenta como «Fecha prevista», no como reservada. La
+  Copa conserva su política de ocupación.
+
+[Contrato](42-league-incidents-and-withdrawal-administration.md#7-remediación-g05b-fix).
 
 ---
 

@@ -10137,7 +10137,21 @@ los 15 de `CupDrawConcurrencyTest`, los 16 de
 `CupOperationalHttpTest`, los 112 de `CupProtectedMutationConcurrencyTest` y
 los 42 de `LeagueProtectedMutationConcurrencyTest`. Sus carreras comprueban la
 espera física y que cada proceso termina con una sola resolución, como en los
-bloques de origen. Resolución frente a archivo y
+bloques de origen.
+
+> **Aclaración G0.5b-FIX (L02).** «Una sola transacción por proceso» admite la
+> excepción documentada C-L1
+> ([39](39-competitive-history-deletion-guards.md#253-matriz-m-1--c-l1-y-observación-independiente)).
+> Al cambiar el slug, la inversión Category → Championship puede provocar un
+> interbloqueo físico 1213, seguido de un reintento no destructivo. El resumen
+> W2 de G0.5b lo observó en 3 de 224 procesos de
+> `CupProtectedMutationConcurrencyTest` (221 con una transacción) y en 1 de 84
+> de `LeagueProtectedMutationConcurrencyTest` (83 con una transacción). Esos
+> procesos abren dos transacciones, y la primera termina en ROLLBACK. En las
+> demás clases citadas, cada proceso abre exactamente una transacción. Las
+> aserciones de cardinalidad de G0.4, B4.2 y B4.3b comprobaban la presencia de
+> los eventos, no su número. G0.5b-FIX las sustituye por recuentos exactos
+> ([registro](#g05b-fix--remediación-de-la-auditoría-global)). Resolución frente a archivo y
 resolución frente a D01–D06 no forman cruces materiales
 ([39](39-competitive-history-deletion-guards.md#cruces-concurrentes)).
 
@@ -10184,3 +10198,188 @@ con datos representativos y la validación por entorno.
 - `docs/39-competitive-history-deletion-guards.md`
 - `docs/42-league-incidents-and-withdrawal-administration.md`
 - `docs/CURRENT_STATE.md`
+
+## G0.5b-FIX — Remediación de la auditoría global
+
+Base: `feature/withdrawals@12b0ced`, con el árbol limpio. El alcance son los
+siete hallazgos de la auditoría global de G0.5b: H01, H02, M01, M02, M03, L01 y
+L02. Validación de nivel 1 con datos sintéticos, runner ordinario, MariaDB
+11.4 desechable y runtime oficial de 256 MB. No hubo operaciones sobre staging
+ni producción, ni cambios de infraestructura, gate, runtime o configuración.
+Los logs están en `tmp/g05b-fix/` y no se versionan. No se ejecutó la suite
+completa: la regresión dirigida cubre las clases afectadas y sus
+consumidores.
+
+### Hallazgos y corrección
+
+| Hallazgo | Defecto | Corrección | Documentos |
+| --- | --- | --- | --- |
+| H01 | La clasificación oficial de Liga (v1 y v2) y el campeón de Copa v1 publicaban la identidad congelada de un menor tras revocar su autorización. | `OfficialResultPublicIdentityPolicy` aplica en lectura la regla de Copa v2 a todos los lectores de resultados oficiales. Delega en los servicios de identidad y autorización existentes. La evidencia no cambia. | [21](21-privacy-hardening-and-public-identity.md#identidad-histórica-y-autorización-efectiva-en-resultados-oficiales-g05b-fix), [23](23-verifiable-minor-public-identity.md#17-proyección-pública), [03](03-api-contract.md#identidad-en-resultados-oficiales-g05b-fix), [01](01-domain.md) |
+| H02 | Retirar una entrada con un partido cancelado de forma ordinaria lo congelaba irresoluble y la Liga quedaba sin poder oficializarse. | `matchBlocker` bloquea con `ordinary_cancellation` en la previsualización y en la confirmación transaccional. Blade enlaza el partido para devolverlo al calendario. | [42](42-league-incidents-and-withdrawal-administration.md#cancelación-ordinaria-de-la-entrada-que-se-retira-h02), [04](04-admin-panel.md#liga) |
+| M01 | Una resolución con ancla inexistente, ajena o con otro digest contaba como cierre. | `LeagueIncidentEvidence::anchored` verifica pertenencia, partido, secuencia, digest y que el ancla fuera la cabeza. Se aplica en la resolución, la retirada y la carga previa a emitir. El formato canónico no cambia. | [42](42-league-incidents-and-withdrawal-administration.md#ancla-causal-verificada-m01), [36](36-league-provenance-and-official-evidence.md#comprobación-causal-antes-de-emitir-g05b-fix-m01) |
+| M02 | Mi Panel y `workflow` ofrecían confirmar un reporte cerrado, que el writer rechazaba. | `incident_closed`. Los reportes cerrados no se ofrecen ni se serializan. Los cierres de solicitudes y de reportes se evalúan por separado. | [42](42-league-incidents-and-withdrawal-administration.md#acciones-alineadas-con-los-writers-m02m03), [03](03-api-contract.md#incidencias-cerradas-en-los-workflows-g05b-fix), [38](38-result-revision-writers.md#evidencia-cerrada-por-una-resolución-de-incidencia-g04) |
+| M03 | El flujo de un partido resuelto por retirada republicaba el marcador y el comentario de reportes cerrados. | Con `league_withdrawal`, `my_report`, `same_side_report_by_teammate` y `opposite_report` valen `null`. | [42](42-league-incidents-and-withdrawal-administration.md#3-api-y-react), [03](03-api-contract.md#estado-de-retirada-de-liga-g04) |
+| L01 | El detalle del partido presentaba como «Fecha reservada» la fecha de un partido de Liga no disputado por retirada, cuya pista ya está liberada. | `getMatchDateLabel`: «Fecha reservada» solo para resoluciones de Copa y «Fecha prevista» para la retirada de Liga. La ocupación de Copa no cambia. | [01](01-domain.md) |
+| L02 | Las aserciones de cardinalidad (`assertCount(1, array_intersect(...))`) aceptaban dos transacciones. | `AncestorRaceTestCase::assertSingleTransaction` comprueba eventos exactos, contadores físicos `[begins, commits, rollbacks]` y el cierre del PDO. Se aclara C-L1 en G0.5a. | [G0.5a](#w2p-2-y-high-1-1) |
+
+### Reproducción antes y después
+
+Las reproducciones reutilizan `tmp/g05b/WithdrawalObservationTest.php` (H01
+v2, H02, M01 digest y M02/M03) y añaden
+`tmp/g05b-fix/G05bFixReproductionTest.php` (H01 v1, M01 ancla inexistente y
+ajena, y M02 en Mi Panel). Se copiaron temporalmente a `backend/tests/Feature`
+y se retiraron después de cada ejecución.
+
+| Ejecución | Código | Resultado |
+| --- | --- | --- |
+| Antes (`repro-before.log`) | Aplicación de `12b0ced`, restaurada sin operaciones Git de escritura | **7 / 7 PASS**, 43 aserciones. Los siete defectos se reproducen. |
+| Después (`repro-after-final.log`) | Corrección definitiva | **7 / 7 FAIL** exactamente en las aserciones del defecto. El alias v1 pasa a `Participante`, el ancla a `inconsistent_resolution`, Mi Panel deja de ofrecer la acción, `can_confirm` es `false` y `eligible` es `false`. `result=2 cleanup=0 gate=0`. |
+| L01 (`l01-before.txt`) | `MatchDetails.jsx:159` en `12b0ced` | `resolution && match.scheduled_date ? 'Fecha reservada' : 'Fecha'` |
+| L02 (`l02-before.txt`) | Aserciones de `12b0ced` | Con los eventos `[begin, rollback_ack, begin, rollback_ack]`, ambos `array_intersect` cuentan 1 y la aserción pasa con dos transacciones reales. |
+
+### Pruebas permanentes
+
+| Clase | Acredita |
+| --- | --- |
+| `OfficialResultPublicIdentityTest` (nueva, 5) | Liga v2 y Copa v2 en la misma respuesta HTTP. La revocación neutraliza solo al menor, en ambas partes. Expiración, flag desactivado y sustitución por `name_initial` publican `Participante` y nunca la identidad nueva. Tablas oficiales y salidas de los verificadores conservan sus bytes. En v1 (Liga y Copa), un adulto conserva el alias congelado tras renombrarse y un jugador sin fecha de nacimiento pasa a `Participante`. |
+| `LeagueWithdrawalOrdinaryCancellationTest` (nueva, 3) | En individuales, dobles y retiradas sucesivas, el bloqueo de la previsualización y de la confirmación (servicio y Blade) no deja escrituras en siete tablas. La etiqueta y el enlace Blade apuntan a la fila `#league-match-{id}`. Tras la recuperación por el PATCH administrativo, la retirada y la oficialización v2 verificada funcionan. La cancelación causada por una retirada anterior se conserva. |
+| `LeagueIncidentAnchorTest` (nueva, 7) | Anclas nula y anterior legítimas, con revisiones posteriores, cierran la incidencia para la retirada y la emisión. El documento canónico conserva sus secuencias. Digest erróneo, secuencia inexistente, revisión ajena, revisión anterior que no era la cabeza y ancla nula con revisiones previas se rechazan en la resolución, la retirada y la emisión, sin escrituras. La regla pura cubre además la categoría ajena, el orden temporal y el empate. |
+| `LeagueIncidentWorkflowAlignmentTest` (nueva, 3) | Solicitud cerrada: `incident_closed` en ambos lados y solicitud oculta, mientras el reporte genuino posterior se envía y se confirma por HTTP. Reporte cerrado: no se ofrece en Mi Panel ni en `workflow`, que no serializa el comentario, y el writer lo rechaza. Partidos resueltos por retirada, `not_played` y `legacy_annulled`, sin reportes. La evidencia conserva sus bytes. |
+| `CategoryEntryWithdrawalConcurrencyTest` | Caso nuevo «ordinary cancellation»: un escritor concurrente cancela el partido. La confirmación en espera se rechaza bajo bloqueo y una previsualización nueva informa `ordinary_cancellation`. |
+| `CategoryEntryWithdrawalServiceTest` | Dos casos nuevos de `blockedFixtures` (cancelación ordinaria con fecha futura y pasada). Una cancelación con marcador sigue siendo `ambiguous_result`. El caso colectivo ya no contiene una cancelación ordinaria. |
+| `LeagueOfficialEvidenceV2Test` | El caso de identidad histórica distingue al adulto (conserva el alias congelado) del menor cuyo alias cambió (`Participante`). |
+| `PublicCategoryOfficialResultApiTest` | Las filas sintéticas apuntan a jugadores adultos reales. La comprobación de fuentes vivas sigue prohibiendo `category_entries` y `teams`, y admite las lecturas de jugadores, usuarios y autorizaciones de la política. |
+| Carreras de G0.4, B4.2 y B4.3b | `assertSingleTransaction` sustituye a las aserciones laxas de `LeagueIncidentResolutionConcurrencyTest`, `CupWithdrawalConcurrencyTest` y `CupOfficialResultV2ConcurrencyTest`. |
+| Frontend | `getMatchDateLabel`, la etiqueta `incident_closed` y «Fecha prevista» en el detalle de un partido de Liga retirado. |
+
+### Ejecuciones
+
+| Ejecución | Resultado |
+| --- | --- |
+| Clases nuevas (primeras ejecuciones) | Fallos de la propia prueba: nombre de método protegido, campos del formulario Blade y readiness que clasifica el ancla como fallo técnico. Corregidos. |
+| Regresión dirigida 1 (`regression-1.log`, 39 clases) | 712 PASS y 5 fallos. Dos eran el cambio de H02 en `CategoryEntryWithdrawalServiceTest`. Uno era el caso de identidad de G0.5a, que contradecía la regla de Copa v2. Dos eran **defectos de la corrección**: el vector de incidencias congela el reloj, la resolución y la revisión siguiente empatan y la regla estricta rechazaba un ancla legítima. La regla acepta ahora el empate. Además, el bloqueo H02 pasa detrás del diagnóstico de ambigüedad. |
+| Regresión dirigida 2 (`regression-2.log`) | **177 / 1.604 PASS**. |
+| Carreras W2/P-2 (`races-1.log`) | **157 / 8.966 PASS**, `result=0 cleanup=0 gate=0`. Siete clases: retirada de Liga, resolución de incidencias, retirada de Copa, Copa v2, oficialización operacional, oficialización frente a retirada y escritores protegidos. |
+| Regresión dirigida final (`regression-3.log`, 43 clases) | **784 / 7.098 PASS** en 108,44 s, `result=0 cleanup=0 gate=0`. |
+| Frontend completo | **99 archivos / 838 pruebas PASS**. ESLint sin hallazgos en los archivos modificados. |
+| Playwright `league-withdrawal.spec.js cup.spec.js public-identity.spec.js` | 6 PASS. Retirada de Liga, Copa v1 y las dos Copas v2 pasan. `public-identity.spec.js` falla de forma intermitente en otro caso en cada ejecución, en la confirmación pública del token. Ver límites. |
+| `php -l`, UTF-8, LF y espacios finales | Correctos en los 30 archivos creados o modificados. |
+| Pint `--test` | Las reglas que fallan en `CategoryEntryWithdrawalService`, `LoadLeagueCompetitionSource` y `LeagueIncidentResolutionConcurrencyTest` son idénticas en `12b0ced`. No se introduce ninguna nueva. |
+
+### W2/P-2 y HIGH-1
+
+Los writers no cambian de orden de bloqueo ni de transacción. La retirada y
+la resolución leen además las revisiones del partido bajo el bloqueo
+existente. La carga de Liga ya las leía. El cruce nuevo, cancelación
+ordinaria frente a retirada, se acredita con el arnés existente: espera
+física sobre la categoría y relectura bajo bloqueo. Las carreras endurecidas
+exigen exactamente `[begin, commit_ack]` o `[begin, rollback_ack]`, los
+contadores `[1, c, r]` con `c + r = 1`, ninguna transacción física activa y
+nivel 0 al salir. C-L1 sigue siendo la única excepción documentada y no
+afecta a estas clases.
+
+`tmp/g05b-fix/before.*` se capturó antes de la primera ejecución y coincide con
+`tmp/g05b/after.*`. `tmp/g05b-fix/after.*` se capturó después de la última
+ejecución (E2E). Ambos coinciden en contenedores, redes, volúmenes, identidad,
+arranque (2026-12-21T05:13:31Z), reinicios (0) y montajes de `galotxas-app-1`,
+`galotxas-db-1` y `galotxas-web-1`. Hay 0 transacciones InnoDB abiertas. No
+quedan recursos de testing ni E2E: el contenedor `backend-laravel.test-1` ya
+figuraba en la línea base.
+
+Los diez vectores de `backend/tests/Fixtures/official-results/` coinciden byte
+a byte antes y después, y con `tmp/g05b/`. Los digests fijos de
+`LeagueOfficialEvidenceV2Test` y `LeagueIncidentEvidenceV2Test` pasan. La
+compatibilidad v1 queda acreditada por `OfficialResultPublicIdentityTest`,
+`CupOfficialResultV2Test`, `PublicCategoryOfficialResultApiTest` y Playwright
+(Copa v1).
+
+### Riesgos y límites
+
+- **Decisión visible (H01).** Se extiende a Liga y a Copa v1 la regla aprobada
+  de Copa v2. Esto oculta tres casos que antes se publicaban:
+  - el alias histórico de un menor que lo cambió después de oficializar, aunque
+    su autorización siga vigente;
+  - las filas v1 cuyo jugador no existe o no tiene fecha de nacimiento;
+  - los adultos con fecha desconocida.
+
+  En todos ellos se publica `Participante`, nunca otro nombre. Si producto
+  quisiera conservar el alias histórico mientras exista la misma autorización,
+  haría falta asociar la autorización a la identidad congelada, que hoy no se
+  guarda.
+- **Orden temporal del ancla (M01).** Depende del reloj de la aplicación. Un
+  retroceso del reloj entre dos escrituras del mismo partido cerraría la emisión
+  de forma conservadora. Un empate exacto se acepta por indecidible.
+- **Verificador histórico.** No puede recomprobar el digest ni el orden
+  temporal del ancla, porque el formato canónico no los congela. Los agregados
+  ya emitidos no se reevalúan, salvo mediante una reapertura y una nueva
+  clasificación.
+- **Defecto previo fuera de alcance (E2E).**
+  `PublicIdentityConfirmationPage` lee y elimina `#token` en el inicializador
+  de `useState`. En el servidor Vite de desarrollo con StrictMode, si se
+  descarta un intento de render, la página queda en `invalid` sin consultar la
+  API. La traza muestra una sola carga del documento, sin llamada de consulta y
+  con `/api/v1/me` duplicado. El fallo cambia de caso entre ejecuciones y
+  ningún archivo de G0.5b-FIX interviene. Se registra como deuda de frontend.
+- No se ejecutaron la suite completa ni las particiones oficiales. La
+  regresión integral posterior queda pendiente.
+- Nivel 1 únicamente. E6 integrada sigue **NOT_VALIDATED**.
+
+### Dictamen
+
+**GO técnico local para revisión independiente.** Los siete hallazgos están
+corregidos, se reproducen antes y dejan de reproducirse después. La regresión
+dirigida, las carreras, el frontend y los E2E directamente afectados pasan.
+HIGH-1 y los vectores no cambian. El cierre de G0.5b queda sujeto a revisión
+independiente y a la regresión integral particionada posterior. E6 integrada
+sigue **NOT_VALIDATED**.
+
+### Inventario exacto
+
+Sin commit. Creados (5):
+
+- `backend/app/Services/OfficialResultPublicIdentityPolicy.php`
+- `backend/tests/Feature/LeagueIncidentAnchorTest.php`
+- `backend/tests/Feature/LeagueIncidentWorkflowAlignmentTest.php`
+- `backend/tests/Feature/LeagueWithdrawalOrdinaryCancellationTest.php`
+- `backend/tests/Feature/OfficialResultPublicIdentityTest.php`
+
+Modificados (38):
+
+- `backend/app/Http/Controllers/Api/V1/MatchController.php`
+- `backend/app/Http/Resources/Concerns/ResolvesOfficialSnapshotPublicName.php`
+- `backend/app/Http/Resources/PublicOfficialCupWinnerResource.php`
+- `backend/app/Http/Resources/PublicOfficialLeagueRowResource.php`
+- `backend/app/Services/CategoryEntryWithdrawalService.php`
+- `backend/app/Services/LeagueCompetition/LoadLeagueCompetitionSource.php`
+- `backend/app/Services/LeagueIncident/LeagueIncidentEvidence.php`
+- `backend/app/Services/LeagueIncident/LeagueIncidentResolutionService.php`
+- `backend/app/Services/PublicCategoryOfficialResultsService.php`
+- `backend/resources/views/admin/categories/league-withdrawal-preview.blade.php`
+- `backend/resources/views/admin/categories/show.blade.php`
+- `backend/tests/Feature/Api/V1/PublicCategoryOfficialResultApiTest.php`
+- `backend/tests/Feature/CategoryEntryWithdrawalConcurrencyTest.php`
+- `backend/tests/Feature/CategoryEntryWithdrawalServiceTest.php`
+- `backend/tests/Feature/CupOfficialResultV2ConcurrencyTest.php`
+- `backend/tests/Feature/CupWithdrawalConcurrencyTest.php`
+- `backend/tests/Feature/LeagueIncidentResolutionConcurrencyTest.php`
+- `backend/tests/Feature/LeagueOfficialEvidenceV2Test.php`
+- `backend/tests/Support/AncestorRaceTestCase.php`
+- `docs/01-domain.md`
+- `docs/02-architecture.md`
+- `docs/03-api-contract.md`
+- `docs/04-admin-panel.md`
+- `docs/05-testing.md`
+- `docs/06-roadmap.md`
+- `docs/21-privacy-hardening-and-public-identity.md`
+- `docs/23-verifiable-minor-public-identity.md`
+- `docs/36-league-provenance-and-official-evidence.md`
+- `docs/38-result-revision-writers.md`
+- `docs/39-competitive-history-deletion-guards.md`
+- `docs/42-league-incidents-and-withdrawal-administration.md`
+- `docs/CURRENT_STATE.md`
+- `frontend/src/components/MatchWorkflow/MatchWorkflow.jsx`
+- `frontend/src/components/MatchWorkflow/MatchWorkflow.test.jsx`
+- `frontend/src/pages/Competition/competitionPresentation.js`
+- `frontend/src/pages/Competition/competitionPresentation.test.js`
+- `frontend/src/pages/MatchDetails.jsx`
+- `frontend/src/pages/MatchDetails.test.jsx`

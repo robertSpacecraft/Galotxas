@@ -136,6 +136,20 @@ export const getMatchResolutionLabel = (match) => (
   getCupResolutionLabel(match) ?? getLeagueWithdrawalLabel(match)
 );
 
+// G0.5b-FIX L01: a Cup resolution keeps its court reservation; a League
+// withdrawal cancels the fixture and the backend releases the court.
+export const getMatchDateLabel = (match) => {
+  if (!match?.scheduled_date) {
+    return 'Fecha';
+  }
+
+  if (getCupResolutionLabel(match)) {
+    return 'Fecha reservada';
+  }
+
+  return getLeagueWithdrawalLabel(match) ? 'Fecha prevista' : 'Fecha';
+};
+
 export const WITHDRAWN_ENTRY_LABEL = 'Retirado';
 
 export const getCompetitionDateLabel = (value) => {

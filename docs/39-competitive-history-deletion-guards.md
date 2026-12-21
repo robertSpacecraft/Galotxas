@@ -5726,3 +5726,22 @@ resolución y D01–D06: con la incidencia abierta, el borrado ya se rechaza
 - La interrupción física del proceso no se ensaya. La cubren, por equivalencia,
   el ROLLBACK de InnoDB y la incertidumbre del COMMIT acreditadas en
   [42](42-league-incidents-and-withdrawal-administration.md#6-atomicidad-del-writer-g05a).
+
+## G0.5b-FIX — Garantías E6 afectadas
+
+La remediación no cambia los lectores, los alcances ni las guardas de E6. Solo
+afecta a dos garantías:
+
+- **Resolución como historia válida.** Una resolución con ancla causal
+  discordante sigue siendo historia protegida para E6: las FK, los triggers y
+  el lector la cuentan. Lo que cambia es que nunca vale como cierre para
+  retirar u oficializar.
+  [Regla](42-league-incidents-and-withdrawal-administration.md#ancla-causal-verificada-m01).
+- **Retirada frente a cancelación ordinaria.** La retirada deja de congelar
+  una cancelación ordinaria de la entrada mediante la guarda
+  `CompetitionWithdrawalGuard`. Ahora se rechaza antes, sin escrituras, y el
+  partido se recupera por la edición administrativa auditada.
+  [Contrato](42-league-incidents-and-withdrawal-administration.md#cancelación-ordinaria-de-la-entrada-que-se-retira-h02).
+
+La matriz D01–D10 de G0.5a no cambia. E6 integrada sigue **NOT_VALIDATED**.
+[Registro](05-testing.md#g05b-fix--remediación-de-la-auditoría-global).

@@ -441,9 +441,7 @@ class CupOfficialResultV2ConcurrencyTest extends AncestorRaceTestCase
     {
         [$first, $second, , $after] = $this->race($cupFirst ? $cup : $other, $cupFirst ? $other : $cup, $table, $table, $id ?? $category->id);
         foreach ([$first, $second] as $worker) {
-            $events = array_column($worker['events'], 'event');
-            $this->assertCount(1, array_intersect(['begin'], $events));
-            $this->assertCount(1, array_intersect(['commit_ack', 'rollback_ack'], $events));
+            $this->assertSingleTransaction($worker);
             $this->assertSame($worker['status'] === 'ok' ? [1, 1, 0] : [1, 0, 1],
                 [$worker['begins'], $worker['commits'], $worker['rollbacks']], json_encode($worker['chain'] ?? []));
             $this->assertFalse($worker['physical_active_on_exit']);

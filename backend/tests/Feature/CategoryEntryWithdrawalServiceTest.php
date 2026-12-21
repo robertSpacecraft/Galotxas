@@ -73,11 +73,9 @@ class CategoryEntryWithdrawalServiceTest extends TestCase
         $one = $this->match($f);
         $two = $this->match($f, ['status' => 'postponed']);
         $three = $this->match($f, ['home_entry_id' => $f['opponent']->id, 'away_entry_id' => $f['entry']->id]);
-        $cancelled = $this->match($f, ['status' => 'cancelled']);
-        $before = $cancelled->fresh()->getRawOriginal();
         $p = $this->preview($f);
         $this->assertSame([$one->id, $two->id, $three->id], array_column($p['proposed_not_played'], 'id'));
-        $this->assertSame([$cancelled->id], array_column($p['cancelled'], 'id'));
+        $this->assertSame([], array_column($p['cancelled'], 'id'));
         $this->confirm($f, $p);
         foreach ([$one, $two, $three] as $match) {
             $this->assertSame('cancelled', $match->fresh()->status->value);
@@ -85,7 +83,6 @@ class CategoryEntryWithdrawalServiceTest extends TestCase
                 $this->assertNull($match->fresh()->$field);
             }
         }
-        $this->assertSame($before, $cancelled->fresh()->getRawOriginal());
         $this->assertSame(3, CategoryEntryWithdrawalMatch::query()->count());
         $this->assertSame('postponed', CategoryEntryWithdrawalMatch::where('game_match_id', $two->id)->sole()->previous_status->value);
     }
@@ -395,6 +392,9 @@ class CategoryEntryWithdrawalServiceTest extends TestCase
             'undated under review' => [['status' => 'under_review', 'scheduled_date' => null, 'venue_id' => null], 'unresolved_result'],
             'postponed with authorship' => [['status' => 'postponed', 'submitted_by' => 'actor'], 'ambiguous_result'],
             'validated missing scores' => [['status' => 'validated'], 'inconsistent_validated_result'],
+            // G0.5b-FIX H02: the guard would freeze it unresolved after the withdrawal.
+            'ordinary cancellation' => [['status' => 'cancelled'], 'ordinary_cancellation'],
+            'past ordinary cancellation' => [['status' => 'cancelled', 'scheduled_date' => '2000-01-01 12:00:00'], 'ordinary_cancellation'],
         ];
     }
 
