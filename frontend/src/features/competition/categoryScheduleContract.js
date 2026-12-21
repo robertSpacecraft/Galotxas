@@ -38,6 +38,7 @@ const normalizeMatch = (match) => {
       outcome: sporting.outcome,
       playable: sporting.playable,
       winning_side: ['home', 'away'].includes(sporting.winning_side) ? sporting.winning_side : null,
+      venue_reserved: sporting.venue_reserved === true,
     }
     : null;
 

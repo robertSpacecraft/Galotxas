@@ -1743,13 +1743,22 @@ conflictos.
   entrada bloquea la retirada (`ordinary_cancellation`). La retirada la
   congelaría irresoluble. Se recupera devolviendo el partido al calendario por
   la edición administrativa auditada.
-- Una resolución solo cierra su incidencia si su ancla causal coincide con la
-  cabeza del diario de revisiones de su partido en el momento de resolver.
+- Una resolución solo cierra su incidencia si su ancla causal es coherente
+  con el diario de revisiones de su partido: existe, coincide en categoría y
+  digest, contiene el reporte cerrado y precede a la retirada que consumió el
+  partido. El writer la captura como cabeza bajo el bloqueo del partido. Desde
+  G0.5b-FIX2 la aceptación no depende del reloj.
 - Los flujos del participante no ofrecen acciones sobre evidencia cerrada ni
   republican reportes de partidos resueltos por retirada.
 - Un partido de Liga no disputado por retirada queda `cancelled` y libera su
   pista. Su fecha se presenta como «Fecha prevista», no como reservada. La
   Copa conserva su política de ocupación.
+- G0.5b-FIX2: un partido de Copa resuelto por retirada solo se presenta con
+  «Fecha reservada» mientras ocupa realmente su pista según
+  `VenueOccupancyPolicy` (programado, con pista y fecha). Resuelto en estado
+  aplazado o cancelado conserva la fecha, pero no ocupa pista y se presenta
+  con la etiqueta neutra «Fecha». La política de ocupación, las reglas
+  deportivas y las resoluciones no cambian.
 
 [Contrato](42-league-incidents-and-withdrawal-administration.md#7-remediación-g05b-fix).
 

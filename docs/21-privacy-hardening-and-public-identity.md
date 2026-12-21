@@ -345,6 +345,17 @@ histórico deja de publicarse, porque la autorización vigente ya no lo produce.
 Se publica `Participante`, no el alias nuevo.
 [Contrato API](03-api-contract.md#identidad-en-resultados-oficiales-g05b-fix).
 
+## Enlace de confirmación de identidad pública (G0.5b-FIX2)
+
+El token del enlace `#token=...` solo vive en la memoria de la página de
+confirmación y en el cuerpo de los POST. No se escribe en almacenamiento web,
+cookies, parámetros de consulta ni logs. La página retira el fragmento después
+de confirmar su montaje y antes del lookup. Un render descartado por React ya
+no consume el enlace ni lo inutiliza, y el historial no lo conserva una vez
+montada la página. Las respuestas obsoletas se ignoran y la cancelación aborta
+el lookup.
+[Captura segura](23-verifiable-minor-public-identity.md#10-tokens).
+
 ## Retiradas de Liga e incidencias (G0.4)
 
 `league_withdrawal` y `withdrawn` solo publican el estado deportivo y el lado

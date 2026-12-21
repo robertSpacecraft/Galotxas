@@ -83,7 +83,9 @@ describe('categoryScheduleContract', () => {
       })],
     })]);
 
-    expect(result.matches[0].cup_sporting_state).toEqual({ outcome: 'walkover', playable: false, winning_side: 'away' });
+    expect(result.matches[0].cup_sporting_state).toEqual({
+      outcome: 'walkover', playable: false, winning_side: 'away', venue_reserved: false,
+    });
     expect(result.matches[0].scheduled_date).toBe('2026-09-12T18:30:00.000Z');
     expect(result.matches[0].home_score).toBeNull();
   });

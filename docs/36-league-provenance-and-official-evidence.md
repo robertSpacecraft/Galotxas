@@ -1449,16 +1449,22 @@ comprobación completa del ancla se hace donde el diario vivo está disponible.
 - **Antes de emitir.** `LoadLeagueCompetitionSource`, bajo el bloqueo de la
   categoría y tras verificar la cadena de revisiones, aplica
   `LeagueIncidentEvidence::anchored` a cada resolución. Comprueba la
-  pertenencia a la categoría y al partido, la secuencia, el digest y que el
-  ancla fuera la cabeza cuando se resolvió.
+  pertenencia a la categoría y al partido, la existencia de la secuencia, el
+  digest, que el reporte figure en el prefijo anclado y que el ancla preceda a
+  la retirada que consumió el partido. No compara relojes (G0.5b-FIX2).
   [Regla](42-league-incidents-and-withdrawal-administration.md#ancla-causal-verificada-m01).
   Una discordancia añade `inconsistent_incident_resolution`, readiness la trata
   como fallo técnico (`league_source_integrity`) y la emisión se rechaza sin
-  escribir.
+  escribir. Las discrepancias entre `recorded_at` y `resolved_at` son solo un
+  aviso técnico en el log.
+- **Límite de la evidencia persistida.** El diario no prueba a posteriori la
+  cabeza exacta de cada cierre. Un ancla anterior real y causalmente
+  compatible es indistinguible de una legítima. La garantía de cabeza reside
+  en el writer, que la captura bajo el bloqueo del partido.
 - **Límite del verificador histórico.** `VerifyLeagueOfficialSportV2` solo
   puede comprobar lo que el documento congela: que la secuencia no supera el
   número de revisiones y que el reporte se introdujo antes del ancla. No puede
-  recomprobar el digest ni el orden temporal de un agregado ya emitido. Un
+  recomprobar el digest ni el prefijo anclado de un agregado ya emitido. Un
   agregado emitido antes de G0.5b-FIX con un ancla discordante seguiría
   verificando byte a byte. Solo una nueva clasificación en vivo, tras una
   reapertura, lo detectaría.

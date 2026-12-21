@@ -466,9 +466,7 @@ class CategoryEntryWithdrawalService
         $state['incident_resolutions'] = $read(DB::table('league_incident_resolutions')->where(fn (Builder $query) => $query
             ->whereIn('game_match_id', $matchIds)->orWhereIn('result_report_id', array_column($state['reports'], 'id'))
             ->orWhereIn('reschedule_request_id', array_column($state['requests'], 'id'))), LeagueIncidentEvidence::ROW);
-        $state['revisions'] = $read(DB::table('game_match_result_revisions')->whereIn('game_match_id', $matchIds), [
-            'category_id' => 'int', 'game_match_id' => 'int', 'revision_sequence' => 'int', 'revision_digest' => 'string', 'recorded_at' => 'string',
-        ]);
+        $state['revisions'] = $read(DB::table('game_match_result_revisions')->whereIn('game_match_id', $matchIds), LeagueIncidentEvidence::ANCHOR_SHAPE);
         $state['withdrawals'] = $read(DB::table('category_entry_withdrawals')->whereIn('category_entry_id', array_column($state['entries'], 'id')), LeagueSnapshotProjection::shape('withdrawals'));
         $state['withdrawal_matches'] = $read(DB::table('category_entry_withdrawal_matches')->where(fn (Builder $query) => $query->whereIn('withdrawal_id', array_column($state['withdrawals'], 'id'))->orWhereIn('game_match_id', $matchIds)), LeagueSnapshotProjection::shape('withdrawalMatches'));
         $withdrawalIds = array_column($state['withdrawals'], 'id');

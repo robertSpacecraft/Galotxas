@@ -21,6 +21,7 @@ use App\Services\ResultRevisionCanonicalJson;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\CleansTruncatedDatabase;
@@ -30,8 +31,9 @@ use Tests\TestCase;
 use Throwable;
 
 /**
- * G0.5b-FIX M01: a resolution counts as closed only when its causal anchor
- * names the head of its own match's revision journal at resolution time.
+ * G0.5b-FIX2 M01: a resolution counts as closed only when its causal anchor
+ * is structurally and causally valid against its own match's revision
+ * journal. Acceptance never depends on recorded_at or resolved_at.
  */
 final class LeagueIncidentAnchorTest extends TestCase
 {
@@ -98,8 +100,6 @@ final class LeagueIncidentAnchorTest extends TestCase
             'wrong digest' => [2, str_repeat('0', 64)],
             'nonexistent sequence' => [9, $revisions[1]->revision_digest],
             'foreign revision' => [(int) $other->revision_sequence, $other->revision_digest],
-            'earlier revision that was not the head' => [1, $revisions[0]->revision_digest],
-            'null anchor with prior revisions' => [0, null],
         };
         $this->forge($category, $match, $sequence, $digest, $admin);
         $this->assertContains('inconsistent_resolution', app(LeagueIncidentResolutionService::class)
@@ -143,36 +143,189 @@ final class LeagueIncidentAnchorTest extends TestCase
     public static function discordantAnchors(): array
     {
         return array_map(fn (string $case): array => [$case], array_combine($cases = [
-            'wrong digest', 'nonexistent sequence', 'foreign revision', 'earlier revision that was not the head', 'null anchor with prior revisions',
+            'wrong digest', 'nonexistent sequence', 'foreign revision',
         ], $cases));
     }
 
-    public function test_the_pure_rule_accepts_only_the_head_at_resolution_time(): void
+    public function test_a_report_closed_outside_its_journal_prefix_is_rejected(): void
     {
-        $at = fn (string $time): string => '2027-01-01 10:00:'.$time;
-        $chain = [
-            ['category_id' => 1, 'game_match_id' => 5, 'revision_sequence' => 1, 'revision_digest' => str_repeat('a', 64), 'recorded_at' => $at('01.000000')],
-            ['category_id' => 1, 'game_match_id' => 5, 'revision_sequence' => 2, 'revision_digest' => str_repeat('b', 64), 'recorded_at' => $at('03.000000')],
-            ['category_id' => 2, 'game_match_id' => 6, 'revision_sequence' => 1, 'revision_digest' => str_repeat('c', 64), 'recorded_at' => $at('00.000000')],
+        $f = $this->league();
+        [$category, $admin, $entry] = [$f['category'], $f['admin'], $f['entry']];
+        $match = $f['own'][0];
+        $this->adminResult($category, $match->fresh(), $admin, 'postponed');
+        $this->adminResult($category, $match->fresh(), $admin, 'scheduled');
+        app(MatchResultReportService::class)->submitReport($match->fresh(), $match->homeEntry->player->user, 10, 4, null);
+        $this->adminResult($category, $match->fresh(), $admin, 'scheduled');
+        $revisions = DB::table('game_match_result_revisions')->where('game_match_id', $match->id)->orderBy('revision_sequence')->get();
+        $this->assertSame(['admin_status_changed', 'admin_status_changed', 'report_submitted', 'admin_status_changed'], $revisions->pluck('event_kind')->all());
+
+        // Structurally sound anchor (revision 2 exists, digest matches) that predates the report.
+        $this->forge($category, $match, 2, $revisions[1]->revision_digest, $admin, 'result_report');
+        $this->assertContains('inconsistent_resolution', app(LeagueIncidentResolutionService::class)
+            ->preview($category->id, $match->id, 'result_report')['blockers']);
+        $preview = app(CategoryEntryWithdrawalService::class)->preview($category->id, $entry);
+        $this->assertContains([$match->id, 'inconsistent_incident_resolution'],
+            array_map(fn (array $row): array => [$row['id'], $row['reason']], $preview['blocked']));
+        $this->assertStringContainsString('inconsistent_incident_resolution',
+            json_encode(app(LoadLeagueCompetitionSource::class)->read($category->id)->diagnostics, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_an_anchor_at_or_after_the_withdrawal_that_consumed_the_match_is_rejected(): void
+    {
+        $f = $this->league();
+        [$category, $admin, $entry] = [$f['category'], $f['admin'], $f['entry']];
+        $preview = app(CategoryEntryWithdrawalService::class)->preview($category->id, $entry);
+        app(CategoryEntryWithdrawalService::class)->confirm($category->id, $entry, $admin, 'Retirada', $preview['digest'], true,
+            array_column($preview['proposed_not_played'], 'id'), attestPastOrUndatedNotPlayed: true);
+        $match = $f['own'][0]->fresh();
+        [$sequence, $digest] = $this->journalHead($match);
+        $this->assertSame('withdrawal_not_played', DB::table('game_match_result_revisions')
+            ->where('game_match_id', $match->id)->where('revision_sequence', $sequence)->value('event_kind'));
+        $this->assertStringNotContainsString('inconsistent_incident_resolution',
+            json_encode(app(LoadLeagueCompetitionSource::class)->read($category->id)->diagnostics, JSON_THROW_ON_ERROR));
+
+        // Privileged rows that the writers would refuse: a request on the
+        // withdrawn fixture, closed with an anchor at the withdrawal revision.
+        DB::table('match_reschedule_requests')->insert([
+            'game_match_id' => $match->id, 'user_id' => $match->homeEntry->player->user->id, 'player_id' => $match->homeEntry->player_id,
+            'side' => 'home', 'requested_scheduled_date' => '2027-08-20 18:00:00', 'requested_venue_id' => $match->venue_id,
+            'status' => 'submitted', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->forge($category, $match, $sequence, $digest, $admin);
+        $forged = (array) DB::table('league_incident_resolutions')->where('game_match_id', $match->id)->sole();
+        $journal = DB::table('game_match_result_revisions')->where('game_match_id', $match->id)->get()->map(fn ($row): array => (array) $row)->all();
+        $this->assertFalse(LeagueIncidentEvidence::anchored(['game_match_id' => $match->id, 'category_id' => $category->id,
+            'revision_sequence' => $sequence] + $forged, $journal));
+        $this->assertTrue(LeagueIncidentEvidence::anchored(['game_match_id' => $match->id, 'category_id' => $category->id,
+            'revision_sequence' => $sequence - 1, 'revision_digest' => $sequence > 1 ? DB::table('game_match_result_revisions')
+                ->where('game_match_id', $match->id)->where('revision_sequence', $sequence - 1)->value('revision_digest') : null] + $forged, $journal),
+            'La misma evidencia anclada antes de la retirada sería válida.');
+        $this->assertStringContainsString('inconsistent_incident_resolution',
+            json_encode(app(LoadLeagueCompetitionSource::class)->read($category->id)->diagnostics, JSON_THROW_ON_ERROR));
+    }
+
+    #[DataProvider('clockDiscontinuities')]
+    public function test_a_legitimate_closure_survives_clock_discontinuities_through_withdrawal_and_officialization(string $case): void
+    {
+        $base = CarbonImmutable::parse('2027-03-01 12:00:00', 'UTC');
+        $this->travelTo($base);
+        $f = $this->league();
+        [$category, $admin, $entry] = [$f['category'], $f['admin'], $f['entry']];
+        $orphan = $f['own'][0];
+        app(MatchResultReportService::class)->submitReport($orphan, $orphan->homeEntry->player->user, 10, 4, null);
+        $this->adminResult($category, $orphan->fresh(), $admin, 'scheduled');
+        $requested = $f['others'][0];
+        app(MatchRescheduleRequestService::class)->submitRequest($requested, $requested->homeEntry->player->user, '2027-08-20', '18:00', $requested->venue_id);
+
+        // Equal instants: everything at $base. Setback: the closures are written
+        // one hour "before" their anchor. Later revision before: the closures are
+        // written one hour ahead and the clock steps back, so the withdrawal
+        // revision is recorded "before" the closure it follows. The withdrawal
+        // itself stays at $base, after the generation manifest.
+        match ($case) {
+            'equal instants' => null,
+            'clock moves back at resolution' => $this->travelTo($base->subHour()),
+            'later revision recorded before the closure' => $this->travelTo($base->addHour()),
+        };
+        $this->resolve($category, $orphan, 'result_report');
+        $this->resolve($category, $requested, 'reschedule_request');
+        $this->travelTo($base);
+        foreach ($f['others'] as $match) {
+            $this->adminResult($category, $match->fresh(), $admin, 'validated');
+        }
+        $preview = app(CategoryEntryWithdrawalService::class)->preview($category->id, $entry);
+        $this->assertTrue($preview['eligible'], json_encode($preview['blocked']));
+        app(CategoryEntryWithdrawalService::class)->confirm($category->id, $entry, $admin, 'Retirada', $preview['digest'], true,
+            array_column($preview['proposed_not_played'], 'id'), attestPastOrUndatedNotPlayed: true);
+
+        Log::spy();
+        $this->assertSame([], app(EvaluateLeagueOfficializationReadinessService::class)->evaluate($category->fresh())->reasonCodes());
+        $result = app(OfficializeLeagueResultService::class)->officialize($category->fresh(), $admin);
+        $this->assertNotNull(app(VerifyLeagueOfficialResult::class)->verifyStored($result->id));
+        $expected = [
+            'equal instants' => [],
+            'clock moves back at resolution' => ['anchor_recorded_after_resolution'],
+            'later revision recorded before the closure' => ['later_revision_recorded_before_resolution'],
+        ][$case];
+        $resolution = (array) DB::table('league_incident_resolutions')->where('game_match_id', $orphan->id)->sole();
+        $journal = DB::table('game_match_result_revisions')->where('game_match_id', $orphan->id)->get()->map(fn ($row): array => (array) $row)->all();
+        $this->assertSame($expected, LeagueIncidentEvidence::temporalDiagnostics(['game_match_id' => (int) $resolution['game_match_id'],
+            'revision_sequence' => (int) $resolution['revision_sequence']] + $resolution, $journal));
+        if ($expected === []) {
+            Log::shouldNotHaveReceived('warning');
+        } else {
+            Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context): bool => $context['game_match_id'] === $orphan->id
+                && $context['diagnostics'] === $expected)->atLeast()->once();
+        }
+    }
+
+    public static function clockDiscontinuities(): array
+    {
+        return array_map(fn (string $case): array => [$case], array_combine($cases = [
+            'equal instants', 'clock moves back at resolution', 'later revision recorded before the closure',
+        ], $cases));
+    }
+
+    public function test_the_pure_rule_uses_only_the_journal_and_reports_clock_discrepancies_as_diagnostics(): void
+    {
+        $state = fn (array $reports): string => json_encode(['reports' => array_map(fn (int $id): array => ['id' => $id], $reports)]);
+        $rev = fn (int $sequence, string $digest, string $time, array $before, array $after, ?int $report = null, ?int $withdrawal = null,
+            int $match = 5, int $category = 1): array => [
+                'category_id' => $category, 'game_match_id' => $match, 'revision_sequence' => $sequence, 'revision_digest' => str_repeat($digest, 64),
+                'event_kind' => $withdrawal !== null ? 'withdrawal_not_played' : ($report !== null ? 'report_submitted' : 'admin_status_changed'),
+                'cause_withdrawal_id' => $withdrawal, 'causal_payload' => json_encode(['details' => $report === null ? [] : ['report_id' => $report]]),
+                'before_state_payload' => $state($before), 'after_state_payload' => $state($after), 'recorded_at' => '2027-01-01 10:00:'.$time,
+            ];
+        // Match 5: status change, report 40 submitted, status change, withdrawal.
+        // Times deliberately non-monotone: acceptance must ignore them.
+        $journal = [
+            $rev(1, 'a', '05.000000', [], []), $rev(2, 'b', '01.000000', [], [40], 40), $rev(3, 'c', '09.000000', [40], [40]),
+            $rev(4, 'd', '00.000000', [40], [40], withdrawal: 7), $rev(1, 'e', '00.000000', [], [], match: 6, category: 2),
         ];
-        $anchor = fn (int $sequence, ?string $digest, string $resolvedAt, int $match = 5, int $category = 1): array => [
-            'category_id' => $category, 'game_match_id' => $match, 'revision_sequence' => $sequence,
-            'revision_digest' => $digest, 'resolved_at' => $at($resolvedAt),
+        $report = fn (int $sequence, ?string $digest, string $time = '03.000000', int $id = 40, int $match = 5): array => [
+            'category_id' => 1, 'game_match_id' => $match, 'evidence_type' => 'result_report', 'result_report_id' => $id,
+            'reschedule_request_id' => null, 'revision_sequence' => $sequence,
+            'revision_digest' => $digest === null ? null : str_repeat($digest, 64), 'resolved_at' => '2027-01-01 10:00:'.$time,
         ];
-        $this->assertTrue(LeagueIncidentEvidence::anchored($anchor(0, null, '00.500000'), $chain), 'nula válida');
-        $this->assertTrue(LeagueIncidentEvidence::anchored($anchor(1, str_repeat('a', 64), '02.000000'), $chain), 'anterior legítima');
-        $this->assertTrue(LeagueIncidentEvidence::anchored($anchor(2, str_repeat('b', 64), '04.000000'), $chain), 'cabeza');
-        $this->assertTrue(LeagueIncidentEvidence::anchored($anchor(0, null, '09.000000', 7), $chain), 'nula sin revisiones');
-        $this->assertTrue(LeagueIncidentEvidence::anchored($anchor(1, str_repeat('a', 64), '03.000000'), $chain), 'empate indecidible');
-        $this->assertTrue(LeagueIncidentEvidence::anchored($anchor(1, str_repeat('a', 64), '01.000000'), $chain), 'mismo instante que el ancla');
-        $this->assertFalse(LeagueIncidentEvidence::anchored($anchor(0, null, '02.000000'), $chain), 'nula incorrecta');
-        $this->assertFalse(LeagueIncidentEvidence::anchored($anchor(1, str_repeat('a', 64), '04.000000'), $chain), 'anterior no cabeza');
-        $this->assertFalse(LeagueIncidentEvidence::anchored($anchor(2, str_repeat('0', 64), '04.000000'), $chain), 'digest incorrecto');
-        $this->assertFalse(LeagueIncidentEvidence::anchored($anchor(3, str_repeat('b', 64), '04.000000'), $chain), 'inexistente');
-        $this->assertFalse(LeagueIncidentEvidence::anchored($anchor(1, str_repeat('c', 64), '04.000000'), $chain), 'ajena por partido');
-        $this->assertFalse(LeagueIncidentEvidence::anchored($anchor(1, str_repeat('c', 64), '04.000000', 6), $chain), 'ajena por categoría');
-        $this->assertFalse(LeagueIncidentEvidence::anchored($anchor(2, str_repeat('b', 64), '02.000000'), $chain), 'posterior a la resolución');
-        $this->assertFalse(LeagueIncidentEvidence::anchored($anchor(0, str_repeat('a', 64), '00.500000'), $chain), 'forma');
+        $request = fn (int $sequence, ?string $digest, int $match = 5): array => ['evidence_type' => 'reschedule_request',
+            'result_report_id' => null, 'reschedule_request_id' => 9, 'game_match_id' => $match] + $report($sequence, $digest);
+
+        foreach ([
+            'ancla en la introducción del reporte' => [$report(2, 'b'), true],
+            'ancla anterior legítima tras más revisiones' => [$report(3, 'c'), true],
+            'retroceso del reloj en la resolución' => [$report(3, 'c', '00.500000'), true],
+            'igualdad de instantes' => [$report(3, 'c', '09.000000'), true],
+            'solicitud con ancla cero' => [$request(0, null), true],
+            'solicitud con ancla anterior' => [$request(1, 'a'), true],
+            'ancla cero sin diario' => [$request(0, null, 7), true],
+            'reporte anterior al diario con ancla cero' => [$report(0, null, id: 41, match: 8), true],
+            'reporte anclado antes de su introducción' => [$report(1, 'a'), false],
+            'reporte con ancla cero tras su introducción' => [$report(0, null), false],
+            'reporte ausente del estado anclado' => [$report(3, 'c', id: 99), false],
+            'ancla en la retirada' => [$report(4, 'd'), false],
+            'solicitud anclada en la retirada' => [$request(4, 'd'), false],
+            'digest incorrecto' => [$report(3, 'f'), false],
+            'secuencia inexistente' => [$report(5, 'c'), false],
+            'revisión ajena por partido' => [$request(1, 'e'), false],
+            'forma: cero con digest' => [$request(0, 'a'), false],
+            'forma: secuencia sin digest' => [$request(1, null), false],
+        ] as $name => [$resolution, $expected]) {
+            $this->assertSame($expected, LeagueIncidentEvidence::anchored($resolution, $journal), $name);
+        }
+        $foreignCategory = ['category_id' => 2] + $request(1, 'e', 6);
+        $this->assertFalse(LeagueIncidentEvidence::anchored(['category_id' => 1] + $foreignCategory, $journal), 'ajena por categoría');
+        $this->assertTrue(LeagueIncidentEvidence::anchored($foreignCategory, $journal), 'misma categoría');
+        $duplicated = [...$journal, $rev(3, 'c', '09.000000', [40], [40])];
+        $this->assertFalse(LeagueIncidentEvidence::anchored($report(3, 'c'), $duplicated), 'secuencia repetida');
+        $legacy = [$rev(1, 'a', '05.000000', [41], [41], match: 8)];
+        $this->assertTrue(LeagueIncidentEvidence::anchored($report(0, null, id: 41, match: 8), $legacy), 'reporte previo al diario');
+        $this->assertFalse(LeagueIncidentEvidence::anchored($report(0, null, id: 42, match: 8), $legacy), 'reporte ausente antes del diario');
+
+        $this->assertSame([], LeagueIncidentEvidence::temporalDiagnostics($report(2, 'b', '01.000000'), $journal));
+        $this->assertSame(['anchor_recorded_after_resolution', 'later_revision_recorded_before_resolution'],
+            LeagueIncidentEvidence::temporalDiagnostics($report(2, 'b', '00.500000'), [...array_slice($journal, 0, 2),
+                $rev(3, 'c', '00.100000', [40], [40])]));
+        $this->assertSame(['later_revision_recorded_before_resolution'], LeagueIncidentEvidence::temporalDiagnostics($report(2, 'b', '10.000000'), $journal));
     }
 
     /** @return array<string, mixed> */
@@ -207,13 +360,15 @@ final class LeagueIncidentAnchorTest extends TestCase
     }
 
     /** Privileged insertion that bypasses the writer, as in the G0.5b reproduction. */
-    private function forge(Category $category, GameMatch $match, int $sequence, ?string $digest, User $admin): void
+    private function forge(Category $category, GameMatch $match, int $sequence, ?string $digest, User $admin, string $type = 'reschedule_request'): void
     {
-        $row = app(LeagueIncidentResolutionService::class)->preview($category->id, $match->id, 'reschedule_request')['evidence'][0];
-        $payload = ResultRevisionCanonicalJson::encode(LeagueIncidentEvidence::payload('reschedule_request', $row));
+        // The open evidence as the coverage rule reads it, so only the anchor can differ.
+        $row = app(LeagueIncidentResolutionService::class)->preview($category->id, $match->id, $type)['evidence'][0];
+        $payload = ResultRevisionCanonicalJson::encode(LeagueIncidentEvidence::payload($type, $row));
         DB::table('league_incident_resolutions')->insert([
             'operation_id' => (string) Str::uuid(), 'category_id' => $category->id, 'game_match_id' => $match->id,
-            'evidence_type' => 'reschedule_request', 'reschedule_request_id' => $row['id'], 'revision_sequence' => $sequence,
+            'evidence_type' => $type, $type === 'reschedule_request' ? 'reschedule_request_id' : 'result_report_id' => $row['id'],
+            'revision_sequence' => $sequence,
             'revision_digest' => $digest, 'evidence_payload' => $payload, 'evidence_digest' => hash('sha256', $payload),
             'actor_user_id' => $admin->id, 'actor_name_snapshot' => 'Admin', 'reason' => 'Cierre',
             'resolved_at' => CarbonImmutable::now()->format('Y-m-d H:i:s.u'),

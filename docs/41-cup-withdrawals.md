@@ -477,8 +477,12 @@ cada fuente y protege sus partidos e identidades.
 - El calendario, el cuadro, el detalle y Mi Panel reciben el estado deportivo
   del partido en la misma consulta que la fila de calendario. Una resolución
   se acredita con los hechos inmutables de B4.2 y conserva las reservas
-  anteriores cuando existan. Las guardas de escritura mantienen el rechazo
-  bajo concurrencia. El PDF distingue resolución y tanteo.
+  anteriores cuando existan. Desde G0.5b-FIX2, `venue_reserved` acredita si
+  el partido ocupa realmente su pista. Uno aplazado o cancelado conserva la
+  fecha sin reserva y React lo presenta con la etiqueta neutra.
+  [Contrato API](03-api-contract.md#calendario-público-común-para-liga-y-copa).
+  Las guardas de escritura mantienen el rechazo bajo concurrencia. El PDF
+  distingue resolución y tanteo.
 - El lector público verifica el agregado antes de proyectar las cuatro
   posiciones. Aplica la autorización actual cuando publica una identidad de
   menor. La reconstrucción conserva la identidad congelada. El endpoint

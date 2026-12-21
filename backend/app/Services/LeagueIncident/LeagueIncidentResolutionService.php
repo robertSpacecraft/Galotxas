@@ -207,9 +207,7 @@ final class LeagueIncidentResolutionService
             LeagueIncidentEvidence::ROW);
         $head = DB::table('game_match_result_revisions')->where('game_match_id', $matchId)->orderByDesc('revision_sequence')->first(['revision_sequence', 'revision_digest']);
         // G0.5b-FIX M01: the journal the existing anchors are verified against.
-        $revisions = $read(DB::table('game_match_result_revisions')->where('game_match_id', $matchId), [
-            'category_id' => 'int', 'game_match_id' => 'int', 'revision_sequence' => 'int', 'revision_digest' => 'string', 'recorded_at' => 'string',
-        ]);
+        $revisions = $read(DB::table('game_match_result_revisions')->where('game_match_id', $matchId), LeagueIncidentEvidence::ANCHOR_SHAPE);
 
         return [
             'category' => ['id' => $categoryId] + $category, 'round' => ['id' => $match['round_id']] + $round, 'match' => $match,

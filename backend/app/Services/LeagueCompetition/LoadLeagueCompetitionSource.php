@@ -15,6 +15,7 @@ use App\Services\GameMatchResultRevisionWriter;
 use App\Services\LeagueIncident\LeagueIncidentEvidence;
 use Closure;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\Log;
 
 final class LoadLeagueCompetitionSource
 {
@@ -156,12 +157,21 @@ final class LoadLeagueCompetitionSource
             ], $snapshot, $competition, $sets, $evidence);
         }
         $issues = $competition->blockingIssues;
-        // G0.5b-FIX M01: verify every closure's causal anchor against the
+        // G0.5b-FIX2 M01: verify every closure's causal anchor against the
         // verified journal before emitting. The canonical v2 document freezes
         // only the sequence, so this is the point where the digest is checked.
+        // Clock discrepancies are reported as diagnostics and never block.
         foreach ($resolutions as $resolution) {
-            if (! LeagueIncidentEvidence::anchored($resolution, $revisionRows[$resolution['game_match_id']] ?? [])) {
+            $journal = $revisionRows[$resolution['game_match_id']] ?? [];
+            if (! LeagueIncidentEvidence::anchored($resolution, $journal)) {
                 $issues[] = new LeagueOfficializationIssue('inconsistent_incident_resolution', ['match_id' => $resolution['game_match_id']]);
+            }
+            $clock = LeagueIncidentEvidence::temporalDiagnostics($resolution, $journal);
+            if ($clock !== []) {
+                Log::warning('League incident anchor has clock discrepancies.', [
+                    'category_id' => $category, 'game_match_id' => $resolution['game_match_id'],
+                    'operation_id' => $resolution['operation_id'], 'diagnostics' => $clock,
+                ]);
             }
         }
         if ($sets['S'] !== $sets['A'] || array_diff($sets['E'], $sets['A']) !== []) {

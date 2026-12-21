@@ -45,7 +45,7 @@ Se escribe una fila por evidencia cerrada:
   `reschedule_request_id`. Cada uno es UNIQUE, así que una evidencia se cierra
   una sola vez.
 - **Ancla causal:** `revision_sequence` y `revision_digest`, la cabeza de
-  revisiones del partido en el momento de resolver.
+  revisiones del partido capturada bajo el bloqueo del partido al resolver.
 - `evidence_payload` canónico (`league-incident-evidence-v1`) y
   `evidence_digest`. Es una copia de la evidencia original: no incluye el
   comentario del jugador.
@@ -292,20 +292,48 @@ irresoluble, y la clasificación de Liga la bloqueaba para siempre con
 
 ### Ancla causal verificada (M01)
 
-`LeagueIncidentEvidence::anchored` acepta una resolución solo si su ancla
-nombra la cabeza del diario de su propio partido cuando se escribió:
+El writer captura el ancla bajo el bloqueo del partido: es la cabeza del
+diario en ese momento. Desde G0.5b-FIX2, `LeagueIncidentEvidence::anchored`
+comprueba después, sin consultar ningún reloj, lo que el diario puede
+demostrar:
 
-- `revision_sequence = 0` exige `revision_digest` nulo y que ninguna revisión
-  del partido se registrara antes de la resolución;
-- con secuencia positiva, la revisión debe existir para la misma categoría y
-  el mismo partido, con el mismo digest y registrada no después de
-  `resolved_at`;
-- en ambos casos, si existe la revisión siguiente, no puede haberse registrado
-  estrictamente antes de `resolved_at`. Si fuera así, el ancla no era la
-  cabeza. Un empate exacto no puede decidirse y se acepta, porque las
-  escrituras sobre un partido se serializan;
-- las revisiones posteriores a la resolución no invalidan un ancla anterior
-  legítima. La cabeza actual no se confunde con el ancla.
+- **Forma.** La secuencia es un entero no negativo. `revision_sequence = 0`
+  exige `revision_digest` nulo y una secuencia positiva exige un digest.
+- **Pertenencia, existencia y digest.** Con secuencia positiva, la revisión
+  existe en el diario de su propio partido, pertenece a la misma categoría y
+  tiene el mismo digest. Un diario con secuencias duplicadas o ilegible se
+  rechaza.
+- **Prefijo del reporte.** Para un `result_report`, la revisión que introdujo
+  el reporte (`report_submitted`, `details.report_id`) no es posterior al
+  ancla. Además, el reporte figura en el estado del diario en el ancla: el
+  estado posterior de esa revisión, o el estado anterior de la primera para el
+  ancla cero. Un reporte legado anterior al diario se acepta con el ancla
+  cero, y también con un diario vacío.
+- **Precedencia de la retirada.** El writer rechaza resolver un partido con
+  evidencia de retirada. Por eso ninguna revisión de retirada
+  (`cause_withdrawal_id` o `event_kind` `withdrawal_*`) puede estar en el
+  prefijo anclado. Un ancla igual o posterior a la retirada que consumió el
+  partido se rechaza.
+- **Anclas anteriores legítimas.** Las revisiones posteriores al ancla no la
+  invalidan. La cabeza actual no se confunde con el ancla.
+
+`recorded_at` y `resolved_at` no intervienen en la aceptación. Un retroceso del
+reloj, instantes iguales o una revisión posterior registrada con una hora
+anterior a la resolución no bloquean la retirada ni la oficialización.
+`LeagueIncidentEvidence::temporalDiagnostics` informa de esas discrepancias
+(`anchor_recorded_after_resolution`,
+`later_revision_recorded_before_resolution`, `unreadable_timestamps`). La carga
+de Liga las registra como aviso técnico en el log, con categoría, partido y
+`operation_id`, sin token ni datos personales. No es un bloqueo deportivo.
+
+**Límite.** Los datos persistidos no permiten demostrar a posteriori la cabeza
+exacta de cada cierre. Un ancla que nombra una revisión anterior real del
+mismo partido, previa a cualquier retirada y compatible con el prefijo del
+reporte, no se distingue de una legítima. Tampoco un ancla cero sobre un
+diario que ya tenía revisiones. La garantía de cabeza reside en el writer, que
+captura el ancla bajo el bloqueo del partido y en la misma transacción que la
+escritura. No se añaden formatos canónicos ni mecanismos de ordenación
+persistida.
 
 La comprobación se aplica en:
 
@@ -318,11 +346,10 @@ La comprobación se aplica en:
   trata como fallo técnico (`league_source_integrity`). La oficialización se
   rechaza antes de escribir.
 
-El orden temporal usa `game_match_result_revisions.recorded_at` (UTC) y
-`league_incident_resolutions.resolved_at` (zona de la aplicación). Ambos
-provienen del reloj de la aplicación. Un retroceso del reloj entre dos
-escrituras del mismo partido cerraría la emisión de forma conservadora. Es un
-límite aceptado.
+Fuera de este alcance subsiste una dependencia de reloj: la observación de
+retirada exige `observed_at >= manifest.recorded_at`
+(`withdrawal_manifest_identity`, `LeagueWithdrawalObservation`). G0.5b-FIX2 no
+la modifica y queda como limitación registrada.
 
 ### Acciones alineadas con los writers (M02/M03)
 

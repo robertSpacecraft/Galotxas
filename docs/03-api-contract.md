@@ -165,6 +165,15 @@ avance por retirada, y es `null` en los demás casos. En ambas resoluciones
 los tanteos y el ganador de marcador son nulos. La fecha y la pista conservan
 la reserva cuando ya existía. No se publica la causa privada.
 
+`venue_reserved` (G0.5b-FIX2, booleano) indica si el partido ocupa
+efectivamente su pista según `VenueOccupancyPolicy`: estado ocupante, pista y
+fecha. Un partido resuelto que conserva la fecha en estado aplazado o
+cancelado publica `false`. React lo usa solo para elegir entre «Fecha
+reservada» y la etiqueta neutra «Fecha». No deduce la reserva de la fecha ni
+del estado. Un valor ausente o no booleano se trata como `false`. Es un campo
+aditivo del calendario, del detalle público y de Mi Panel. No forma parte de
+ningún formato canónico ni de los vectores.
+
 Este endpoint común alimenta dos vistas React distintas: `/categories/{category}/schedule` selecciona sólo
 `type=league`, mientras `/categories/{category}/cup` exige conjuntamente
 `type=cup`, `phase=cup` y un stage `semifinal`, `final` o `third_place`. El

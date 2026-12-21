@@ -53,8 +53,9 @@ B2.c3+c4, B2.c5+c6 y B2.c6-FIX aceptados localmente.
   agota los 256 MB.
   [Validación](05-testing.md#g05a--validación-técnica-integral-local)
   y [matriz E6](39-competitive-history-deletion-guards.md#g05a--matriz-integrada-e6-sobre-el-checkpoint-g04).
-- **G0.5b-FIX:** GO técnico local para revisión independiente, sin
-  consolidar. Corrige los siete hallazgos de la auditoría global de G0.5b:
+- **G0.5b-FIX:** consolidado en `1b06cf8`. La revisión diferencial
+  G0.5b-R cerró seis hallazgos y dejó tres pendientes. Corrige los siete
+  hallazgos de la auditoría global de G0.5b:
   - identidad oficial filtrada por la autorización efectiva (H01);
   - bloqueo de cancelaciones ordinarias en la retirada (H02);
   - ancla causal verificada (M01);
@@ -65,13 +66,23 @@ B2.c3+c4, B2.c5+c6 y B2.c6-FIX aceptados localmente.
   Regresión dirigida 784 / 7.098 y carreras 157 / 8.966 PASS. HIGH-1 y los
   diez vectores no cambian.
   [Registro](05-testing.md#g05b-fix--remediación-de-la-auditoría-global).
+- **G0.5b-FIX2:** GO técnico local hacia la regresión integral, sin
+  consolidar. Corrige los tres pendientes de G0.5b-R:
+  - aceptación del ancla sin dependencia de reloj, con el reloj solo como
+    diagnóstico (M01);
+  - captura del enlace de identidad pública tras el montaje confirmado;
+  - «Fecha reservada» en Copa solo con `venue_reserved`.
+
+  Regresión dirigida 615 / 11.968, carreras 107 / 4.845, v1 91 / 643,
+  frontend 848 y Playwright de identidad 5/5 PASS. HIGH-1 y los diez vectores
+  no cambian.
+  [Registro](05-testing.md#g05b-fix2--correcciones-finales-de-la-revisión-diferencial).
 - **Regresión backend oficial particionada** (decisión del 2026-12-20), con
   cobertura verificada y particiones adicionales deterministas si hacen falta.
   [Regla](05-testing.md#regresión-backend-completa-por-particiones). Reducir
   la huella de memoria es deuda no bloqueante.
-- **Pendiente:** la revisión independiente de G0.5b-FIX, la regresión
-  integral particionada, la aceptación de nivel 2 y la puesta en
-  funcionamiento.
+- **Pendiente:** la regresión integral particionada sobre el checkpoint de
+  G0.5b-FIX2, la aceptación de nivel 2 y la puesta en funcionamiento.
   [Alcance](06-roadmap.md#retiradas-de-jugadores-g0).
 
 **Decisiones de producto del 2026-12-14:** relevo DP-1 hacia la generación
@@ -89,9 +100,8 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-Revisión independiente de G0.5b-FIX y regresión integral particionada sobre el
-checkpoint que consoliden el usuario y ChatGPT. El cierre de G0.5b depende de
-ambas. E6 integrada permanece **NOT_VALIDATED**. La validación con datos
+Regresión integral particionada sobre el checkpoint de G0.5b-FIX2 que
+consoliden el usuario y ChatGPT. El cierre de G0.5b depende de ella. E6 integrada permanece **NOT_VALIDATED**. La validación con datos
 representativos y el despliegue quedan pendientes.
 
 ## Otros bloques

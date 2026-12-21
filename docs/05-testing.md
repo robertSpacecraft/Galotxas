@@ -10309,6 +10309,8 @@ compatibilidad v1 queda acreditada por `OfficialResultPublicIdentityTest`,
 - **Orden temporal del ancla (M01).** Depende del reloj de la aplicación. Un
   retroceso del reloj entre dos escrituras del mismo partido cerraría la emisión
   de forma conservadora. Un empate exacto se acepta por indecidible.
+  *Superado en [G0.5b-FIX2](#g05b-fix2--correcciones-finales-de-la-revisión-diferencial):
+  la aceptación ya no depende del reloj.*
 - **Verificador histórico.** No puede recomprobar el digest ni el orden
   temporal del ancla, porque el formato canónico no los congela. Los agregados
   ya emitidos no se reevalúan, salvo mediante una reapertura y una nueva
@@ -10320,6 +10322,7 @@ compatibilidad v1 queda acreditada por `OfficialResultPublicIdentityTest`,
   API. La traza muestra una sola carga del documento, sin llamada de consulta y
   con `/api/v1/me` duplicado. El fallo cambia de caso entre ejecuciones y
   ningún archivo de G0.5b-FIX interviene. Se registra como deuda de frontend.
+  *Corregido en [G0.5b-FIX2](#g05b-fix2--correcciones-finales-de-la-revisión-diferencial).*
 - No se ejecutaron la suite completa ni las particiones oficiales. La
   regresión integral posterior queda pendiente.
 - Nivel 1 únicamente. E6 integrada sigue **NOT_VALIDATED**.
@@ -10382,4 +10385,152 @@ Modificados (38):
 - `frontend/src/pages/Competition/competitionPresentation.js`
 - `frontend/src/pages/Competition/competitionPresentation.test.js`
 - `frontend/src/pages/MatchDetails.jsx`
+- `frontend/src/pages/MatchDetails.test.jsx`
+
+## G0.5b-FIX2 — Correcciones finales de la revisión diferencial
+
+Base: `feature/withdrawals@1b06cf8`, con el árbol limpio. La revisión
+diferencial G0.5b-R cerró seis de los hallazgos de G0.5b-FIX. Este bloque
+corrige solo los tres pendientes:
+
+- la dependencia de reloj en la aceptación del ancla (M01);
+- la captura del enlace de identidad pública;
+- la fecha de los partidos de Copa resueltos.
+
+Validación de nivel 1 con datos sintéticos, runner ordinario, MariaDB 11.4
+desechable y runtime oficial de 256 MB. No hubo operaciones Git de escritura,
+staging ni producción, ni cambios de infraestructura, gate, runtime o
+configuración. No hay migraciones, formatos canónicos nuevos ni mecanismos de
+ordenación persistida. Los artefactos están en `tmp/g05b-fix2/` y no se
+versionan. No se ejecutó la regresión integral.
+
+### Hallazgos y corrección
+
+| Hallazgo | Defecto (G0.5b-R) | Corrección | Documentos |
+| --- | --- | --- | --- |
+| M01 | La aceptación del ancla comparaba `recorded_at` con `resolved_at`. Tres cierres legítimos tras un retroceso del reloj se rechazaban y bloqueaban la retirada y la emisión. Cuatro anclas obsoletas se aceptaban igualmente. | `LeagueIncidentEvidence::anchored` deja de leer relojes. Comprueba forma, pertenencia, existencia, secuencia y digest. Comprueba también que el reporte esté en el prefijo anclado y que el ancla preceda a la retirada que consumió el partido. `temporalDiagnostics` informa de las discrepancias de reloj como aviso técnico en el log de la carga de Liga, nunca como bloqueo. | [42](42-league-incidents-and-withdrawal-administration.md#ancla-causal-verificada-m01), [36](36-league-provenance-and-official-evidence.md#comprobación-causal-antes-de-emitir-g05b-fix-m01), [01](01-domain.md) |
+| Identidad | El inicializador de `useState` retiraba `#token` durante el render. Un render descartado (Suspense, StrictMode) dejaba la página montada sin token y el enlace válido terminaba en «Enlace no disponible», sin lookup. | El render solo lee el fragmento. El token vive en memoria. El efecto de montaje retira el fragmento después de confirmar el montaje y antes del lookup. Lo aborta en la limpieza e ignora las respuestas obsoletas. | [23](23-verifiable-minor-public-identity.md#10-tokens), [21](21-privacy-hardening-and-public-identity.md#enlace-de-confirmación-de-identidad-pública-g05b-fix2) |
+| Fecha de Copa | Un walkover de Copa programado, aplazado o cancelado se presentaba siempre como «Fecha reservada». Solo el programado ocupa pista. | `cup_sporting_state.venue_reserved` proyecta `VenueOccupancyPolicy::occupies`. React muestra «Fecha reservada» solo con `true` y, si no, la etiqueta neutra «Fecha». La política, las reglas y las resoluciones no cambian. | [03](03-api-contract.md#calendario-público-común-para-liga-y-copa), [01](01-domain.md), [41](41-cup-withdrawals.md) |
+
+### Reproducción antes y después
+
+| Reproducción | Antes (G0.5b-R o `1b06cf8`) | Después |
+| --- | --- | --- |
+| `anchor.php` (`tmp/g05b-r/anchor.log`, `tmp/g05b-fix2/anchor-after.log`) | Tres cierres legítimos con retroceso del reloj se rechazaban. Cuatro anclas obsoletas se aceptaban. El digest erróneo se rechazaba. | Los tres cierres legítimos se aceptan, con su diagnóstico. El digest erróneo se rechaza. Las cuatro anclas obsoletas se siguen aceptando: sin reloj no son demostrables (ver límites). |
+| `identity-render.mjs` (build de producción, Chromium) | Con render suspendido, el fragmento desaparecía antes del primer commit, no había lookup y la página quedaba en «Enlace no disponible». | Con y sin suspensión: el fragmento sigue intacto mientras el render está suspendido. Hay un único lookup con el token correcto y ya sin fragmento. La página muestra el botón de confirmación (`identity-render-after.log`). |
+| Vitest de identidad contra el componente de `1b06cf8` (`identity-before.log`) | 2 FAIL: render descartado (fragmento retirado antes del commit) y StrictMode en raíz (la respuesta abortada sobrescribía el estado y ocultaba la confirmación). | 11 / 11 PASS (`identity-after.log`). |
+| `cup-date.mjs` (`tmp/g05b-r/cup-date.log`, `tmp/g05b-fix2/cup-date-after.log`) | «Fecha reservada» en programado, aplazado y cancelado. | Programado «Fecha reservada», aplazado y cancelado «Fecha». |
+| Vitest de fecha contra la presentación de `1b06cf8` (`cup-date-before.log`) | 5 FAIL en aplazado, cancelado y reserva no acreditada. | PASS. |
+
+La versión anterior se restauró temporalmente desde `git show`, sin
+operaciones Git de escritura, y se repuso la corrección comprobando su
+identidad byte a byte.
+
+### Pruebas permanentes
+
+| Clase | Acredita |
+| --- | --- |
+| `LeagueIncidentAnchorTest` (10 ejecuciones) | Anclas cero y anteriores legítimas, con revisiones posteriores, cierran la incidencia para la retirada y la emisión. Digest erróneo, secuencia inexistente y revisión ajena se rechazan en la resolución, la retirada y la emisión, sin escrituras. Un reporte cerrado con un ancla anterior a su introducción se rechaza. Un ancla igual o posterior a la retirada que consumió el partido se rechaza en la carga y la secuencia anterior se acepta. Con instantes iguales, con retroceso del reloj al resolver y con una revisión posterior registrada antes del cierre, la retirada y la oficialización v2 verificada funcionan y solo los casos discordantes emiten el aviso. La regla pura cubre 18 casos, categoría ajena, secuencias duplicadas, reporte legado y diagnósticos. |
+| `CupResolvedFixtureReservationTest` (nueva, 3) | Walkover programado, aplazado y cancelado: la política de ocupación, el detalle público y el calendario coinciden en `venue_reserved`. La semifinal pendiente conserva su pista y la lectura no altera el partido. |
+| `PublicIdentityConfirmationPage.test.jsx` (+3) | Render descartado por Suspense: la URL no cambia hasta el montaje, hay un lookup con el token correcto, la confirmación funciona y no se usa almacenamiento ni cookies. StrictMode en raíz, como en `main.jsx`: el primer lookup se aborta, su respuesta tardía se ignora y el fragmento sale antes del lookup. Desmontaje con lookup pendiente sin actualizaciones ni errores. |
+| `competitionPresentation.test.js`, `MatchDetails.test.jsx`, `categoryScheduleContract.test.js` | Programado, aplazado y cancelado para walkover y doble retirada. Reserva ausente o no booleana tratada como no acreditada. Normalización de `venue_reserved`. |
+
+### Ejecuciones
+
+| Ejecución | Resultado |
+| --- | --- |
+| `LeagueIncidentAnchorTest` y `CupResolvedFixtureReservationTest`, primeras ejecuciones | Fallos de la propia prueba: el CHECK `ck_lir_anchor` impide insertar un ancla cero con digest (el caso queda en la regla pura) y un escenario de reloj movía la retirada antes del manifiesto. Corregidos. Después, 10 / 10 y 3 / 3 PASS. |
+| Regresión dirigida funcional (`regression-functional.log`, 34 clases) | **615 / 11.968 PASS** en 174,06 s, `result=0 cleanup=0 gate=0`. |
+| Carreras W2/P-2 (`regression-races.log`, 6 clases) | **107 / 4.845 PASS**, `result=0 cleanup=0 gate=0`. Retirada de Liga, resolución de incidencias, retirada de Copa, oficialización operacional, oficialización frente a retirada y escritores protegidos. |
+| Compatibilidad v1 y readiness (`regression-v1.log`, 9 clases) | **91 / 643 PASS**, `result=0 cleanup=0 gate=0`. |
+| Frontend completo (`frontend-full.log`) | **99 archivos / 848 pruebas PASS**. ESLint del frontend sin hallazgos. |
+| Playwright `public-identity.spec.js`, dos ejecuciones (`e2e-public-identity-1.log`, `-2.log`) | **5 / 5 PASS** en ambas, con la configuración vigente: Vite de desarrollo con StrictMode, sin reintentos locales y sin cambiar timeouts. |
+| `php -l`, UTF-8, LF y espacios finales | Correctos en los archivos creados o modificados. |
+| Pint `--test` | Los fixers que fallan en `CategoryEntryWithdrawalService` y `LoadLeagueCompetitionSource` son idénticos en `1b06cf8`. Los demás archivos pasan. |
+
+### W2/P-2 y HIGH-1
+
+Ningún writer cambia de bloqueo, transacción ni orden. La retirada y la
+resolución de incidencias leen más columnas de las revisiones del partido en
+la misma consulta y bajo el mismo bloqueo. `venue_reserved` es una proyección
+de lectura. Las carreras de las clases afectadas pasan con
+`assertSingleTransaction`.
+
+`tmp/g05b-fix2/before.*` se capturó antes de la regresión dirigida, después de
+las primeras ejecuciones focales y de la E2E. `tmp/g05b-fix2/after.*` se
+capturó después de la última ejecución. Ambas capturas coinciden en
+contenedores, redes, volúmenes, identidad, arranque (2026-12-21T05:13:31Z),
+reinicios (0) y montajes de `galotxas-app-1`, `galotxas-db-1` y
+`galotxas-web-1`, con 0 transacciones InnoDB abiertas. Los diez vectores de
+`backend/tests/Fixtures/official-results/` coinciden byte a byte con
+`tmp/g05b-fix/after.vectors`. Sus pruebas de digest y la compatibilidad v1
+pasan.
+
+### Riesgos y límites
+
+- **Anclas obsoletas (M01).** Los datos persistidos no permiten demostrar a
+  posteriori la cabeza exacta de cada cierre. Sin reloj, un ancla que nombra
+  una revisión anterior real del mismo partido, previa a cualquier retirada y
+  compatible con el prefijo del reporte, es indistinguible de una legítima.
+  Tampoco se distingue un ancla cero sobre un diario que ya tenía revisiones.
+  La garantía de cabeza reside en el writer, bajo el bloqueo del partido.
+  Cerrar este límite exigiría un mecanismo persistido de ordenación, excluido
+  de este bloque.
+- **Diagnóstico de reloj.** Las discrepancias solo se registran como aviso
+  técnico (`Log::warning`) con categoría, partido, `operation_id` y códigos.
+  No tienen superficie en Blade.
+- **Dependencia de reloj residual fuera de alcance.**
+  `LeagueWithdrawalObservation` exige `observed_at >= manifest.recorded_at`
+  (`withdrawal_manifest_identity`). Un retroceso del reloj entre la
+  generación y la retirada seguiría cerrando la emisión de forma
+  conservadora. No se modifica.
+- **Verificador histórico.** Sigue sin poder recomprobar el digest ni el
+  prefijo anclado de un agregado ya emitido.
+- **Identidad.** Si la pestaña se cierra entre el render y el montaje, el
+  fragmento permanece en esa entrada del historial. Es el mismo estado que
+  antes de abrir el enlace, porque el token no se ha usado. El uso único y la
+  caducidad del backend siguen aplicando.
+- **Fecha de Copa.** `venue_reserved` es aditivo. Un consumidor que no lo
+  reciba presenta la etiqueta neutra.
+- No se ejecutaron la suite completa ni las particiones oficiales. Nivel 1
+  únicamente. E6 integrada sigue **NOT_VALIDATED**.
+
+### Dictamen
+
+**GO técnico local hacia la regresión integral.** Las tres correcciones
+pendientes de G0.5b-R se reproducen antes y dejan de reproducirse después. La
+regresión dirigida, las carreras W2/P-2, la compatibilidad v1, el frontend
+completo y la E2E de identidad pasan. HIGH-1 y los vectores no cambian. E6
+integrada sigue **NOT_VALIDATED**.
+
+### Inventario exacto
+
+Sin commit. Creados (1):
+
+- `backend/tests/Feature/CupResolvedFixtureReservationTest.php`
+
+Modificados (23):
+
+- `backend/app/Services/CategoryEntryWithdrawalService.php`
+- `backend/app/Services/CupCompetition/CupMatchSportingState.php`
+- `backend/app/Services/LeagueCompetition/LoadLeagueCompetitionSource.php`
+- `backend/app/Services/LeagueIncident/LeagueIncidentEvidence.php`
+- `backend/app/Services/LeagueIncident/LeagueIncidentResolutionService.php`
+- `backend/tests/Feature/LeagueIncidentAnchorTest.php`
+- `docs/01-domain.md`
+- `docs/03-api-contract.md`
+- `docs/05-testing.md`
+- `docs/06-roadmap.md`
+- `docs/21-privacy-hardening-and-public-identity.md`
+- `docs/23-verifiable-minor-public-identity.md`
+- `docs/36-league-provenance-and-official-evidence.md`
+- `docs/41-cup-withdrawals.md`
+- `docs/42-league-incidents-and-withdrawal-administration.md`
+- `docs/CURRENT_STATE.md`
+- `frontend/src/features/competition/categoryScheduleContract.js`
+- `frontend/src/features/competition/categoryScheduleContract.test.js`
+- `frontend/src/features/publicIdentity/PublicIdentityConfirmationPage.jsx`
+- `frontend/src/features/publicIdentity/PublicIdentityConfirmationPage.test.jsx`
+- `frontend/src/pages/Competition/competitionPresentation.js`
+- `frontend/src/pages/Competition/competitionPresentation.test.js`
 - `frontend/src/pages/MatchDetails.test.jsx`

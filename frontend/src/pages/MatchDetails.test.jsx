@@ -99,6 +99,36 @@ describe('MatchDetails', () => {
     expect(screen.queryByRole('link', { name: 'Iniciar sesión' })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['scheduled', true, 'Fecha reservada'],
+    ['postponed', false, 'Fecha'],
+    ['cancelled', false, 'Fecha'],
+  ])('labels the kept date of a resolved %s Cup fixture from the accredited reservation', async (status, reserved, label) => {
+    matchesService.getMatch.mockResolvedValue({
+      id: 21,
+      status,
+      home_score: null,
+      away_score: null,
+      scheduled_date: '2027-01-01T10:00:00+01:00',
+      cup_sporting_state: { outcome: 'walkover', playable: false, winning_side: 'home', venue_reserved: reserved },
+      home_entry: { entry_type: 'player', public_display_name: 'Local Copa' },
+      away_entry: { entry_type: 'player', public_display_name: 'Visitante Copa' },
+      round: { name: 'Semifinal', category: { id: 4, name: 'Primera', archived_at: null } },
+    });
+
+    renderWithProviders(<MatchDetails />, {
+      route: '/matches/21',
+      routePath: '/matches/:matchId',
+      authValue: { isAuthenticated: false },
+    });
+
+    expect(await screen.findByText(/Resuelto por retirada/)).toBeInTheDocument();
+    expect(screen.getByText(label)).toBeInTheDocument();
+    if (!reserved) {
+      expect(screen.queryByText('Fecha reservada')).not.toBeInTheDocument();
+    }
+  });
+
   it('allows a failed direct access to retry or return to Campeonatos', async () => {
     const user = userEvent.setup();
     matchesService.getMatch

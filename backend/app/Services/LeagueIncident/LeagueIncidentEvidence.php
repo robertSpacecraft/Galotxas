@@ -37,8 +37,16 @@ final class LeagueIncidentEvidence
         'resolved_at' => 'string',
     ];
 
-    /** Columns of game_match_result_revisions needed to verify an anchor (G0.5b-FIX M01). */
-    public const ANCHOR_COLUMNS = ['category_id', 'game_match_id', 'revision_sequence', 'revision_digest', 'recorded_at'];
+    /**
+     * Columns of game_match_result_revisions needed to verify an anchor
+     * against the journal (G0.5b-FIX2 M01). `recorded_at` only feeds the
+     * temporal diagnostics; it never decides acceptance.
+     */
+    public const ANCHOR_SHAPE = [
+        'category_id' => 'int', 'game_match_id' => 'int', 'revision_sequence' => 'int', 'revision_digest' => 'string',
+        'event_kind' => 'string', 'cause_withdrawal_id' => '?int', 'causal_payload' => 'string',
+        'before_state_payload' => 'string', 'after_state_payload' => 'string', 'recorded_at' => 'string',
+    ];
 
     /** Canonical value of one report/request. Comments stay in the immutable original row. */
     public static function payload(string $type, array $row): array
@@ -142,14 +150,23 @@ final class LeagueIncidentEvidence
     }
 
     /**
-     * G0.5b-FIX M01: the causal anchor names the head of the match's own
-     * revision journal when the resolution was written. A sequence 0 anchor is
-     * valid only if no revision preceded it; otherwise the revision with that
-     * sequence must exist for the same category and match, carry the stored
-     * digest, precede the resolution, and be the last one that did so. Later
-     * revisions never invalidate a legitimate earlier anchor.
+     * G0.5b-FIX2 M01: structural and causal validity of a resolution anchor,
+     * decided only from the match's own revision journal, never from clocks.
      *
-     * @param  list<array<string, mixed>>  $revisions  rows with ANCHOR_COLUMNS, any matches
+     * - Shape: sequence 0 iff no digest. A positive sequence names an existing
+     *   revision of the same category and match with the stored digest.
+     * - Withdrawal precedence: the writer refuses a withdrawn side, so every
+     *   withdrawal revision of the match follows the anchor.
+     * - Report prefix: a closed report exists in the anchored prefix. The
+     *   revision that introduced it (if journaled) is not after the anchor, and
+     *   the anchored state, or the state before the first revision for anchor
+     *   0, already contains it.
+     *
+     * Later revisions never invalidate a legitimate earlier anchor. The stored
+     * data cannot prove retrospectively that the anchor was the exact head at
+     * resolution time; the writer captures it under the match lock.
+     *
+     * @param  list<array<string, mixed>>  $revisions  rows with ANCHOR_SHAPE, any matches
      */
     public static function anchored(array $resolution, array $revisions): bool
     {
@@ -159,33 +176,97 @@ final class LeagueIncidentEvidence
             return false;
         }
         try {
-            $resolvedAt = CarbonImmutable::parse((string) $resolution['resolved_at'], config('app.timezone'));
-            $chain = [];
-            foreach ($revisions as $revision) {
-                if ((int) $revision['game_match_id'] !== $resolution['game_match_id']) {
-                    continue;
-                }
-                $position = (int) $revision['revision_sequence'];
-                if (isset($chain[$position])) {
-                    return false;
-                }
-                $chain[$position] = $revision + ['recorded' => CarbonImmutable::parse((string) $revision['recorded_at'], 'UTC')];
-            }
+            $chain = self::chain($resolution['game_match_id'], $revisions);
         } catch (Throwable) {
+            return false;
+        }
+        if ($chain === null) {
             return false;
         }
         if ($sequence > 0) {
             $anchor = $chain[$sequence] ?? null;
-            if ($anchor === null || (int) $anchor['category_id'] !== $resolution['category_id']
-                || $anchor['revision_digest'] !== $digest || $anchor['recorded']->greaterThan($resolvedAt)) {
+            if ($anchor === null || $anchor['category_id'] !== $resolution['category_id'] || $anchor['revision_digest'] !== $digest) {
                 return false;
             }
         }
-        // Only an impossible order is rejected: the next revision recorded strictly
-        // before the closure proves the anchor was not the head. Writes on one
-        // match are serialized, so an equal instant is undecidable and accepted.
-        $next = $chain[$sequence + 1] ?? null;
+        foreach ($chain as $position => $revision) {
+            if ($revision['withdrawal'] && $position <= $sequence) {
+                return false;
+            }
+        }
+        if (($resolution['evidence_type'] ?? null) !== self::REPORT) {
+            return true;
+        }
+        $reportId = $resolution['result_report_id'] ?? null;
+        $introduced = array_keys(array_filter($chain, fn (array $revision): bool => $revision['report_id'] === $reportId));
+        if (! is_int($reportId) || count($introduced) > 1 || ($introduced !== [] && $introduced[0] > $sequence)) {
+            return false;
+        }
+        $prefix = $sequence > 0 ? $chain[$sequence]['after_reports'] : ($chain[1]['before_reports'] ?? null);
 
-        return $next === null || ! $next['recorded']->lessThan($resolvedAt);
+        return $prefix === null || in_array($reportId, $prefix, true);
+    }
+
+    /**
+     * Non-blocking clock diagnostics of an anchor. Writes on one match are
+     * serialized by its lock, so these only reveal clock discontinuities or
+     * stale anchors; neither can be proven from the stored timestamps.
+     *
+     * @return list<string>
+     */
+    public static function temporalDiagnostics(array $resolution, array $revisions): array
+    {
+        try {
+            $resolvedAt = CarbonImmutable::parse((string) $resolution['resolved_at'], config('app.timezone'));
+            $chain = self::chain($resolution['game_match_id'], $revisions) ?? [];
+            $sequence = (int) $resolution['revision_sequence'];
+            $diagnostics = [];
+            $anchor = $chain[$sequence] ?? null;
+            if ($anchor !== null && CarbonImmutable::parse($anchor['recorded_at'], 'UTC')->greaterThan($resolvedAt)) {
+                $diagnostics[] = 'anchor_recorded_after_resolution';
+            }
+            $next = $chain[$sequence + 1] ?? null;
+            if ($next !== null && CarbonImmutable::parse($next['recorded_at'], 'UTC')->lessThan($resolvedAt)) {
+                $diagnostics[] = 'later_revision_recorded_before_resolution';
+            }
+        } catch (Throwable) {
+            return ['unreadable_timestamps'];
+        }
+
+        return $diagnostics;
+    }
+
+    /**
+     * The match's revisions keyed by sequence with the causal facts the anchor
+     * needs, or null when a sequence repeats.
+     *
+     * @return array<int, array<string, mixed>>|null
+     */
+    private static function chain(int $matchId, array $revisions): ?array
+    {
+        $chain = [];
+        foreach ($revisions as $revision) {
+            if ((int) $revision['game_match_id'] !== $matchId) {
+                continue;
+            }
+            $position = (int) $revision['revision_sequence'];
+            if (isset($chain[$position])) {
+                return null;
+            }
+            $details = json_decode((string) $revision['causal_payload'], true, 16, JSON_THROW_ON_ERROR)['details'] ?? [];
+            $reports = fn (string $payload): array => array_map(fn (array $report): int => $report['id'],
+                json_decode($payload, true, 16, JSON_THROW_ON_ERROR)['reports']);
+            $chain[$position] = [
+                'category_id' => (int) $revision['category_id'],
+                'revision_digest' => $revision['revision_digest'],
+                'recorded_at' => (string) $revision['recorded_at'],
+                'withdrawal' => $revision['cause_withdrawal_id'] !== null || str_starts_with((string) $revision['event_kind'], 'withdrawal_'),
+                'report_id' => is_int($details['report_id'] ?? null) ? $details['report_id'] : null,
+                'before_reports' => $reports((string) $revision['before_state_payload']),
+                'after_reports' => $reports((string) $revision['after_state_payload']),
+            ];
+        }
+
+        return $chain;
     }
 }

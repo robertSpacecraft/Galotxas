@@ -5,6 +5,7 @@ namespace App\Services\CupCompetition;
 use App\Enums\GameMatchStatus;
 use App\Models\GameMatch;
 use App\Services\LeagueCompetition\LeagueMatchWithdrawalState;
+use App\Services\VenueOccupancyPolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\DB;
@@ -62,6 +63,13 @@ final class CupMatchSportingState
             'outcome' => $outcome,
             'playable' => $outcome === 'pending' && $status === GameMatchStatus::SCHEDULED,
             'winning_side' => $winningSide,
+            // G0.5b-FIX2: whether the fixture effectively holds its court under
+            // the existing occupancy policy. A kept date alone proves nothing.
+            'venue_reserved' => app(VenueOccupancyPolicy::class)->occupies(
+                $status,
+                $match->venue_id === null ? null : (int) $match->venue_id,
+                $match->scheduled_date,
+            ),
         ];
     }
 
