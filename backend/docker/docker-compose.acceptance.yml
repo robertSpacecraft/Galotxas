@@ -1,5 +1,7 @@
 # Entorno local aislado de G0.5c. Uso exclusivo mediante scripts/acceptance-db.py.
-# Solo MariaDB: Laravel, Nginx, frontend, workers y scheduler no forman parte.
+# Por defecto solo MariaDB. Laravel y Nginx (perfil `app`) los arranca `app-start`
+# tras acreditar la referencia 3. Sin workers, scheduler ni puertos publicados.
+# No cambiar db, data ni db_data: identifican el entorno ya creado.
 name: galotxas-g05c
 
 services:
@@ -38,11 +40,93 @@ services:
       timeout: 5s
       retries: 30
 
+  app:
+    image: galotxas-app:latest
+    profiles: [app]
+    pull_policy: never
+    restart: "no"
+    working_dir: /var/www
+    # Arranca PHP-FPM y nada más: ni migraciones, ni seeders, ni colas.
+    command:
+      - sh
+      - -c
+      - |
+        test ! -e /var/www/.env || exit 97
+        mkdir -p storage/framework/views storage/framework/cache/data storage/framework/sessions
+        DB_PASSWORD="$$(cat /run/secrets/app_password)"; APP_KEY="$$(cat /run/secrets/app_key)"
+        export DB_PASSWORD APP_KEY; exec php-fpm -d display_errors=0
+    env_file: [acceptance.env.example]
+    environment:
+      HOME: /tmp
+      LOG_CHANNEL: single
+      LOG_LEVEL: warning
+    secrets: [app_password, app_key]
+    volumes:
+      - ../app:/var/www/app:ro
+      - ../config:/var/www/config:ro
+      - ../database:/var/www/database:ro
+      - ../routes:/var/www/routes:ro
+      - ../resources:/var/www/resources:ro
+      - ../public:/var/www/public:ro
+      - ../artisan:/var/www/artisan:ro
+      - ../composer.json:/var/www/composer.json:ro
+      - ../bootstrap/app.php:/var/www/bootstrap/app.php:ro
+      - ../bootstrap/providers.php:/var/www/bootstrap/providers.php:ro
+      - ../vendor:/var/www/vendor:ro
+      - ${GALOTXAS_ACCEPTANCE_STATE:?}/app/media:/var/www/storage/app/media
+      - ${GALOTXAS_ACCEPTANCE_STATE:?}/app/logs:/var/www/storage/logs
+    tmpfs:
+      - /tmp:mode=1777
+      - /var/www/storage:mode=1777
+      - /var/www/bootstrap/cache:mode=1777
+    user: ${GALOTXAS_ACCEPTANCE_USER:?}
+    read_only: true
+    cap_drop: [ALL]
+    networks: [data]
+    dns: [127.0.0.1]
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: none
+    labels:
+      org.galotxas.acceptance: ${GALOTXAS_ACCEPTANCE_PROJECT:?}
+
+  web:
+    image: nginx:1.27-alpine
+    profiles: [app]
+    pull_policy: never
+    restart: "no"
+    entrypoint: [nginx, -g, "daemon off;"]
+    volumes:
+      - ./acceptance/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../public:/var/www/public:ro
+      - ${GALOTXAS_ACCEPTANCE_STATE:?}/app/frontend:/frontend:ro
+      - ${GALOTXAS_ACCEPTANCE_STATE:?}/app/media:/media:ro
+      - ${GALOTXAS_ACCEPTANCE_STATE:?}/app/logs:/var/log/acceptance
+      - ${GALOTXAS_ACCEPTANCE_STATE:?}/app/run:/run/acceptance
+    tmpfs:
+      - /tmp:mode=1777
+    user: ${GALOTXAS_ACCEPTANCE_USER:?}
+    read_only: true
+    cap_drop: [ALL]
+    networks: [data]
+    dns: [127.0.0.1]
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: none
+    labels:
+      org.galotxas.acceptance: ${GALOTXAS_ACCEPTANCE_PROJECT:?}
+
 secrets:
   root_password:
     file: ${GALOTXAS_ACCEPTANCE_SECRETS:?}/root_password
   app_password:
     file: ${GALOTXAS_ACCEPTANCE_SECRETS:?}/app_password
+  app_key:
+    file: ${GALOTXAS_ACCEPTANCE_SECRETS:?}/app_key
 
 networks:
   data:

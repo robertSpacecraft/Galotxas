@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Restauración aislada de G0.5c. Solo muestra resultados técnicos y agregados.
 
-Uso: python3 -I -B backend/scripts/acceptance-db.py <real|synthetic[-b..-e]> <orden> [dump]
+Uso: python3 -I -B backend/scripts/acceptance-db.py <real|synthetic[-b..-h]> <orden> [dump]
 
   prepare   crea MariaDB y acredita el aislamiento, sin datos
   restore   importa, toma la referencia 1, neutraliza, toma la 2 y verifica
@@ -14,7 +14,15 @@ Uso: python3 -I -B backend/scripts/acceptance-db.py <real|synthetic[-b..-e]> <or
   migrate            repite el preflight y aplica las migraciones pendientes
   migrate-compare    compara con la referencia 2, en solo lectura
   migrate-validate   comparacion, esquema, integridad, E1/E2 y digests v1
+
+  app-start    acredita la referencia 3, concede permisos y arranca la aplicacion
+  app-admin    crea el administrador local; la contrasena se pide sin mostrarla
+  app-open     abre 127.0.0.1:8091 y :5184 mientras la orden siga en marcha
+  app-compare  busca cambios en las filas historicas, en solo lectura
+  app-stop     detiene la aplicacion y retira sus permisos; conserva la base
 """
+import asyncio
+import base64
 import contextlib
 import fcntl
 import hashlib
@@ -120,7 +128,7 @@ FINAL_KEYS, FINAL_CHECKS = 121, 99
 SENSITIVE = 'token|secret|passw|credential|remember|hash|api_?key|session|cookie|signature|_key'
 
 # Los sintéticos adicionales solo sirven para ensayar en paralelo.
-MODES = ('real', 'synthetic', 'synthetic-b', 'synthetic-c', 'synthetic-d', 'synthetic-e')
+MODES = ('real', 'synthetic', 'synthetic-b', 'synthetic-c', 'synthetic-d', 'synthetic-e', 'synthetic-f', 'synthetic-g', 'synthetic-h')
 
 
 class Stop(Exception):
@@ -143,6 +151,8 @@ class Env:
         self.secrets = self.state_dir / 'secrets'
         self.container = f'{self.project}-db-1'
         self.runner = f'{self.project}-migrate-1'
+        self.app = {name: f'{self.project}-{name}-1' for name in ('app', 'web')}
+        self.files = self.state_dir / 'app'
         self.network = f'{self.project}_data'
         self.volume = f'{self.project}_db_data'
 
@@ -192,7 +202,8 @@ def compose(env, *args):
     return docker('compose', '--project-name', env.project, '--file', str(COMPOSE_FILE),
                   '--project-directory', str(COMPOSE_FILE.parent), '--env-file', '/dev/null', *args,
                   extra={'GALOTXAS_ACCEPTANCE_PROJECT': env.project,
-                         'GALOTXAS_ACCEPTANCE_SECRETS': str(env.secrets)})
+                         'GALOTXAS_ACCEPTANCE_SECRETS': str(env.secrets), 'GALOTXAS_ACCEPTANCE_STATE': str(env.state_dir),
+                         'GALOTXAS_ACCEPTANCE_USER': f'{os.getuid()}:{os.getgid()}'})
 
 
 # --- Identidad y aislamiento -------------------------------------------------
@@ -217,7 +228,7 @@ def owned(env):
         'network': set(docker('network', 'ls', '--filter', label, '--format', '{{.Name}}').stdout.split()),
         'volume': set(docker('volume', 'ls', '--filter', label, '--format', '{{.Name}}').stdout.split()),
     }
-    for kind, name in (('container', env.container), ('container', env.runner), ('network', env.network), ('volume', env.volume)):
+    for kind, name in (('container', env.container), *(('container', name) for name in (env.runner, *env.app.values())), ('network', env.network), ('volume', env.volume)):
         if inspect(kind, name):
             found[kind].add(name)
     return found
@@ -246,12 +257,18 @@ def verify_config(env, config):
         raise Stop('la configuracion Compose resuelta no cumple el contrato de aislamiento')
 
 
-def target(env, state):
-    """Acredita el destino antes de cada operación. Devuelve el ID del contenedor."""
+def target(env, state, services=()):
+    """Acredita el destino antes de cada operación. Devuelve el ID del contenedor.
+
+    Solo admite en la red, además de la base, los servicios de aplicación indicados.
+    """
     found = owned(env)
     container, network, volume = (inspect(*item) for item in (
         ('container', env.container), ('network', env.network), ('volume', env.volume)))
-    if found != {'container': {env.container}, 'network': {env.network}, 'volume': {env.volume}} \
+    guests = {name: inspect('container', name) for name in services}
+    if not all(guests.values()):
+        raise Stop('la aplicacion no esta en marcha')
+    if found != {'container': {env.container, *guests}, 'network': {env.network}, 'volume': {env.volume}} \
             or not (container and network and volume):
         raise Stop('los recursos Docker no son exactamente los del proyecto')
     labels = container['Config']['Labels']
@@ -269,7 +286,7 @@ def target(env, state):
         not any((container['NetworkSettings']['Ports'] or {}).values()), not host['Privileged'],
         host['RestartPolicy']['Name'] == 'no', host['LogConfig']['Type'] == 'none',
         set(container['NetworkSettings']['Networks']) == {env.network},
-        network['Internal'] is True, not network['EnableIPv6'], set(network['Containers']) == {container['Id']},
+        network['Internal'] is True, not network['EnableIPv6'], set(network['Containers']) == {container['Id'], *(item['Id'] for item in guests.values())},
     )
     if not all(checks):
         raise Stop('la identidad o el aislamiento del destino no coinciden')
@@ -341,13 +358,15 @@ def excluded(path, excludes=EXCLUDES):
 
 # --- Referencias -------------------------------------------------------------
 
-def reference(cid, key, previous_migrations=None):
+def reference(cid, key, previous_migrations=None, limits=None):
     """Recuentos y huellas HMAC por tabla y columna, sin conservar valores.
 
     Con previous_migrations devuelve la vista del esquema anterior: omite solo
     las tablas nuevas, la columna añadida con su línea exacta del DDL y las
     filas de `migrations` posteriores a ese número. El resto se lee completo.
+    limits acota las filas leídas por tabla, en orden de clave primaria.
     """
+    limits = limits or ({'migrations': previous_migrations} if previous_migrations is not None else {})
     past = previous_migrations is not None
     added_table, added_column, added_line = ADDED_COLUMN
     columns, primary = {}, {}
@@ -364,7 +383,7 @@ def reference(cid, key, previous_migrations=None):
         order = ', '.join(f'`{c}`' for c in primary.get(table, names))
         script.append(f"SELECT '#T', '{table}'; SHOW CREATE TABLE `{table}`;")
         script.append('SELECT ' + ', '.join(f'HEX(CAST(`{c}` AS BINARY))' for c in names) + f' FROM `{table}` ORDER BY {order}'
-                      + (f' LIMIT {previous_migrations}' if past and table == 'migrations' else '') + ';')
+                      + (f' LIMIT {limits[table]}' if table in limits else '') + ';')
     result, table, digests, schema_line = {}, None, [], False
 
     def close():
@@ -1023,9 +1042,274 @@ def migrate_validate(env):
     env.save(state)
 
 
+# --- Aplicación (G0.5c.4) ----------------------------------------------------
+
+# Puerto local de cada socket. Coinciden con acceptance.env.example y nginx.conf.
+PORTS = {'backend': 8091, 'frontend': 5184}
+NODE_IMAGE = 'node:24-bookworm-slim'
+SOURCES = ('src', 'public', 'scripts', 'index.html', 'vite.config.js', 'package.json', 'node_modules')
+# Únicos destinos externos del frontend: enlaces de navegación e identificadores
+# de formato o documentación. Uno nuevo obliga a revisarlo.
+LINKS = {'www.w3.org', 'schema.org', 'github.com', 'react.dev', 'reactrouter.com', 'www.aepd.es', 'www.facebook.com',
+         'www.instagram.com', 'localhost', 'localhost:8080', 'i.test', '127.0.0.1:8091'}
+
+
+def stage(env, phases):
+    state = env.load()
+    if state['phase'] not in phases:
+        raise Stop('la base no esta validada tras las migraciones; fase actual: ' + state['phase'])
+    return state
+
+
+def wake(env, state):
+    """Arranca la base si está detenida, por ejemplo tras apagar el equipo."""
+    item = inspect('container', env.container)
+    if not item or item['Id'] != state['container_id'] or item['Config']['Labels'].get(LABEL) != env.project:
+        raise Stop('la identidad o el aislamiento del destino no coinciden')
+    if item['State']['Status'] != 'exited':
+        return
+    docker('container', 'start', item['Id'])
+    for _ in range(60):
+        if inspect('container', item['Id'])['State'].get('Health', {}).get('Status') == 'healthy':
+            print('  OK  base detenida arrancada de nuevo')
+            return
+        time.sleep(1)
+    raise Stop('la base no ha arrancado')
+
+
+def shutdown(env, state):
+    """Elimina los dos contenedores de aplicación y retira los permisos. La base queda en marcha."""
+    for name in env.app.values():
+        item = inspect('container', name)
+        if item:
+            labels = item['Config']['Labels']
+            if labels.get(LABEL) != env.project or labels.get('com.docker.compose.project') != env.project:
+                raise Stop('hay un contenedor ajeno con el nombre de la aplicacion')
+            docker('container', 'rm', '--force', item['Id'])
+    cid = target(env, state)
+    sql(cid, f'REVOKE ALL PRIVILEGES, GRANT OPTION FROM {ACCOUNT};')
+    need(privileges(cid) == 0, 'aplicacion detenida y sin permisos')
+    return cid
+
+
+def third_reference(env):
+    """La referencia 3 debe existir y ser la del esquema migrado completo."""
+    path = env.state_dir / 'reference-3-migrated.json'
+    if not path.is_file():
+        raise Stop('falta la referencia 3')
+    data = json.loads(path.read_text())
+    if len(data) != EXPECTED_TABLES + len(NEW_TABLES) or data['migrations']['rows'] != len(previous_migrations()) + len(PENDING):
+        raise Stop('la referencia 3 no corresponde al esquema migrado')
+    return data
+
+
+def historical(cid, key, before):
+    """Esquema actual y solo las primeras filas de cada tabla, tantas como tenía la referencia."""
+    return differences(before, reference(cid, key, limits={table: item['rows'] for table, item in before.items()}))
+
+
+def application_grants(cid):
+    """Lectura y escritura de filas. Sin DDL y sin escribir en `migrations`."""
+    tables = [row[0] for row in sql(cid, "SELECT table_name FROM information_schema.tables WHERE table_schema='galotxas' ORDER BY table_name;")]
+    # MariaDB exige TRIGGER al definidor de cada trigger, que es esta cuenta: sin
+    # él, toda escritura en esas tablas falla.
+    guarded = {row[0] for row in sql(cid, "SELECT DISTINCT event_object_table FROM information_schema.triggers WHERE trigger_schema='galotxas';")}
+    if not guarded <= set(NEW_TABLES):
+        raise Stop('hay triggers en tablas no previstas')
+    return ('GRANT SELECT ON `galotxas`.*',
+            *(f"GRANT INSERT, UPDATE, DELETE{', TRIGGER' if t in guarded else ''} ON `galotxas`.`{t}`" for t in tables if t != 'migrations'))
+
+
+def build_frontend(env):
+    """Compila React sin red y sin los .env locales, que no se montan."""
+    if not inspect('image', NODE_IMAGE):
+        raise Stop('falta la imagen local de Node')
+    output = env.files / 'frontend'
+    front = BACKEND.parent / 'frontend'
+    values = {'HOME': '/tmp', 'VITE_API_BASE_URL': f"http://127.0.0.1:{PORTS['backend']}/api/v1", 'VITE_PUBLIC_SITE_URL': '',
+              'VITE_PUBLIC_INDEXING_ENABLED': 'false'}
+    done = docker('run', '--rm', '--label', f'{LABEL}={env.project}', '--network', 'none', '--pull', 'never', '--log-driver', 'none',
+                  '--user', f'{os.getuid()}:{os.getgid()}', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
+                  '--tmpfs', '/tmp', '--workdir', '/work', *(f'--env={k}={v}' for k, v in values.items()),
+                  *(f'--mount=type=bind,source={front / name},target=/work/{name},readonly' for name in SOURCES),
+                  f'--mount=type=bind,source={output},target=/out', NODE_IMAGE, 'node', 'node_modules/vite/bin/vite.js', 'build',
+                  '--configLoader', 'runner', '--outDir', '/out', '--emptyOutDir', '--logLevel', 'error', check=False)
+    if done.returncode or not (output / 'index.html').is_file():
+        raise Stop('el frontend no ha compilado')
+    text = '\n'.join(p.read_text(errors='replace') for p in output.rglob('*') if p.suffix in ('.js', '.css', '.html', '.svg', '.txt', '.json'))
+    hosts = set(re.findall(r'(?:https?:)?//((?:[a-z0-9-]+\.)+[a-z]{2,}|localhost(?::\d+)?|\d+(?:\.\d+){3}(?::\d+)?)', text))
+    if values['VITE_API_BASE_URL'] not in text or hosts - LINKS:
+        raise Stop('el frontend compilado cita destinos no previstos: ' + ', '.join(sorted(hosts - LINKS)))
+    need(True, 'frontend compilado sin red; solo usa la API local')
+
+
+def verify_services(env):
+    """Inspecciona los contenedores creados antes de abrir ningún acceso."""
+    for service, name in env.app.items():
+        item = inspect('container', name)
+        host, writable = item['HostConfig'], {m['Source'] for m in item['Mounts'] if m['RW'] and m['Type'] == 'bind'}
+        allowed = {str(env.files / d) for d in (('media', 'logs') if service == 'app' else ('logs', 'run'))}
+        image = inspect('image', APP_IMAGE if service == 'app' else 'nginx:1.27-alpine')
+        if not (item['State']['Running'] and image and item['Image'] == image['Id']
+                and item['Config']['Labels'].get(LABEL) == env.project and item['Config']['User'] == f'{os.getuid()}:{os.getgid()}'
+                and set(item['NetworkSettings']['Networks']) == {env.network} and host['ReadonlyRootfs'] and host['CapDrop'] == ['ALL']
+                and not host['CapAdd'] and not host['Privileged'] and not host['PortBindings'] and not host['ExtraHosts']
+                and not any((item['NetworkSettings']['Ports'] or {}).values())
+                and host['LogConfig']['Type'] == 'none' and host['RestartPolicy']['Name'] == 'no' and writable == allowed
+                and not any('docker.sock' in m['Source'] or m['Source'].endswith('/.env') for m in item['Mounts'])):
+            raise Stop(f'el servicio {service} no cumple el contrato de aislamiento')
+    need(True, 'Laravel y Nginx sin puertos, privilegios ni escritura fuera del directorio privado')
+    probes = outside()
+    for service, control in (('app', ('db', 3306)), ('web', ('app', 9000))):
+        script = f'p(){{ timeout 3 nc -z -w 2 $1 $2 2>/dev/null && echo open || echo closed; }}; p {control[0]} {control[1]};'
+        script += ''.join(f'p {h} {p} & ' for h, p in probes) + 'wait;'
+        script += 'awk \'$2=="00000000"{n++} END{print "routes",n+0}\' /proc/net/route;'
+        script += 'timeout 5 getent hosts example.com >/dev/null && echo dns || echo nodns'
+        lines = docker('exec', env.app[service], 'sh', '-c', script).stdout.split('\n')
+        need(lines[0] == 'open' and lines[1:1 + len(probes)] == ['closed'] * len(probes) and 'routes 0' in lines and 'nodns' in lines,
+             f'servicio {service} sin salida externa ni acceso a desarrollo ({len(probes)} destinos)')
+
+
+def app_start(env):
+    state = stage(env, ('migration_verified', 'acceptance'))
+    need(excluded(env.state_dir), 'directorio privado excluido del backup de WSL')
+    if env.real:
+        need(not git('status', '--porcelain', '--', 'backend', 'frontend').strip(), 'codigo consolidado en Git')
+    wake(env, state)
+    cid = shutdown(env, state)
+    need(True, 'proyecto, contenedor, servidor, red y volumen acreditados')
+    isolation(cid)
+    before, key = third_reference(env), bytes.fromhex(state['key'])
+    if state['phase'] == 'migration_verified':
+        need(reference(cid, key) == before, 'datos y esquema iguales a la referencia 3')
+    else:
+        # Tras las primeras pruebas los datos ya difieren; el esquema no puede.
+        now = reference(cid, key)
+        need({t: i['schema'] for t, i in now.items()} == {t: i['schema'] for t, i in before.items()} and now['migrations'] == before['migrations'],
+             'esquema y migraciones iguales a la referencia 3')
+    need(schema_hashes(cid) == SCHEMA_SHA256, 'definicion y triggers de inmutabilidad conformes')
+    for name in ('frontend', 'media', 'logs', 'run'):
+        (env.files / name).mkdir(mode=0o700, parents=True, exist_ok=True)
+    for path in (env.files / 'run').glob('*.sock'):
+        path.unlink()
+    if not (env.secrets / 'app_key').exists():
+        write_private(env.secrets / 'app_key', 'base64:' + base64.b64encode(secrets.token_bytes(32)).decode(), 0o444)
+    build_frontend(env)
+    state['phase'] = 'acceptance'
+    env.save(state)
+    try:
+        sql(cid, '\n'.join(f'{grant} TO {ACCOUNT};' for grant in application_grants(cid)))
+        need(True, 'permisos concedidos: filas de la aplicacion, sin DDL ni escritura en migraciones')
+        compose(env, '--profile', 'app', 'up', '--detach', '--no-deps', '--no-recreate', '--no-build', '--pull', 'never', 'app', 'web')
+        for _ in range(30):
+            if health(env) == 200:
+                break
+            time.sleep(1)
+        need(health(env) == 200, 'Laravel responde a traves de Nginx')
+        target(env, state, tuple(env.app.values()))
+        verify_services(env)
+        need(number(cid, 'SELECT COUNT(*) FROM migrations;') == before['migrations']['rows'], 'arranque sin migraciones')
+    except BaseException:
+        shutdown(env, state)
+        raise
+    print('  Siguiente orden: app-admin (una vez) y app-open')
+
+
+def health(env):
+    path = env.files / 'run/backend.sock'
+    done = subprocess.run(['curl', '--silent', '--max-time', '5', '--output', '/dev/null', '--write-out', '%{http_code}', '--unix-socket',
+                           str(path), f"http://127.0.0.1:{PORTS['backend']}/up"], env=clean_env(), stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    return int(done.stdout or 0)
+
+
+def running(env):
+    state = stage(env, ('acceptance',))
+    return state, target(env, state, tuple(env.app.values()))
+
+
+# Dominio reservado: no puede coincidir con una cuenta real ni recibir correo.
+ADMINISTRATOR = 'administrador@g05c.example.test'
+
+
+def app_admin(env):
+    running(env)
+    print(f'  Cuenta: {ADMINISTRATOR}', flush=True)
+    script = ('DB_PASSWORD="$(cat /run/secrets/app_password)"; APP_KEY="$(cat /run/secrets/app_key)"; export DB_PASSWORD APP_KEY; '
+              'exec php artisan admin:create --email="$1" --name=Administrador --lastname=G0.5c')
+    code = subprocess.run(['docker', '--host', 'unix:///var/run/docker.sock', 'exec', '--interactive', '--tty', env.app['app'],
+                           'sh', '-c', script, 'admin', ADMINISTRATOR], env=clean_env({'TERM': 'xterm'})).returncode
+    if code:
+        raise Stop('administrador no creado')
+    need(True, 'administrador exclusivamente local disponible')
+
+
+async def relay(env):
+    """Une cada puerto local con su socket. Termina con Ctrl-C o al cerrar la terminal."""
+    async def pipe(reader, writer):
+        with contextlib.suppress(OSError):
+            while data := await reader.read(1 << 16):
+                writer.write(data)
+                await writer.drain()
+        with contextlib.suppress(OSError, RuntimeError):
+            writer.write_eof()
+
+    def handler(path):
+        async def handle(reader, writer):
+            with contextlib.suppress(OSError):
+                back_reader, back_writer = await asyncio.open_unix_connection(path)
+                try:
+                    await asyncio.gather(pipe(reader, back_writer), pipe(back_reader, writer))
+                finally:
+                    back_writer.close()
+            writer.close()
+        return handle
+
+    servers = [await asyncio.start_server(handler(str(env.files / f'run/{name}.sock')), '127.0.0.1', port) for name, port in PORTS.items()]
+    print(f"  Abierto. Web: http://127.0.0.1:{PORTS['frontend']}  Administracion: http://127.0.0.1:{PORTS['backend']}/admin\n"
+          '  Ctrl-C cierra el acceso; la aplicacion sigue en marcha hasta app-stop.', flush=True)
+    await asyncio.gather(*(server.serve_forever() for server in servers))
+
+
+def app_open(env):
+    """Se ejecuta sin el bloqueo de órdenes para que app-stop siga disponible."""
+    running(env)
+    if health(env) != 200:
+        raise Stop('la aplicacion no responde')
+    try:
+        asyncio.run(relay(env))
+    except KeyboardInterrupt:
+        print('\n  OK  acceso local cerrado')
+    except OSError:
+        raise Stop('puerto local ocupado') from None
+
+
+def app_compare(env):
+    """Evidencia agregada: tablas y columnas con filas históricas distintas, sin valores."""
+    state = stage(env, ('acceptance',))
+    services = tuple(name for name in env.app.values() if inspect('container', name))
+    cid = target(env, state, services)
+    before, key = third_reference(env), bytes.fromhex(state['key'])
+    totals = {row[0]: int(row[1]) for row in sql(cid, ' UNION ALL '.join(f"SELECT '{t}', COUNT(*) FROM `{t}`" for t in before) + ';', DATABASE)}
+    print('  Filas nuevas por tabla:')
+    for table, item in before.items():
+        if totals[table] != item['rows']:
+            print(f"    {table}: {totals[table] - item['rows']:+d}")
+    need(schema_hashes(cid) == SCHEMA_SHA256, 'definicion y triggers de inmutabilidad conformes')
+    changes = historical(cid, key, before)
+    if changes:
+        raise Stop('filas historicas modificadas: ' + '; '.join(f'{t} ({", ".join(a)})' for t, a in changes.items()))
+    need(True, f'filas historicas y esquema iguales a la referencia 3 ({len(before)} tablas)')
+
+
+def app_stop(env):
+    state = stage(env, ('acceptance',))
+    wake(env, state)
+    shutdown(env, state)
+
+
 def destroy(env):
     found = owned(env)
-    expected = {'container': {env.container, env.runner}, 'network': {env.network}, 'volume': {env.volume}}
+    expected = {'container': {env.container, env.runner, *env.app.values()}, 'network': {env.network}, 'volume': {env.volume}}
     for kind, names in found.items():
         for name in names:
             item = inspect(kind, name)
@@ -1047,12 +1331,14 @@ def destroy(env):
                 shutil.rmtree(path)
         if (env.state_dir / 'baseline').is_dir():
             shutil.rmtree(env.state_dir / 'baseline')
+        if env.files.is_dir():  # Logs y media de las pruebas: pueden contener datos.
+            shutil.rmtree(env.files)
     need(True, 'secretos y estado locales eliminados')
 
 
 def confirm(env, command):
     """El proyecto real exige a una persona ante una terminal."""
-    if not env.real or command in ('check', 'validate', 'migrate-compare'):
+    if not env.real or command in ('check', 'validate', 'migrate-compare', 'app-compare'):
         return
     phrase = f'{command} {env.project}'
     if not sys.stdin.isatty() or not sys.stdout.isatty():
@@ -1064,7 +1350,8 @@ def confirm(env, command):
 def main(argv):
     commands = {'prepare': prepare, 'check': check, 'validate': validate, 'grant': grant, 'destroy': destroy,
                 'migrate-preflight': migrate_preflight, 'migrate': migrate, 'migrate-compare': migrate_compare,
-                'migrate-validate': migrate_validate}
+                'migrate-validate': migrate_validate, 'app-start': app_start, 'app-admin': app_admin, 'app-open': app_open,
+                'app-compare': app_compare, 'app-stop': app_stop}
     if len(argv) < 2 or argv[1] not in (*commands, 'restore') or len(argv) != (3 if argv[1] == 'restore' and argv[0] != 'real' else 2):
         print(__doc__, file=sys.stderr)
         return 64
@@ -1075,13 +1362,17 @@ def main(argv):
         env.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         if env.state_dir.is_symlink() or env.state_dir.stat().st_mode & 0o077:
             raise Stop('el directorio privado debe tener permisos 0700')
+        if argv[1] == 'app-open':
+            print(f'app-open [{env.project}]', flush=True)
+            app_open(env)
+            return 0
         with open(env.state_dir / 'lock', 'w') as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise Stop('otra orden esta en curso') from None
             before = development()
-            print(f'{argv[1]} [{env.project}]')
+            print(f'{argv[1]} [{env.project}]', flush=True)
             try:
                 if argv[1] == 'restore':
                     restore(env, REAL_DUMP if env.real else argv[2])

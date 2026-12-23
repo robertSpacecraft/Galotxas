@@ -2,13 +2,16 @@
 """Prueba scripts/acceptance-db.py con datos sintéticos y recursos propios.
 
 Uso: python3 -I -B backend/docker/test-acceptance-db.py [parte]
-Partes independientes, ejecutables a la vez: base, rechazos, fallo, migracion y
-discrepancias.
+Partes independientes, ejecutables a la vez: base, rechazos, fallo, migracion,
+discrepancias, habilitacion, aplicacion y parada. `aplicacion` ocupa los puertos locales 8091 y 5184 y
+usa el Chromium de Playwright ya instalado.
 Sin argumento ejecuta todas en serie.
-Requiere vendor instalado y las imágenes locales galotxas-app y mariadb:11.4.
+Requiere vendor y node_modules instalados y las imágenes locales galotxas-app,
+mariadb:11.4, nginx:1.27-alpine y node:24-bookworm-slim.
 """
 import contextlib
 import copy
+import http.client
 import importlib.util
 import io
 import json
@@ -17,10 +20,12 @@ from pathlib import Path
 import pty
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 
 BACKEND = Path(__file__).resolve().parent.parent
 TOOL = BACKEND / 'scripts/acceptance-db.py'
@@ -30,7 +35,7 @@ spec.loader.exec_module(tool)
 
 PART = sys.argv[1] if len(sys.argv) > 1 else 'todas'
 MODE = {'todas': 'synthetic', 'base': 'synthetic', 'rechazos': 'synthetic-b', 'fallo': 'synthetic-c', 'migracion': 'synthetic-d',
-        'discrepancias': 'synthetic-e'}[PART]
+        'discrepancias': 'synthetic-e', 'habilitacion': 'synthetic-f', 'aplicacion': 'synthetic-g', 'parada': 'synthetic-h'}[PART]
 FIXTURE = MODE.replace('synthetic', 'galotxas-g05c-fixture')
 LABEL = f'{tool.LABEL}={FIXTURE}'
 ENV = tool.Env(MODE)
@@ -212,7 +217,7 @@ def contract_cases():
                    if line and not line.startswith('#'))
     ok(all(example[k] == '' for k in example if re.search('KEY|PASSWORD|SECRET|URL$', k) and not k.endswith(('APP_URL', 'FRONTEND_URL')))
        and example['APP_DEBUG'] == 'false' and example['MAIL_MAILER'] == 'array' and example['QUEUE_CONNECTION'] == 'sync'
-       and all(example[k] == 'false' for k in example if k.endswith('_ENABLED')), 'ejemplo sin secretos ni efectos externos')
+       and all(example[k] == 'false' for k in example if k.endswith('_ENABLED') and k != 'SPA_SESSION_AUTH_ENABLED'), 'ejemplo sin secretos ni efectos externos')
 
 
 def real_trace():
@@ -225,7 +230,7 @@ def real_trace():
 
 def real_cases(directory):
     before = real_trace()
-    for command in ('prepare', 'migrate-preflight', 'migrate', 'migrate-validate'):
+    for command in ('prepare', 'migrate-preflight', 'migrate', 'migrate-validate', 'app-start', 'app-admin', 'app-open', 'app-stop'):
         done = subprocess.run([sys.executable, '-I', '-B', str(TOOL), 'real', command], capture_output=True, text=True, stdin=subprocess.DEVNULL)
         ok(done.returncode == 1 and 'terminal interactiva' in done.stdout, f'modo real rechazado sin terminal: {command}')
     pid, fd = pty.fork()
@@ -467,6 +472,236 @@ def migration_discrepancies(directory):
     go('destroy')
 
 
+ADMIN_PASSWORD = 'Local-Acceptance-7!'
+
+
+def request(port, method, path, body=None, headers=None):
+    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
+    try:
+        connection.request(method, path, body, headers or {})
+        response = connection.getresponse()
+        return response.status, response, response.read().decode(errors='replace')
+    finally:
+        connection.close()
+
+
+def terminal(command, answers):
+    """Ejecuta una orden con terminal y responde a sus preguntas sin eco."""
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execv(sys.executable, [sys.executable, '-I', '-B', str(TOOL), MODE, command])
+    text = b''
+    with contextlib.suppress(OSError):
+        while block := os.read(fd, 4096):
+            text += block
+            if answers and answers[0][0] in text.decode(errors='replace'):
+                time.sleep(0.5)
+                os.write(fd, answers.pop(0)[1].encode() + b'\n')
+    outputs.append(text.decode(errors='replace'))
+    return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]), text.decode(errors='replace')
+
+
+@contextlib.contextmanager
+def opened():
+    relay = subprocess.Popen([sys.executable, '-I', '-B', str(TOOL), MODE, 'app-open'], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        for line in relay.stdout:
+            outputs.append(line)
+            if 'Ctrl-C' in line:
+                break
+        ok(relay.poll() is None, 'acceso local abierto')
+        yield
+    finally:
+        relay.send_signal(signal.SIGINT)
+        outputs.append(relay.communicate(timeout=20)[0])
+
+
+def closed(port):
+    try:
+        request(port, 'GET', '/')
+    except ConnectionRefusedError:
+        return True
+    return False
+
+
+def http_cases():
+    code, response, text = request(5184, 'GET', '/')
+    policy = response.getheader('Content-Security-Policy') or ''
+    ok(code == 200 and '<div id="root">' in text and "connect-src 'self' http://127.0.0.1:8091;" in policy, 'frontend servido con politica restrictiva')
+    ok(request(5184, 'GET', '/una/ruta')[0] == 200 and request(5184, 'GET', '/assets/no.js')[0] == 404, 'rutas de React y recursos ausentes')
+    code, response, text = request(8091, 'GET', '/api/v1/championships', headers={'Origin': 'http://127.0.0.1:5184', 'Accept': 'application/json'})
+    ok(code == 200 and response.getheader('Access-Control-Allow-Origin') == 'http://127.0.0.1:5184'
+       and response.getheader('Access-Control-Allow-Credentials') == 'true' and json.loads(text), 'API disponible para el frontend local')
+    foreign = request(8091, 'GET', '/api/v1/championships', headers={'Origin': 'https://galotxesmonover.es'})[1]
+    ok(foreign.getheader('Access-Control-Allow-Origin') in (None, 'http://127.0.0.1:5184'), 'CORS no autoriza otro origen')
+    ok(request(8091, 'GET', '/up', headers={'Host': 'example.test'})[0] == 421 and request(5184, 'GET', '/', headers={'Host': 'example.test'})[0] == 421,
+       'otro nombre de host rechazado')
+    ok(all(request(8091, 'GET', path)[0] in (403, 404) for path in ('/.env', '/_private-media/x', '/x.php')), 'rutas internas no accesibles')
+    code, response, text = request(8091, 'GET', '/admin/login')
+    cookies = [value for name, value in response.getheaders() if name.lower() == 'set-cookie']
+    session = next((c for c in cookies if c.startswith('galotxas-g05c-session=')), '')
+    ok(code == 200 and 'httponly' in session.lower() and 'samesite=lax' in session.lower() and 'domain' not in session.lower(),
+       'cookie de sesion propia, HttpOnly y SameSite=Lax', cookies)
+    jar = '; '.join(c.split(';')[0] for c in cookies)
+    form = {'Content-Type': 'application/x-www-form-urlencoded', 'Cookie': jar}
+    data = {'email': tool.ADMINISTRATOR, 'password': ADMIN_PASSWORD}
+    ok(request(8091, 'POST', '/admin/login', urllib.parse.urlencode(data), form)[0] == 419, 'login administrativo sin CSRF rechazado')
+    token = re.search(r'name="_token" value="([^"]+)"', text).group(1)
+    code, response, _ = request(8091, 'POST', '/admin/login', urllib.parse.urlencode({**data, '_token': token}), form)
+    ok(code == 302 and response.getheader('Location') == 'http://127.0.0.1:8091/admin', 'login administrativo con CSRF aceptado', response.getheader('Location'))
+    data = {'email': 'sentinel1@example.test', 'password': PASSWORD, '_token': token}
+    location = request(8091, 'POST', '/admin/login', urllib.parse.urlencode(data), form)[1].getheader('Location') or ''
+    ok(not location.endswith('/admin'), 'credencial original inutil para acceder', location)
+    code, _, text = request(8091, 'GET', '/api/v1/no-existe', headers={'Accept': 'application/json'})
+    ok(code == 404 and 'trace' not in text and '/var/www' not in text, 'errores sin detalle de depuracion', text[:200])
+
+
+def browser_case():
+    done = subprocess.run(['node', str(BACKEND / 'docker/acceptance/browser.cjs'), tool.ADMINISTRATOR, ADMIN_PASSWORD],
+                          capture_output=True, text=True, timeout=180)
+    ok(done.returncode == 0, 'recorrido con navegador completado', done.stderr[-800:])
+    result = json.loads(done.stdout)
+    ok(result['home'] and result['login'] == 200 and result['me'] == 200, 'frontend, login SPA y sesion autenticada', result)
+    ok(result['redirected'] == '/admin/login' and result['dashboard'] == '/admin' and not result['failures'], 'panel administrativo operativo', result)
+    ok(result['hosts'] == ['127.0.0.1:5184', '127.0.0.1:8091'] and not result['violations'], 'el navegador solo contacta con los dos origenes locales', result)
+    ok(result['external'] == result['navigation'] == 'blocked', 'peticion y navegacion externas bloqueadas', result)
+    ok(result['cookies'] == [['XSRF-TOKEN', False, 'Lax', '127.0.0.1'], ['galotxas-g05c-session', True, 'Lax', '127.0.0.1'],
+                             ['galotxas-g05c-spa-session', True, 'Lax', '127.0.0.1']], 'cookies propias del entorno', result['cookies'])
+
+
+def application_rejections(directory):
+    """Nada se habilita sin la referencia 3 ni sobre otro destino."""
+    reference = ENV.state_dir / 'reference-3-migrated.json'
+    go('prepare')
+    stops('app-start sin restaurar', 'no esta validada', 'app-start')
+    go('restore', directory / 'official.sql')
+    stops('app-start sin migrar', 'fase actual: verified', 'app-start')
+    go('migrate')
+    stops('app-start sin validar la migracion', 'fase actual: migrated', 'app-start')
+    go('migrate-validate')
+    stops('app-open sin aplicacion', 'fase actual: migration_verified', 'app-open')
+    state = ENV.load()
+    cid, key = state['container_id'], bytes.fromhex(state['key'])
+
+    original = reference.read_text()
+    altered = json.loads(original)
+    altered['game_matches']['columns']['away_score'] = '0' * 64
+    for label, reason, text in (('referencia 3 alterada', 'iguales a la referencia 3', json.dumps(altered)),
+                                ('referencia 3 de otro esquema', 'no corresponde', (ENV.state_dir / 'reference-2-neutralized.json').read_text())):
+        reference.write_text(text)
+        stops(label, reason, 'app-start')
+    reference.unlink()
+    stops('referencia 3 ausente', 'falta la referencia 3', 'app-start')
+    tool.write_private(reference, original)
+    query("UPDATE users SET name='SENTINEL-x' WHERE id=2; SELECT 1;")
+    stops('datos posteriores a la referencia 3', 'iguales a la referencia 3', 'app-start')
+    query("UPDATE users SET name='SENTINEL Dos' WHERE id=2; SELECT 1;")
+    docker('network', 'connect', ENV.network, FIXTURE + '-db')
+    stops('contenedor ajeno en la red', 'no coinciden', 'app-start')
+    docker('network', 'disconnect', ENV.network, FIXTURE + '-db')
+    ENV.save({**state, 'container_id': docker('inspect', '-f', '{{.Id}}', FIXTURE + '-db').decode().strip()})
+    stops('otro servidor como destino', 'no coinciden', 'app-start')
+    ENV.save(state)
+    ok(ENV.load()['phase'] == 'migration_verified' and tool.privileges(cid) == 0 and not tool.inspect('container', ENV.app['app']),
+       'los rechazos no conceden permisos ni arrancan servicios')
+    tool.PORTS['backend'] = 1
+    ok('no previstos' in call(tool.app_start)[0] and tool.privileges(cid) == 0, 'frontend con otra API rechazado antes de conceder permisos')
+    go('destroy')
+
+
+def application(directory):
+    """Habilitación posterior a las migraciones, uso y parada."""
+    reference = ENV.state_dir / 'reference-3-migrated.json'
+    go('prepare')
+    go('restore', directory / 'official.sql')
+    go('migrate')
+    go('migrate-validate')
+    cid, people = ENV.load()['container_id'], query('SELECT COUNT(*) FROM users;')
+    database = tool.inspect('container', ENV.container)['State']['StartedAt']
+    text = go('app-start')
+    for expected in ('iguales a la referencia 3', 'servicio app sin salida externa', 'servicio web sin salida externa', 'arranque sin migraciones'):
+        ok(expected in text, 'arranque: ' + expected, text)
+    ok(tool.inspect('container', ENV.container)['State']['StartedAt'] == database and tool.target(ENV, ENV.load(), tuple(ENV.app.values())) == cid,
+       'la base no se recrea al arrancar la aplicacion')
+    ok(closed(8091) and closed(5184), 'sin acceso local hasta app-open')
+    stops('ordenes de migracion con la aplicacion en marcha', 'fase actual: acceptance', 'migrate')
+
+    login = 'MYSQL_PWD="$(cat /run/secrets/app_password)" mariadb --no-defaults -h127.0.0.1 -ugalotxas galotxas -e "$1"'
+    account = lambda statement: subprocess.run(['docker', 'exec', cid, 'sh', '-c', login, '_', statement], capture_output=True).stderr
+    denied = [account(s) for s in ('CREATE TABLE x (id INT)', 'DROP TABLE users', 'ALTER TABLE users ADD x INT', 'TRUNCATE sessions',
+                                   "INSERT INTO migrations (migration,batch) VALUES ('x',9)", 'DELETE FROM migrations', 'SELECT * FROM mysql.user',
+                                   'CREATE USER x', 'CREATE TRIGGER x BEFORE UPDATE ON users FOR EACH ROW SET @x=1')]
+    ok(all(re.search(rb'ERROR 1(142|044|227)', text) for text in denied), 'el motor niega nueve operaciones ajenas a la aplicacion', denied)
+    artisan = subprocess.run(['docker', 'exec', ENV.app['app'], 'sh', '-c', 'DB_PASSWORD="$(cat /run/secrets/app_password)" php artisan migrate:fresh --force'], capture_output=True)
+    ok(artisan.returncode != 0 and query('SELECT COUNT(*) FROM users;') == people, 'migrate:fresh fallido sin efecto')
+    archive = ("START TRANSACTION; INSERT INTO category_archive_events (category_id,action,actor_user_id,actor_name_snapshot,reason,confirmed_digest,"
+               "operation_id,recorded_at) VALUES (1,'archived',1,'x','x',REPEAT('a',64),UUID(),NOW(6)); DELETE FROM category_archive_events; ROLLBACK;")
+    error = account(archive)
+    ok(b'ERROR 1644 (45000)' in error, 'los triggers de inmutabilidad funcionan con los permisos concedidos', error)
+    query(f'REVOKE TRIGGER ON galotxas.category_archive_events FROM {tool.ACCOUNT}; SELECT 1;')
+    ok(b'ERROR 1142' in account(archive), 'sin TRIGGER el motor impide escribir en esas tablas: el permiso es necesario')
+    query(f'GRANT TRIGGER ON galotxas.category_archive_events TO {tool.ACCOUNT}; SELECT 1;')
+
+    code, text = terminal('app-admin', [('Contrase', ADMIN_PASSWORD), ('Repite', ADMIN_PASSWORD)])
+    ok(code == 0 and 'DICTAMEN: GO' in text and ADMIN_PASSWORD not in text, 'administrador local creado sin mostrar la contrasena', text)
+    ok(query(f"SELECT role, active FROM users WHERE email='{tool.ADMINISTRATOR}';") == [['admin', '1']]
+       and query("SELECT COUNT(DISTINCT password) FROM users WHERE email LIKE 'sentinel%';") == [['1']], 'credenciales restauradas sin cambios')
+    with opened():
+        http_cases()
+        browser_case()
+        windows = shutil.which('curl.exe')
+        if windows:
+            done = subprocess.run([windows, '-s', '-m', '10', '-o', 'NUL', '-w', '%{http_code}', 'http://127.0.0.1:8091/up'], capture_output=True, text=True)
+            ok(done.stdout == '200', 'acceso desde Windows', done.stdout + done.stderr)
+    ok(closed(8091) and closed(5184), 'acceso local cerrado al terminar app-open')
+    text = go('app-compare')
+    ok('users: +1' in text and 'filas historicas y esquema iguales' in text, 'historico intacto tras el uso', text)
+    ok(query('SELECT COUNT(*) FROM migrations;') == [['64']] and query('SELECT COUNT(*) FROM jobs;') == [['0']], 'sin migraciones ni colas tras el uso')
+    files = [p for p in ENV.files.rglob('*') if p.is_file() and 'frontend' not in p.parts]
+    ok(ENV.files.stat().st_mode & 0o077 == 0 and tool.excluded(ENV.files), 'logs y media en directorio privado excluido del backup', files)
+
+    go('app-stop')
+    go('destroy')
+
+
+def application_stop(directory):
+    """Comparación del histórico, parada y nuevo arranque sobre datos ya usados."""
+    reference = ENV.state_dir / 'reference-3-migrated.json'
+    go('prepare')
+    go('restore', directory / 'official.sql')
+    go('migrate')
+    go('migrate-validate')
+    go('app-start')
+    cid = ENV.load()['container_id']
+    query("INSERT INTO users (name,email,password,role) VALUES ('SENTINEL','sentinel-new@example.test','x','user'); SELECT 1;")
+    people = query('SELECT COUNT(*) FROM users;')
+    text = go('app-compare')
+    ok('users: +1' in text, 'las filas nuevas no cuentan como cambios historicos', text)
+    query("UPDATE game_matches SET away_score=away_score+1 WHERE status='validated' ORDER BY id LIMIT 1; SELECT 1;")
+    text = stops('cambio historico detectado', 'filas historicas modificadas: game_matches (away_score', 'app-compare')
+    query("UPDATE game_matches SET away_score=away_score-1 WHERE status='validated' ORDER BY id LIMIT 1; SELECT 1;")
+
+    go('app-stop')
+    ok(tool.privileges(cid) == 0 and not tool.inspect('container', ENV.app['web']) and query('SELECT COUNT(*) FROM users;') == people
+       and reference.is_file(), 'parada sin permisos residuales; base y referencias conservadas')
+    stops('app-open tras la parada', 'no esta en marcha', 'app-open')
+    # Equipo apagado: la base queda detenida y app-start la recupera.
+    docker('stop', ENV.container)
+    text = go('app-start')
+    ok('arrancada de nuevo' in text and 'esquema y migraciones iguales a la referencia 3' in text, 'segundo arranque sobre datos ya modificados', text)
+    trigger = query("SELECT action_timing, event_manipulation, action_statement FROM information_schema.triggers WHERE trigger_name='dm2_events_delete';")[0]
+    query('DROP TRIGGER dm2_events_delete; SELECT 1;')
+    stops('trigger de inmutabilidad eliminado durante el uso', 'inmutabilidad', 'app-compare')
+    query(f"CREATE DEFINER={tool.ACCOUNT} TRIGGER dm2_events_delete {trigger[0]} {trigger[1]} ON category_archive_events FOR EACH ROW {trigger[2]}; SELECT 1;")
+    go('app-compare')
+    query('ALTER TABLE users ADD x INT; SELECT 1;')
+    stops('esquema alterado', 'esquema y migraciones iguales', 'app-start')
+    ok(tool.privileges(cid) == 0 and not tool.inspect('container', ENV.app['app']), 'el rechazo deja la aplicacion detenida y sin permisos')
+    go('destroy')
+    ok(not ENV.files.exists(), 'logs y media eliminados con destroy')
+
+
 def main():
     if any(tool.owned(ENV).values()) or docker('ps', '-aq', '--filter', f'label={LABEL}').strip():
         raise SystemExit('Quedan recursos sinteticos de otra ejecucion; revisarlos antes de continuar.')
@@ -482,7 +717,8 @@ def main():
                 main_cycle(directory)
                 failing_cycles(directory)
             for part, cycle in (('rechazos', migration_rejections), ('fallo', migration_failure), ('migracion', migration_success),
-                                ('discrepancias', migration_discrepancies)):
+                                ('discrepancias', migration_discrepancies), ('habilitacion', application_rejections),
+                                ('aplicacion', application), ('parada', application_stop)):
                 if PART in ('todas', part):
                     cycle(directory)
         finally:

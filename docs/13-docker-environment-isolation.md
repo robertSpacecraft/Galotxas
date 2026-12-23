@@ -954,12 +954,18 @@ siempre proyecto y archivo Compose explícitos e ignora `DOCKER_*`,
 | `migrate` | Repite el preflight y aplica las migraciones pendientes. |
 | `migrate-compare` | Compara con la referencia 2 en solo lectura. |
 | `migrate-validate` | Comparación, esquema, integridad, E1/E2 y digests v1. Registra la referencia 3. |
+| `app-start` | Acredita la referencia 3, concede permisos y arranca Laravel y Nginx. |
+| `app-admin` | Crea el administrador local. |
+| `app-open` | Abre los puertos locales mientras la orden siga en marcha. |
+| `app-compare` | Busca cambios en las filas históricas, sin escribir. |
+| `app-stop` | Detiene la aplicación y retira sus permisos. Conserva base y referencias. |
 
 ### Arquitectura
 
-- El Compose solo contiene MariaDB 11.4. Laravel se ejecuta únicamente en un
-  contenedor de un solo uso durante las órdenes `migrate-*`. No hay Nginx,
-  frontend, workers ni scheduler.
+- Por defecto el Compose solo arranca MariaDB 11.4. Laravel se ejecuta en un
+  contenedor de un solo uso durante las órdenes `migrate-*` y como servicio en
+  la [aplicación de G0.5c.4](#aplicación-de-g05c4). No hay workers ni
+  scheduler.
 - Red interna con puerta de enlace aislada, sin IPv6, DNS externo ni puertos
   publicados. Logs de Docker y de consultas desactivados.
 - c2, c2b y c5 solo admiten `APP_ENV=local`, `db:3306` y base y usuario
@@ -970,8 +976,8 @@ siempre proyecto y archivo Compose explícitos e ignora `DOCKER_*`,
 - Secretos aleatorios, estado y referencias viven en `~/.cache/galotxas-g05c`,
   con permisos `0700`. El backup de WSL ya excluye `~/.cache`.
 - `backend/docker/acceptance.env.example` fija la configuración de Laravel, con
-  `APP_DEBUG=false`, claves propias y efectos externos desactivados. La usa
-  el ejecutor de migraciones.
+  `APP_DEBUG=false`, claves propias y efectos externos desactivados. La usan
+  el ejecutor de migraciones y la aplicación.
 
 ### Guardas
 
@@ -1123,19 +1129,99 @@ producción exige su propio backup previo
 
 `backend/docker/test-acceptance-db.py` prueba el conjunto con proyectos
 `galotxas-g05c-synthetic*` y bases de origen `galotxas-g05c-fixture*`,
-construidas con las migraciones de producción. Admite cinco partes
-independientes: `base`, `rechazos`, `fallo`, `migracion` y `discrepancias`.
+construidas con las migraciones de producción. Admite ocho partes
+independientes: `base`, `rechazos`, `fallo`, `migracion`, `discrepancias`,
+`habilitacion`, `aplicacion` y `parada`.
 No usa datos reales y elimina sus recursos al terminar.
-Resultados de [G0.5c.2b](05-testing.md#g05c2b--preparación-y-ensayo-sintético-del-entorno-aislado)
-y [G0.5c.3a](05-testing.md#g05c3a--preparación-y-ensayo-sintético-de-las-migraciones).
+Resultados de [G0.5c.2b](05-testing.md#g05c2b--preparación-y-ensayo-sintético-del-entorno-aislado),
+[G0.5c.3a](05-testing.md#g05c3a--preparación-y-ensayo-sintético-de-las-migraciones)
+y [G0.5c.4a](05-testing.md#g05c4a--habilitación-de-la-aplicación-y-ensayo-sintético).
+
+### Aplicación de G0.5c.4
+
+```text
+navegador ─ 127.0.0.1:8091 / :5184 ─ relé (app-open) ─ sockets Unix privados
+                                                          │
+                      red interna sin salida:   web (Nginx) ─ app (Laravel) ─ db
+```
+
+**Sin segunda red.** Docker Desktop no publica puertos de una red interna. Una
+segunda red de publicación, aun sin NAT, daba al contenedor acceso a Internet y a
+la MariaDB de desarrollo. Nginx escucha por eso en dos sockets de
+`~/.cache/galotxas-g05c/app/run` y `app-open` los une con `127.0.0.1`.
+Cerrar esa terminal cierra el acceso.
+
+**Dos orígenes, como en producción.** API y panel usan
+`http://127.0.0.1:8091`; React, `http://127.0.0.1:5184`. La sesión SPA exige
+`Origin`, que el navegador no envía en los `GET` del mismo origen.
+
+**Contenedores.** Usuario sin privilegios, raíz y código en solo lectura, sin
+puertos, reinicio ni logs de Docker. Solo escriben en
+`~/.cache/galotxas-g05c/app` (logs, media vacía y sockets), con permisos `0700`
+y excluido del backup. PHP-FPM es lo único que se arranca: no hay
+migraciones, seeders ni colas.
+
+**Frontend.** `app-start` lo compila en un contenedor sin red y sin montar los
+`.env` locales. Rechaza el resultado si cita un destino no revisado.
+
+**Habilitación.** `app-start` se detiene ante la primera condición incumplida:
+
+1. Fase `migration_verified`, o `acceptance` si ya se había habilitado.
+2. Exclusión del backup y, en el modo `real`, frase de confirmación en una
+   terminal y `backend/` y `frontend/` consolidados en Git.
+3. Identidad de proyecto, servidor, contenedor, red y volumen, y aislamiento.
+4. Primera vez: esquema y datos iguales a la referencia 3. Después: esquema y
+   `migrations` iguales, porque las pruebas ya habrán cambiado los datos. En
+   ambos casos, triggers de inmutabilidad conformes.
+5. Permisos, arranque e inspección de los contenedores y sondas de red desde
+   ambos. Si algo falla, retira contenedores y permisos.
+
+Si la base está detenida, por ejemplo tras apagar el equipo, la arranca antes
+de acreditarla.
+
+**Permisos.** `SELECT` en la base e `INSERT`, `UPDATE` y `DELETE` en cada tabla
+salvo `migrations`. Sin DDL. En las tablas nuevas con triggers añade `TRIGGER`:
+MariaDB lo exige a su definidor, que es esta cuenta, y sin él rechaza toda
+escritura. Con él, la cuenta podría eliminar un trigger; `app-start` y
+`app-compare` cotejan su definición por huella y lo detectan.
+
+**Navegador.** Nginx envía una política que impide cargar o enviar nada fuera
+de los dos orígenes. No cubre los enlaces externos que se pulsan, como los de
+redes sociales. Para bloquearlos se usa un perfil propio con un proxy
+inexistente, sin tocar el navegador habitual ni el sistema. En PowerShell:
+
+```powershell
+& "C:\Program Files\Google\Chrome\Application\chrome.exe" --user-data-dir="$env:TEMP\galotxas-g05c" --no-first-run --disable-sync --disable-extensions --proxy-server="http://127.0.0.1:9" --host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE 127.0.0.1" http://127.0.0.1:5184 http://127.0.0.1:8091/admin
+```
+
+No iniciar sesión en Google ni guardar contraseñas. Al terminar, cerrar esa
+ventana y borrar `%TEMP%\galotxas-g05c`, porque su caché puede contener datos.
+
+**Uso** (Roberto, desde la raíz del repositorio):
+
+```bash
+python3 -I -B backend/scripts/acceptance-db.py real app-start
+python3 -I -B backend/scripts/acceptance-db.py real app-admin   # una sola vez
+python3 -I -B backend/scripts/acceptance-db.py real app-open    # Ctrl-C para cerrar
+python3 -I -B backend/scripts/acceptance-db.py real app-compare
+python3 -I -B backend/scripts/acceptance-db.py real app-stop
+```
+
+`app-admin` reutiliza `admin:create` con la cuenta fija
+`administrador@g05c.example.test`, de dominio reservado. Pide la contraseña sin
+mostrarla. No reactiva ni modifica cuentas de producción.
+
+**Privacidad.** La salida de las órdenes es agregada y puede compartirse. El
+contenido de `app/logs`, las páginas y las capturas, no.
 
 ### Estado
 
 Desde el 2026-12-23 el proyecto `galotxas-g05c` contiene la copia real
 neutralizada, con las diez migraciones aplicadas y en fase
 `migration_verified`. El usuario de aplicación sigue sin permisos. Debe
-conservarse hasta cerrar G0.5c. `grant` solo admite la fase `verified`, así
-que G0.5c.4 necesita definir cómo habilitar la aplicación.
+conservarse hasta cerrar G0.5c. `grant` solo admite la fase `verified` y no
+se usa: la aplicación se habilita con `app-start`, todavía sin ejecutar sobre
+la copia real.
 Registros de la [restauración](05-testing.md#g05c2--restauración-real-y-validación-del-estado-inicial)
 y de la [migración](05-testing.md#g05c3--migración-real-en-el-entorno-aislado).
 

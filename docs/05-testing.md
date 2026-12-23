@@ -84,6 +84,7 @@ el límite de memoria, el gate ni las comprobaciones del runtime
 | [G0.5c.2](#g05c2--restauración-real-y-validación-del-estado-inicial) | **Completado** el 2026-12-23. Copia de producción restaurada y neutralizada; 49 tablas, 54 migraciones, 74 claves foráneas y 25 `CHECK` conformes; Liga y Copa oficiales en las nueve categorías. | Estado previo a las migraciones, sin aplicación. No acredita el nivel 2. E6 integrada **NOT_VALIDATED**. |
 | [G0.5c.3a, ensayo](#g05c3a--preparación-y-ensayo-sintético-de-las-migraciones) | Diez migraciones pendientes aplicadas y validadas con datos sintéticos: **196 comprobaciones PASS** en cinco partes. | Ensayo previo a la migración real. |
 | [G0.5c.3](#g05c3--migración-real-en-el-entorno-aislado) | **Completado** el 2026-12-23. Diez migraciones aplicadas a la copia real aislada; 49 tablas previas preservadas, 121 claves foráneas y 99 `CHECK` conformes, 18 digests v1 y diez rankings intactos. | Solo migración local, sin aceptación funcional ni ejecución remota. E6 integrada **NOT_VALIDATED**. |
+| [G0.5c.4a, ensayo](#g05c4a--habilitación-de-la-aplicación-y-ensayo-sintético) | Laravel, Nginx y React en el entorno aislado, con datos sintéticos: **125 comprobaciones nuevas** y 200 previas PASS. | Sin habilitar sobre la copia real. G0.5c.4 abierto. E6 integrada **NOT_VALIDATED**. |
 
 #### Niveles de validación de retiradas
 
@@ -11090,3 +11091,68 @@ la aceptación funcional. [No es una copia restaurable](13-docker-environment-is
   Este resultado no se extrapola a staging ni a producción.
 - Reconfirmación de E1 en producción antes del despliegue.
 - Consolidación de un único entorno local habitual, después de cerrar G0.5.
+
+## G0.5c.4a — Habilitación de la aplicación y ensayo sintético
+
+**GO técnico, solo con datos sintéticos**, el 2026-12-23 sobre `857c0dd`. No se
+ha habilitado la aplicación sobre la copia real ni se han leído sus datos.
+[Arquitectura, guardas y uso](13-docker-environment-isolation.md#aplicación-de-g05c4).
+
+`backend/docker/test-acceptance-db.py` incorpora tres partes. Las cinco
+anteriores se repiten porque comparten funciones modificadas.
+
+| Parte | PASS | Cobertura |
+| --- | --- | --- |
+| `habilitacion` | 32 | Rechazo sin restaurar, sin migrar o sin validar; referencia 3 alterada, ausente o de otro esquema; datos cambiados; otro servidor; contenedor ajeno en la red; frontend con otra API. Sin permisos ni servicios residuales. |
+| `aplicacion` | 59 | Arranque sin migraciones ni recreación de la base, aislamiento de ambos servicios, permisos, administrador, HTTP, CORS, CSRF, cookies, navegador y acceso desde Windows. |
+| `parada` | 34 | Cambio histórico y trigger eliminado detectados, parada sin permisos residuales, segundo arranque con la base detenida y esquema alterado. |
+| `base`, `rechazos`, `fallo`, `migracion`, `discrepancias` | 200 | Regresión de la herramienta: 74, 29, 33, 35 y 29. |
+
+- Chromium, con el mismo proxy y las mismas reglas de resolución que el
+  procedimiento manual, completa portada, login SPA, `/me` y panel. Solo
+  contacta con los dos orígenes locales; una petición y una navegación
+  externas quedan bloqueadas.
+- La cuenta de aplicación no puede ejecutar DDL ni escribir en `migrations`, y
+  `migrate:fresh` falla sin efecto.
+- La definición de base, red y volumen no cambia respecto al Compose con el
+  que se creó el entorno real.
+- Desarrollo y proyecto real sin cambios. Recursos sintéticos eliminados.
+
+**Límites.** El perfil de navegador se ha probado con Chromium en Linux, no con
+Chrome de Windows. No se han ejecutado recorridos funcionales.
+
+### Matriz propuesta de G0.5c.4
+
+**Propuesta, pendiente de aprobación.** Roberto ejecuta los recorridos. Las
+escrituras se hacen solo en una temporada nueva, con participantes sintéticos
+adultos. La evidencia se entrega como resultado y recuentos, sin nombres ni
+capturas.
+
+| Recorrido | Resultado esperado | Evidencia |
+| --- | --- | --- |
+| **1. Histórico v1, solo consultas.** Liga y Copa en Blade y React, resultados oficiales, rankings y exportación. | Se muestran como oficiales v1. Sin avisos de integridad, retirados ni incidencias. Los 10–0 antiguos se conservan. | `app-compare` GO antes y después. |
+| **2. Campeonato v2.** Temporada, campeonato, categorías individual y dobles, altas y generación de Liga. | Calendario completo. Una alta tras el primer resultado validado se rechaza (E4). | Filas nuevas en `league_category_geneses` y `league_generation_manifests`. |
+| **3a. Retirada de Liga.** Antes y después de haber jugado; una con huella caducada. | Previsualización fiel y confirmación única. Los resultados genuinos se conservan. La huella caducada se rechaza. | Recuento en `category_entry_withdrawals` y clasificación recalculada. |
+| **3b. Copa.** Generación desde Liga oficial, renuncia y retirada en semifinales. | Cuadro y resoluciones conforme al [contrato](41-cup-withdrawals.md). | Recuentos en `cup_renunciations`, `cup_withdrawals` y `cup_withdrawal_resolutions`. |
+| **4. Incidencias.** Reporte sin confirmar y reprogramación pendiente al retirar u oficializar. | Bloquean hasta su resolución motivada. Después permiten continuar. | Recuento en `league_incident_resolutions`. |
+| **5. Oficialización y reapertura** de Liga y Copa. | Versión v2 emitida; mutaciones bloqueadas; la reapertura motivada conserva la versión anterior y la siguiente es nueva. | Versiones y estado por categoría. |
+| **6. Rankings, Mi Panel y presentación.** Jugador sintético activo y retirado. | El retirado figura como tal y sin posición. Mi Panel no ofrece acciones incompatibles. El histórico previo no cambia. | Resultado por pantalla y `app-compare` GO. |
+| **7a. Guardas E6 (D01–D10)** sobre lo creado en 2–5. | Borrar o regenerar con historia se rechaza con mensaje y sin efecto. Una categoría vacía sí se elimina. | Recuentos iguales antes y después de cada rechazo. |
+| **7b. Archivo DM-2.** Archivar y reactivar una categoría con historia. | Aplaza partidos futuros y libera pistas; bloquea escrituras; las hermanas siguen operativas; reactivar no recupera horarios. | Eventos en `category_archive_events` y recuentos conservados. |
+| **7c. E1 y E2.** | Ninguna fila histórica regularizada ni evidencia fabricada. | `app-compare` GO final. |
+
+**Condiciones de E6 acreditables en G0.5c.4:** D01, D03, D05 y D07–D10 desde
+Blade sobre relaciones reales de base, convivencia con el histórico v1 y
+archivo DM-2. Los borrados por API (D02, D04 y D06) no tienen pantalla y
+requieren un guion que devuelva solo códigos HTTP.
+
+**Quedan para después:**
+
+- carreras y fallos inyectados, propios del nivel 1 y ya acreditados;
+- migración remota, permisos y rollback operativo en staging (nivel 3);
+- reconfirmación de E1 y despliegue (nivel 4);
+- decisiones de producto DE-1, DR-1, DE-2, DM-1 y DM-3.
+
+Completar G0.5c.4 acredita el nivel 2. **No basta para declarar E6
+VALIDATED**, que exige además la
+[validación por entorno](39-competitive-history-deletion-guards.md#estado-por-operación).

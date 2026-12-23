@@ -108,6 +108,9 @@ G0.5b-FINAL tiene **GO técnico local hacia G0.5c**.
   aplicadas y validadas en la copia real aislada, con el histórico, los
   digests oficiales v1 y los rankings intactos. [Registro](05-testing.md#g05c3--migración-real-en-el-entorno-aislado).
   No acredita la ejecución remota.
+- **G0.5c.4a preparado el 2026-12-23, solo con datos sintéticos:** Laravel,
+  Nginx y React en el entorno aislado, con habilitación condicionada a la
+  referencia 3. [Ensayo](05-testing.md#g05c4a--habilitación-de-la-aplicación-y-ensayo-sintético).
 
 **Decisiones de producto del 2026-12-14:** relevo DP-1 hacia la generación
 instrumentada, dirección DM-2 de archivo preservador, E1–E5, mínimo de dos
@@ -124,10 +127,11 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**G0.5c.4, pendiente de autorización expresa.** Aceptación funcional local de
-nivel 2 sobre la copia migrada del
-[entorno aislado](13-docker-environment-isolation.md#entorno-de-aceptación-de-g05c),
-con la aplicación todavía sin habilitar. No ejecutar `destroy`. E6 integrada
+**G0.5c.4, abierto.** Falta autorizar la
+[habilitación](13-docker-environment-isolation.md#aplicación-de-g05c4) sobre la copia real, que
+exige consolidar antes G0.5c.4a en Git, y aprobar la
+[matriz de recorridos](05-testing.md#matriz-propuesta-de-g05c4) de nivel 2.
+No ejecutar `destroy`. E6 integrada
 permanece **NOT_VALIDATED** hasta completar la aceptación restante y la
 validación por entorno.
 [Hoja de ruta](06-roadmap.md#retiradas-de-jugadores-g0).
