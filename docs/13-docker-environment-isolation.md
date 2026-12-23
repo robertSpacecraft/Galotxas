@@ -1024,6 +1024,13 @@ construida con las migraciones de producción. No usa datos reales y elimina
 sus recursos al terminar.
 [Resultados](05-testing.md#g05c2b--preparación-y-ensayo-sintético-del-entorno-aislado).
 
+### Estado
+
+Desde el 2026-12-23 el proyecto `galotxas-g05c` contiene la copia real
+neutralizada y en fase `verified`. El usuario de aplicación sigue sin
+permisos. Debe conservarse hasta cerrar G0.5c.
+[Registro](05-testing.md#g05c2--restauración-real-y-validación-del-estado-inicial).
+
 ## Custodia histórica del perfil B2 del host
 
 El perfil pretendía ejecutar un caso focal de Copa sin tocar desarrollo:

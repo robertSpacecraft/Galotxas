@@ -97,9 +97,11 @@ G0.5b-FINAL tiene **GO técnico local hacia G0.5c**.
   producción identificados, recuperados en local y verificados, sin media y
   sin importarlos en MariaDB.
   [Registro e incidencias](05-testing.md#g05c1--recuperación-verificada-del-backup-de-producción).
-- **G0.5c.2b preparado, sin datos reales:** entorno MariaDB aislado, guardas y
-  neutralización con GO en el
-  [ensayo sintético](05-testing.md#g05c2b--preparación-y-ensayo-sintético-del-entorno-aislado).
+- **G0.5c.2 completado el 2026-12-23:** copia de producción restaurada y
+  neutralizada en el
+  [entorno aislado](13-docker-environment-isolation.md#entorno-de-aceptación-de-g05c),
+  con esquema, integridad y oficialización de Liga y Copa acreditados antes de
+  migrar. [Registro](05-testing.md#g05c2--restauración-real-y-validación-del-estado-inicial).
   Una [excepción puntual](07-decisions.md#g05c--excepción-puntual-a-la-anonimización)
   permite usar la copia sin anonimizar solo en G0.5c.
 
@@ -118,10 +120,10 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**G0.5c.2, pendiente de la autorización B.** Roberto debe importar el dump en
-el [entorno aislado](13-docker-environment-isolation.md#entorno-de-aceptación-de-g05c).
-Después, G0.5c.2c comprueba esquema, constraints, integridad referencial y el
-estado efectivo de oficialización de Liga y Copa. La aceptación local de nivel 2 con datos representativos sigue
+**G0.5c.3, pendiente de autorización expresa.** Aplica las diez migraciones
+pendientes en el entorno aislado y compara el resultado con la referencia
+posterior a la neutralización. No ejecutar `destroy` antes de terminar esa
+comparación. La aceptación local de nivel 2 con datos representativos sigue
 pendiente dentro de G0.5c. E6 integrada permanece **NOT_VALIDATED** hasta
 completar la aceptación restante y la validación por entorno.
 [Hoja de ruta](06-roadmap.md#retiradas-de-jugadores-g0).

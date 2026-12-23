@@ -80,7 +80,8 @@ el límite de memoria, el gate ni las comprobaciones del runtime
 | [G0.5a](#g05a--validación-técnica-integral-local) | Atomicidad del writer, matriz E6 y regresión integral: **730 + 4.698 pruebas / 108.739 aserciones PASS** en dos particiones bajo el runtime oficial, frontend **836**, Playwright **5 / 5**. Regresión particionada [aceptada](#regresión-backend-completa-por-particiones) con cobertura verificada. | La suite no cabe en un único proceso de 256 MB; la huella de memoria queda como deuda no bloqueante. Nivel 1. E6 **NOT_VALIDATED** hasta la auditoría global y la aceptación con datos representativos. |
 | [G0.5b-FINAL](#g05b-final--regresión-integral-definitiva) | **GO técnico local hacia G0.5c** en `4d6f048`. Backend **5.464 pruebas / 109.886 aserciones** en tres particiones exhaustivas. Vitest **848**, ESLint y build PASS, Playwright **10 / 10**. HIGH-1, W2/P-2 y diez vectores verificados. | Nivel 1 con datos sintéticos. E6 integrada **NOT_VALIDATED** hasta completar la aceptación con datos representativos y la validación por entorno. |
 | [G0.5c.1](#g05c1--recuperación-verificada-del-backup-de-producción) | **Completado** el 2026-12-23. Dump y manifiesto de un snapshot de producción recuperados en local, con procedencia, tamaños y SHA-256 verificados. | Sin importación en MariaDB ni comprobación global del repositorio Restic. No acredita el nivel 2. E6 integrada **NOT_VALIDATED**. |
-| [G0.5c.2b, ensayo](#g05c2b--preparación-y-ensayo-sintético-del-entorno-aislado) | Entorno aislado implementado y probado con datos sintéticos: **65 comprobaciones PASS**. | La copia real no se ha importado. G0.5c.2 sigue abierto. |
+| [G0.5c.2b, ensayo](#g05c2b--preparación-y-ensayo-sintético-del-entorno-aislado) | Entorno aislado implementado y probado con datos sintéticos: **65 comprobaciones PASS**. | Ensayo previo a la restauración real. |
+| [G0.5c.2](#g05c2--restauración-real-y-validación-del-estado-inicial) | **Completado** el 2026-12-23. Copia de producción restaurada y neutralizada; 49 tablas, 54 migraciones, 74 claves foráneas y 25 `CHECK` conformes; Liga y Copa oficiales en las nueve categorías. | Estado previo a las migraciones, sin aplicación. No acredita el nivel 2. E6 integrada **NOT_VALIDATED**. |
 
 #### Niveles de validación de retiradas
 
@@ -10909,3 +10910,88 @@ dump real, y filas centinela para detectar fugas en la salida.
 - No se repitieron las suites globales: no cambia código de la aplicación.
 - La importación real, `validate` sobre ella y E6 (**NOT_VALIDATED**) siguen
   pendientes.
+
+## G0.5c.2 — Restauración real y validación del estado inicial
+
+**GO: G0.5c.2 completado** el 2026-12-23, sobre `feature/withdrawals@7f3559e`.
+Roberto ejecutó `real prepare`, `real restore` y `real validate` en su
+terminal, con dictamen GO en las tres órdenes, y aportó los resultados
+agregados. Los agentes no accedieron a los datos. Este registro cierra los
+pendientes que las secciones anteriores asignaban a G0.5c.2.
+
+### Restauración y neutralización
+
+| Control | Resultado |
+| --- | --- |
+| Destino | Contenedor, red y volumen de `galotxas-g05c` acreditados, sin puertos publicados. |
+| Red | Sin salida externa ni acceso a desarrollo en seis destinos. |
+| Copia original | SHA-256 correcto antes y después de importar. Rutas excluidas del backup de WSL. |
+| Referencia 1, importada | 49 tablas, 3.814 filas. |
+| Referencia 2, neutralizada | 49 tablas, 2.168 filas. |
+| Cambios | Ocho tablas operativas vacías y credenciales y enlaces de confirmación inutilizados. 45 de 49 tablas idénticas y ningún cambio fuera de la lista autorizada. |
+| Accesos | Usuario de aplicación sin permisos. Desarrollo intacto. |
+
+### Estado inicial
+
+| Control | Resultado |
+| --- | --- |
+| Esquema | 49 de 49 tablas y 54 de 54 migraciones, sin diferencias con las previstas. |
+| Integridad | 74 de 74 claves foráneas sin huérfanos y 25 de 25 `CHECK` cumplidos. |
+| Competición | 1 temporada, 1 campeonato (`active`), 9 categorías, 78 entradas y 347 partidos, todos validados. |
+| Personas e informes | 84 usuarios, 81 jugadores y 565 informes de resultados. |
+| Oficialización | 18 resultados vigentes: Liga y Copa de las nueve categorías, todos en versión 1. |
+| Evidencia oficial | 78 filas de Liga, 9 campeones de Copa y 338 snapshots de partidos. |
+
+La validación no escribió datos y dejó desarrollo intacto.
+
+### Compatibilidad con E1
+
+El estado `active` del campeonato es compatible con
+[E1](07-decisions.md#g03--continuidad-de-liga-v2-dp-1-dm-2-y-e1e5), que exige
+Liga y Copa «efectivamente cerradas», no un valor de `Championship.status`.
+El [dominio](01-domain.md) declara que la oficialidad no depende de que ese
+campo sea `finished`: es administrativo y puede cambiar sin oficializar,
+reabrir ni recalcular nada. En el código solo se valida, se edita y se
+muestra. `OfficialResultMutationGuard` decide la protección por los
+resultados oficiales vigentes, no por ese estado.
+
+Las 18 versiones vigentes acreditan ese cierre en la fecha de la copia. E1
+pide confirmarlo antes del despliegue, así que debe repetirse entonces en
+producción. Cambiar el campeonato a `finished` sería una edición
+administrativa opcional, no un requisito.
+
+### Diferencia entre partidos y snapshots
+
+Los nueve partidos validados sin snapshot corresponden al tercer puesto de
+cada categoría, que la evidencia de Copa v1 excluye por contrato:
+
+- Liga v1 exige la liguilla completa y validada, y conserva todos sus
+  partidos.
+- Copa v1 conserva exactamente tres: dos semifinales y Final. El tercer
+  puesto queda fuera de los snapshots y del digest.
+- La regla ya está en `origin/main` y la fijan
+  `CupOfficializationReadinessTest::test_third_place_content_never_blocks_or_enters_the_source`
+  y `CupOfficialResultLifecycleTest::test_third_place_remains_editable_while_cup_is_official`.
+
+| Parte | Partidos | Snapshots |
+| --- | ---: | ---: |
+| Liga | 311 | 311 |
+| Copa: semifinales y Final (9 × 3) | 27 | 27 |
+| Copa: tercer puesto (9 × 1) | 9 | 0 |
+| **Total** | **347** | **338** |
+
+Los 311 partidos de Liga coinciden con los de la
+[auditoría de producción de 5.7-F](#57-f--ocupación-global-y-planificación-producción-pass--closed).
+El desglose se deduce de esa cifra, los totales y las reglas v1; no se
+cotejaron identificadores. Es historia correcta y no requiere corrección ni
+regularización.
+
+### Límites
+
+- Acredita el estado anterior a las migraciones. Las diez pendientes y su
+  comparación con la referencia 2 corresponden a G0.5c.3.
+- No se han ejecutado los lectores de la aplicación ni recalculado los digests
+  oficiales v1 sobre la copia.
+- El tercer puesto de una Copa v1 sigue siendo editable aunque la Copa sea
+  oficial.
+- E6 integrada permanece **NOT_VALIDATED**.
