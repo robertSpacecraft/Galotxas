@@ -894,12 +894,13 @@ versionada usa una imagen efímera separada en `backend/backup/`, con cliente
 MariaDB 11.4, restic y rclone, y mantiene las credenciales fuera de argumentos
 y logs. El job no forma parte del runtime web ni restaura automáticamente.
 
-### Job externo de backup preparado en 7G.3
+### Job externo de backup en producción
 
 La prueba manual de producción acreditó un snapshot restic cifrado con dump y
 media, restauración aislada, SHA-256 idéntico para el dump, importación en una
 MariaDB 11.4 efímera y `restic check` sin errores. Sobre esa evidencia se
-versiona un job no interactivo, todavía **no desplegado ni programado**, con el
+versionó un job no interactivo, desplegado y programado durante 7G.3 en el
+servicio Railway `backup-production` ([registro](06-roadmap.md)), con el
 siguiente contrato:
 
 - ejecución por defecto: `/usr/local/bin/galotxas-backup backup`;
@@ -921,20 +922,23 @@ siguiente contrato:
 
 Los nombres y defaults no sensibles están inventariados en
 `backend/backup/.env.example`. Credenciales DB de backup, S3, OAuth de Google y
-password restic se cargarán exclusivamente como secrets/references del servicio
-efímero. Desplegar el servicio, vincular referencias, elegir schedule y ejecutar
-el primer backup automatizado siguen siendo pasos manuales posteriores; este
-cambio no cierra 7G.3.
+password restic se cargan exclusivamente como secrets/references del servicio
+efímero. 7G.3 registró el despliegue, las referencias, la programación en cron
+UTC, las alertas y el primer backup supervisado.
 
-Existe además un gate previo de OAuth: la aplicación propia `Galotxas Backup`
-está configurada como External + Testing. Google documenta que, al solicitar
-scopes distintos de identidad básica como Drive, los refresh tokens emitidos en
-Testing caducan a los siete días. El token actual no es una credencial
-productiva definitiva. Antes de desplegar o programar el job, el operador debe,
-si Google lo permite para este uso, pasar la aplicación a `In production`,
-revocar la concesión de Testing, autorizarla de nuevo y guardar como secret el
-nuevo token. La referencia canónica es la sección
-[Refresh token expiration de Google OAuth 2.0](https://developers.google.com/identity/protocols/oauth2#expiration).
+El 2026-12-23 se comprobó que el repositorio contenía snapshots diarios de
+producción entre el 19 y el 23 de diciembre, en torno a las 04:00 CET. La
+expresión cron exacta no está registrada aquí y debe consultarse en Railway.
+Ese día se recuperaron y verificaron en local el dump y el manifiesto de un
+snapshot, sin importarlos en MariaDB
+([G0.5c.1](05-testing.md#g05c1--recuperación-verificada-del-backup-de-producción)).
+
+La aplicación OAuth propia `Galotxas Backup` pasó de Testing a `In production`
+durante 7G.3, con acceso limitado al scope `drive.file`. El paso resolvía la
+[caducidad a los siete días](https://developers.google.com/identity/protocols/oauth2#expiration)
+de los refresh tokens emitidos en Testing. La configuración de Rclone de cada
+equipo de recuperación tiene su propia autorización: si falla, se reautentica
+en ese equipo, sin deducir de ello un fallo del job de Railway.
 
 ## Estrategia de backup en capas
 

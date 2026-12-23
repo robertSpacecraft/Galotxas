@@ -93,6 +93,10 @@ G0.5b-FINAL tiene **GO técnico local hacia G0.5c**.
   particiones exhaustivas, Vitest 848, ESLint, build y Playwright 10/10
   PASS. HIGH-1, W2/P-2 y los diez vectores verificados.
   [Registro definitivo](05-testing.md#g05b-final--regresión-integral-definitiva).
+- **G0.5c.1 completado el 2026-12-23:** dump y manifiesto de un snapshot de
+  producción identificados, recuperados en local y verificados, sin media y
+  sin importarlos en MariaDB.
+  [Registro e incidencias](05-testing.md#g05c1--recuperación-verificada-del-backup-de-producción).
 
 **Decisiones de producto del 2026-12-14:** relevo DP-1 hacia la generación
 instrumentada, dirección DM-2 de archivo preservador, E1–E5, mínimo de dos
@@ -109,8 +113,11 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-G0.5c queda pendiente de inicio. Comprende la aceptación local de nivel 2
-con datos representativos. E6 integrada permanece **NOT_VALIDATED** hasta
+**G0.5c.2, pendiente de autorización expresa.** Debe comprobar en una MariaDB
+aislada que el dump recuperado se importa, su esquema, constraints e
+integridad referencial, y el estado efectivo de oficialización de Liga y
+Copa. La aceptación local de nivel 2 con datos representativos sigue
+pendiente dentro de G0.5c. E6 integrada permanece **NOT_VALIDATED** hasta
 completar la aceptación restante y la validación por entorno.
 [Hoja de ruta](06-roadmap.md#retiradas-de-jugadores-g0).
 

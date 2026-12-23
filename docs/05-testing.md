@@ -79,6 +79,7 @@ el límite de memoria, el gate ni las comprobaciones del runtime
 | [G0.4](#g04--incidencias-de-liga-retirada-administrativa-y-presentación) | Consolidado en `12f7937`. Validación selectiva y carreras del writer de incidencias: **12 / 840 PASS**. | Sin regresión completa propia. La cubre G0.5a. |
 | [G0.5a](#g05a--validación-técnica-integral-local) | Atomicidad del writer, matriz E6 y regresión integral: **730 + 4.698 pruebas / 108.739 aserciones PASS** en dos particiones bajo el runtime oficial, frontend **836**, Playwright **5 / 5**. Regresión particionada [aceptada](#regresión-backend-completa-por-particiones) con cobertura verificada. | La suite no cabe en un único proceso de 256 MB; la huella de memoria queda como deuda no bloqueante. Nivel 1. E6 **NOT_VALIDATED** hasta la auditoría global y la aceptación con datos representativos. |
 | [G0.5b-FINAL](#g05b-final--regresión-integral-definitiva) | **GO técnico local hacia G0.5c** en `4d6f048`. Backend **5.464 pruebas / 109.886 aserciones** en tres particiones exhaustivas. Vitest **848**, ESLint y build PASS, Playwright **10 / 10**. HIGH-1, W2/P-2 y diez vectores verificados. | Nivel 1 con datos sintéticos. E6 integrada **NOT_VALIDATED** hasta completar la aceptación con datos representativos y la validación por entorno. |
+| [G0.5c.1](#g05c1--recuperación-verificada-del-backup-de-producción) | **Completado** el 2026-12-23. Dump y manifiesto de un snapshot de producción recuperados en local, con procedencia, tamaños y SHA-256 verificados. | Sin importación en MariaDB ni comprobación global del repositorio Restic. No acredita el nivel 2. E6 integrada **NOT_VALIDATED**. |
 
 #### Niveles de validación de retiradas
 
@@ -10798,3 +10799,73 @@ al inicio y al cierre.
 
 El alcance versionable de G0.5b-FINAL es `docs/05-testing.md`,
 `docs/06-roadmap.md` y `docs/CURRENT_STATE.md`.
+
+## G0.5c.1 — Recuperación verificada del backup de producción
+
+**GO técnico** el 2026-12-23, sobre `feature/withdrawals@f260221`. G0.5c.1a
+identificó el snapshot y G0.5c.1b recuperó sus dos artefactos no multimedia.
+Roberto ejecutó la recuperación en su terminal y aportó el resultado
+sanitizado. Los agentes no accedieron al contenido del dump ni a las
+credenciales.
+
+### Procedencia
+
+| Elemento | Valor |
+| --- | --- |
+| Repositorio Restic | `65327d40bbd21a7b6d33e388b9ccd98ac6db077d38aa0c87a46eb15bba193b45` |
+| Destino | `rclone:gdrive-galotxes-backup:galotxes-backup-drivefile/production` |
+| Snapshot | `72ce0f84153b3a4bcc8fde1ec10d5836360508a1ca22fbac0ae0aef6240c000d` |
+| Fecha del snapshot | 2026-12-23, 04:04:52 CET |
+| Fecha del manifiesto | `2026-12-23T03:04:51Z` |
+| Host y tag | `galotxas-production-backup`, `galotxas-production` |
+
+El snapshot se fijó por su ID completo. El repositorio contenía snapshots
+diarios de producción entre el 19 y el 23 de diciembre, en torno a las
+04:00 CET. Esta observación no acredita la expresión cron configurada.
+
+### Artefactos y comprobaciones
+
+| Artefacto | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `galotxas.sql` | 585.371 | `9c1f6ffb5460eb479d0fe39e83feb8f52d6c9e8011cb642e20386593cb9a455f` |
+| `manifest.json` | 313 | `04caf0526a4f7996ae58b30330b1a225eaceb9a36bcfd98ea714231d7879bea9` |
+
+- **Identidad: PASS.** ID del repositorio, y host, tag, ruta y fecha del
+  snapshot.
+- **Manifiesto: PASS.** Esquema 1 con sus claves exactas, entorno y base
+  esperados. El recuento de media declarado (202 archivos, 5.754.666 bytes)
+  coincide con el listado del snapshot.
+- **Dump: PASS.** El tamaño y el SHA-256 calculados coinciden con el
+  manifiesto. UTF-8 válido, cabecera y cierre de `mariadb-dump`, una única
+  base de datos y 49 tablas sin duplicar, incluida `migrations`.
+- **Relectura final con `sha256sum`: PASS.**
+
+El SHA-256 del manifiesto se calculó tras la recuperación y sirve para
+comprobar la copia conservada. No se contrastó con un valor externo.
+
+La copia original se conserva fuera de Git en
+`/home/robert/galotxas-backups/production-snapshot-72ce0f84`, con permisos
+`0500` en el directorio y `0400` en ambos archivos. Contiene datos reales sin
+anonimizar y queda sujeta a las
+[reglas de las copias de producción](#niveles-de-validación-de-retiradas).
+No se recuperó media.
+
+### Pendiente de validar
+
+- Importabilidad del dump en MariaDB.
+- Esquema, constraints e integridad referencial.
+- Estado efectivo de oficialización de Liga y Copa.
+- Integridad global del repositorio Restic, fuera de esta validación
+  selectiva.
+- E6 integrada, que permanece **NOT_VALIDATED**.
+
+Los tres primeros puntos corresponden a G0.5c.2, pendiente de autorización
+expresa.
+
+### Incidencias de infraestructura
+
+| Incidencia | Estado |
+| --- | --- |
+| La autenticación OAuth de Rclone en WSL fallaba al acceder al repositorio. | **Resuelta** el 2026-12-23. Roberto reautenticó Rclone y comprobó el acceso con Restic. Fue un fallo del entorno local; no hay evidencia que lo relacione con Railway. |
+| El temporizador local `wsl-backup.timer`, programado a las 07:00, figura `disabled` e `inactive`. Pertenece al respaldo de WSL, independiente del backup de producción. | **Pendiente.** Causa sin determinar. |
+| En `/home/robert/galotxas-backups/production/` hay un dump de producción del 2026-11-07 sin cifrar y con permisos `0644`, junto a una copia `.gpg`. | **Pendiente.** Restringir permisos y decidir su conservación o eliminación. |
