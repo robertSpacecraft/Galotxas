@@ -80,6 +80,7 @@ el límite de memoria, el gate ni las comprobaciones del runtime
 | [G0.5a](#g05a--validación-técnica-integral-local) | Atomicidad del writer, matriz E6 y regresión integral: **730 + 4.698 pruebas / 108.739 aserciones PASS** en dos particiones bajo el runtime oficial, frontend **836**, Playwright **5 / 5**. Regresión particionada [aceptada](#regresión-backend-completa-por-particiones) con cobertura verificada. | La suite no cabe en un único proceso de 256 MB; la huella de memoria queda como deuda no bloqueante. Nivel 1. E6 **NOT_VALIDATED** hasta la auditoría global y la aceptación con datos representativos. |
 | [G0.5b-FINAL](#g05b-final--regresión-integral-definitiva) | **GO técnico local hacia G0.5c** en `4d6f048`. Backend **5.464 pruebas / 109.886 aserciones** en tres particiones exhaustivas. Vitest **848**, ESLint y build PASS, Playwright **10 / 10**. HIGH-1, W2/P-2 y diez vectores verificados. | Nivel 1 con datos sintéticos. E6 integrada **NOT_VALIDATED** hasta completar la aceptación con datos representativos y la validación por entorno. |
 | [G0.5c.1](#g05c1--recuperación-verificada-del-backup-de-producción) | **Completado** el 2026-12-23. Dump y manifiesto de un snapshot de producción recuperados en local, con procedencia, tamaños y SHA-256 verificados. | Sin importación en MariaDB ni comprobación global del repositorio Restic. No acredita el nivel 2. E6 integrada **NOT_VALIDATED**. |
+| [G0.5c.2b, ensayo](#g05c2b--preparación-y-ensayo-sintético-del-entorno-aislado) | Entorno aislado implementado y probado con datos sintéticos: **65 comprobaciones PASS**. | La copia real no se ha importado. G0.5c.2 sigue abierto. |
 
 #### Niveles de validación de retiradas
 
@@ -95,6 +96,9 @@ ninguno sustituye al anterior.
 
 Reglas de las copias de producción:
 
+- La única excepción a la anonimización es la
+  [aprobada para G0.5c](07-decisions.md#g05c--excepción-puntual-a-la-anonimización),
+  limitada a un snapshot y a un entorno local.
 - Preservan relaciones deportivas y evidencias relevantes sin exponer datos
   personales innecesarios. No se incorporan al repositorio.
 - Correos y notificaciones dirigidos a usuarios reales quedan deshabilitados.
@@ -10867,5 +10871,41 @@ expresa.
 | Incidencia | Estado |
 | --- | --- |
 | La autenticación OAuth de Rclone en WSL fallaba al acceder al repositorio. | **Resuelta** el 2026-12-23. Roberto reautenticó Rclone y comprobó el acceso con Restic. Fue un fallo del entorno local; no hay evidencia que lo relacione con Railway. |
-| El temporizador local `wsl-backup.timer`, programado a las 07:00, figura `disabled` e `inactive`. Pertenece al respaldo de WSL, independiente del backup de producción. | **Pendiente.** Causa sin determinar. |
+| El temporizador `wsl-backup.timer` figura `disabled`. Pertenece al respaldo de WSL, independiente del backup de producción. | **Aclarada** el 2026-12-23: no es un fallo. El respaldo lo lanza a diario a las 07:00 la tarea de Windows `WSL Daily Backup`, con ejecuciones registradas del 20 al 22 de diciembre. |
+| Ese respaldo copia `/home/robert` a un SSD y a Google Drive, e incluía el directorio de la copia recuperada. | **Resuelta** el 2026-12-23, antes de la ejecución de las 07:00. Roberto añadió el directorio al archivo de exclusiones que usan ambos destinos. |
 | En `/home/robert/galotxas-backups/production/` hay un dump de producción del 2026-11-07 sin cifrar y con permisos `0644`, junto a una copia `.gpg`. | **Pendiente.** Restringir permisos y decidir su conservación o eliminación. |
+
+## G0.5c.2b — Preparación y ensayo sintético del entorno aislado
+
+**GO técnico del ensayo** el 2026-12-23, sobre `0ae3f16` con los cambios del
+bloque sin consolidar. La copia real no se ha leído ni importado y el proyecto
+`galotxas-g05c` no se ha creado. [Arquitectura y guardas](13-docker-environment-isolation.md#entorno-de-aceptación-de-g05c).
+
+```bash
+python3 -I -B backend/docker/test-acceptance-db.py
+```
+
+El dump sintético procede de las 54 migraciones de `origin/main`, con las
+mismas opciones de `mariadb-dump` que el backup. Tiene 49 tablas, igual que el
+dump real, y filas centinela para detectar fugas en la salida.
+
+**65 comprobaciones PASS** en 56 s:
+
+| Ámbito | Evidencia |
+| --- | --- |
+| Destino | Rechazo del contenedor de desarrollo, volumen recreado, contenedor ajeno en la red y recursos preexistentes. Seis alteraciones del Compose rechazadas, entre ellas puerto publicado, socket Docker y volumen de desarrollo. |
+| Modo real | Rechazo sin terminal, con otra frase y con otro dump. |
+| Red | Sin salida externa ni acceso a desarrollo. La misma sonda detecta un contenedor con salida. |
+| Importación | Rechazo de otra base, permisos abiertos y enlace simbólico. Un error queda en código y línea, y bloquea el reintento. |
+| Neutralización | Ocho tablas vacías y tres columnas modificadas, sin otros cambios. PHP no valida la contraseña original y reconoce el hash. Un fallo revierte la transacción completa. Un trigger o una columna sensible desconocida detienen el proceso. |
+| Integridad | 74 claves foráneas sin huérfanos y 25 `CHECK` cumplidos. Se detectan un cambio no autorizado y huérfanos provocados. |
+| Permisos | El usuario de aplicación no accede antes de `grant` y después solo a su base. |
+| Limpieza | `destroy` se niega ante un recurso ajeno. Al terminar no quedan recursos sintéticos y desarrollo conserva su huella. |
+
+### Límites
+
+- El recorrido completo del modo `real` no se ha ejecutado. Comparte código
+  con el sintético, salvo nombres, ruta y hash fijados y confirmación.
+- No se repitieron las suites globales: no cambia código de la aplicación.
+- La importación real, `validate` sobre ella y E6 (**NOT_VALIDATED**) siguen
+  pendientes.

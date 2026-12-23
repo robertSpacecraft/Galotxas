@@ -23,6 +23,7 @@ volúmenes y rutas montadas.
 | Desarrollo | `galotxas` | `backend/docker/docker-compose.yml` | `galotxas-app-1`, `galotxas-web-1`, `galotxas-db-1` | `galotxas_galotxas_net` | volumen lógico `galotxas_db_data`, físico `galotxas_galotxas_db_data` | `galotxas` | exclusivamente manual, con proyecto y archivo explícitos; nunca desde runners de test |
 | Tests backend | `galotxas-test` | `backend/docker/docker-compose.test.yml` | `galotxas-test-test-db-1` y runner efímero prefijado | `galotxas-test_test` | `tmpfs`, sin volumen Docker | `galotxas_testing` | automática mediante `safe-compose-down.sh` |
 | E2E | `galotxas-e2e` | `backend/docker/docker-compose.e2e.yml` | `galotxas-e2e-app-1`, `galotxas-e2e-web-1`, `galotxas-e2e-db-1` y runner efímero prefijado | `galotxas-e2e_e2e` | `tmpfs`, sin volumen Docker | `galotxas_e2e` | automática mediante `safe-compose-down.sh` |
+| Aceptación G0.5c | `galotxas-g05c` | `backend/docker/docker-compose.acceptance.yml` | `galotxas-g05c-db-1` | `galotxas-g05c_data`, interna | volumen `galotxas-g05c_db_data` | `galotxas` | manual, con `acceptance-db.py real destroy` |
 
 Los nombres físicos reflejan el comportamiento actual de Compose. La propiedad `name:` de cada archivo y los runners con `--project-name` fijan la misma identidad de forma redundante.
 
@@ -932,6 +933,96 @@ Docker Engine 29.10.2 conservó los inventarios de desarrollo y custodió
 los originales en archivos privados. La correspondencia con W2/P-2 y el
 resultado HIGH-1 figuran en el
 [registro c5+c6](05-testing.md#g03-b2c5c6--evidencia-oficial-y-reconstrucción-de-liga-v2).
+
+## Entorno de aceptación de G0.5c
+
+Destino propio para restaurar la copia autorizada de producción, bajo la
+[excepción puntual](07-decisions.md#g05c--excepción-puntual-a-la-anonimización)
+de G0.5c. Se maneja solo con `backend/scripts/acceptance-db.py`, que pasa
+siempre proyecto y archivo Compose explícitos e ignora `DOCKER_*`,
+`COMPOSE_*` y los `.env` habituales.
+
+| Orden | Efecto |
+| --- | --- |
+| `prepare` | Crea MariaDB sin datos y acredita el aislamiento. |
+| `restore` | Importa, registra la referencia 1, neutraliza, registra la 2 y verifica. |
+| `check` | Repite guardas y verificación sin escribir. |
+| `validate` | Valida el estado inicial (G0.5c.2c) sin escribir. |
+| `grant` | Da al usuario de aplicación acceso a la base ya verificada. |
+| `destroy` | Elimina por nombre y etiqueta solo los recursos del proyecto. |
+
+### Arquitectura
+
+- Solo existe MariaDB 11.4. Laravel, Nginx, frontend, workers y scheduler no
+  figuran en el Compose.
+- Red interna con puerta de enlace aislada, sin IPv6, DNS externo ni puertos
+  publicados. Logs de Docker y de consultas desactivados.
+- c2, c2b y c5 solo admiten `APP_ENV=local`, `db:3306` y base y usuario
+  `galotxas`. Los nombres internos coinciden por eso con los de desarrollo y
+  nunca bastan para identificar el destino.
+- El dump crea su propia base. El usuario `galotxas` no tiene permisos hasta
+  `grant`.
+- Secretos aleatorios, estado y referencias viven en `~/.cache/galotxas-g05c`,
+  con permisos `0700`. El backup de WSL ya excluye `~/.cache`.
+- `backend/docker/acceptance.env.example` fija la configuración futura de la
+  aplicación, con `APP_DEBUG=false`, claves propias y efectos externos
+  desactivados. Aún no se usa.
+
+### Guardas
+
+Antes de cada operación sobre la base se cotejan proyecto, etiquetas, archivo
+Compose, IDs, imagen, montajes, red, volumen, ausencia de puertos y nombre de
+host del servidor. Cualquier diferencia detiene la orden. Además:
+
+- el modo `real` solo admite la ruta y el SHA-256 de la copia autorizada, y
+  exige una terminal y una frase de confirmación para escribir;
+- `prepare` y `restore` comprueban que las rutas privadas figuran entre las
+  exclusiones del backup de WSL;
+- sondas de red, con control positivo, comprueban que no hay salida externa ni
+  acceso a la base de desarrollo;
+- cada orden compara la huella del stack de desarrollo al empezar y al acabar;
+- un fallo conserva el entorno e impide reintentar sobre él;
+- los errores de MariaDB se reducen a código y línea, porque su texto puede
+  contener datos.
+
+### Neutralización
+
+Se aplica en una sola transacción y solo sobre esta lista cerrada:
+
+| Destino | Acción |
+| --- | --- |
+| `sessions`, `personal_access_tokens`, `password_reset_tokens`, `jobs`, `job_batches`, `failed_jobs`, `cache`, `cache_locks` | Vaciar |
+| `users.password` | Hash bcrypt válido en formato, sin contraseña conocida |
+| `users.remember_token` | `NULL` |
+| `public_identity_authorizations.confirmation_token_hash` | `NULL` |
+
+Poner a `NULL` el hash de confirmación es compatible con el dominio: la
+columna es anulable, no tiene `CHECK`, el servicio la anula al consumir o
+caducar el enlace y el reenvío genera otra. Estado, fechas y eventos no
+cambian. Única diferencia: una solicitud pendiente no pasará a `expired` al
+abrir su enlace antiguo, porque este ya no se reconoce.
+
+`contact_requests`, sus eventos y `school_enrollments` se conservan. Una
+`APP_KEY` nueva no invalida datos: no hay columnas cifradas y solo se usa en
+HMAC de límites de peticiones y en `contact_requests.ip_hash`, que dejará de
+ser comparable con peticiones nuevas.
+
+### Referencias de integridad
+
+Dos archivos privados guardan, por tabla, filas y huellas HMAC del esquema y
+de cada columna: `reference-1-imported.json`, antes de neutralizar, y
+`reference-2-neutralized.json`, antes de migrar. La diferencia entre ambos
+debe limitarse a la lista autorizada. La segunda es la base de comparación
+para G0.5c.3. `destroy` borra la clave de las huellas, por lo que no debe
+ejecutarse antes de terminar esa comparación.
+
+### Ensayo sintético
+
+`backend/docker/test-acceptance-db.py` prueba el conjunto con el proyecto
+`galotxas-g05c-synthetic` y una base de origen `galotxas-g05c-fixture`,
+construida con las migraciones de producción. No usa datos reales y elimina
+sus recursos al terminar.
+[Resultados](05-testing.md#g05c2b--preparación-y-ensayo-sintético-del-entorno-aislado).
 
 ## Custodia histórica del perfil B2 del host
 

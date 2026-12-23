@@ -1,0 +1,60 @@
+# Entorno local aislado de G0.5c. Uso exclusivo mediante scripts/acceptance-db.py.
+# Solo MariaDB: Laravel, Nginx, frontend, workers y scheduler no forman parte.
+name: galotxas-g05c
+
+services:
+  db:
+    image: mariadb:11.4
+    pull_policy: never
+    restart: "no"
+    command:
+      - --skip-log-bin
+      - --skip-general-log
+      - --skip-slow-query-log
+      - --local-infile=0
+      - --event-scheduler=OFF
+    # Sin MARIADB_DATABASE: el dump crea su base con su propia collation y el
+    # usuario de aplicación nace sin permisos sobre ella.
+    environment:
+      MARIADB_ROOT_HOST: localhost
+      MARIADB_ROOT_PASSWORD_FILE: /run/secrets/root_password
+      MARIADB_USER: galotxas
+      MARIADB_PASSWORD_FILE: /run/secrets/app_password
+    secrets: [root_password, app_password]
+    volumes:
+      - db_data:/var/lib/mysql
+    networks: [data]
+    dns: [127.0.0.1]
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: none
+    labels:
+      org.galotxas.acceptance: ${GALOTXAS_ACCEPTANCE_PROJECT:?}
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+secrets:
+  root_password:
+    file: ${GALOTXAS_ACCEPTANCE_SECRETS:?}/root_password
+  app_password:
+    file: ${GALOTXAS_ACCEPTANCE_SECRETS:?}/app_password
+
+networks:
+  data:
+    driver: bridge
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+    labels:
+      org.galotxas.acceptance: ${GALOTXAS_ACCEPTANCE_PROJECT:?}
+
+volumes:
+  db_data:
+    labels:
+      org.galotxas.acceptance: ${GALOTXAS_ACCEPTANCE_PROJECT:?}

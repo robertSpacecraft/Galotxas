@@ -3470,6 +3470,28 @@ sobre copia anonimizada de producción y escenarios sintéticos; aceptación de
 staging sobre copia equivalente; despliegue controlado de producción. Reglas
 en el [registro de pruebas](05-testing.md#niveles-de-validación-de-retiradas).
 
+### G0.5c — Excepción puntual a la anonimización
+
+Aprobada por el usuario el 2026-12-23. La regla general de copias
+anonimizadas sigue vigente sin cambios.
+
+Se permite usar una copia sin anonimizar del snapshot de producción
+`72ce0f84` exclusivamente para G0.5c, en un entorno local aislado y operado
+por Roberto. La excepción:
+
+- no se extiende a staging, producción, otros bloques ni otras copias;
+- exige [neutralización operativa](13-docker-environment-isolation.md#neutralización)
+  antes de habilitar cualquier acceso de aplicación;
+- prohíbe compartir datos personales con agentes, logs externos, informes o
+  capturas;
+- excluye a los menores reales de los recorridos manuales de autorización;
+- finaliza al cerrar G0.5c. La conservación o eliminación de la copia original
+  se decide entonces y no se automatiza.
+
+Motivo: la identidad pública, las autorizaciones y el histórico dependen de
+fechas de nacimiento, estados y nombres congelados. Transformarlos de forma
+incoherente podría confundirse con un defecto de la aplicación.
+
 
 ## DM-2 — Decisiones finales de archivo administrativo
 
