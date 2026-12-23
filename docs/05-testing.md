@@ -82,7 +82,8 @@ el límite de memoria, el gate ni las comprobaciones del runtime
 | [G0.5c.1](#g05c1--recuperación-verificada-del-backup-de-producción) | **Completado** el 2026-12-23. Dump y manifiesto de un snapshot de producción recuperados en local, con procedencia, tamaños y SHA-256 verificados. | Sin importación en MariaDB ni comprobación global del repositorio Restic. No acredita el nivel 2. E6 integrada **NOT_VALIDATED**. |
 | [G0.5c.2b, ensayo](#g05c2b--preparación-y-ensayo-sintético-del-entorno-aislado) | Entorno aislado implementado y probado con datos sintéticos: **65 comprobaciones PASS**. | Ensayo previo a la restauración real. |
 | [G0.5c.2](#g05c2--restauración-real-y-validación-del-estado-inicial) | **Completado** el 2026-12-23. Copia de producción restaurada y neutralizada; 49 tablas, 54 migraciones, 74 claves foráneas y 25 `CHECK` conformes; Liga y Copa oficiales en las nueve categorías. | Estado previo a las migraciones, sin aplicación. No acredita el nivel 2. E6 integrada **NOT_VALIDATED**. |
-| [G0.5c.3a, ensayo](#g05c3a--preparación-y-ensayo-sintético-de-las-migraciones) | Diez migraciones pendientes aplicadas y validadas con datos sintéticos: **196 comprobaciones PASS** en cinco partes. | La copia real no se ha migrado. G0.5c.3 sigue abierto. E6 integrada **NOT_VALIDATED**. |
+| [G0.5c.3a, ensayo](#g05c3a--preparación-y-ensayo-sintético-de-las-migraciones) | Diez migraciones pendientes aplicadas y validadas con datos sintéticos: **196 comprobaciones PASS** en cinco partes. | Ensayo previo a la migración real. |
+| [G0.5c.3](#g05c3--migración-real-en-el-entorno-aislado) | **Completado** el 2026-12-23. Diez migraciones aplicadas a la copia real aislada; 49 tablas previas preservadas, 121 claves foráneas y 99 `CHECK` conformes, 18 digests v1 y diez rankings intactos. | Solo migración local, sin aceptación funcional ni ejecución remota. E6 integrada **NOT_VALIDATED**. |
 
 #### Niveles de validación de retiradas
 
@@ -11038,3 +11039,54 @@ recursos sintéticos y desarrollo y el proyecto real conservan su identidad.
   staging y producción, cuyo procedimiento remoto sigue pendiente.
 - No se repitieron las suites globales: no cambia código de la aplicación ni
   ninguna migración.
+
+## G0.5c.3 — Migración real en el entorno aislado
+
+**GO: G0.5c.3 completado** el 2026-12-23, con checkpoint
+`feature/withdrawals@5195a50`. Roberto ejecutó `real check`,
+`real migrate-preflight`, `real migrate` y `real migrate-validate` en su
+terminal, las cuatro con dictamen GO, y aportó los resultados agregados. Los
+agentes no accedieron a los datos. Es la validación real de las migraciones
+locales y cierra los pendientes que G0.5c.2 y G0.5c.3a dejaban para este bloque.
+
+### Preflight y ejecución
+
+| Control | Resultado |
+| --- | --- |
+| Destino | Identidad, aislamiento y exclusiones del backup verificados. |
+| Estado previo | Esquema y datos idénticos a la referencia 2. 54 migraciones registradas y diez pendientes, las previstas. |
+| Ejecutor | PHP 8.2.32 con límite de 256 MB. Pico de la sonda: 30 MB. |
+| Digests y filas v1, código de producción | Liga 9/9 y Copa 9/9. |
+| Escrituras del preflight | Ninguna. Permisos temporales retirados. |
+| Migración | 10/10 migraciones y 18/18 tablas nuevas, sin errores de Laravel. Permisos retirados. |
+
+### Validación posterior
+
+| Control | Resultado |
+| --- | --- |
+| Totales | 67 tablas y 64 migraciones. |
+| Histórico | 49 tablas previas preservadas, salvo los [cambios autorizados](13-docker-environment-isolation.md#migraciones-pendientes). |
+| `categories.archived_at` | Presente y `NULL` en todas las filas. |
+| Registro | Diez migraciones en orden y en un único lote. 8/8 journals completos. |
+| Tablas nuevas | 18, vacías, con definiciones y triggers conformes. |
+| Otros objetos | Sin vistas, eventos, rutinas ni triggers inesperados. |
+| Integridad | 121/121 claves foráneas sin huérfanos y 99/99 `CHECK` cumplidos. |
+| Digests y filas v1 | Liga 9/9 y Copa 9/9, con el código de producción y con el actual. |
+| Rankings | Diez, idénticos con ambas versiones del código. |
+| Memoria de las sondas | 30 MB con el código de producción y 32 MB con el actual. |
+| Cierre | Sin escrituras, permisos retirados y referencia 3 registrada. Copia original y desarrollo intactos. |
+
+No hubo regularización retroactiva, adopción legacy automática ni fabricación
+de procedencia, retiradas o incidencias, conforme a E1 y E2.
+
+La referencia 3 es el estado de integridad anterior a las modificaciones de
+la aceptación funcional. [No es una copia restaurable](13-docker-environment-isolation.md#referencias-de-integridad).
+
+### Pendiente
+
+- Aceptación funcional de nivel 2 (G0.5c.4).
+- Validación integrada de E6, que sigue **NOT_VALIDATED**.
+- Procedimiento de migración remota, con sus guardas y preflights propios.
+  Este resultado no se extrapola a staging ni a producción.
+- Reconfirmación de E1 en producción antes del despliegue.
+- Consolidación de un único entorno local habitual, después de cerrar G0.5.

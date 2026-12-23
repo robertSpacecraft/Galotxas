@@ -1017,11 +1017,21 @@ ser comparable con peticiones nuevas.
 Dos archivos privados guardan, por tabla, filas y huellas HMAC del esquema y
 de cada columna: `reference-1-imported.json`, antes de neutralizar, y
 `reference-2-neutralized.json`, antes de migrar. La diferencia entre ambos
-debe limitarse a la lista autorizada. La segunda es la base de comparación
-para G0.5c.3. `destroy` borra la clave de las huellas, por lo que no debe
-ejecutarse antes de terminar esa comparación.
+debe limitarse a la lista autorizada. La segunda fue la base de comparación
+de G0.5c.3.
+
+`reference-3-migrated.json` fija el estado posterior a las migraciones y
+anterior a cualquier modificación de la aceptación funcional. **Es una
+referencia de integridad, no una copia restaurable:** permite detectar
+cambios, pero no deshacerlos. Para volver a ese estado hay que reconstruir
+desde el original.
+
+`destroy` borra la clave de las huellas y deja las tres referencias sin uso.
 
 ### Migraciones pendientes
+
+Pendientes en producción y staging. En la copia aislada están
+[aplicadas y validadas](05-testing.md#g05c3--migración-real-en-el-entorno-aislado).
 
 Respecto a las 54 de producción faltan diez. Todas son forward-only y ninguna
 transforma ni rellena datos. En conjunto añaden 18 tablas vacías, 47 claves
@@ -1122,11 +1132,12 @@ y [G0.5c.3a](05-testing.md#g05c3a--preparación-y-ensayo-sintético-de-las-migra
 ### Estado
 
 Desde el 2026-12-23 el proyecto `galotxas-g05c` contiene la copia real
-neutralizada y en fase `verified`. El usuario de aplicación sigue sin
-permisos y no se le ha aplicado ninguna migración nueva. Debe conservarse
-hasta cerrar G0.5c. No ejecutar `grant` antes de migrar: el preflight exige
-la fase `verified`.
-[Registro](05-testing.md#g05c2--restauración-real-y-validación-del-estado-inicial).
+neutralizada, con las diez migraciones aplicadas y en fase
+`migration_verified`. El usuario de aplicación sigue sin permisos. Debe
+conservarse hasta cerrar G0.5c. `grant` solo admite la fase `verified`, así
+que G0.5c.4 necesita definir cómo habilitar la aplicación.
+Registros de la [restauración](05-testing.md#g05c2--restauración-real-y-validación-del-estado-inicial)
+y de la [migración](05-testing.md#g05c3--migración-real-en-el-entorno-aislado).
 
 ## Custodia histórica del perfil B2 del host
 
