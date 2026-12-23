@@ -950,11 +950,16 @@ siempre proyecto y archivo Compose explícitos e ignora `DOCKER_*`,
 | `validate` | Valida el estado inicial (G0.5c.2c) sin escribir. |
 | `grant` | Da al usuario de aplicación acceso a la base ya verificada. |
 | `destroy` | Elimina por nombre y etiqueta solo los recursos del proyecto. |
+| `migrate-preflight` | Acredita el estado previo, el ejecutor y los digests v1, sin escribir datos. |
+| `migrate` | Repite el preflight y aplica las migraciones pendientes. |
+| `migrate-compare` | Compara con la referencia 2 en solo lectura. |
+| `migrate-validate` | Comparación, esquema, integridad, E1/E2 y digests v1. Registra la referencia 3. |
 
 ### Arquitectura
 
-- Solo existe MariaDB 11.4. Laravel, Nginx, frontend, workers y scheduler no
-  figuran en el Compose.
+- El Compose solo contiene MariaDB 11.4. Laravel se ejecuta únicamente en un
+  contenedor de un solo uso durante las órdenes `migrate-*`. No hay Nginx,
+  frontend, workers ni scheduler.
 - Red interna con puerta de enlace aislada, sin IPv6, DNS externo ni puertos
   publicados. Logs de Docker y de consultas desactivados.
 - c2, c2b y c5 solo admiten `APP_ENV=local`, `db:3306` y base y usuario
@@ -964,9 +969,9 @@ siempre proyecto y archivo Compose explícitos e ignora `DOCKER_*`,
   `grant`.
 - Secretos aleatorios, estado y referencias viven en `~/.cache/galotxas-g05c`,
   con permisos `0700`. El backup de WSL ya excluye `~/.cache`.
-- `backend/docker/acceptance.env.example` fija la configuración futura de la
-  aplicación, con `APP_DEBUG=false`, claves propias y efectos externos
-  desactivados. Aún no se usa.
+- `backend/docker/acceptance.env.example` fija la configuración de Laravel, con
+  `APP_DEBUG=false`, claves propias y efectos externos desactivados. La usa
+  el ejecutor de migraciones.
 
 ### Guardas
 
@@ -1016,19 +1021,111 @@ debe limitarse a la lista autorizada. La segunda es la base de comparación
 para G0.5c.3. `destroy` borra la clave de las huellas, por lo que no debe
 ejecutarse antes de terminar esa comparación.
 
+### Migraciones pendientes
+
+Respecto a las 54 de producción faltan diez. Todas son forward-only y ninguna
+transforma ni rellena datos. En conjunto añaden 18 tablas vacías, 47 claves
+foráneas, 74 `CHECK`, 22 triggers y una columna.
+
+| Migración | Crea | Depende de | Ante un fallo parcial |
+| --- | --- | --- | --- |
+| `2026_11_08_000000` retiradas de Liga | `category_entry_withdrawals`, `category_entry_withdrawal_matches` | Tablas históricas. Se niega si hay entradas `withdrawn`. | Elimina solo las tablas con su marca. |
+| `2026_11_14_000000` procedencia (c2) | `league_category_geneses`, `league_generation_manifests`, `category_entry_withdrawal_observations` | La anterior | Journal. Compensa solo ante rechazos conocidos; si duda, se detiene. |
+| `2026_11_15_000000` revisiones (c2b) | `game_match_result_revisions` | Las dos anteriores | Journal, sin compensación. |
+| `2026_12_15_000000` archivo (DM-2) | `category_archive_events`, `category_archive_event_matches`, cuatro triggers y **`categories.archived_at`** | `categories`, `game_matches` | Journal, sin compensación. La columna es el último paso. |
+| `2026_12_16_000000` versión de confirmación | `category_entry_withdrawal_confirmation_versions` | La primera | Una sola sentencia atómica, sin journal. |
+| `2026_12_18_000000` Liga oficial v2 (c5) | `category_official_result_sources`, `category_official_result_participants`, cuatro triggers | `category_official_results` | Journal, sin compensación. |
+| `2026_12_19_000000` cuadro de Copa | `cup_renunciations`, `cup_draw_sources`, cuatro triggers | La anterior | Igual |
+| `2026_12_19_000001` retiradas de Copa | `cup_withdrawals`, `cup_withdrawal_resolutions`, cuatro triggers | La anterior | Igual |
+| `2026_12_19_000002` Copa oficial v2 | `cup_official_sources`, `cup_official_participants`, cuatro triggers | La anterior | Igual |
+| `2026_12_20_000000` incidencias de Liga | `league_incident_resolutions`, dos triggers | La anterior | Igual |
+
+Cambios admitidos frente a la referencia 2, y ningún otro:
+
+- las 18 tablas nuevas, sin filas y con definición y triggers fijados por
+  huella;
+- `categories.archived_at`, con su línea exacta del DDL y `NULL` en todas las
+  filas; el resto de `categories` se compara completo;
+- diez filas nuevas en `migrations`, en orden y en un solo lote; las 54
+  anteriores se comparan completas.
+
+Por tanto, no puede aparecer ninguna retirada, incidencia, resolución,
+revisión ni procedencia, ni cambiar un 10–0 antiguo (E1 y E2).
+
+### Ejecutor de migraciones
+
+- Contenedor PHP de un solo uso sobre la red interna, sin raíz, privilegios,
+  puertos ni escritura salvo el journal. Se inspecciona antes de arrancarlo.
+- El código se monta en solo lectura por rutas concretas. No se monta
+  `backend/.env`, y el arranque se aborta si existe.
+- Una sonda acredita el límite efectivo de 256 MB, el entorno `local`, la
+  depuración desactivada, el servidor conectado y la falta de salida externa.
+- El usuario `galotxas` recibe permisos solo durante la ejecución y se
+  comprueba su retirada. Para migrar tiene lectura, `INSERT` únicamente en
+  `migrations`, `ALTER` en `categories` y DDL en las 18 tablas nuevas.
+  **Sin `UPDATE` ni `DELETE`, MariaDB impide modificar filas históricas.**
+- Ctrl-C no interrumpe un DDL en curso.
+- En el modo `real`, las órdenes que conceden permisos exigen terminal y frase
+  de confirmación, y el backend debe estar consolidado en Git.
+
+### Digests oficiales v1
+
+Los digests almacenados nunca se recalculan ni se sustituyen: se reproducen y
+se comparan. El de Copa incluye el cuadro y las parejas, que no se guardan, y
+por eso requiere el evaluador canónico. El código actual consulta tablas que
+no existen en el esquema anterior. La alternativa es usar el código exacto de
+producción, `origin/main@2d18293`, extraído de Git:
+
+| Momento | Código | Exigencia |
+| --- | --- | --- |
+| Antes de migrar | Producción | Cada digest y sus filas guardadas se reproducen. |
+| Después | Producción | Igual resultado y los mismos rankings. |
+| Después | Actual | Igual resultado y rankings; los verificadores vigentes reconocen cada raíz como v1. |
+
+La sonda `backend/scripts/acceptance-probe.php` solo tiene permiso `SELECT` y
+omite la comprobación «ya oficial» del evaluador, sin cambiar su algoritmo.
+
+### Recuperación ante fallos
+
+`migrate:rollback` no es una vía de recuperación: las diez migraciones lo
+rechazan y el DDL de MariaDB no es transaccional. La herramienta no revierte,
+reintenta ni elimina nada.
+
+| Situación | Estado | Procedimiento |
+| --- | --- | --- |
+| Fallo del preflight | `verified`, sin cambios | Resolver la causa y repetir. |
+| Fallo durante una migración o DDL parcial | `migrating`; no admite reintento | Conservar entorno, journal y log. Diagnosticar. Reconstruir con autorización. |
+| Cierre de la terminal o del equipo | `migrating` | Comprobar si sigue vivo `galotxas-g05c-migrate-1` y esperar a que termine. Tratar después como el caso anterior. |
+| Migración completa con discrepancias | `migrated` | No usar la base. Diagnosticar con `migrate-compare` y reconstruir con autorización. |
+
+Reconstruir es `destroy`, `prepare`, `restore` y `migrate`, cada orden con su
+confirmación. `destroy` conserva los directorios `migration-*` del proyecto
+real con journal y logs, pero borra la clave de las referencias: solo debe
+ejecutarse cuando el diagnóstico haya terminado.
+
+**No hace falta otro checkpoint.** El original verificado, la importación y la
+neutralización son repetibles y tardan segundos. Una copia intermedia
+duplicaría datos reales sin aportar recuperación. Esto vale solo aquí:
+producción exige su propio backup previo
+([runbook](27-production-readiness-and-deployment-runbook.md)).
+
 ### Ensayo sintético
 
-`backend/docker/test-acceptance-db.py` prueba el conjunto con el proyecto
-`galotxas-g05c-synthetic` y una base de origen `galotxas-g05c-fixture`,
-construida con las migraciones de producción. No usa datos reales y elimina
-sus recursos al terminar.
-[Resultados](05-testing.md#g05c2b--preparación-y-ensayo-sintético-del-entorno-aislado).
+`backend/docker/test-acceptance-db.py` prueba el conjunto con proyectos
+`galotxas-g05c-synthetic*` y bases de origen `galotxas-g05c-fixture*`,
+construidas con las migraciones de producción. Admite cinco partes
+independientes: `base`, `rechazos`, `fallo`, `migracion` y `discrepancias`.
+No usa datos reales y elimina sus recursos al terminar.
+Resultados de [G0.5c.2b](05-testing.md#g05c2b--preparación-y-ensayo-sintético-del-entorno-aislado)
+y [G0.5c.3a](05-testing.md#g05c3a--preparación-y-ensayo-sintético-de-las-migraciones).
 
 ### Estado
 
 Desde el 2026-12-23 el proyecto `galotxas-g05c` contiene la copia real
 neutralizada y en fase `verified`. El usuario de aplicación sigue sin
-permisos. Debe conservarse hasta cerrar G0.5c.
+permisos y no se le ha aplicado ninguna migración nueva. Debe conservarse
+hasta cerrar G0.5c. No ejecutar `grant` antes de migrar: el preflight exige
+la fase `verified`.
 [Registro](05-testing.md#g05c2--restauración-real-y-validación-del-estado-inicial).
 
 ## Custodia histórica del perfil B2 del host

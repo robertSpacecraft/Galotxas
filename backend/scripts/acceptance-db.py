@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Restauración aislada de G0.5c. Solo muestra resultados técnicos y agregados.
 
-Uso: python3 -I -B backend/scripts/acceptance-db.py <real|synthetic> <orden> [dump]
+Uso: python3 -I -B backend/scripts/acceptance-db.py <real|synthetic[-b..-e]> <orden> [dump]
 
   prepare   crea MariaDB y acredita el aislamiento, sin datos
   restore   importa, toma la referencia 1, neutraliza, toma la 2 y verifica
@@ -9,24 +9,35 @@ Uso: python3 -I -B backend/scripts/acceptance-db.py <real|synthetic> <orden> [du
   validate  valida el estado inicial (G0.5c.2c), en solo lectura
   grant     concede al usuario de aplicación acceso a la base ya verificada
   destroy   elimina solo los recursos acreditados del proyecto
+
+  migrate-preflight  acredita el estado previo, el ejecutor y los digests v1
+  migrate            repite el preflight y aplica las migraciones pendientes
+  migrate-compare    compara con la referencia 2, en solo lectura
+  migrate-validate   comparacion, esquema, integridad, E1/E2 y digests v1
 """
 import contextlib
 import fcntl
 import hashlib
 import hmac
+import io
 import json
 import os
 from pathlib import Path
 import re
 import secrets
+import shutil
+import signal
 import stat
 import string
 import subprocess
 import sys
+import tarfile
+import time
 
 HERE = Path(__file__).resolve().parent
 COMPOSE_FILE = HERE.parent / 'docker' / 'docker-compose.acceptance.yml'
-MIGRATIONS = HERE.parent / 'database' / 'migrations'
+BACKEND = HERE.parent
+MIGRATIONS = BACKEND / 'database' / 'migrations'
 HOME = Path.home()
 EXCLUDES = HOME / '.config/restic/excludes.txt'
 LABEL = 'org.galotxas.acceptance'
@@ -58,7 +69,58 @@ REVIEWED = {
     'public_identity_authorizations': {'confirmation_token_expires_at', 'confirmation_token_used_at'},
     'sponsors': {'logo_key'},
 }
+# --- Migraciones pendientes (G0.5c.3) ---
+# Código de producción: el único capaz de reproducir los digests v1 sobre el
+# esquema anterior, porque el actual consulta tablas que aún no existen.
+PRODUCTION_COMMIT = '2d1829359fbc59f49dff3b0e30f7b842cb36cfb4'
+APP_IMAGE = 'galotxas-app:latest'
+# Lista cerrada: cada migración, en orden, con las tablas que crea.
+PENDING = {
+    '2026_11_08_000000_create_category_entry_withdrawals_tables': ('category_entry_withdrawals', 'category_entry_withdrawal_matches'),
+    '2026_11_14_000000_create_league_provenance_tables': (
+        'league_category_geneses', 'league_generation_manifests', 'category_entry_withdrawal_observations'),
+    '2026_11_15_000000_create_game_match_result_revisions_table': ('game_match_result_revisions',),
+    '2026_12_15_000000_add_category_administrative_archive': ('category_archive_events', 'category_archive_event_matches'),
+    '2026_12_16_000000_create_withdrawal_confirmation_versions': ('category_entry_withdrawal_confirmation_versions',),
+    '2026_12_18_000000_create_league_official_evidence': ('category_official_result_sources', 'category_official_result_participants'),
+    '2026_12_19_000000_create_cup_draw_evidence': ('cup_renunciations', 'cup_draw_sources'),
+    '2026_12_19_000001_create_cup_withdrawal_evidence': ('cup_withdrawals', 'cup_withdrawal_resolutions'),
+    '2026_12_19_000002_create_cup_official_evidence': ('cup_official_sources', 'cup_official_participants'),
+    '2026_12_20_000000_create_league_incident_resolutions': ('league_incident_resolutions',),
+}
+NEW_TABLES = tuple(table for tables in PENDING.values() for table in tables)
+# Único cambio admitido en una tabla existente, con su definición literal.
+ADDED_COLUMN = ('categories', 'archived_at', '  `archived_at` datetime(6) DEFAULT NULL,\\n')
+# La primera y la quinta migración no escriben journal.
+JOURNALED = tuple(name for name in PENDING if name[:10] not in ('2026_11_08', '2026_12_16'))
+JOURNALS = {'league': '/var/lib/galotxas-migration-journal', 'revisions': '/var/lib/galotxas-result-revision-journal'}
+# SHOW CREATE TABLE y triggers de cada tabla nueva, sin el identificador
+# aleatorio de ejecución. Obtenidos y revisados en el ensayo sintético.
+SCHEMA_SHA256 = {
+    'category_entry_withdrawals': 'a982cb96970edbd28d179c8f8ee1c402c234fade487b6cb05439bc4bd9bff3d8',
+    'category_entry_withdrawal_matches': 'df0981f3949491097a570020a13fa2151009c9a4f90a9b07e5938ebc4b96d626',
+    'league_category_geneses': '23ecc04c8a19a42c02e312073a1ca250f9c1abf2089522c29be7c1b52a8c0d75',
+    'league_generation_manifests': 'd62eb983be9f98ab7bb8333c94c4f50c5e67d82a2950dc6d81bad47b8a3be4f9',
+    'category_entry_withdrawal_observations': '9af6ea30ef0f48a4dabcad051f03123175dbbe47a0597435080d05e42628956e',
+    'game_match_result_revisions': '59e306e823ac4566ad35047205238a5ec65c723e98f3402d67badc83bab394e4',
+    'category_archive_events': '98a5fc608fe7915d05c18eeb3d7a8385c9b7f3a2a80b8332ea357b449237a951',
+    'category_archive_event_matches': '676c16d479480e59f54d5f230beeeae8689e88b5cebcffe9cb82e81157307dbf',
+    'category_entry_withdrawal_confirmation_versions': 'd4c41a6ad69812176e32bc233cee70d5ecf656b085d3cf467e64a89a14bac9fb',
+    'category_official_result_sources': '2ea7f0a3b99a718c293690b095dea7a19bd58bf5ebb5a5376f98588a7f138c7f',
+    'category_official_result_participants': 'c0c0d387e8f1f1a904a9ed2a78e36bb0c246b4407b9c87df1c400b1c9232abd4',
+    'cup_renunciations': '6cd01daee93500d53df06e459c0aa6f8454c6eb2e09558d9e5161f0bf0e27968',
+    'cup_draw_sources': '670a152f5730a2fbe4372b90d9f2f73898f4876094585ea452df04c3a2c44f6c',
+    'cup_withdrawals': 'f55f1c9d4437c0323a6027ac9be308c2785fe0b44f5f998d02573d5cb8374040',
+    'cup_withdrawal_resolutions': '6f180115ef73b0056082f597cbb32332698140449b97cb331db92b62930fb35c',
+    'cup_official_sources': 'b1fbca3e3f493298f6a3aa94fc970e882840ab7e754d5865497e853d240fa116',
+    'cup_official_participants': 'da62a277afc2f8be25332949659d2378094b1976f45d9f48f9d652436cdc10be',
+    'league_incident_resolutions': 'f8047e2baa9e16cb81469d1e7680bf8e2d82c6c598f41004e9501cdb1d3f7bbf',
+}
+FINAL_KEYS, FINAL_CHECKS = 121, 99
 SENSITIVE = 'token|secret|passw|credential|remember|hash|api_?key|session|cookie|signature|_key'
+
+# Los sintéticos adicionales solo sirven para ensayar en paralelo.
+MODES = ('real', 'synthetic', 'synthetic-b', 'synthetic-c', 'synthetic-d', 'synthetic-e')
 
 
 class Stop(Exception):
@@ -73,13 +135,14 @@ def need(ok, label):
 
 class Env:
     def __init__(self, mode):
-        if mode not in ('real', 'synthetic'):
+        if mode not in MODES:
             raise Stop('modo desconocido')
         self.real = mode == 'real'
-        self.project = 'galotxas-g05c' if self.real else 'galotxas-g05c-synthetic'
+        self.project = 'galotxas-g05c' if self.real else 'galotxas-g05c-' + mode
         self.state_dir = HOME / '.cache' / self.project
         self.secrets = self.state_dir / 'secrets'
         self.container = f'{self.project}-db-1'
+        self.runner = f'{self.project}-migrate-1'
         self.network = f'{self.project}_data'
         self.volume = f'{self.project}_db_data'
 
@@ -154,7 +217,7 @@ def owned(env):
         'network': set(docker('network', 'ls', '--filter', label, '--format', '{{.Name}}').stdout.split()),
         'volume': set(docker('volume', 'ls', '--filter', label, '--format', '{{.Name}}').stdout.split()),
     }
-    for kind, name in (('container', env.container), ('network', env.network), ('volume', env.volume)):
+    for kind, name in (('container', env.container), ('container', env.runner), ('network', env.network), ('volume', env.volume)):
         if inspect(kind, name):
             found[kind].add(name)
     return found
@@ -245,13 +308,19 @@ def number(cid, statement):
     return int(sql(cid, statement, DATABASE)[0][0])
 
 
-def isolation(cid):
-    """Sondas de red desde el contenedor, con control positivo."""
+def outside():
+    """Destinos que nunca deben ser accesibles, incluida la base de desarrollo."""
     dev = inspect('container', 'galotxas-db-1')
     addresses = [n['IPAddress'] for n in dev['NetworkSettings']['Networks'].values() if n['IPAddress']] if dev else []
     gateways = [n['Gateway'] for n in dev['NetworkSettings']['Networks'].values() if n['Gateway']] if dev else []
     probes = [('1.1.1.1', 443), ('8.8.8.8', 53), ('192.168.65.254', 3307), ('172.17.0.1', 3307)]
-    probes += [(a, 3306) for a in addresses] + [(g, 3307) for g in gateways]
+    need(dev is None or bool(addresses) or dev['State']['Status'] != 'running', 'direccion de desarrollo incluida en las sondas')
+    return probes + [(a, 3306) for a in addresses] + [(g, 3307) for g in gateways]
+
+
+def isolation(cid):
+    """Sondas de red desde el contenedor, con control positivo."""
+    probes = outside()
     script = 'p(){ timeout 2 bash -c "exec 3<>/dev/tcp/$1/$2" 2>/dev/null && echo open || echo closed; }; p 127.0.0.1 3306;'
     script += ''.join(f'p {host} {port} & ' for host, port in probes) + 'wait;'
     script += 'awk \'$2=="00000000"{n++} END{print "routes",n+0}\' /proc/net/route;'
@@ -260,7 +329,6 @@ def isolation(cid):
     need(lines[0] == 'open', 'sonda de red operativa (control positivo)')
     need(lines[1:1 + len(probes)] == ['closed'] * len(probes) and 'routes 0' in lines and 'nodns' in lines,
          f'sin salida externa ni acceso a desarrollo ({len(probes)} destinos)')
-    need(dev is None or bool(addresses) or dev['State']['Status'] != 'running', 'direccion de desarrollo incluida en las sondas')
 
 
 def excluded(path, excludes=EXCLUDES):
@@ -273,11 +341,20 @@ def excluded(path, excludes=EXCLUDES):
 
 # --- Referencias -------------------------------------------------------------
 
-def reference(cid, key):
-    """Recuentos y huellas HMAC por tabla y columna, sin conservar valores."""
+def reference(cid, key, previous_migrations=None):
+    """Recuentos y huellas HMAC por tabla y columna, sin conservar valores.
+
+    Con previous_migrations devuelve la vista del esquema anterior: omite solo
+    las tablas nuevas, la columna añadida con su línea exacta del DDL y las
+    filas de `migrations` posteriores a ese número. El resto se lee completo.
+    """
+    past = previous_migrations is not None
+    added_table, added_column, added_line = ADDED_COLUMN
     columns, primary = {}, {}
     for table, column in sql(cid, "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema='galotxas' "
                                   'ORDER BY table_name, ordinal_position;'):
+        if past and (table in NEW_TABLES or (table, column) == (added_table, added_column)):
+            continue
         columns.setdefault(table, []).append(column)
     for table, column in sql(cid, "SELECT table_name, column_name FROM information_schema.key_column_usage WHERE table_schema='galotxas' "
                                   "AND constraint_name='PRIMARY' ORDER BY table_name, ordinal_position;"):
@@ -286,7 +363,8 @@ def reference(cid, key):
     for table, names in columns.items():
         order = ', '.join(f'`{c}`' for c in primary.get(table, names))
         script.append(f"SELECT '#T', '{table}'; SHOW CREATE TABLE `{table}`;")
-        script.append('SELECT ' + ', '.join(f'HEX(CAST(`{c}` AS BINARY))' for c in names) + f' FROM `{table}` ORDER BY {order};')
+        script.append('SELECT ' + ', '.join(f'HEX(CAST(`{c}` AS BINARY))' for c in names) + f' FROM `{table}` ORDER BY {order}'
+                      + (f' LIMIT {previous_migrations}' if past and table == 'migrations' else '') + ';')
     result, table, digests, schema_line = {}, None, [], False
 
     def close():
@@ -302,6 +380,8 @@ def reference(cid, key):
         elif schema_line:
             schema_line = False
             ddl = re.sub(r' AUTO_INCREMENT=\d+', '', '\t'.join(row))
+            if past and table == added_table and ddl.count(added_line) == 1:
+                ddl = ddl.replace(added_line, '')
             result[table]['schema'] = hmac.new(key, ddl.encode(), 'sha256').hexdigest()
         else:
             result[table]['rows'] += 1
@@ -455,7 +535,8 @@ def prepare(env):
 
 
 def privileges(cid):
-    return int(sql(cid, "SELECT (SELECT COUNT(*) FROM mysql.db WHERE User='galotxas') + (SELECT COUNT(*) FROM "
+    return int(sql(cid, "SELECT (SELECT COUNT(*) FROM mysql.db WHERE User='galotxas') + (SELECT COUNT(*) FROM mysql.tables_priv "
+                        "WHERE User='galotxas') + (SELECT COUNT(*) FROM mysql.columns_priv WHERE User='galotxas') + (SELECT COUNT(*) FROM "
                         "information_schema.user_privileges WHERE grantee LIKE '\\'galotxas\\'@%' AND privilege_type<>'USAGE');")[0][0])
 
 
@@ -552,12 +633,7 @@ def grant(env):
 def validate(env):
     state, cid = verified(env)
     after = references(env)[1]
-    problems = []
-
-    def report(ok, label):
-        print(('  OK    ' if ok else '  FALLO ') + label, flush=True)
-        if not ok:
-            problems.append(label)
+    problems, report = reporter()
 
     expected = sorted(p.stem for p in MIGRATIONS.glob('*.php') if p.stem <= LAST_PRODUCTION_MIGRATION)
     actual = sorted(row[0] for row in sql(cid, 'SELECT migration FROM migrations;', DATABASE))
@@ -565,23 +641,7 @@ def validate(env):
     report(actual == expected, f'migraciones: {len(actual)} (previstas {len(expected)}, '
                                f'faltan {len(set(expected) - set(actual))}, sobran {len(set(actual) - set(expected))})')
 
-    # El dump desactiva FOREIGN_KEY_CHECKS: los huérfanos no fallan al importar.
-    keys = {}
-    for name, table, column, parent, parent_column in sql(
-            cid, 'SELECT constraint_name, table_name, column_name, referenced_table_name, referenced_column_name '
-                 "FROM information_schema.key_column_usage WHERE table_schema='galotxas' AND referenced_table_name IS NOT NULL "
-                 'ORDER BY table_name, constraint_name, ordinal_position;'):
-        keys.setdefault((table, name, parent), []).append((column, parent_column))
-    orphans = {}
-    for (table, name, parent), pairs in keys.items():
-        match = ' AND '.join(f'p.`{b}`=c.`{a}`' for a, b in pairs)
-        filled = ' AND '.join(f'c.`{a}` IS NOT NULL' for a, _ in pairs)
-        orphans[f'{table}.{name}'] = f'(SELECT COUNT(*) FROM `{table}` c WHERE {filled} AND NOT EXISTS (SELECT 1 FROM `{parent}` p WHERE {match}))'
-    count_all(cid, orphans, report, 'claves foraneas sin huerfanos')
-    clauses = {f'{table}.{name}': f'(SELECT COUNT(*) FROM `{table}` WHERE NOT ({clause}))' for table, name, clause in sql(
-        cid, "SELECT table_name, constraint_name, REPLACE(REPLACE(check_clause, '\\n', ' '), '\\t', ' ') "
-             "FROM information_schema.check_constraints WHERE constraint_schema='galotxas';")}
-    count_all(cid, clauses, report, 'CHECK cumplidos')
+    integrity(cid, report)
 
     print('  Filas por tabla:')
     for table, item in after.items():
@@ -606,6 +666,28 @@ def validate(env):
         raise Stop(f'{len(problems)} comprobaciones no superadas')
 
 
+def integrity(cid, report):
+    """Huérfanos y CHECK incumplidos. Devuelve cuántas restricciones existen."""
+    # El dump desactiva FOREIGN_KEY_CHECKS: los huérfanos no fallan al importar.
+    keys = {}
+    for name, table, column, parent, parent_column in sql(
+            cid, 'SELECT constraint_name, table_name, column_name, referenced_table_name, referenced_column_name '
+                 "FROM information_schema.key_column_usage WHERE table_schema='galotxas' AND referenced_table_name IS NOT NULL "
+                 'ORDER BY table_name, constraint_name, ordinal_position;'):
+        keys.setdefault((table, name, parent), []).append((column, parent_column))
+    orphans = {}
+    for (table, name, parent), pairs in keys.items():
+        match = ' AND '.join(f'p.`{b}`=c.`{a}`' for a, b in pairs)
+        filled = ' AND '.join(f'c.`{a}` IS NOT NULL' for a, _ in pairs)
+        orphans[f'{table}.{name}'] = f'(SELECT COUNT(*) FROM `{table}` c WHERE {filled} AND NOT EXISTS (SELECT 1 FROM `{parent}` p WHERE {match}))'
+    count_all(cid, orphans, report, 'claves foraneas sin huerfanos')
+    clauses = {f'{table}.{name}': f'(SELECT COUNT(*) FROM `{table}` WHERE NOT ({clause}))' for table, name, clause in sql(
+        cid, "SELECT table_name, constraint_name, REPLACE(REPLACE(check_clause, '\\n', ' '), '\\t', ' ') "
+             "FROM information_schema.check_constraints WHERE constraint_schema='galotxas';")}
+    count_all(cid, clauses, report, 'CHECK cumplidos')
+    return len(keys), len(clauses)
+
+
 def count_all(cid, queries, report, label):
     if not queries:
         report(False, f'{label}: 0 encontrados')
@@ -616,15 +698,340 @@ def count_all(cid, queries, report, label):
     report(not bad, f'{label}: {len(names) - len(bad)}/{len(names)}' + (' -> ' + ', '.join(bad) if bad else ''))
 
 
+# --- Migraciones (G0.5c.3) ---------------------------------------------------
+
+RUNTIME = ('app', 'config', 'database', 'routes', 'resources', 'public', 'artisan', 'composer.json',
+           'bootstrap/app.php', 'bootstrap/providers.php')
+ACCOUNT = "'galotxas'@'%'"
+READ = ('GRANT SELECT ON `galotxas`.*',)
+# Sin UPDATE ni DELETE en ninguna tabla e INSERT solo en `migrations`: el motor
+# impide modificar filas históricas. DROP solo alcanza a las tablas nuevas, por
+# la compensación de las dos primeras migraciones.
+MIGRATE = ('GRANT SELECT, REFERENCES, LOCK TABLES ON `galotxas`.*', 'GRANT INSERT ON `galotxas`.`migrations`',
+           'GRANT ALTER ON `galotxas`.`categories`',
+           *(f'GRANT CREATE, ALTER, INDEX, DROP, REFERENCES, TRIGGER ON `galotxas`.`{table}`' for table in NEW_TABLES))
+
+
+@contextlib.contextmanager
+def access(cid, grants):
+    """Concede permisos solo mientras dura el bloque y acredita su retirada."""
+    if privileges(cid):
+        raise Stop('el usuario de aplicacion ya tenia permisos')
+    try:
+        sql(cid, '\n'.join(f'{grant} TO {ACCOUNT};' for grant in grants))
+        yield
+    finally:
+        sql(cid, f'REVOKE ALL PRIVILEGES, GRANT OPTION FROM {ACCOUNT};')
+        if privileges(cid):
+            raise Stop('no se han retirado los permisos del usuario de aplicacion')
+
+
+@contextlib.contextmanager
+def uninterrupted():
+    """Ctrl-C no corta un DDL en curso."""
+    previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, previous)
+
+
+def git(*args):
+    done = subprocess.run(['git', '-C', str(BACKEND.parent), *args], env=clean_env(), stdin=subprocess.DEVNULL, capture_output=True)
+    if done.returncode:
+        raise Stop(f'git {args[0]} ha fallado')
+    return done.stdout
+
+
+def baseline(env):
+    """Código de producción extraído de Git. Las dependencias son las mismas."""
+    if git('show', f'{PRODUCTION_COMMIT}:backend/composer.lock') != (BACKEND / 'composer.lock').read_bytes():
+        raise Stop('las dependencias difieren de las de produccion')
+    root = env.state_dir / 'baseline'
+    if root.exists():
+        shutil.rmtree(root)
+    root.mkdir(mode=0o700)
+    data = git('archive', '--format=tar', PRODUCTION_COMMIT, *(f'backend/{path}' for path in RUNTIME))
+    with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+        archive.extractall(root, filter='data')
+    return root / 'backend'
+
+
+def settings():
+    lines = (BACKEND / 'docker/acceptance.env.example').read_text().splitlines()
+    pairs = [line.split('=', 1) for line in lines if line and not line.startswith('#')]
+    return {name: value.strip('"') for name, value in pairs if name not in ('APP_KEY', 'DB_PASSWORD')}
+
+
+# La contraseña se lee del secreto montado y la clave es efímera: ninguna queda
+# en la definición del contenedor.
+ENTRY = ('test ! -e /var/www/.env || exit 97; DB_PASSWORD="$(cat /run/secrets/app_password)"; '
+         'APP_KEY="base64:$(head -c 32 /dev/urandom | base64)"; export DB_PASSWORD APP_KEY; exec "$@"')
+
+
+def run_laravel(env, code, journal, command, output, errors):
+    """Ejecuta un proceso Laravel de un solo uso en la red aislada. Devuelve su código."""
+    image = inspect('image', APP_IMAGE)
+    if not image:
+        raise Stop('falta la imagen local de PHP')
+    mounts = {f'/var/www/{path}': (code / path, False) for path in RUNTIME}
+    mounts['/var/www/vendor'] = (BACKEND / 'vendor', False)
+    mounts['/run/secrets/app_password'] = (env.secrets / 'app_password', False)
+    mounts['/acceptance-probe.php'] = (HERE / 'acceptance-probe.php', False)
+    for name, path in JOURNALS.items():
+        mounts[path] = (journal / name, True)
+    values = {**settings(), 'HOME': '/tmp', 'LEAGUE_PROVENANCE_MIGRATION_JOURNAL_DIRECTORY': JOURNALS['league'],
+              'RESULT_REVISION_MIGRATION_JOURNAL_DIRECTORY': JOURNALS['revisions']}
+    user = f'{os.getuid()}:{os.getgid()}'
+    created = docker(
+        'create', '--name', env.runner, '--label', f'{LABEL}={env.project}', '--network', env.network, '--dns', '127.0.0.1',
+        '--sysctl', 'net.ipv6.conf.all.disable_ipv6=1', '--user', user, '--read-only', '--cap-drop', 'ALL',
+        '--security-opt', 'no-new-privileges:true', '--restart', 'no', '--log-driver', 'none', '--pull', 'never', '--workdir', '/var/www',
+        *(f'--tmpfs={path}:uid={os.getuid()},gid={os.getgid()}' for path in ('/tmp', '/var/www/storage', '/var/www/bootstrap/cache')),
+        *(f'--mount=type=bind,source={source},target={target}' + ('' if write else ',readonly') for target, (source, write) in mounts.items()),
+        *(f'--env={name}={value}' for name, value in values.items()),
+        image['Id'], 'sh', '-c', ENTRY, 'runner', *command).stdout.strip()
+    try:
+        item = inspect('container', created)
+        host = item['HostConfig']
+        actual = {m['Destination']: (Path(m['Source']), m['RW']) for m in item['Mounts']}
+        if not (item['Name'] == '/' + env.runner and item['Image'] == image['Id'] and item['Config']['User'] == user and os.getuid() != 0
+                and set(item['NetworkSettings']['Networks']) == {env.network} and host['NetworkMode'] == env.network
+                and host['ReadonlyRootfs'] and host['CapDrop'] == ['ALL'] and not host['CapAdd'] and not host['Privileged']
+                and not host['PortBindings'] and not host['ExtraHosts'] and host['LogConfig']['Type'] == 'none'
+                and host['RestartPolicy']['Name'] == 'no' and actual == mounts):
+            raise Stop('el ejecutor creado no cumple el contrato de aislamiento')
+        with uninterrupted():
+            subprocess.run(['docker', '--host', 'unix:///var/run/docker.sock', 'start', '--attach', created], env=clean_env(),
+                           stdin=subprocess.DEVNULL, stdout=output, stderr=errors, start_new_session=True)
+        state = inspect('container', created)['State']
+        if state['Status'] != 'exited':
+            raise Stop('el ejecutor no ha terminado; revisarlo antes de continuar')
+        return state['ExitCode']
+    finally:
+        item = inspect('container', created)
+        if item and item['State']['Status'] in ('created', 'exited'):
+            docker('container', 'rm', created)
+
+
+def private(path):
+    return os.fdopen(os.open(path, os.O_RDWR | os.O_CREAT | os.O_TRUNC, 0o600), 'w+b')
+
+
+def probe(env, state, cid, code, directory, label):
+    """Configuración efectiva, digests v1 y rankings, con permiso solo de lectura."""
+    destinations = [f'{host}:{port}' for host, port in outside()]
+    with private(directory / f'probe-{label}.json') as output, private(directory / f'probe-{label}.err') as errors:
+        with access(cid, READ):
+            status = run_laravel(env, code, directory, ['php', '/acceptance-probe.php', *destinations], output, errors)
+        output.seek(0)
+        text = output.read()
+    target(env, state)
+    if status:
+        raise Stop(f'la sonda de Laravel ha fallado (codigo {status}); detalle en el directorio privado')
+    result = json.loads(text)
+    need(result['memory_limit'] == '256M' and result['peak_mb'] < 256, f'PHP {result["php"]} con limite de 256 MB (pico {result["peak_mb"]} MB)')
+    need(result['environment'] == 'local' and result['debug'] is False and result['env_file'] is False, 'entorno local, sin depuracion ni .env')
+    need(result['target'] == ['mariadb', 'db', '3306', DATABASE, 'galotxas'] and result['server'] == cid[:12], 'Laravel conectado al servidor acreditado')
+    need(result['effects'] == ['array', 'sync', 'array', None], 'correo, colas, cache y logs sin efectos externos')
+    need(result['open'] == 0 and result['destinations'] == len(destinations) and not result['dns'],
+         f'ejecutor sin salida externa ni acceso a desarrollo ({len(destinations)} destinos)')
+    return result
+
+
+def official(result, code):
+    """Exige reproducir cada digest almacenado y sus filas. Nunca lo sustituye."""
+    if result['issues']:
+        raise Stop(f'evidencia oficial no reproducible con el codigo {code}: '
+                   + ', '.join(f'{name}={count}' for name, count in result['issues'].items()))
+    for part, name in (('league', 'Liga'), ('cup', 'Copa')):
+        item = result['official'][part]
+        expected = item['total'] if result['current_code'] else 0
+        need(item['total'] > 0 and item['digest'] == item['rows'] == item['total'] and item['schema'] == expected,
+             f'digests y filas oficiales de {name} v1 reproducidos con el codigo {code}: {item["digest"]}/{item["total"]}')
+
+
+def previous_migrations():
+    return sorted(path.stem for path in MIGRATIONS.glob('*.php') if path.stem <= LAST_PRODUCTION_MIGRATION)
+
+
+def original_intact(env):
+    if env.real:
+        need(excluded(REAL_DUMP), 'copia original excluida del backup de WSL')
+        with open_dump(env, REAL_DUMP) as stream:
+            need(scan(stream)[0] == REAL_SHA256, 'copia original sin cambios')
+
+
+def migrate_preflight(env):
+    """Devuelve estado, contenedor y directorio de evidencias de este intento."""
+    state = env.load()
+    if state['phase'] != 'verified':
+        raise Stop('migrar exige la restauracion verificada y sin permisos; fase actual: ' + state['phase'])
+    cid = target(env, state)
+    need(True, 'proyecto, contenedor, servidor, red y volumen acreditados')
+    need(excluded(env.state_dir), 'directorio privado excluido del backup de WSL')
+    isolation(cid)
+    if env.real:
+        need(not git('status', '--porcelain', '--', 'backend').strip(), 'codigo del backend consolidado en Git')
+    versioned = sorted(path.stem for path in MIGRATIONS.glob('*.php'))
+    need(versioned == previous_migrations() + list(PENDING), f'{len(PENDING)} migraciones pendientes, exactamente las previstas')
+    before = references(env)[1]
+    need(reference(cid, bytes.fromhex(state['key'])) == before, 'datos y esquema iguales a la referencia 2')
+    need([row[0] for row in sql(cid, 'SELECT migration FROM migrations ORDER BY migration;', DATABASE)] == previous_migrations(),
+         f'{len(previous_migrations())} migraciones registradas, las de produccion')
+    need(privileges(cid) == 0, 'usuario de aplicacion sin permisos')
+    need(number(cid, "SELECT COUNT(*) FROM category_entries WHERE status='withdrawn';") == 0, 'sin retiradas previas sin evidencia')
+    original_intact(env)
+    directory = env.state_dir / time.strftime('migration-%Y%m%dT%H%M%SZ', time.gmtime())
+    directory.mkdir(mode=0o700)
+    for name in JOURNALS:
+        (directory / name).mkdir(mode=0o700)
+    result = probe(env, state, cid, baseline(env), directory, 'before')
+    official(result, 'de produccion')
+    need(privileges(cid) == 0 and reference(cid, bytes.fromhex(state['key'])) == before, 'preflight sin escrituras y permisos retirados')
+    return state, cid, directory
+
+
+def progress(cid):
+    names = ', '.join(f"'{name}'" for name in PENDING)
+    tables = ', '.join(f"'{table}'" for table in NEW_TABLES)
+    done = number(cid, f'SELECT COUNT(*) FROM migrations WHERE migration IN ({names});')
+    created = number(cid, f"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='galotxas' AND table_name IN ({tables});")
+    return f'{done}/{len(PENDING)} migraciones registradas, {created}/{len(NEW_TABLES)} tablas nuevas'
+
+
+def migrate(env):
+    state, cid, directory = migrate_preflight(env)
+    state.update(phase='migrating', migration=directory.name, code=git('rev-parse', 'HEAD').decode().strip())
+    env.save(state)
+    paths = [f'--path=database/migrations/{name}.php' for name in PENDING]
+    with private(directory / 'migrate.log') as log:
+        with access(cid, MIGRATE):
+            status = run_laravel(env, BACKEND, directory, ['php', 'artisan', 'migrate', '--force', '--no-interaction', *paths], log, log)
+        log.seek(0)
+        codes = sorted(set(re.findall(rb'SQLSTATE\[(\w+)\][^\n]{0,40}?: (\d{4})\b', log.read())))
+    target(env, state)
+    print('  ' + progress(cid))
+    if status:
+        detail = ', '.join(f'{a.decode()}/{b.decode()}' for a, b in codes) or 'sin codigo SQL'
+        raise Stop(f'migracion fallida ({detail}); entorno, journal y log conservados, sin reintento posible')
+    state['phase'] = 'migrated'
+    env.save(state)
+    need(True, 'Laravel ha terminado sin errores y los permisos estan retirados')
+    print('  Siguiente orden: migrate-validate')
+
+
+def migrated(env):
+    state = env.load()
+    if state['phase'] not in ('migrated', 'migration_verified'):
+        raise Stop('las migraciones no han terminado; fase actual: ' + state['phase'])
+    return state, target(env, state)
+
+
+def schema_hashes(cid):
+    """Huella del DDL efectivo y de los triggers de cada tabla nueva existente."""
+    present = {row[0] for row in sql(cid, "SELECT table_name FROM information_schema.tables WHERE table_schema='galotxas';")}
+    charset, collation = sql(cid, 'SELECT @@character_set_database, @@collation_database;', DATABASE)[0]
+    result = {}
+    for table in (t for t in NEW_TABLES if t in present):
+        ddl = '\t'.join(sql(cid, f'SHOW CREATE TABLE `{table}`;', DATABASE)[0])
+        ddl = re.sub(r"(COMMENT='galotxas:[\w:.-]+:)[0-9a-f]{32}'", r"\1TOKEN'", re.sub(r' AUTO_INCREMENT=\d+', '', ddl))
+        if table == 'category_entry_withdrawal_confirmation_versions':
+            # Solo numérica y sin collation propia: hereda la de la base.
+            ddl = ddl.replace(f'DEFAULT CHARSET={charset} COLLATE={collation}', 'DEFAULT CHARSET=DATABASE')
+        triggers = sql(cid, 'SELECT trigger_name, action_timing, event_manipulation, action_orientation, definer, action_statement '
+                            f"FROM information_schema.triggers WHERE trigger_schema='galotxas' AND event_object_table='{table}' ORDER BY trigger_name;")
+        result[table] = hashlib.sha256(json.dumps([ddl, triggers], ensure_ascii=False).encode()).hexdigest()
+    return result
+
+
+def compare(env, state, cid, report):
+    """Cotejo con la referencia 2: igualdad total salvo la lista autorizada, que se exige entera."""
+    before = references(env)[1]
+    known = before['migrations']['rows']
+    changes = differences(before, reference(cid, bytes.fromhex(state['key']), known))
+    report(not changes, f'{len(before)} tablas previas identicas en filas, columnas y esquema, salvo la columna autorizada'
+           + (' -> ' + '; '.join(f'{table} ({", ".join(items)})' for table, items in changes.items()) if changes else ''))
+    table, column, _ = ADDED_COLUMN
+    present = number(cid, f"SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='galotxas' AND table_name='{table}' AND column_name='{column}';")
+    report(present == 1 and number(cid, f'SELECT COUNT(*) FROM `{table}` WHERE `{column}` IS NOT NULL;') == 0,
+           f'{table}.{column} presente y vacia en todas las filas')
+    added = sql(cid, f'SELECT migration, batch - (SELECT MAX(batch) FROM (SELECT batch FROM migrations ORDER BY id LIMIT {known}) p) '
+                     f'FROM migrations ORDER BY id LIMIT 1000 OFFSET {known};', DATABASE)
+    report(added == [[name, '1'] for name in PENDING], f'{len(added)} migraciones aplicadas (previstas {len(PENDING)}, en orden y en un solo lote)')
+    hashes = schema_hashes(cid)
+    missing = [t for t in NEW_TABLES if t not in hashes]
+    report(not missing, f'{len(hashes)} tablas nuevas (previstas {len(NEW_TABLES)})' + (' -> faltan ' + ', '.join(missing) if missing else ''))
+    filled = [t for t in hashes if number(cid, f'SELECT COUNT(*) FROM `{t}`;')]
+    report(not filled, 'tablas nuevas sin filas: ni retiradas, ni incidencias, ni procedencia fabricada'
+           + (' -> ' + ', '.join(filled) if filled else ''))
+    return hashes
+
+
+def reporter():
+    problems = []
+
+    def report(ok, label):
+        print(('  OK    ' if ok else '  FALLO ') + label, flush=True)
+        if not ok:
+            problems.append(label)
+    return problems, report
+
+
+def migrate_compare(env):
+    state, cid = migrated(env)
+    problems, report = reporter()
+    compare(env, state, cid, report)
+    if problems:
+        raise Stop(f'{len(problems)} comprobaciones no superadas')
+
+
+def migrate_validate(env):
+    state, cid = migrated(env)
+    isolation(cid)
+    problems, report = reporter()
+    hashes = compare(env, state, cid, report)
+    wrong = [t for t, value in hashes.items() if value != SCHEMA_SHA256.get(t)]
+    report(not wrong, 'definicion y triggers de las tablas nuevas conformes' + (' -> ' + ', '.join(wrong) if wrong else ''))
+    others = number(cid, "SELECT (SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema='galotxas') "
+                         "+ (SELECT COUNT(*) FROM information_schema.events WHERE event_schema='galotxas') "
+                         "+ (SELECT COUNT(*) FROM information_schema.views WHERE table_schema='galotxas') + (SELECT COUNT(*) FROM "
+                         "information_schema.triggers WHERE trigger_schema='galotxas' AND event_object_table NOT IN ("
+                    + ', '.join(f"'{t}'" for t in NEW_TABLES) + '));')
+    report(others == 0, 'sin vistas, rutinas, eventos ni triggers ajenos')
+    report(integrity(cid, report) == (FINAL_KEYS, FINAL_CHECKS), f'restricciones previstas: {FINAL_KEYS} claves foraneas y {FINAL_CHECKS} CHECK')
+    directory = env.state_dir / state['migration']
+    last = [json.loads(path.read_text().splitlines()[-1]) for name in JOURNALS for path in sorted((directory / name).glob('*.jsonl'))]
+    report(sorted(item['migration'] for item in last) == sorted(JOURNALED)
+           and all(item['state'] == 'schema_verified_awaiting_laravel_record' for item in last), f'{len(last)} journals completos (previstos {len(JOURNALED)})')
+    if problems:
+        raise Stop(f'{len(problems)} comprobaciones no superadas')
+    before = json.loads((directory / 'probe-before.json').read_text())
+    for code, path, label in (('de produccion', baseline(env), 'after-production'), ('actual', BACKEND, 'after-current')):
+        result = probe(env, state, cid, path, directory, label)
+        official(result, code)
+        need({k: v['total'] for k, v in result['official'].items()} == {k: v['total'] for k, v in before['official'].items()},
+             'mismo numero de resultados oficiales que antes de migrar')
+        need(result['rankings'] == before['rankings'], f'{len(result["rankings"])} rankings identicos con el codigo {code}')
+    key = bytes.fromhex(state['key'])
+    need(not differences(references(env)[1], reference(cid, key, len(previous_migrations()))) and privileges(cid) == 0,
+         'validacion sin escrituras y permisos retirados')
+    write_private(env.state_dir / 'reference-3-migrated.json', json.dumps(reference(cid, key), indent=1))
+    need(True, 'referencia 3 registrada')
+    original_intact(env)
+    state['phase'] = 'migration_verified'
+    env.save(state)
+
+
 def destroy(env):
     found = owned(env)
-    expected = {'container': {env.container}, 'network': {env.network}, 'volume': {env.volume}}
+    expected = {'container': {env.container, env.runner}, 'network': {env.network}, 'volume': {env.volume}}
     for kind, names in found.items():
         for name in names:
             item = inspect(kind, name)
             labels = (item['Config'] if kind == 'container' else item).get('Labels') or {}
             if name not in expected[kind] or labels.get(LABEL) != env.project \
-                    or labels.get('com.docker.compose.project') != env.project:
+                    or (name != env.runner and labels.get('com.docker.compose.project') != env.project):
                 raise Stop('hay recursos ajenos al contrato; no se elimina nada')
     for kind, command in (('container', ('rm', '--force')), ('network', ('rm',)), ('volume', ('rm',))):
         for name in found[kind]:
@@ -636,12 +1043,16 @@ def destroy(env):
         if not env.real:
             for path in env.state_dir.glob('reference-*.json'):
                 path.unlink()
+            for path in env.state_dir.glob('migration-*'):  # En el real se conservan como evidencia.
+                shutil.rmtree(path)
+        if (env.state_dir / 'baseline').is_dir():
+            shutil.rmtree(env.state_dir / 'baseline')
     need(True, 'secretos y estado locales eliminados')
 
 
 def confirm(env, command):
     """El proyecto real exige a una persona ante una terminal."""
-    if not env.real or command in ('check', 'validate'):
+    if not env.real or command in ('check', 'validate', 'migrate-compare'):
         return
     phrase = f'{command} {env.project}'
     if not sys.stdin.isatty() or not sys.stdout.isatty():
@@ -651,7 +1062,9 @@ def confirm(env, command):
 
 
 def main(argv):
-    commands = {'prepare': prepare, 'check': check, 'validate': validate, 'grant': grant, 'destroy': destroy}
+    commands = {'prepare': prepare, 'check': check, 'validate': validate, 'grant': grant, 'destroy': destroy,
+                'migrate-preflight': migrate_preflight, 'migrate': migrate, 'migrate-compare': migrate_compare,
+                'migrate-validate': migrate_validate}
     if len(argv) < 2 or argv[1] not in (*commands, 'restore') or len(argv) != (3 if argv[1] == 'restore' and argv[0] != 'real' else 2):
         print(__doc__, file=sys.stderr)
         return 64

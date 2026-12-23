@@ -104,6 +104,9 @@ G0.5b-FINAL tiene **GO técnico local hacia G0.5c**.
   migrar. [Registro](05-testing.md#g05c2--restauración-real-y-validación-del-estado-inicial).
   Una [excepción puntual](07-decisions.md#g05c--excepción-puntual-a-la-anonimización)
   permite usar la copia sin anonimizar solo en G0.5c.
+- **G0.5c.3a preparado el 2026-12-23, solo con datos sintéticos:** ejecutor
+  aislado, comparación y validación de las diez migraciones pendientes.
+  [Ensayo](05-testing.md#g05c3a--preparación-y-ensayo-sintético-de-las-migraciones).
 
 **Decisiones de producto del 2026-12-14:** relevo DP-1 hacia la generación
 instrumentada, dirección DM-2 de archivo preservador, E1–E5, mínimo de dos
@@ -120,10 +123,11 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**G0.5c.3, pendiente de autorización expresa.** Aplica las diez migraciones
-pendientes en el entorno aislado y compara el resultado con la referencia
-posterior a la neutralización. No ejecutar `destroy` antes de terminar esa
-comparación. La aceptación local de nivel 2 con datos representativos sigue
+**G0.5c.3b, pendiente de autorización expresa.** Roberto aplica las diez
+[migraciones pendientes](13-docker-environment-isolation.md#migraciones-pendientes)
+a la copia real aislada y las valida contra la referencia posterior a la
+neutralización. Requiere consolidar antes G0.5c.3a en Git. No ejecutar `grant`
+ni `destroy` hasta entonces. La aceptación local de nivel 2 con datos representativos sigue
 pendiente dentro de G0.5c. E6 integrada permanece **NOT_VALIDATED** hasta
 completar la aceptación restante y la validación por entorno.
 [Hoja de ruta](06-roadmap.md#retiradas-de-jugadores-g0).

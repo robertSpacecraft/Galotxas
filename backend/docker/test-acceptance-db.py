@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Prueba scripts/acceptance-db.py con datos sintéticos y recursos propios.
 
-Uso: python3 -I -B backend/docker/test-acceptance-db.py
+Uso: python3 -I -B backend/docker/test-acceptance-db.py [parte]
+Partes independientes, ejecutables a la vez: base, rechazos, fallo, migracion y
+discrepancias.
+Sin argumento ejecuta todas en serie.
 Requiere vendor instalado y las imágenes locales galotxas-app y mariadb:11.4.
 """
 import contextlib
@@ -25,9 +28,12 @@ spec = importlib.util.spec_from_file_location('acceptance_db', TOOL)
 tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
 
-FIXTURE = 'galotxas-g05c-fixture'
+PART = sys.argv[1] if len(sys.argv) > 1 else 'todas'
+MODE = {'todas': 'synthetic', 'base': 'synthetic', 'rechazos': 'synthetic-b', 'fallo': 'synthetic-c', 'migracion': 'synthetic-d',
+        'discrepancias': 'synthetic-e'}[PART]
+FIXTURE = MODE.replace('synthetic', 'galotxas-g05c-fixture')
 LABEL = f'{tool.LABEL}={FIXTURE}'
-ENV = tool.Env('synthetic')
+ENV = tool.Env(MODE)
 PASSWORD = 'Sentinel-Password-1'
 SENTINELS = ('SENTINEL', 'sentinel', PASSWORD)
 passed = 0
@@ -50,7 +56,7 @@ def docker(*args, data=None, check=True):
 
 
 def run(command, *args):
-    done = subprocess.run([sys.executable, '-I', '-B', str(TOOL), 'synthetic', command, *map(str, args)],
+    done = subprocess.run([sys.executable, '-I', '-B', str(TOOL), MODE, command, *map(str, args)],
                           capture_output=True, text=True, stdin=subprocess.DEVNULL)
     outputs.append(done.stdout + done.stderr)
     return done.returncode, done.stdout + done.stderr
@@ -100,8 +106,8 @@ def build_fixture(directory):
     variables = ['APP_ENV=testing', 'APP_KEY=base64:' + 'A' * 43 + '=', 'DB_CONNECTION=mariadb', 'DB_HOST=test-db',
                  'DB_DATABASE=galotxas', 'DB_USERNAME=galotxas', 'DB_PASSWORD=fixture', 'CACHE_STORE=array',
                  'LOG_CHANNEL=null', 'HOME=/tmp']
-    docker('run', '--rm', '--name', FIXTURE + '-php', '--network', FIXTURE, '--label', LABEL, '--user', '1000:1000', '--read-only',
-           '--pull', 'never', *mounts, *scratch, *(f'--env={v}' for v in variables), 'galotxas-app:latest', 'php', 'artisan', 'migrate',
+    php = ['run', '--rm', '--name', FIXTURE + '-php', '--network', FIXTURE, '--label', LABEL, '--user', '1000:1000', '--read-only', '--pull', 'never']
+    docker(*php, *mounts, *scratch, *(f'--env={v}' for v in variables), 'galotxas-app:latest', 'php', 'artisan', 'migrate',
            '--force', *(f'--path=database/migrations/{p.name}' for p in paths))
     hashed = docker('run', '--rm', '--network', 'none', '--pull', 'never', 'galotxas-app:latest', 'php', '-r',
                     f"echo password_hash('{PASSWORD}', PASSWORD_BCRYPT, ['cost' => 12]);").decode()
@@ -137,13 +143,34 @@ INSERT INTO failed_jobs (uuid,connection,queue,payload,exception) VALUES ('u','c
 INSERT INTO cache VALUES ('SENTINEL','v',1); INSERT INTO cache_locks VALUES ('SENTINEL','o',1);
 """
     docker('exec', '-i', FIXTURE + '-db', 'mariadb', '-uroot', '-pfixture', '--default-character-set=utf8mb4', 'galotxas', data=rows.encode())
-    dump = docker('exec', FIXTURE + '-db', 'mariadb-dump', '-uroot', '-pfixture', '--single-transaction', '--quick', '--skip-lock-tables',
-                  '--routines', '--triggers', '--events', '--hex-blob', '--skip-comments', '--default-character-set=utf8mb4',
-                  '--databases', 'galotxas').decode()
+    export = ['exec', FIXTURE + '-db', 'mariadb-dump', '-uroot', '-pfixture', '--single-transaction', '--quick', '--skip-lock-tables',
+              '--routines', '--triggers', '--events', '--hex-blob', '--skip-comments', '--default-character-set=utf8mb4',
+              '--databases', 'galotxas']
+    dump = docker(*export).decode()
+    # Competición oficializada por los escritores v1 de producción.
+    docker('exec', '-i', FIXTURE + '-db', 'mariadb', '-uroot', '-pfixture', 'galotxas',
+           data=b'DELETE FROM category_official_result_match_snapshots; DELETE FROM category_official_results;')
+    code = directory / 'code'
+    code.mkdir()
+    archive = tool.git('archive', '--format=tar', tool.PRODUCTION_COMMIT, *(f'backend/{d}' for d in tool.RUNTIME))
+    subprocess.run(['tar', '-x', '-C', str(code)], input=archive, check=True)
+    old = [f'--volume={code / "backend" / d}:/var/www/{d}:ro' for d in tool.RUNTIME] + [f'--volume={BACKEND / "vendor"}:/var/www/vendor:ro']
+    counts = docker(*php, *old, f'--volume={BACKEND / "docker/acceptance-fixture.php"}:/fixture.php:ro', *scratch,
+                    *(f'--env={v}' for v in variables), 'galotxas-app:latest', 'php', '/fixture.php')
+    ok(counts == b'4 18\n', 'fixture: cuatro resultados oficiales v1 y 18 snapshots, sin los terceros puestos', counts)
+    official = docker(*export).decode()
+    digest = docker('exec', FIXTURE + '-db', 'mariadb', '-uroot', '-pfixture', '-N', '-e',
+                    "SELECT source_digest FROM galotxas.category_official_results WHERE competition_part='cup' LIMIT 1").decode().strip()
+    collation = 'COLLATE utf8mb4_uca1400_ai_ci */'
+    ok(official.count(collation) == 1 and official.count(digest) == 1, 'variantes de la fixture sustituibles')
     variants = {
         'good': dump,
         'duplicate': dump.replace('/*M!100616 SET NOTE_VERBOSITY=@OLD', "INSERT INTO `users` SELECT * FROM `users` WHERE id=1;\n/*M!100616 SET NOTE_VERBOSITY=@OLD"),
         'other-database': dump + 'CREATE DATABASE `mysql2`;\n',
+        'official': official,
+        'collation': official.replace(collation, 'COLLATE utf8mb4_unicode_ci */'),
+        'digest': official.replace(digest, 'f' * 64),
+        'withdrawn': official + "UPDATE `category_entries` SET `status`='withdrawn' WHERE `id`=1;\n",
         'trigger': dump + 'CREATE TRIGGER x BEFORE DELETE ON sessions FOR EACH ROW SET @x=1;\n',
     }
     for name, text in variants.items():
@@ -162,7 +189,8 @@ def contract_cases():
        'directorios privados y copia real excluidos del backup de WSL')
     ok(not tool.excluded(tool.HOME / 'galotxas-backups/otro.sql') and not tool.excluded(tool.REAL_DUMP, Path('/nonexistent')),
        'una ruta no excluida se detecta')
-    ENV.secrets.mkdir(mode=0o700, parents=True, exist_ok=True)
+    ENV.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    ENV.secrets.mkdir(mode=0o700, exist_ok=True)
     for name in ('root_password', 'app_password'):
         tool.write_private(ENV.secrets / name, 'x')
     config = json.loads(tool.compose(ENV, 'config', '--format', 'json').stdout)
@@ -187,10 +215,19 @@ def contract_cases():
        and all(example[k] == 'false' for k in example if k.endswith('_ENABLED')), 'ejemplo sin secretos ni efectos externos')
 
 
+def real_trace():
+    """Identidad del proyecto real por metadatos, sin leer su base ni sus archivos."""
+    env = tool.Env('real')
+    container, volume, state = tool.inspect('container', env.container), tool.inspect('volume', env.volume), env.state_dir / 'state.json'
+    return (sorted(map(sorted, tool.owned(env).values())), container and [container['Id'], container['State']['StartedAt']],
+            volume and volume['CreatedAt'], state.exists() and state.stat().st_mtime_ns)
+
+
 def real_cases(directory):
-    before = tool.owned(tool.Env('real'))
-    done = subprocess.run([sys.executable, '-I', '-B', str(TOOL), 'real', 'prepare'], capture_output=True, text=True, stdin=subprocess.DEVNULL)
-    ok(done.returncode == 1 and 'terminal interactiva' in done.stdout, 'modo real rechazado sin terminal')
+    before = real_trace()
+    for command in ('prepare', 'migrate-preflight', 'migrate', 'migrate-validate'):
+        done = subprocess.run([sys.executable, '-I', '-B', str(TOOL), 'real', command], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        ok(done.returncode == 1 and 'terminal interactiva' in done.stdout, f'modo real rechazado sin terminal: {command}')
     pid, fd = pty.fork()
     if pid == 0:
         os.execv(sys.executable, [sys.executable, '-I', '-B', str(TOOL), 'real', 'prepare'])
@@ -203,7 +240,7 @@ def real_cases(directory):
     ok(status == 1 and b'confirmacion no recibida' in text, 'modo real rechazado con otra frase')
     raises('modo real rechaza otro dump', 'copia autorizada', tool.open_dump, tool.Env('real'), directory / 'good.sql')
     raises('modo sintetico rechaza el directorio de backups', 'no admite', tool.open_dump, ENV, tool.HOME / 'galotxas-backups/x.sql')
-    ok(tool.owned(tool.Env('real')) == before and not any(before.values()), 'proyecto real sin recursos')
+    ok(real_trace() == before, 'proyecto real sin cambios')
 
 
 def network_case():
@@ -299,19 +336,155 @@ def failing_cycles(directory):
     go('destroy')
 
 
+def call(function, *args):
+    """Ejecuta una orden dentro del proceso para poder provocar fallos."""
+    text = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(text):
+            function(ENV, *args)
+        reason = ''
+    except tool.Stop as error:
+        reason = str(error)
+    outputs.append(text.getvalue() + reason)
+    return reason, text.getvalue()
+
+
+def migration_rejections(directory):
+    """Condiciones de parada anteriores a la ejecución."""
+    stops('migrate sin preparar', 'sin preparar', 'migrate')
+    go('prepare')
+    stops('migrate sin restaurar', 'fase actual: isolated', 'migrate')
+    go('restore', directory / 'digest.sql')
+    text = stops('digest oficial no reproducible', 'digests y filas oficiales de Copa v1', 'migrate-preflight')
+    ok('Copa v1 reproducidos con el codigo de produccion: 1/2' in text and 'Liga v1 reproducidos con el codigo de produccion: 2/2' in text,
+       'solo falla la oficializacion alterada', text)
+    ok(ENV.load()['phase'] == 'verified' and tool.privileges(ENV.load()['container_id']) == 0, 'preflight fallido sin permisos residuales')
+    stops('migrate con preflight fallido', 'digests y filas', 'migrate')
+    ok(ENV.load()['phase'] == 'verified', 'un preflight fallido no inicia la migracion')
+    go('destroy')
+    go('prepare')
+    go('restore', directory / 'withdrawn.sql')
+    stops('retirada previa sin evidencia', 'sin retiradas previas', 'migrate')
+    go('destroy')
+
+
+def migration_failure(directory):
+    """Fallo real a mitad de la cuarta migración: falta un permiso para sus triggers."""
+    go('prepare')
+    go('restore', directory / 'official.sql')
+    cid = ENV.load()['container_id']
+    query("INSERT INTO migrations (migration,batch) VALUES ('x',1); SELECT 1;")
+    stops('cambio posterior a G0.5c.2 detectado', 'referencia 2', 'migrate')
+    query("DELETE FROM migrations WHERE migration='x'; SELECT 1;")
+    pending = dict(tool.PENDING)
+    tool.PENDING.pop('2026_12_20_000000_create_league_incident_resolutions')
+    ok('exactamente las previstas' in call(tool.migrate_preflight)[0], 'migracion versionada fuera de la lista detectada')
+    tool.PENDING.clear()
+    tool.PENDING.update(pending)
+    docker('create', '--name', ENV.runner, '--label', f'{tool.LABEL}={ENV.project}', '--network', 'none', '--pull', 'never', 'galotxas-app:latest', 'true')
+    stops('ejecutor de otro intento', 'no son exactamente', 'migrate')
+    docker('rm', ENV.runner)
+
+    with tool.access(cid, tool.MIGRATE):
+        login = 'MYSQL_PWD="$(cat /run/secrets/app_password)" mariadb --no-defaults -h127.0.0.1 -ugalotxas galotxas -e "$1"'
+        denied = [subprocess.run(['docker', 'exec', cid, 'sh', '-c', login, '_', statement], capture_output=True).stderr for statement in (
+            'UPDATE game_matches SET away_score=1', 'DELETE FROM category_official_results', "INSERT INTO rounds (category_id,name) VALUES (1,'x')",
+            'DROP TABLE users', 'ALTER TABLE users ADD x INT', "UPDATE migrations SET batch=9", 'CREATE TABLE x (id INT)',
+            'CREATE TRIGGER x BEFORE UPDATE ON users FOR EACH ROW SET @x=1')]
+    ok(all(b'ERROR 1142' in text for text in denied), 'el motor niega al migrador ocho cambios fuera de su cometido', denied)
+
+    grants = tool.MIGRATE
+    tool.MIGRATE = tuple(g.replace(', TRIGGER ', ' ') if '`category_archive_events`' in g else g for g in grants)
+    reason, text = call(tool.migrate)
+    tool.MIGRATE = grants
+    ok('migracion fallida (42000/1142)' in reason and '3/10 migraciones registradas, 8/18 tablas nuevas' in text, 'fallo con DDL parcial comunicado sin detalle', reason + text)
+    state = ENV.load()
+    evidence = ENV.state_dir / state['migration']
+    journal = [json.loads(p.read_text().splitlines()[-1]) for p in (evidence / 'revisions').glob('*.jsonl')]
+    ok(state['phase'] == 'migrating' and tool.privileges(cid) == 0 and not tool.inspect('container', ENV.runner), 'permisos y ejecutor retirados tras el fallo')
+    ok(any(j['migration'].endswith('archive') and j['state'] == 'ddl_in_flight' for j in journal)
+       and (evidence / 'migrate.log').stat().st_mode & 0o777 == 0o600, 'journal y log privados conservados', journal)
+    stops('sin reintento de la migracion', 'fase actual: migrating', 'migrate')
+    stops('sin validacion tras el fallo', 'no han terminado', 'migrate-validate')
+    ok(bool(tool.inspect('volume', ENV.volume)), 'el fallo conserva el entorno')
+    # Recuperación: reconstruir desde el dump y repetir la neutralización.
+    go('destroy')
+    go('prepare')
+    go('restore', directory / 'official.sql')
+    go('migrate')
+    go('migrate-validate')
+    go('destroy')
+
+
+def migration_success(directory):
+    # Otra collation de base: la real no se conoce y no debe influir.
+    go('prepare')
+    go('restore', directory / 'collation.sql')
+    go('validate')
+    text = go('migrate-preflight')
+    ok('Liga v1 reproducidos con el codigo de produccion: 2/2' in text and 'Copa v1 reproducidos con el codigo de produccion: 2/2' in text,
+       'digests v1 reproducidos antes de migrar', text)
+    text = go('migrate')
+    ok('10/10 migraciones registradas, 18/18 tablas nuevas' in text, 'migracion completa', text)
+    stops('segundo migrate', 'fase actual: migrated', 'migrate')
+    stops('grant sobre un esquema migrado', 'no esta verificada', 'grant')
+    go('migrate-compare')
+    text = go('migrate-validate')
+    for expected in ('49 tablas previas identicas', 'Liga v1 reproducidos con el codigo actual: 2/2', 'Copa v1 reproducidos con el codigo actual: 2/2',
+                     'Copa v1 reproducidos con el codigo de produccion: 2/2', 'rankings identicos con el codigo actual', '8 journals completos'):
+        ok(expected in text, 'validacion: ' + expected, text)
+    ok(ENV.load()['phase'] == 'migration_verified', 'fase final registrada')
+    go('destroy')
+    ok(not list(ENV.state_dir.glob('migration-*')) and not (ENV.state_dir / 'baseline').exists(), 'evidencias sinteticas eliminadas')
+
+
+def migration_discrepancies(directory):
+    """Cada alteración posterior a migrar se detecta y se identifica."""
+    go('prepare')
+    go('restore', directory / 'official.sql')
+    go('migrate')
+    ok(call(tool.migrate_compare)[0] == '', 'sin discrepancias antes de alterar')
+
+    match = "UPDATE game_matches SET away_score={} WHERE home_score=10 AND away_score={} AND status='validated' LIMIT 1"
+    for label, reason, statement, undo in (
+            ('resultado 10-0 reinterpretado', 'game_matches (away_score)', match.format(1, 0), match.format(0, 1)),
+            ('digest sustituido', 'category_official_results (source_digest)', "UPDATE category_official_results SET source_digest=REVERSE(source_digest) WHERE id=2",
+             "UPDATE category_official_results SET source_digest=REVERSE(source_digest) WHERE id=2"),
+            ('columna adicional', 'categories (schema, extra)', 'ALTER TABLE categories ADD extra INT', 'ALTER TABLE categories DROP extra'),
+            ('indice no previsto', 'migrations (schema)', 'ALTER TABLE migrations ADD KEY x (batch)', 'ALTER TABLE migrations DROP KEY x'),
+            ('tabla adicional', 'extra (tabla nueva)', 'CREATE TABLE extra (id INT)', 'DROP TABLE extra'),
+            ('categoria archivada', 'archived_at presente y vacia', "UPDATE categories SET archived_at='2026-12-01' WHERE id=1", 'UPDATE categories SET archived_at=NULL'),
+            ('migracion posterior', '11 migraciones aplicadas', "INSERT INTO migrations (migration,batch) VALUES ('x',9)", "DELETE FROM migrations WHERE migration='x'"),
+            ('version de confirmacion fabricada', 'tablas nuevas sin filas',
+             'SET foreign_key_checks=0; INSERT INTO category_entry_withdrawal_confirmation_versions VALUES (1,3)', 'DELETE FROM category_entry_withdrawal_confirmation_versions')):
+        query(statement + '; SELECT 1;')
+        found, text = call(tool.migrate_compare)
+        ok('comprobaciones no superadas' in found and 'FALLO' in text and reason in text, f'{label}: detectado', text)
+        query(undo + '; SELECT 1;')
+    query('DROP TRIGGER dm2_events_delete; SELECT 1;')
+    found, text = call(tool.migrate_validate)
+    ok('no superadas' in found and 'conformes -> category_archive_events' in text, 'trigger de inmutabilidad ausente: detectado', text)
+    go('destroy')
+
+
 def main():
     if any(tool.owned(ENV).values()) or docker('ps', '-aq', '--filter', f'label={LABEL}').strip():
         raise SystemExit('Quedan recursos sinteticos de otra ejecucion; revisarlos antes de continuar.')
-    development = tool.development()
+    development, real = tool.development(), real_trace()
     with tempfile.TemporaryDirectory(prefix='galotxas-g05c-') as name:
         directory = Path(name)
         try:
             contract_cases()
             build_fixture(directory)
-            real_cases(directory)
-            network_case()
-            main_cycle(directory)
-            failing_cycles(directory)
+            if PART in ('todas', 'base'):
+                real_cases(directory)
+                network_case()
+                main_cycle(directory)
+                failing_cycles(directory)
+            for part, cycle in (('rechazos', migration_rejections), ('fallo', migration_failure), ('migracion', migration_success),
+                                ('discrepancias', migration_discrepancies)):
+                if PART in ('todas', part):
+                    cycle(directory)
         finally:
             remove_fixture()
             if any(tool.owned(ENV).values()):
@@ -319,7 +492,7 @@ def main():
     ok(not any(s in text for text in outputs for s in SENTINELS), 'ninguna salida contiene datos centinela')
     ok(not any(tool.owned(ENV).values()) and not docker('ps', '-aq', '--filter', f'label={LABEL}').strip()
        and not docker('network', 'ls', '-q', '--filter', f'label={LABEL}').strip(), 'recursos sinteticos eliminados')
-    ok(tool.development() == development, 'desarrollo intacto')
+    ok(tool.development() == development and real_trace() == real, 'desarrollo y proyecto real intactos')
     print(f'{passed} comprobaciones PASS')
 
 

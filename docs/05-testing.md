@@ -82,6 +82,7 @@ el límite de memoria, el gate ni las comprobaciones del runtime
 | [G0.5c.1](#g05c1--recuperación-verificada-del-backup-de-producción) | **Completado** el 2026-12-23. Dump y manifiesto de un snapshot de producción recuperados en local, con procedencia, tamaños y SHA-256 verificados. | Sin importación en MariaDB ni comprobación global del repositorio Restic. No acredita el nivel 2. E6 integrada **NOT_VALIDATED**. |
 | [G0.5c.2b, ensayo](#g05c2b--preparación-y-ensayo-sintético-del-entorno-aislado) | Entorno aislado implementado y probado con datos sintéticos: **65 comprobaciones PASS**. | Ensayo previo a la restauración real. |
 | [G0.5c.2](#g05c2--restauración-real-y-validación-del-estado-inicial) | **Completado** el 2026-12-23. Copia de producción restaurada y neutralizada; 49 tablas, 54 migraciones, 74 claves foráneas y 25 `CHECK` conformes; Liga y Copa oficiales en las nueve categorías. | Estado previo a las migraciones, sin aplicación. No acredita el nivel 2. E6 integrada **NOT_VALIDATED**. |
+| [G0.5c.3a, ensayo](#g05c3a--preparación-y-ensayo-sintético-de-las-migraciones) | Diez migraciones pendientes aplicadas y validadas con datos sintéticos: **196 comprobaciones PASS** en cinco partes. | La copia real no se ha migrado. G0.5c.3 sigue abierto. E6 integrada **NOT_VALIDATED**. |
 
 #### Niveles de validación de retiradas
 
@@ -10995,3 +10996,45 @@ regularización.
 - El tercer puesto de una Copa v1 sigue siendo editable aunque la Copa sea
   oficial.
 - E6 integrada permanece **NOT_VALIDATED**.
+
+## G0.5c.3a — Preparación y ensayo sintético de las migraciones
+
+**GO técnico del ensayo** el 2026-12-23, sobre `63cf78d` con los cambios del
+bloque sin consolidar. No se ha consultado ni migrado la copia real.
+[Inventario, ejecutor, digests y recuperación](13-docker-environment-isolation.md#migraciones-pendientes).
+
+```bash
+for parte in base rechazos fallo migracion discrepancias; do
+  python3 -I -B backend/docker/test-acceptance-db.py "$parte" &
+done; wait
+```
+
+La fixture tiene el esquema de producción y dos categorías completas, una
+individual y otra de dobles, con tercer puesto y partidos a cero. Sus cuatro
+resultados oficiales los emite el código v1 de producción, de modo que los
+digests son auténticos.
+
+| Parte | PASS | Evidencia |
+| --- | ---: | --- |
+| `base` | 70 | Repite G0.5c.2b, porque se han reorganizado funciones compartidas. |
+| `rechazos` | 29 | Se detiene sin preparar, sin restaurar, ante un digest alterado y ante una entrada `withdrawn` sin evidencia. Un preflight fallido no deja permisos. |
+| `fallo` | 33 | MariaDB niega al migrador ocho cambios ajenos. Un fallo real en la cuarta migración deja DDL parcial (3 de 10 migraciones, 8 de 18 tablas): conserva journal, log y entorno, retira permisos y bloquea el reintento. La reconstrucción posterior termina en GO. |
+| `migracion` | 35 | Recorrido completo con otra collation de base. 49 tablas previas idénticas, 121 claves foráneas y 99 `CHECK`, ocho journals completos y siete rankings iguales. Digests v1 reproducidos antes y después con el código de producción, y después con el actual. |
+| `discrepancias` | 29 | Detecta e identifica nueve alteraciones, entre ellas un 10–0 modificado, un digest sustituido, evidencia fabricada y un trigger ausente. |
+
+Las partes comparten las comprobaciones iniciales y finales, que cuentan en
+cada una. Pico de memoria de Laravel: 28 MB de 256. Al terminar no quedan
+recursos sintéticos y desarrollo y el proyecto real conservan su identidad.
+
+### Límites
+
+- El modo `real` de las órdenes nuevas solo se ha probado hasta su rechazo sin
+  terminal. Comparte código con el sintético, salvo la confirmación, la
+  exigencia de Git limpio y el control de la copia original.
+- La reproducción de los 18 digests reales es desconocida hasta el preflight.
+  Si alguno no coincide, se detiene antes de migrar y no se corrige nada.
+- La fixture es pequeña. No acredita duraciones ni memoria con el volumen real.
+- El ensayo usa `APP_ENV=local`. Las migraciones c2, c2b y c5 siguen bloqueando
+  staging y producción, cuyo procedimiento remoto sigue pendiente.
+- No se repitieron las suites globales: no cambia código de la aplicación ni
+  ninguna migración.
