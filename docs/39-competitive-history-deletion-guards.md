@@ -9,23 +9,25 @@ estado en el [documento 36](36-league-provenance-and-official-evidence.md#e1e6-d
 
 | Operación | Alcance de protección | Estado y cierre pendiente |
 | --- | --- | --- |
-| D01 | Borrar categoría en Blade. Bloquear historia y casos aplazados a decisión de producto, con feedback visible. | E6 integrada, pruebas MariaDB y carreras locales históricas C1.1/M1. Regresión final del conjunto pendiente. |
-| D02 | Borrar categoría por API. Aplicar el mismo guard, 204 permitido, rechazo de dominio 409 y 404 tipado cuando proceda. | E6 integrada, pruebas MariaDB/HTTP y carreras locales históricas C1.1/M1. Regresión final del conjunto pendiente. |
-| D03 | Borrar campeonato en Blade. Evaluar todas sus categorías y preservar hermanas y media si se rechaza. | E6 integrada, pruebas locales C1.2 y corrección de portadas compartidas validada. Aceptación integrada pendiente. |
-| D04 | Borrar campeonato por API con la misma raíz y garantías. | E6 integrada, pruebas locales C1.2 incluidas HTTP y concurrencia. Aceptación integrada pendiente. |
-| D05 | Borrar temporada en Blade de forma atómica en todos sus campeonatos. Limpieza de media tras commit. | E6 integrada, pruebas locales C1.2 y corrección de portadas compartidas validada. Aceptación integrada pendiente. |
-| D06 | Borrar temporada por API con las mismas garantías y diagnóstico HTTP. | E6 integrada, pruebas locales C1.2 incluidas HTTP y concurrencia. Aceptación integrada pendiente. |
-| D07 | Generar o regenerar Liga como una unidad por campeonato. Incorporar preflight E6 y DP-1 sobre genesis, antes de destruir el calendario reemplazable. | **PASS local.** Raíz E6 por Championship, DP-1 (A-H1) temporal, recuentos exactos, Blade, rollback y relectura de guardas bajo concurrencia (§33). |
-| D08 | Generar semifinales y reemplazar toda Copa. Preservar Liga y su procedencia. Mantener el veto por retirada de la generación. | **PASS local.** Reemplazo completo, vetos, recuentos, Blade, rollback y relectura de guardas bajo concurrencia. |
-| D09 | Eliminar Copa intacta, incluida Copa pura. Admitir conjunto vacío con categoría viva. Mantener guardas sobre el conjunto afectado. | **PASS local.** Borrado físico, no-op con categoría viva, conservación causal, 404 concurrente y rollback ante recuento discordante o conflicto físico. |
-| D10 | Regenerar final y tercer puesto preservando semifinales, resultados, reportes y revisiones. | **PASS local.** Reemplazo acotado y atómico, rollback tras inserciones y por concurrencia, relectura de semifinales y serialización en la misma Copa. |
+| D01 | Borrar categoría en Blade. Bloquear historia y casos aplazados a decisión de producto, con feedback visible. | E6 integrada, pruebas MariaDB y carreras locales históricas C1.1/M1. Regresión final del conjunto en G0.5a. **Nivel 2 local acreditado** (Blade). |
+| D02 | Borrar categoría por API. Aplicar el mismo guard, 204 permitido, rechazo de dominio 409 y 404 tipado cuando proceda. | E6 integrada, pruebas MariaDB/HTTP y carreras locales históricas C1.1/M1. Regresión final del conjunto en G0.5a. **Nivel 2 local acreditado** (`app-http`). |
+| D03 | Borrar campeonato en Blade. Evaluar todas sus categorías y preservar hermanas y media si se rechaza. | E6 integrada, pruebas locales C1.2 y corrección de portadas compartidas validada. **Nivel 2 local acreditado** (Blade). |
+| D04 | Borrar campeonato por API con la misma raíz y garantías. | E6 integrada, pruebas locales C1.2 incluidas HTTP y concurrencia. **Nivel 2 local acreditado** (`app-http`). |
+| D05 | Borrar temporada en Blade de forma atómica en todos sus campeonatos. Limpieza de media tras commit. | E6 integrada, pruebas locales C1.2 y corrección de portadas compartidas validada. **Nivel 2 local acreditado** (Blade). |
+| D06 | Borrar temporada por API con las mismas garantías y diagnóstico HTTP. | E6 integrada, pruebas locales C1.2 incluidas HTTP y concurrencia. **Nivel 2 local acreditado** (`app-http`). |
+| D07 | Generar o regenerar Liga como una unidad por campeonato. Incorporar preflight E6 y DP-1 sobre genesis, antes de destruir el calendario reemplazable. | **PASS local.** Raíz E6 por Championship, DP-1 (A-H1) temporal, recuentos exactos, Blade, rollback y relectura de guardas bajo concurrencia (§33). **Nivel 2 local acreditado** (Blade). |
+| D08 | Generar semifinales y reemplazar toda Copa. Preservar Liga y su procedencia. Mantener el veto por retirada de la generación. | **PASS local.** Reemplazo completo, vetos, recuentos, Blade, rollback y relectura de guardas bajo concurrencia. **Nivel 2 local acreditado** (Blade). |
+| D09 | Eliminar Copa intacta, incluida Copa pura. Admitir conjunto vacío con categoría viva. Mantener guardas sobre el conjunto afectado. | **PASS local.** Borrado físico, no-op con categoría viva, conservación causal, 404 concurrente y rollback ante recuento discordante o conflicto físico. **Nivel 2 local acreditado** (Blade). |
+| D10 | Regenerar final y tercer puesto preservando semifinales, resultados, reportes y revisiones. | **PASS local.** Reemplazo acotado y atómico, rollback tras inserciones y por concurrencia, relectura de semifinales y serialización en la misma Copa. **Nivel 2 local acreditado** (Blade). |
 
 El [registro de validación](05-testing.md#retiradas-estado-de-validación)
 vincula los resultados con sus versiones históricas. G0.5a ejecutó la regresión
 final del conjunto D01–D10 sobre `12f7937` y la
 [matriz integrada](#g05a--matriz-integrada-e6-sobre-el-checkpoint-g04).
-E6 global sigue **NOT_VALIDATED** hasta la auditoría global y la aceptación con
-datos representativos. §29 contiene DP-1…DP-8, §32 el alcance de Copa y §33 el
+La auditoría global se cerró en G0.5b y la aceptación local de nivel 2, con
+relaciones reales de producción, en [G0.5c](05-testing.md#g05c--cierre). El cierre
+pendiente es común a D01–D10: validación por entorno en staging y producción.
+E6 integrada sigue **NOT_VALIDATED** hasta completarla. §29 contiene DP-1…DP-8, §32 el alcance de Copa y §33 el
 de Liga.
 Los diagnósticos de los primeros apartados describen sus baselines históricos.
 
@@ -55,6 +57,7 @@ las comprobaciones de integridad incidentes y rechaza relaciones
 transversales discordantes. D08–D10 rechazan la mutación de una categoría
 archivada. [Contrato de archivo](40-category-administrative-archive.md) y
 [evidencia local](05-testing.md#dm-2--archivo-administrativo-de-categorías).
+Archivo y reactivación acreditados también en el nivel 2 local (G0.5c).
 
 ## 1. Estado, autoridad y resultado propuesto
 
@@ -5745,3 +5748,11 @@ afecta a dos garantías:
 
 La matriz D01–D10 de G0.5a no cambia. E6 integrada sigue **NOT_VALIDATED**.
 [Registro](05-testing.md#g05b-fix--remediación-de-la-auditoría-global).
+
+## G0.5c — Aceptación local de nivel 2
+
+El 2026-12-24 se acreditaron D01–D10 y DM-2 sobre la copia real migrada y
+aislada, con entidades sintéticas y sin alterar el histórico.
+[Registro](05-testing.md#comprobación-definitiva). La matriz de G0.5a no cambia.
+El resultado es local: E6 integrada sigue **NOT_VALIDATED** hasta la validación
+en staging y producción.

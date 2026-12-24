@@ -4,8 +4,9 @@
 
 **Objetivo vigente: gestionar retiradas desde la aplicación sin perder historia
 deportiva.** El checkpoint validado de `feature/withdrawals` es
-`4d6f048b540d0cf8f3670409a8d3bd09c13c39ff`, consolidación de G0.5b-CLOCK.
-G0.5b-FINAL tiene **GO técnico local hacia G0.5c**.
+`5dd886dda50147a4659f08a7ee18c85a812a59b7`, con aceptación local de nivel 2.
+La última regresión integral es la de G0.5b-FINAL, sobre `4d6f048`; los
+cambios funcionales posteriores tienen [verificación focalizada](05-testing.md#verificación-focalizada-de-las-correcciones).
 
 - **Cerrado localmente:** G0.1 protege el histórico de participantes. G0.2
   aporta persistencia, previsualización, confirmación y guardas de escritura.
@@ -114,9 +115,11 @@ G0.5b-FINAL tiene **GO técnico local hacia G0.5c**.
 - **G0.5c.4b superado el 2026-12-23:** aplicación habilitada sobre la copia real
   y convivencia con el histórico validada por Roberto, con `app-compare` GO.
   [Registro](05-testing.md#g05c4b--aplicación-real-aislada-y-convivencia-con-el-histórico).
-- **G0.5c.4c, recorridos manuales completados el 2026-12-24** en la copia real.
-  Correcciones de presentación implementadas y verificadas con datos sintéticos.
-  [Registro](05-testing.md#ejecución-manual-real).
+- **G0.5c.4 cerrado el 2026-12-24:** recorridos v2, guion HTTP y comparación
+  final en GO sobre la copia real aislada, con las correcciones de presentación
+  consolidadas en `5dd886d`. [Registro](05-testing.md#comprobación-definitiva).
+- **G0.5c completo. Aceptación local de nivel 2 acreditada**, incluidos D01–D10
+  y DM-2 en ese ámbito. [Cierre](05-testing.md#g05c--cierre).
 
 **Decisiones de producto del 2026-12-14:** relevo DP-1 hacia la generación
 instrumentada, dirección DM-2 de archivo preservador, E1–E5, mínimo de dos
@@ -133,12 +136,15 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**G0.5c.4, abierto.** Consolidar las correcciones en Git y autorizar que
-Roberto haga la [comprobación final](05-testing.md#pasos-restantes-para-cerrar-g05c4) en la copia real aislada.
-No ejecutar `destroy`. E6 integrada
-permanece **NOT_VALIDATED** hasta completar la aceptación restante y la
-validación por entorno.
-[Hoja de ruta](06-roadmap.md#retiradas-de-jugadores-g0).
+**G0.5d, pendiente de autorización.** Sin iniciar.
+[Dependencias](06-roadmap.md#dependencias-de-g05d). E6 integrada permanece
+**NOT_VALIDATED** hasta completar la validación por entorno.
+
+**Decisiones pendientes tras cerrar G0.5c:** conservación o eliminación de la
+copia original y del entorno `galotxas-g05c`, y consolidación futura de un único
+entorno local habitual. Mientras tanto, el entorno
+[se conserva](13-docker-environment-isolation.md#estado) con la aplicación detenida.
+No ejecutar `destroy`.
 
 ## Otros bloques
 

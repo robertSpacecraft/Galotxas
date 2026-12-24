@@ -3488,6 +3488,10 @@ por Roberto. La excepción:
 - finaliza al cerrar G0.5c. La conservación o eliminación de la copia original
   se decide entonces y no se automatiza.
 
+**Finalizada el 2026-12-24** con el [cierre de G0.5c](05-testing.md#g05c--cierre).
+El usuario mantiene la copia original y el entorno, sin uso, hasta decidir su
+conservación o eliminación.
+
 Motivo: la identidad pública, las autorizaciones y el histórico dependen de
 fechas de nacimiento, estados y nombres congelados. Transformarlos de forma
 incoherente podría confundirse con un defecto de la aplicación.

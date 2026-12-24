@@ -1229,9 +1229,15 @@ Desde el 2026-12-23 el proyecto `galotxas-g05c` contiene la copia real
 neutralizada, con las diez migraciones aplicadas y en fase `acceptance`: la
 aplicación se habilitó con `app-start` en
 [G0.5c.4b](05-testing.md#g05c4b--aplicación-real-aislada-y-convivencia-con-el-histórico).
-Debe conservarse hasta cerrar G0.5c. `grant` solo admite la fase `verified` y
-no se usa. Contiene el escenario sintético v2 de
-[G0.5c.4c](05-testing.md#ejecución-manual-real).
+`grant` solo admite la fase `verified` y no se usa. Contiene el escenario
+sintético v2 de [G0.5c.4c](05-testing.md#ejecución-manual-real).
+
+**G0.5c cerrado el 2026-12-24.** El entorno, su volumen y las tres referencias se
+conservan con la aplicación detenida, sin ejecutar `destroy`, hasta decidir su
+destino y el de la copia original. Con el cierre termina también la
+[excepción a la anonimización](07-decisions.md#g05c--excepción-puntual-a-la-anonimización):
+volver a usar la copia exige una decisión nueva.
+
 Registros de la [restauración](05-testing.md#g05c2--restauración-real-y-validación-del-estado-inicial)
 y de la [migración](05-testing.md#g05c3--migración-real-en-el-entorno-aislado).
 

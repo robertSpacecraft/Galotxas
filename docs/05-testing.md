@@ -86,7 +86,8 @@ el límite de memoria, el gate ni las comprobaciones del runtime
 | [G0.5c.3](#g05c3--migración-real-en-el-entorno-aislado) | **Completado** el 2026-12-23. Diez migraciones aplicadas a la copia real aislada; 49 tablas previas preservadas, 121 claves foráneas y 99 `CHECK` conformes, 18 digests v1 y diez rankings intactos. | Solo migración local, sin aceptación funcional ni ejecución remota. E6 integrada **NOT_VALIDATED**. |
 | [G0.5c.4a, ensayo](#g05c4a--habilitación-de-la-aplicación-y-ensayo-sintético) | Laravel, Nginx y React en el entorno aislado, con datos sintéticos: **125 comprobaciones nuevas** y 200 previas PASS. | Sin habilitar sobre la copia real. G0.5c.4 abierto. E6 integrada **NOT_VALIDATED**. |
 | [G0.5c.4b, real](#g05c4b--aplicación-real-aislada-y-convivencia-con-el-histórico) | Aplicación sobre la copia real y revisión visual del histórico por Roberto: **GO**. | Sin recorridos v2. |
-| [G0.5c.4c](#g05c4c--aceptación-funcional-v2) | Recorridos v2 completados por Roberto en la copia real. Correcciones de presentación verificadas con datos sintéticos. | Falta la comprobación final con el código corregido. E6 sigue NOT_VALIDATED. |
+| [G0.5c.4c](#g05c4c--aceptación-funcional-v2) | **GO** el 2026-12-24. Recorridos v2, guion HTTP y comparación final en la copia real, con las correcciones de presentación consolidadas. | Solo local. |
+| [G0.5c, cierre](#g05c--cierre) | **Completado.** Aceptación funcional local de nivel 2 acreditada. | No se extrapola a staging ni producción. E6 integrada **NOT_VALIDATED**. |
 
 #### Niveles de validación de retiradas
 
@@ -11087,7 +11088,7 @@ la aceptación funcional. [No es una copia restaurable](13-docker-environment-is
 
 ### Pendiente
 
-- Aceptación funcional de nivel 2 (G0.5c.4).
+- Aceptación funcional de nivel 2, [cerrada después](#g05c--cierre) en G0.5c.4.
 - Validación integrada de E6, que sigue **NOT_VALIDATED**.
 - Procedimiento de migración remota, con sus guardas y preflights propios.
   Este resultado no se extrapola a staging ni a producción.
@@ -11143,9 +11144,8 @@ datos ni capturas.
 
 ## G0.5c.4c — Aceptación funcional v2
 
-**Recorridos manuales completados. Pendiente la
-[comprobación final](#pasos-restantes-para-cerrar-g05c4).**
-Roberto ejecuta los recorridos. La evidencia son la salida de las órdenes, que
+**GO: G0.5c.4 completado** el 2026-12-24.
+[Comprobación definitiva](#comprobación-definitiva). Roberto ejecutó los recorridos. La evidencia son la salida de las órdenes, que
 es agregada, y un resultado por paso, sin nombres ni capturas.
 
 ### Escenario
@@ -11251,7 +11251,8 @@ incluir a las participantes sintéticas; ese cambio es esperado.
 **Recorridos completados por Roberto** en la copia real aislada, el 2026-12-24:
 retiradas de Liga y Copa, incidencias, oficializaciones, reaperturas, archivo
 DM-2, guardas de eliminación y presentación en React y Mi Panel. Sin datos ni
-capturas compartidos. Falta registrar la salida final de las órdenes del paso 9.
+capturas compartidos. La oficialización y la reapertura de Copa se
+completaron en la [comprobación definitiva](#comprobación-definitiva).
 
 **Desviación en el paso 5a.** Se generó Copa las tres veces previstas sin haber
 registrado antes la renuncia de la primera clasificada. Con cuadro constituido la
@@ -11307,34 +11308,87 @@ Solo con datos sintéticos:
 | ESLint y build | Correctos |
 | `test-acceptance-db.py escenario`: ambos recorridos (49 y 52 pasos), doce historias de cuadros rechazadas y Mi Panel | 49 PASS |
 
-### Pasos restantes para cerrar G0.5c.4
+### Comprobación definitiva
 
-1. Consolidar las correcciones en Git.
-2. En la copia real, `app-start`: recompila el frontend y reinicia Laravel con el
-   código consolidado. No modifica datos.
-3. Con `app-open`, comprobar el destacado en la Copa de Individual y en una Copa
-   histórica, y el rótulo «Previsualizar retirada» en «Hermana», sin pulsarlo.
-   **No reabrir la Copa:** crearía otra versión y `app-evidence` exige dos.
-4. `app-evidence`, `app-http` y `app-compare` en GO, y registrar sus salidas.
+**GO** el 2026-12-24, sobre `5dd886d` y en la copia real aislada. La ejecutó
+Roberto; aquí constan sus resultados comunicados, que son agregados.
 
-La retirada del destacado al reabrir y los mensajes de rechazo se acreditan solo en
-sintético: en la copia real, los resultados oficiales vigentes se anteponen con
-su propio mensaje.
+**Revisión visual:**
+
+- Copa histórica v1: destacado oficial del campeón preservado.
+- Copa instrumentada v2: destacado del campeón y cuatro posiciones correctos.
+  Los puestos resueltos por retirada se distinguen de los disputados.
+- Copa oficializada en versión 1, reabierta y oficializada en versión 2. Estos
+  pasos se omitieron en la primera pasada y se completaron después, sin crear
+  versiones fuera de las previstas.
+- Botón «Previsualizar retirada», React, Mi Panel y rankings correctos.
+
+**`app-evidence`: GO, todos los pasos acreditados.**
+
+| Recorrido | Evidencia |
+| --- | --- |
+| A. Procedencia | Procedencia instrumentada y manifests en las cuatro categorías. Alta tardía rechazada: la Jugadora 7 no se incorporó. |
+| B. Retiradas | Individual, con cuatro partidos no disputados y sin tanteo, y de pareja completa. Renuncia y retirada de Copa. Resultados genuinos sin cambios. |
+| C. Incidencias | Reprogramación y reporte resueltos. |
+| D. Oficialización | Liga individual v2 verificada. Liga de dobles y Copa: versión 1 reabierta y versión 2 oficial, ambas verificadas. |
+| E. Rankings | Retiradas sin posición en su clasificación y con sus resultados en la temporada. Diez rankings históricos de categoría y campeonato sin cambios. |
+| F. E6 y DM-2 | D01, D03 y D05 con entidades vacías. D07: hermana regenerada y archivada intacta. D08 y D09: cuatro cuadros con renuncias 0, 0, 0, 1. DM-2: archivo, reactivación y partido aplazado. Entidades con historia conservadas. |
+
+D10 y los rechazos de borrado desde el panel se acreditan con los recorridos
+manuales 5b y 7.
+
+**`app-http`: GO.** D02, D04 y D06: 401 sin sesión, 409 con mensaje de dominio
+sobre entidades con historia, 201 al crear las vacías y 204 al borrarlas. D02
+inexistente: 404. Los rechazos no alteraron ninguna de las 66 tablas
+comprobadas y los borrados se limitaron a las entidades vacías del guion.
+
+**`app-compare`: GO.** Definiciones y triggers de inmutabilidad conformes.
+Filas históricas y esquema de las 67 tablas iguales a la referencia 3. Ninguna
+fila nueva depende de entidades históricas (111 relaciones). Cuentas y
+temporadas nuevas identificadas como sintéticas. Desarrollo intacto. Entre las
+filas nuevas:
+
+| Registro | Filas |
+| --- | --- |
+| Retiradas de Liga / partidos resueltos por ellas | 2 / 5 |
+| Resoluciones de incidencias | 2 |
+| Renuncias / retiradas / resoluciones de Copa | 1 / 1 / 1 |
+| Fuentes de cuadros de Copa | 4 |
+| Fuentes oficiales / participantes de Copa | 2 / 8 |
+| Eventos de archivo y reactivación | 2 |
+| Resultados oficiales | 5 |
+| Revisiones de resultados | 25 |
+
+**Límite.** Los mensajes de rechazo corregidos se acreditan en sintético: en la
+copia real, los resultados oficiales vigentes se anteponen con su propio mensaje.
+
+## G0.5c — Cierre
+
+**GO: G0.5c completado el 2026-12-24. Aceptación funcional local de nivel 2
+acreditada.**
+
+| Bloque | Resultado |
+| --- | --- |
+| [G0.5c.1](#g05c1--recuperación-verificada-del-backup-de-producción) | Backup de producción recuperado y verificado. |
+| [G0.5c.2](#g05c2--restauración-real-y-validación-del-estado-inicial) | Copia restaurada, neutralizada y validada. |
+| [G0.5c.3](#g05c3--migración-real-en-el-entorno-aislado) | Diez migraciones aplicadas con el histórico intacto. |
+| [G0.5c.4](#comprobación-definitiva) | Convivencia con el histórico, recorridos v2 y guardas E6 acreditados. |
+
+**Alcance.** El resultado vale para este entorno local y su snapshot. No se
+extrapola a staging ni a producción.
 
 ### Condiciones de E6
 
-**Condiciones de E6 acreditables en G0.5c.4:** D01, D03, D05 y D07–D10 desde
-Blade sobre relaciones reales de base, convivencia con el histórico v1 y
-archivo DM-2. Los borrados por API (D02, D04 y D06) no tienen pantalla y se
-acreditan con `app-http`. Falta registrar la comprobación final en la copia real.
+**Acreditado en el nivel 2:** D01, D03, D05 y D07–D10 desde Blade; D02, D04 y
+D06 por la API; convivencia con el histórico v1 y archivo DM-2. Las carreras y
+los fallos inyectados pertenecen al nivel 1 y ya estaban acreditados.
 
-**Quedan para después:**
+**Pendiente. E6 integrada sigue NOT_VALIDATED:**
 
-- carreras y fallos inyectados, propios del nivel 1 y ya acreditados;
-- migración remota, permisos y rollback operativo en staging (nivel 3);
-- reconfirmación de E1 y despliegue (nivel 4);
-- decisiones de producto DE-1, DR-1, DE-2, DM-1 y DM-3.
+- nivel 3, staging: procedimiento remoto de migraciones, permisos, recorridos y
+  rollback operativo, con una copia anonimizada;
+- nivel 4, producción: reconfirmación de E1, integración autorizada y
+  despliegue controlado.
 
-Completar G0.5c.4 acredita el nivel 2. **No basta para declarar E6
-VALIDATED**, que exige además la
-[validación por entorno](39-competitive-history-deletion-guards.md#estado-por-operación).
+Las decisiones de producto DE-1, DR-1, DE-2, DM-1 y DM-3 siguen pendientes.
+[Estado por operación](39-competitive-history-deletion-guards.md#estado-por-operación).
