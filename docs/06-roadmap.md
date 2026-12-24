@@ -967,10 +967,12 @@ E3 mantiene la protección de revisiones escritas frente al reemplazo destructiv
    - **G0.5d.2, implementado localmente:** [admisión, comando y generador](05-testing.md#g05d2--procedimiento-de-migración-remota);
    - **G0.5d.3, completado localmente:** [compatibilidad](05-testing.md#g05d3--compatibilidad-del-procedimiento-remoto)
      con MariaDB 11.4.12, permisos, backup con triggers y recuperación;
-   - **G0.5d.4, pendiente:** runbook definitivo, una única regresión integral y
-     candidato.
+   - **G0.5d.4, completado localmente:** [regresión integral y candidato](05-testing.md#g05d4--validación-definitiva-y-candidato)
+     y [runbook canónico](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate).
 
-   Dependencias comunes:
+   **G0.5e y G0.5f siguen pendientes**, cada uno con su autorización.
+
+   Dependencias antes de migrar:
 
    - histórico oficial v1 sintético en staging, creado **antes** de migrar. Su
      creación remota se autoriza en G0.5e. No se copian datos de producción;
@@ -980,8 +982,8 @@ E3 mantiene la protección de revisiones escritas frente al reemplazo destructiv
      redespliegue;
    - una cuenta administrativa que pueda conceder y revocar `PROCESS`;
    - en staging, comprobar qué ocurre con el comando al desconectar la consola;
-   - integración autorizada en `develop`, precedida de la regresión que se
-     decida: la última integral es anterior a las correcciones de `5dd886d`.
+   - integración autorizada en `develop`, dentro de la ventana y no antes: publicar
+     la rama puede desplegar.
 
    Para producción, además, reconfirmar E1 justo antes del despliegue.
 5. **Entorno local habitual único, posterior al cierre de G0.5.** Evaluar y,

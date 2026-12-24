@@ -16,6 +16,7 @@ use App\Models\Player;
 use App\Models\Round;
 use App\Models\User;
 use App\Services\CategoryEntryService;
+use App\Services\GenerateLeagueScheduleService;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -527,7 +528,8 @@ class CompetitiveParticipantDeletionTest extends TestCase
         if (in_array($path, ['registration', 'team'], true)) {
             // With a League calendar these routes first evaluate whether the
             // entire championship can be rebuilt with the changed cohort.
-            $response->assertSessionHas('error', fn (string $message) => str_contains($message, 'historia')
+            $response->assertSessionHas('error', fn (string $message) => $message === GenerateLeagueScheduleService::COMPOSITION_CLOSED
+                || str_contains($message, 'historia')
                 || str_contains($message, 'primer resultado validado') || str_contains($message, 'regenerar la liga')
                 || str_contains($message, 'participantes aprobados'));
         } else {

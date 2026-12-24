@@ -89,6 +89,7 @@ el límite de memoria, el gate ni las comprobaciones del runtime
 | [G0.5c.4c](#g05c4c--aceptación-funcional-v2) | **GO** el 2026-12-24. Recorridos v2, guion HTTP y comparación final en la copia real, con las correcciones de presentación consolidadas. | Solo local. |
 | [G0.5d.2](#g05d2--procedimiento-de-migración-remota) | Admisión, comando supervisado, interrupciones, redespliegue en mantenimiento y generador de staging, con datos sintéticos: **285 pruebas** focalizadas y ensayos **PASS**. | Solo local. Sin regresión integral. Pendientes en G0.5d.3 y G0.5d.4. |
 | [G0.5d.3](#g05d3--compatibilidad-del-procedimiento-remoto) | MariaDB 11.4.12, metadata locks de c2b, permisos, backup y restauración con triggers, reanudación y código anterior: **330 pruebas** por parche y ensayo de 37 comprobaciones **PASS**. | Solo local. Sin regresión integral. |
+| [G0.5d.4](#g05d4--validación-definitiva-y-candidato) | Regresión integral única en MariaDB 11.4.12: backend **5.549 pruebas y 110.574 aserciones**, frontend **850 pruebas**, ESLint y build **PASS**. | Nivel 1, con datos sintéticos. E6 integrada **NOT_VALIDATED**. |
 | [G0.5c, cierre](#g05c--cierre) | **Completado.** Aceptación funcional local de nivel 2 acreditada. | No se extrapola a staging ni producción. E6 integrada **NOT_VALIDATED**. |
 
 #### Niveles de validación de retiradas
@@ -11453,7 +11454,7 @@ El guion de este ensayo fue desechable y no se conserva en el repositorio.
   o continúa, se comprobará en staging.
 - MariaDB 11.4.12, permisos, backup y metadata locks se completan en
   [G0.5d.3](#g05d3--compatibilidad-del-procedimiento-remoto).
-- Pendientes de G0.5d.4: regresión integral única y consolidación del candidato.
+- La regresión integral y el candidato se completan en [G0.5d.4](#g05d4--validación-definitiva-y-candidato).
 
 ## G0.5d.3 — Compatibilidad del procedimiento remoto
 
@@ -11557,4 +11558,104 @@ ha ensayado sobre una base con evidencia v2.
 - Restic, Drive y la copia de media no forman parte del ensayo.
 - La continuidad del comando al desconectarse la consola de Railway sigue
   pendiente de staging.
-- Pendientes de G0.5d.4: regresión integral única y consolidación del candidato.
+- La regresión integral y el candidato se completan en [G0.5d.4](#g05d4--validación-definitiva-y-candidato).
+
+## G0.5d.4 — Validación definitiva y candidato
+
+**GO técnico local el 2026-12-24.** Cierra G0.5d. Checkpoint
+`feature/withdrawals@f9eda63d3bff435554fe96ad6144f389219f4206`, con el árbol limpio
+al iniciar las pruebas. Además de documentación, este bloque solo cambia una
+aserción de prueba. La aplicación es la de `f9eda63`. E6 integrada sigue
+**NOT_VALIDATED**.
+
+### Revisión diferencial desde `4d6f048`
+
+Sin defectos funcionales. Se han revisado el código, las pruebas y la documentación
+de doce commits.
+
+| Punto | Comprobación |
+| --- | --- |
+| Diez migraciones | `backend/database` y el SQL que ejecutan no han cambiado. |
+| Guardas de c2 y c2b | Los destinos locales son los mismos. Un destino remoto solo se admite dentro del proceso de `withdrawals:migrate`, con coincidencia exacta y sin variable que lo abra. |
+| Journal | El único cambio copia cada línea a la terminal después de sincronizarla. Un fallo de la terminal no altera el DDL. |
+| Reanudación | Exige la referencia original, la compara con el histórico y con los journals presentes, y nunca la sustituye. |
+| Regularización retroactiva | No hay ninguna vía. El comando no escribe datos competitivos y el generador rechaza producción. |
+| Correcciones de G0.5c | Cambian mensajes, un botón y la presentación del campeón de Copa v2. Las reglas y los efectos son los mismos. |
+| 11.4.10 y 11.4.12 | Mismas huellas de esquema en ambos parches ([G0.5d.3](#g05d3--compatibilidad-del-procedimiento-remoto)). |
+
+### Backend
+
+Runner oficial, MariaDB `11.4.12-MariaDB-ubu2404` leída del servidor en cada
+partición y límite de 256 MB. Mismo método de
+[G0.5b](#g05b-final--regresión-integral-definitiva), con dos clases nuevas:
+`RemoteMigrationWindowTest` y `WithdrawalMigrationCommandTest`. `Feature` se divide
+en los primeros 115 archivos y los 115 restantes, en orden `LC_ALL=C`.
+
+| Partición | Clases | Pruebas | Aserciones | Pico (MiB) | Duración (s) | Gate |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Unit | 31 | 745 | 3.253 | 107,10 | 14,94 | `result=0 cleanup=0 gate=0` |
+| Feature 1 | 115 | 2.373 | 64.840 | 194,60 | 526,50 | `result=0 cleanup=0 gate=0` |
+| Feature 2 | 115 | 2.431 | 42.481 | 160,97 | 587,66 | `result=0 cleanup=0 gate=0` |
+| **Total** | **261** | **5.549** | **110.574** | — | — | **PASS** |
+
+La unión contiene exactamente los 261 archivos `*Test.php`, sin omisiones
+ni duplicidades, y cada caso descubierto figura una vez como aprobado.
+
+**Una partición se repitió.** En la primera ejecución, `Feature 1` terminó con 12
+fallos de 2.373, todos en `CompetitiveParticipantDeletionTest`. `5dd886d` había
+cambiado el texto del rechazo a «La composición está cerrada…», aceptado en G0.5c.4,
+y la prueba solo admitía los anteriores. La clase no estaba en la selección
+focalizada de entonces. Se añadió el texto exacto a la aserción; la baja se
+rechaza y el histórico queda intacto en los doce casos. La tabla recoge la
+repetición completa. `Unit` y `Feature 2` no cargan ese archivo y no se
+repitieron. El primer intento se conserva en `attempt-1/`.
+
+- **Vectores.** Los diez coinciden byte a byte antes y después, con G0.5b y con
+  `12f7937`. Su reconstrucción se verifica dentro de las particiones.
+- **W2/P-2.** Las cuatro clases originales aprueban 147 casos. La matriz física
+  acredita 322 esperas InnoDB y 644 procesos cerrados sin transacción;
+  4 siguieron la excepción C-L1.
+- **HIGH-1.** Contenedores, redes, volúmenes y estado de desarrollo idénticos antes
+  y después, cero transacciones abiertas y cero recursos de prueba residuales.
+
+### Frontend
+
+| Ejecución | Resultado |
+| --- | --- |
+| Vitest completa | **99 archivos, 850 pruebas PASS** |
+| ESLint | **PASS**, sin hallazgos |
+| Build de producción | **PASS**, con las comprobaciones de legales y SEO |
+
+**Playwright no se ha repetido.** Los dos recorridos afectados, `cup` y
+`league-withdrawal`, pasaron con las correcciones de `5dd886d`, y ni el frontend ni
+los servicios, controladores y vistas del backend han cambiado desde entonces.
+
+### Estilo y sintaxis
+
+`php -l` es correcto en todo el PHP modificado desde `4d6f048`. Pint completo señala
+**38 archivos, los mismos y por las mismas reglas que en `4d6f048`**: la rama no añade
+ninguno. Es deuda de formato anterior, no bloqueante, y no se corrige aquí para no
+cambiar el candidato.
+
+### Comandos del runbook
+
+Ejecutados en contenedores desechables, con las imágenes de `2d18293` y del
+candidato, y desde una consola interactiva: preparación de staging, guiones pegados
+con su SHA-256, histórico v1, cierre, anulación, dump y restauración, migración,
+postflight, reapertura y escenario v2. Todos **PASS**. La protección del snapshot
+frente a la retención se probó con un repositorio Restic local.
+
+**Hallazgo:** sin cambiar su etiqueta, el siguiente backup del mismo día UTC elimina
+la copia previa. Cambiarla la protege, pero modifica el ID del snapshot. No es un
+defecto del job; el runbook lo incorpora.
+
+### Riesgos no comprobados en Railway
+
+- Qué hace el proceso al cortarse la consola.
+- Si el proxy muestra algo distinto de 502 o 503 al cambiar de contenedor.
+- La cuenta administrativa con capacidad de conceder `PROCESS`.
+- El acceso TCP a la base de staging para tomar el dump.
+- Si `backend-staging` despliega `develop` automáticamente.
+- La web anterior sobre datos v2.
+
+La evidencia privada se conserva en `tmp/g05d4-final/`.

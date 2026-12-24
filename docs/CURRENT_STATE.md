@@ -126,10 +126,16 @@ cambios funcionales posteriores tienen [verificación focalizada](05-testing.md#
   de datos sintéticos para staging. Sin acceso remoto ni regresión integral.
   [Registro](05-testing.md#g05d2--procedimiento-de-migración-remota) y
   [runbook](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate).
-- **G0.5d.3 completado localmente el 2026-12-24, pendiente de revisión:**
+- **G0.5d.3 completado localmente el 2026-12-24:**
   MariaDB 11.4.12, metadata locks de c2b, permisos, backup y restauración con
   triggers, reanudación y código anterior.
   [Registro](05-testing.md#g05d3--compatibilidad-del-procedimiento-remoto).
+- **G0.5d.4, GO técnico local el 2026-12-24, pendiente de revisión. Cierra
+  G0.5d:** regresión integral en MariaDB 11.4.12 con 5.549 pruebas y 110.574 aserciones en
+  backend y 850 pruebas en frontend, y
+  [runbook canónico](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate).
+  [Registro](05-testing.md#g05d4--validación-definitiva-y-candidato) e
+  [identidad del candidato](27-production-readiness-and-deployment-runbook.md#identidad-del-candidato).
 
 **Decisiones de producto del 2026-12-14:** relevo DP-1 hacia la generación
 instrumentada, dirección DM-2 de archivo preservador, E1–E5, mínimo de dos
@@ -146,8 +152,9 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**G0.5d.4, pendiente de autorización:** runbook definitivo, una única regresión
-integral y candidato.
+**G0.5e, pendiente de autorización:** preparación, migración y aceptación en
+staging con el runbook. Después, G0.5f en producción. No cambiar `backend/` ni
+`frontend/`: sería otro candidato.
 [Dependencias](06-roadmap.md#dependencias-de-g05d). E6 integrada permanece
 **NOT_VALIDATED** hasta completar la validación por entorno.
 
