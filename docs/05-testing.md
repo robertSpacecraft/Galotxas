@@ -85,6 +85,8 @@ el límite de memoria, el gate ni las comprobaciones del runtime
 | [G0.5c.3a, ensayo](#g05c3a--preparación-y-ensayo-sintético-de-las-migraciones) | Diez migraciones pendientes aplicadas y validadas con datos sintéticos: **196 comprobaciones PASS** en cinco partes. | Ensayo previo a la migración real. |
 | [G0.5c.3](#g05c3--migración-real-en-el-entorno-aislado) | **Completado** el 2026-12-23. Diez migraciones aplicadas a la copia real aislada; 49 tablas previas preservadas, 121 claves foráneas y 99 `CHECK` conformes, 18 digests v1 y diez rankings intactos. | Solo migración local, sin aceptación funcional ni ejecución remota. E6 integrada **NOT_VALIDATED**. |
 | [G0.5c.4a, ensayo](#g05c4a--habilitación-de-la-aplicación-y-ensayo-sintético) | Laravel, Nginx y React en el entorno aislado, con datos sintéticos: **125 comprobaciones nuevas** y 200 previas PASS. | Sin habilitar sobre la copia real. G0.5c.4 abierto. E6 integrada **NOT_VALIDATED**. |
+| [G0.5c.4b, real](#g05c4b--aplicación-real-aislada-y-convivencia-con-el-histórico) | Aplicación sobre la copia real y revisión visual del histórico por Roberto: **GO**. | Sin recorridos v2. |
+| [G0.5c.4c, preparación](#g05c4c--aceptación-funcional-v2) | Escenario v2, guion HTTP y guía ensayados con datos sintéticos: **41 comprobaciones** PASS. | Pendiente de ejecución real. E6 sigue NOT_VALIDATED. |
 
 #### Niveles de validación de retiradas
 
@@ -11121,30 +11123,143 @@ anteriores se repiten porque comparten funciones modificadas.
 **Límites.** El perfil de navegador se ha probado con Chromium en Linux, no con
 Chrome de Windows. No se han ejecutado recorridos funcionales.
 
-### Matriz propuesta de G0.5c.4
+## G0.5c.4b — Aplicación real aislada y convivencia con el histórico
 
-**Propuesta, pendiente de aprobación.** Roberto ejecuta los recorridos. Las
-escrituras se hacen solo en una temporada nueva, con participantes sintéticos
-adultos. La evidencia se entrega como resultado y recuentos, sin nombres ni
-capturas.
+**GO**, el 2026-12-23 sobre `7bf0f98`. Roberto habilitó la aplicación sobre la
+copia real migrada y revisó personalmente las pantallas. No se han compartido
+datos ni capturas.
 
-| Recorrido | Resultado esperado | Evidencia |
+- Arranque seguro de Laravel, Nginx y React, y acceso a la web pública y al
+  panel con el administrador local.
+- Campeonato histórico y sus nueve categorías, con clasificaciones oficiales
+  de Liga, cuadros y campeones de Copa y estado oficial de ambas partes.
+- Calendarios y resultados históricos, y rankings de categoría, campeonato,
+  temporada y general.
+- Sin errores, avisos de procedencia incompleta ni inconsistencias visuales
+  relacionadas con las retiradas.
+- `real app-compare`: `sessions` +2 y `users` +1. Definiciones y triggers de
+  inmutabilidad conformes, filas históricas y esquema iguales a la referencia
+  3 (67 tablas) y desarrollo intacto.
+
+## G0.5c.4c — Aceptación funcional v2
+
+**Preparada y ensayada con datos sintéticos. Pendiente de ejecución real.**
+Roberto ejecuta los recorridos. La evidencia son la salida de las órdenes, que
+es agregada, y un resultado por paso, sin nombres ni capturas.
+
+### Escenario
+
+`app-scenario` envía peticiones a las rutas del panel como administrador local
+y usa los servicios de jugador para solicitudes, reportes y reprogramaciones.
+No inserta filas: la procedencia, los manifests y las revisiones los escriben
+los mecanismos instrumentados. Todo lleva el prefijo `[G05C-n]` o el dominio
+`g05c.example.test`. La temporada se crea planificada, porque solo puede haber
+una activa y la histórica no se toca.
+
+| Campeonato | Contenido | Para qué |
 | --- | --- | --- |
-| **1. Histórico v1, solo consultas.** Liga y Copa en Blade y React, resultados oficiales, rankings y exportación. | Se muestran como oficiales v1. Sin avisos de integridad, retirados ni incidencias. Los 10–0 antiguos se conservan. | `app-compare` GO antes y después. |
-| **2. Campeonato v2.** Temporada, campeonato, categorías individual y dobles, altas y generación de Liga. | Calendario completo. Una alta tras el primer resultado validado se rechaza (E4). | Filas nuevas en `league_category_geneses` y `league_generation_manifests`. |
-| **3a. Retirada de Liga.** Antes y después de haber jugado; una con huella caducada. | Previsualización fiel y confirmación única. Los resultados genuinos se conservan. La huella caducada se rechaza. | Recuento en `category_entry_withdrawals` y clasificación recalculada. |
-| **3b. Copa.** Generación desde Liga oficial, renuncia y retirada en semifinales. | Cuadro y resoluciones conforme al [contrato](41-cup-withdrawals.md). | Recuentos en `cup_renunciations`, `cup_withdrawals` y `cup_withdrawal_resolutions`. |
-| **4. Incidencias.** Reporte sin confirmar y reprogramación pendiente al retirar u oficializar. | Bloquean hasta su resolución motivada. Después permiten continuar. | Recuento en `league_incident_resolutions`. |
-| **5. Oficialización y reapertura** de Liga y Copa. | Versión v2 emitida; mutaciones bloqueadas; la reapertura motivada conserva la versión anterior y la siguiente es nueva. | Versiones y estado por categoría. |
-| **6. Rankings, Mi Panel y presentación.** Jugador sintético activo y retirado. | El retirado figura como tal y sin posición. Mi Panel no ofrece acciones incompatibles. El histórico previo no cambia. | Resultado por pantalla y `app-compare` GO. |
-| **7a. Guardas E6 (D01–D10)** sobre lo creado en 2–5. | Borrar o regenerar con historia se rechaza con mensaje y sin efecto. Una categoría vacía sí se elimina. | Recuentos iguales antes y después de cada rechazo. |
-| **7b. Archivo DM-2.** Archivar y reactivar una categoría con historia. | Aplaza partidos futuros y libera pistas; bloquea escrituras; las hermanas siguen operativas; reactivar no recupera horarios. | Eventos en `category_archive_events` y recuentos conservados. |
-| **7c. E1 y E2.** | Ninguna fila histórica regularizada ni evidencia fabricada. | `app-compare` GO final. |
+| Individual | «Liga y Copa», seis jugadoras. La 1 tiene una victoria y cuatro partidos pendientes, uno con reprogramación solicitada y otro con un reporte sin cerrar. La 7 está aprobada y sin inscribir. | A–E, D07–D10 |
+| Dobles | «Parejas», tres parejas con las mismas jugadoras. La 1 tiene una victoria y un partido pendiente. | Retirada de pareja, reapertura de Liga |
+| Archivo | «Para archivar» y «Hermana», dos jugadoras cada una, sin resultados. | DM-2, D07 |
+| Campeonato vacío y Temporada vacía | Una categoría vacía y ningún participante. | D01, D03, D05 |
+
+Son siete jugadoras sintéticas adultas en total. Si falta alguna pista
+numerada de la 2 a la 5, se crea; las existentes no se modifican.
+
+### Ensayo sintético
+
+| Parte de `test-acceptance-db.py` | PASS | Cobertura |
+| --- | --- | --- |
+| `escenario` | 41 | Preparación, rechazos previos, guion HTTP antes y después, los 48 pasos de la guía por las rutas del panel, evidencias, acceso de una jugadora y detección de una fila nueva unida al histórico y de una cuenta sin identificar. |
+| `aplicacion` | 59 | Regresión, porque `app-compare` cambia. |
+
+El ensayo no sustituye a la revisión visual de Roberto.
+
+### Guía de ejecución
+
+En cada paso se anota **PASS** o **FALLO** y, si falla, el texto del aviso. Ante
+un resultado distinto del previsto, detenerse. No repetir la operación ni
+tocar ninguna entidad sin el prefijo `[G05C-n]`.
+
+**0. Preparar.** Con este bloque consolidado en Git:
+
+```bash
+python3 -I -B backend/scripts/acceptance-db.py real app-start      # solo si la aplicación está parada
+python3 -I -B backend/scripts/acceptance-db.py real app-scenario   # una sola vez; elegir una contraseña nueva
+python3 -I -B backend/scripts/acceptance-db.py real app-http       # pide la contraseña del administrador local
+python3 -I -B backend/scripts/acceptance-db.py real app-open       # en otra terminal, mientras se navega
+```
+
+Las tres primeras deben terminar en `DICTAMEN: GO`. `app-scenario` muestra las
+direcciones de cada categoría. El navegador se abre con el
+[perfil aislado](13-docker-environment-isolation.md#aplicación-de-g05c4).
+
+| Paso | Qué hacer | Resultado esperado |
+| --- | --- | --- |
+| **1. Composición cerrada (A)** | En Individual, inscribir a la Jugadora 7. Después, «Regenerar calendario de liga» en su campeonato. | Ambos se rechazan: «No se puede regenerar la liga: hay resultados…». La 7 no aparece en la categoría. |
+| **2. Incidencias (C)** | En Individual, comprobar «Oficializar Liga». Abrir «Retiradas de Liga» y «Registrar retirada» de la Jugadora 1. Resolver con motivo «Resolver la solicitud pendiente» y «Cerrar los reportes como incidencia». | «Oficializar Liga» está desactivado. La previsualización no permite confirmar. Tras cada resolución: «Incidencia cerrada y registrada». |
+| **3a. Retirada individual (B)** | Volver a previsualizar la retirada de la Jugadora 1, aceptar los cuatro partidos y confirmar. | «Retirada registrada». Conserva su victoria; los otros cuatro figuran no disputados y sin tanteo. |
+| **3b. Retirada de pareja (B)** | En Dobles, previsualizar la retirada de la Pareja 1 indicando a la Jugadora 1. Sin cerrar esa pestaña, aplazar en otra su partido pendiente (`postponed`, Guardar). Confirmar en la primera. Previsualizar de nuevo y confirmar. | La primera confirmación se rechaza: «La previsualización ha caducado». La segunda retira a la pareja completa. |
+| **4. Liga oficial (D)** | En Dobles: «Generar copa»; «Oficializar Liga»; «Reabrir» sin motivo y con motivo; «Oficializar Liga»; «Generar copa». En Individual: «Oficializar Liga». | Copa rechazada antes de oficializar y también después, por haber menos de cuatro participantes. Dobles queda en v2 y conserva v1 como reabierta. Individual queda en v1. Copa no cambia de estado. |
+| **5a. Cuadro de Copa (B, F)** | En Individual, «Participación en Copa»: renuncia de la primera clasificada. «Generar copa» dos veces, «Eliminar copa» y «Generar copa». «Reabrir» la Liga con motivo. | Entra la siguiente clasificada. Todo se acepta salvo la reapertura, que se rechaza mientras exista el cuadro. **Generar Copa tres veces en total.** |
+| **5b. Copa con historia (F)** | Validar las dos semifinales, por ejemplo 10–6 (`validated`, Guardar). «Generar copa» y «Eliminar copa». «Generar finales» dos veces. Validar la final. «Generar finales» otra vez. | Con semifinales jugadas, regenerar y eliminar se rechazan. Las finales intactas sí se regeneran; con la final jugada, no. |
+| **5c. Retirada y oficialización (B, D)** | Retirar de Copa a una participante del tercer puesto. «Oficializar Copa», «Reabrir» con motivo y «Oficializar Copa». | El tercer puesto se resuelve sin tanteo. Copa queda en v2 y conserva v1. La Liga sigue oficial en v1. |
+| **6. Archivo (F)** | «Regenerar calendario de liga» en el campeonato Archivo. Archivar «Para archivar» con motivo e intentar inscribir en ella. Regenerar de nuevo. Reactivar con motivo. Regenerar otra vez. | Las dos primeras regeneraciones se aceptan; la segunda solo cambia «Hermana». Archivada, la categoría no ofrece edición. Reactivada, su partido sigue aplazado. La última regeneración se rechaza. |
+| **7. Borrados (F)** | Desde los listados, eliminar la categoría Individual, su campeonato y la temporada «Aceptación». Después, la «Categoría vacía», el «Campeonato vacío» y la «Temporada vacía», en ese orden. | Los tres primeros se rechazan. Los tres últimos se aceptan. |
+| **8. Presentación (E)** | En React, revisar ambas categorías, el cuadro de Copa y los rankings. Entrar en Mi Panel como Jugadora 1 y como Jugadora 3. | La retirada figura como tal y sin posición en su categoría; sus resultados permanecen. Mi Panel no ofrece acciones sobre lo cerrado y es coherente con la web. El campeonato histórico se ve igual. |
+
+**9. Cerrar.**
+
+```bash
+python3 -I -B backend/scripts/acceptance-db.py real app-evidence   # también sirve para ver el avance
+python3 -I -B backend/scripts/acceptance-db.py real app-http
+python3 -I -B backend/scripts/acceptance-db.py real app-compare
+```
+
+`app-evidence` debe terminar sin pasos pendientes y las tres órdenes en
+`DICTAMEN: GO`. Se entregan sus salidas y la lista de pasos. El entorno se
+conserva y no se ejecuta `destroy`.
+
+### Guion HTTP: D02, D04 y D06
+
+`app-http` usa el socket privado del proyecto acreditado, de modo que no puede
+alcanzar otro destino. Actúa sobre entidades cuyo prefijo y procedencia comprueba
+antes y nunca muestra cuerpos, cookies ni tokens.
+
+| Petición `DELETE /api/v1/admin/…` | Previsto |
+| --- | --- |
+| `categories`, `championships` y `seasons` con historia, sin sesión | 401 |
+| Las mismas, como administrador | 409, con mensaje y sin efecto en ninguna tabla |
+| `categories` inexistente | 404 |
+| Las tres, vacías y creadas por el propio guion | 204; las demás tablas quedan iguales |
+
+### Comparación final
+
+`app-compare` mantiene sus comprobaciones: definiciones, triggers y filas
+históricas y esquema iguales a la referencia 3. Añade que ninguna fila nueva
+dependa de una entidad histórica, salvo las pistas, y que las cuentas y
+temporadas nuevas estén identificadas. Esto cubre E1 y E2: una procedencia
+fabricada para una categoría histórica se detecta.
+
+`app-evidence` recalcula los rankings históricos de categoría y campeonato y
+los coteja con los de la migración. El ranking general y los listados sí pueden
+incluir a las participantes sintéticas; ese cambio es esperado.
+
+### Observaciones de producto, sin corregir
+
+- Regenerar las finales cuando una retirada ya protege el partido se rechaza
+  correctamente, pero el panel muestra «Requiere revisión técnica». El mensaje
+  de dominio falta en la lista de `ScheduleMutationResponse`. La guía prueba D10
+  antes de esa retirada.
+- El alta tardía se rechaza con un mensaje sobre regenerar la Liga, en lugar
+  del que explica que la composición está cerrada.
+
+### Condiciones de E6
 
 **Condiciones de E6 acreditables en G0.5c.4:** D01, D03, D05 y D07–D10 desde
 Blade sobre relaciones reales de base, convivencia con el histórico v1 y
-archivo DM-2. Los borrados por API (D02, D04 y D06) no tienen pantalla y
-requieren un guion que devuelva solo códigos HTTP.
+archivo DM-2. Los borrados por API (D02, D04 y D06) no tienen pantalla y se
+acreditan con `app-http`. Todas siguen pendientes de la ejecución real.
 
 **Quedan para después:**
 

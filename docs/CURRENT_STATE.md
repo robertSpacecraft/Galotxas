@@ -111,6 +111,12 @@ G0.5b-FINAL tiene **GO técnico local hacia G0.5c**.
 - **G0.5c.4a preparado el 2026-12-23, solo con datos sintéticos:** Laravel,
   Nginx y React en el entorno aislado, con habilitación condicionada a la
   referencia 3. [Ensayo](05-testing.md#g05c4a--habilitación-de-la-aplicación-y-ensayo-sintético).
+- **G0.5c.4b superado el 2026-12-23:** aplicación habilitada sobre la copia real
+  y convivencia con el histórico validada por Roberto, con `app-compare` GO.
+  [Registro](05-testing.md#g05c4b--aplicación-real-aislada-y-convivencia-con-el-histórico).
+- **G0.5c.4c preparado el 2026-12-23, pendiente de ejecución real:** escenario
+  v2, guion HTTP y guía, ensayados con datos sintéticos.
+  [Guía](05-testing.md#g05c4c--aceptación-funcional-v2).
 
 **Decisiones de producto del 2026-12-14:** relevo DP-1 hacia la generación
 instrumentada, dirección DM-2 de archivo preservador, E1–E5, mínimo de dos
@@ -127,10 +133,8 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**G0.5c.4, abierto.** Falta autorizar la
-[habilitación](13-docker-environment-isolation.md#aplicación-de-g05c4) sobre la copia real, que
-exige consolidar antes G0.5c.4a en Git, y aprobar la
-[matriz de recorridos](05-testing.md#matriz-propuesta-de-g05c4) de nivel 2.
+**G0.5c.4, abierto.** Consolidar G0.5c.4c en Git y autorizar que Roberto
+ejecute la [guía de aceptación v2](05-testing.md#guía-de-ejecución) sobre la copia real aislada.
 No ejecutar `destroy`. E6 integrada
 permanece **NOT_VALIDATED** hasta completar la aceptación restante y la
 validación por entorno.

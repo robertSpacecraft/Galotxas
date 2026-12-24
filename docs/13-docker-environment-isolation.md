@@ -957,7 +957,10 @@ siempre proyecto y archivo Compose explícitos e ignora `DOCKER_*`,
 | `app-start` | Acredita la referencia 3, concede permisos y arranca Laravel y Nginx. |
 | `app-admin` | Crea el administrador local. |
 | `app-open` | Abre los puertos locales mientras la orden siga en marcha. |
-| `app-compare` | Busca cambios en las filas históricas, sin escribir. |
+| `app-compare` | Busca cambios en las filas históricas y filas nuevas unidas a ellas, sin escribir. |
+| `app-scenario` | Crea una vez la competición sintética de la aceptación v2. |
+| `app-http` | Acredita D02, D04 y D06 por la API. Solo muestra códigos. |
+| `app-evidence` | Comprueba el avance de la aceptación, sin escribir. |
 | `app-stop` | Detiene la aplicación y retira sus permisos. Conserva base y referencias. |
 
 ### Arquitectura
@@ -1129,13 +1132,14 @@ producción exige su propio backup previo
 
 `backend/docker/test-acceptance-db.py` prueba el conjunto con proyectos
 `galotxas-g05c-synthetic*` y bases de origen `galotxas-g05c-fixture*`,
-construidas con las migraciones de producción. Admite ocho partes
+construidas con las migraciones de producción. Admite nueve partes
 independientes: `base`, `rechazos`, `fallo`, `migracion`, `discrepancias`,
-`habilitacion`, `aplicacion` y `parada`.
+`habilitacion`, `aplicacion`, `parada` y `escenario`.
 No usa datos reales y elimina sus recursos al terminar.
 Resultados de [G0.5c.2b](05-testing.md#g05c2b--preparación-y-ensayo-sintético-del-entorno-aislado),
-[G0.5c.3a](05-testing.md#g05c3a--preparación-y-ensayo-sintético-de-las-migraciones)
-y [G0.5c.4a](05-testing.md#g05c4a--habilitación-de-la-aplicación-y-ensayo-sintético).
+[G0.5c.3a](05-testing.md#g05c3a--preparación-y-ensayo-sintético-de-las-migraciones),
+[G0.5c.4a](05-testing.md#g05c4a--habilitación-de-la-aplicación-y-ensayo-sintético)
+y [G0.5c.4c](05-testing.md#g05c4c--aceptación-funcional-v2).
 
 ### Aplicación de G0.5c.4
 
@@ -1214,14 +1218,19 @@ mostrarla. No reactiva ni modifica cuentas de producción.
 **Privacidad.** La salida de las órdenes es agregada y puede compartirse. El
 contenido de `app/logs`, las páginas y las capturas, no.
 
+**Aceptación v2.** `app-scenario`, `app-http` y `app-evidence` se usan con la
+aplicación arrancada y según la [guía](05-testing.md#guía-de-ejecución). El
+guion PHP entra por la entrada estándar del contenedor y no se instala en él.
+`app/scenario.json` guarda solo identificadores y huellas sintéticos.
+
 ### Estado
 
 Desde el 2026-12-23 el proyecto `galotxas-g05c` contiene la copia real
-neutralizada, con las diez migraciones aplicadas y en fase
-`migration_verified`. El usuario de aplicación sigue sin permisos. Debe
-conservarse hasta cerrar G0.5c. `grant` solo admite la fase `verified` y no
-se usa: la aplicación se habilita con `app-start`, todavía sin ejecutar sobre
-la copia real.
+neutralizada, con las diez migraciones aplicadas y en fase `acceptance`: la
+aplicación se habilitó con `app-start` en
+[G0.5c.4b](05-testing.md#g05c4b--aplicación-real-aislada-y-convivencia-con-el-histórico).
+Debe conservarse hasta cerrar G0.5c. `grant` solo admite la fase `verified` y
+no se usa. El escenario v2 todavía no se ha creado en ella.
 Registros de la [restauración](05-testing.md#g05c2--restauración-real-y-validación-del-estado-inicial)
 y de la [migración](05-testing.md#g05c3--migración-real-en-el-entorno-aislado).
 

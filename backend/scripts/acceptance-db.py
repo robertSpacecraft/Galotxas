@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Restauración aislada de G0.5c. Solo muestra resultados técnicos y agregados.
 
-Uso: python3 -I -B backend/scripts/acceptance-db.py <real|synthetic[-b..-h]> <orden> [dump]
+Uso: python3 -I -B backend/scripts/acceptance-db.py <real|synthetic[-b..-i]> <orden> [dump]
 
   prepare   crea MariaDB y acredita el aislamiento, sin datos
   restore   importa, toma la referencia 1, neutraliza, toma la 2 y verifica
@@ -19,14 +19,20 @@ Uso: python3 -I -B backend/scripts/acceptance-db.py <real|synthetic[-b..-h]> <or
   app-admin    crea el administrador local; la contrasena se pide sin mostrarla
   app-open     abre 127.0.0.1:8091 y :5184 mientras la orden siga en marcha
   app-compare  busca cambios en las filas historicas, en solo lectura
+  app-scenario prepara la competicion sintetica de la aceptacion v2
+  app-http     acredita D02, D04 y D06 por la API; solo muestra codigos
+  app-evidence comprueba el avance de la aceptacion, en solo lectura
   app-stop     detiene la aplicacion y retira sus permisos; conserva la base
 """
 import asyncio
 import base64
 import contextlib
 import fcntl
+import getpass
 import hashlib
 import hmac
+import http.client
+import http.cookies
 import io
 import json
 import os
@@ -35,6 +41,7 @@ import re
 import secrets
 import shutil
 import signal
+import socket
 import stat
 import string
 import subprocess
@@ -128,7 +135,7 @@ FINAL_KEYS, FINAL_CHECKS = 121, 99
 SENSITIVE = 'token|secret|passw|credential|remember|hash|api_?key|session|cookie|signature|_key'
 
 # Los sintéticos adicionales solo sirven para ensayar en paralelo.
-MODES = ('real', 'synthetic', 'synthetic-b', 'synthetic-c', 'synthetic-d', 'synthetic-e', 'synthetic-f', 'synthetic-g', 'synthetic-h')
+MODES = ('real', 'synthetic', 'synthetic-b', 'synthetic-c', 'synthetic-d', 'synthetic-e', 'synthetic-f', 'synthetic-g', 'synthetic-h', 'synthetic-i')
 
 
 class Stop(Exception):
@@ -1228,7 +1235,9 @@ def running(env):
 
 
 # Dominio reservado: no puede coincidir con una cuenta real ni recibir correo.
-ADMINISTRATOR = 'administrador@g05c.example.test'
+DOMAIN = 'g05c.example.test'
+ADMINISTRATOR = f'administrador@{DOMAIN}'
+MARKER = '[G05C-'
 
 
 def app_admin(env):
@@ -1299,6 +1308,177 @@ def app_compare(env):
     if changes:
         raise Stop('filas historicas modificadas: ' + '; '.join(f'{t} ({", ".join(a)})' for t, a in changes.items()))
     need(True, f'filas historicas y esquema iguales a la referencia 3 ({len(before)} tablas)')
+    synthetic_only(cid, before)
+
+
+def synthetic_only(cid, before):
+    """Toda fila nueva es sintética: ninguna clave foránea une una fila nueva con una histórica, salvo las pistas."""
+    limits = {}
+    for table, item in before.items():
+        if not item['rows']:
+            limits[table] = 0  # Tabla vacía en la referencia: todas sus filas son nuevas.
+        elif 'id' in item['columns'] and table not in ('sessions', 'job_batches'):
+            limits[table] = number(cid, f"SELECT id FROM `{table}` ORDER BY id LIMIT 1 OFFSET {item['rows'] - 1};")
+    links = {}
+    for name, table, column, parent in sql(
+            cid, "SELECT constraint_name, table_name, column_name, referenced_table_name FROM information_schema.key_column_usage "
+                 "WHERE table_schema='galotxas' AND referenced_table_name NOT IN ('venues') AND referenced_column_name='id';"):
+        if table not in limits or parent not in limits:
+            raise Stop(f'relacion sin comprobar: {table}.{name}')
+        fresh = f'c.id > {limits[table]}' if before[table]['rows'] else 'TRUE'
+        links[f'{table}.{column}'] = f'(SELECT COUNT(*) FROM `{table}` c WHERE {fresh} AND c.`{column}` <= {limits[parent]})'
+    names = list(links)
+    values = sql(cid, 'SELECT ' + ', '.join(links[n] for n in names) + ';', DATABASE)[0]
+    mixed = [f'{n}={v}' for n, v in zip(names, values, strict=True) if v != '0']
+    need(not mixed, f'ninguna fila nueva depende de entidades historicas ({len(names)} relaciones)' + (' -> ' + ', '.join(mixed) if mixed else ''))
+    need(number(cid, f"SELECT (SELECT COUNT(*) FROM users WHERE id > {limits['users']} AND email NOT LIKE '%@{DOMAIN}') "
+                     f"+ (SELECT COUNT(*) FROM seasons WHERE id > {limits['seasons']} AND name NOT LIKE '{MARKER}%');") == 0,
+         'cuentas y temporadas nuevas identificadas como sinteticas')
+
+
+def run_scenario(env, payload, extra=''):
+    """Envía el guion por la entrada estándar. El detalle de un fallo queda en el directorio privado."""
+    entry = ('IFS= read -r SCENARIO; DB_PASSWORD="$(cat /run/secrets/app_password)"; APP_KEY="$(cat /run/secrets/app_key)"; '
+             'export SCENARIO DB_PASSWORD APP_KEY; exec php')
+    source = (HERE / 'acceptance-scenario.php').read_text() + extra
+    payload = {'admin': ADMINISTRATOR, 'domain': DOMAIN, 'marker': MARKER, **payload}
+    with private(env.files / 'logs/scenario.err') as errors:
+        done = subprocess.run(['docker', '--host', 'unix:///var/run/docker.sock', 'exec', '--interactive', env.app['app'], 'sh', '-c', entry],
+                              env=clean_env(), input=(json.dumps(payload) + '\n' + source).encode(), stdout=subprocess.PIPE, stderr=errors)
+    if done.returncode:
+        raise Stop('el guion ha fallado; detalle en app/logs/scenario.err, que no debe compartirse')
+    return json.loads(done.stdout)
+
+
+def scenario(env):
+    path = env.files / 'scenario.json'
+    if not path.is_file():
+        raise Stop('falta preparar el escenario con app-scenario')
+    return json.loads(path.read_text())
+
+
+def app_scenario(env):
+    state, cid = running(env)
+    if (env.files / 'scenario.json').exists():
+        raise Stop('el escenario ya esta preparado')
+    if env.real:
+        need(not git('status', '--porcelain', '--', 'backend', 'frontend').strip(), 'codigo consolidado en Git')
+    need(number(cid, f"SELECT COUNT(*) FROM users WHERE email='{ADMINISTRATOR}' AND role='admin' AND active=1;") == 1, 'administrador local disponible')
+    before = third_reference(env)
+    need(not historical(cid, bytes.fromhex(state['key']), before), 'historico intacto antes de preparar')
+    password = getpass.getpass('Contrasena para las jugadoras sinteticas (minimo 12 caracteres): ')
+    if len(password) < 12 or password != getpass.getpass('Repite la contrasena: '):
+        raise Stop('contrasena corta o distinta; no se ha creado nada')
+    result = run_scenario(env, {'action': 'prepare', 'password': password})
+    write_private(env.files / 'scenario.json', json.dumps(result))
+    need(True, 'temporada, campeonatos, categorias y siete jugadoras sinteticas creados por los recorridos del panel')
+    need(not historical(cid, bytes.fromhex(state['key']), before), 'historico intacto tras preparar')
+    synthetic_only(cid, before)
+    web, panel = (f'http://127.0.0.1:{PORTS[name]}' for name in ('frontend', 'backend'))
+    print(f"  Prefijo: {MARKER}{result['run']}]")
+    for label, key in (('Individual', 'singles'), ('Dobles', 'doubles'), ('Para archivar', 'archive'), ('Hermana', 'sister'), ('Vacia', 'empty')):
+        print(f"  {label}: {panel}/admin/categories/{result['categories'][key]}  {web}/categories/{result['categories'][key]}")
+    print(f"  Jugadoras: jugadora1.r{result['run']}@{DOMAIN} a jugadora7.r{result['run']}@{DOMAIN}")
+
+
+def app_evidence(env):
+    state, _ = running(env)
+    baseline_rankings = json.loads((env.state_dir / state['migration'] / 'probe-after-current.json').read_text())['rankings']
+    pending = failed = 0
+    for kind, label, done in run_scenario(env, {'action': 'evidence', 'scenario': scenario(env), 'rankings': baseline_rankings}):
+        failed += kind == 'invariante' and not done
+        pending += kind != 'invariante' and not done
+        print(('  OK         ' if done else '  FALLO      ' if kind == 'invariante' else '  PENDIENTE  ') + label)
+    if failed:
+        raise Stop(f'{failed} invariantes incumplidas')
+    print(f'  Pasos pendientes: {pending}' if pending else '  Todos los pasos con evidencia estan acreditados')
+
+
+class Api:
+    """Cliente de la API por el socket privado: el destino solo puede ser este proyecto."""
+
+    def __init__(self, env):
+        self.path, self.cookies, self.token = str(env.files / 'run/backend.sock'), http.cookies.SimpleCookie(), None
+
+    def call(self, method, path, data=None):
+        connection = http.client.HTTPConnection('127.0.0.1', PORTS['backend'], timeout=60)
+        connection.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        connection.sock.connect(self.path)
+        headers = {'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Galotxas-Auth-Mode': 'session',
+                   'Origin': f"http://127.0.0.1:{PORTS['frontend']}", 'Cookie': '; '.join(f'{k}={m.value}' for k, m in self.cookies.items())}
+        if self.token:
+            headers['X-CSRF-TOKEN'] = self.token
+        try:
+            connection.request(method, '/api/v1' + path, json.dumps(data) if data is not None else None, headers)
+            response = connection.getresponse()
+            for name, value in response.getheaders():
+                if name.lower() == 'set-cookie':
+                    self.cookies.load(value)
+            body = response.read()
+        finally:
+            connection.close()
+        with contextlib.suppress(ValueError):
+            body = json.loads(body)
+            if isinstance(body, dict) and isinstance(body.get('data'), dict) and body['data'].get('csrf_token'):
+                self.token = body['data']['csrf_token']
+        return response.status, body if isinstance(body, dict) else {}
+
+
+def app_http(env):
+    """D02, D04 y D06: rechazo con historia y borrado de entidades vacías creadas aquí."""
+    state, cid = running(env)
+    ids, key = scenario(env), bytes.fromhex(state['key'])
+    marked = number(cid, f"SELECT COUNT(*) FROM categories c JOIN championships h ON h.id=c.championship_id JOIN seasons s ON s.id=h.season_id WHERE c.id={ids['categories']['singles']} "
+                         f"AND h.id={ids['championships']['singles']} AND s.id={ids['season']} AND s.name LIKE '{MARKER}%';")
+    need(marked == 1 and ids['season'] > number(cid, f"SELECT id FROM seasons ORDER BY id LIMIT 1 OFFSET {third_reference(env)['seasons']['rows'] - 1};"),
+         'destino local y entidades sinteticas acreditados')
+    problems, report = reporter()
+
+    def expect(label, status, *call):
+        code, body = api.call(*call)
+        report(code == status, f'{label}: HTTP {code} (previsto {status})')
+        return body
+
+    def stored():
+        return {t: i for t, i in reference(cid, key).items() if t != 'sessions'}
+
+    api = Api(env)
+    targets = (('D02', f"/admin/categories/{ids['categories']['singles']}"), ('D04', f"/admin/championships/{ids['championships']['singles']}"),
+               ('D06', f"/admin/seasons/{ids['season']}"))
+    for label, path in targets:
+        expect(f'{label} sin sesion', 401, 'DELETE', path)
+    password = getpass.getpass(f'Contrasena de {ADMINISTRATOR}: ')
+    expect('token CSRF', 200, 'GET', '/auth/csrf')
+    code, _ = api.call('POST', '/auth/session/login', {'email': ADMINISTRATOR, 'password': password})
+    if code != 200:
+        raise Stop(f'inicio de sesion rechazado: HTTP {code}')
+    try:
+        before = stored()
+        for label, path in targets:
+            body = expect(f'{label} con historia', 409, 'DELETE', path)
+            report(bool(body.get('message')) and body.get('data', '') is None, f'{label}: rechazo de dominio con mensaje')
+        expect('D02 inexistente', 404, 'DELETE', '/admin/categories/999999999')
+        report(stored() == before, f'rechazos sin efecto ({len(before)} tablas identicas)')
+
+        def create(label, path, data):
+            body = expect(label, 201, 'POST', path, data)
+            if problems:
+                raise Stop('no se continua con los borrados')
+            return body
+
+        season = create('temporada vacia creada', '/admin/seasons', {'name': f"{MARKER}{ids['run']}] HTTP", 'status': 'planned', 'is_public': False})
+        championship = create('campeonato vacio creado', '/admin/championships', {
+            'season_id': season['data']['id'], 'name': f"{MARKER}{ids['run']}] HTTP", 'type': 'singles', 'status': 'pending', 'is_public': False, 'registration_status': 'closed'})
+        category = create('categoria vacia creada', '/admin/categories', {
+            'championship_id': championship['data']['id'], 'name': f"{MARKER}{ids['run']}] HTTP", 'gender': 'female', 'age_group': 'open', 'status': 'pending', 'is_public': False})
+        expect('D02 vacia', 204, 'DELETE', f"/admin/categories/{category['data']['id']}")
+        expect('D04 vacio', 204, 'DELETE', f"/admin/championships/{championship['data']['id']}")
+        expect('D06 vacia', 204, 'DELETE', f"/admin/seasons/{season['data']['id']}")
+        report(stored() == before, 'borrados limitados a las entidades vacias del guion')
+    finally:
+        api.call('POST', '/auth/session/logout', {})
+    if problems:
+        raise Stop(f'{len(problems)} comprobaciones no superadas')
 
 
 def app_stop(env):
@@ -1338,7 +1518,7 @@ def destroy(env):
 
 def confirm(env, command):
     """El proyecto real exige a una persona ante una terminal."""
-    if not env.real or command in ('check', 'validate', 'migrate-compare', 'app-compare'):
+    if not env.real or command in ('check', 'validate', 'migrate-compare', 'app-compare', 'app-evidence'):
         return
     phrase = f'{command} {env.project}'
     if not sys.stdin.isatty() or not sys.stdout.isatty():
@@ -1351,7 +1531,8 @@ def main(argv):
     commands = {'prepare': prepare, 'check': check, 'validate': validate, 'grant': grant, 'destroy': destroy,
                 'migrate-preflight': migrate_preflight, 'migrate': migrate, 'migrate-compare': migrate_compare,
                 'migrate-validate': migrate_validate, 'app-start': app_start, 'app-admin': app_admin, 'app-open': app_open,
-                'app-compare': app_compare, 'app-stop': app_stop}
+                'app-compare': app_compare, 'app-scenario': app_scenario, 'app-http': app_http, 'app-evidence': app_evidence,
+                'app-stop': app_stop}
     if len(argv) < 2 or argv[1] not in (*commands, 'restore') or len(argv) != (3 if argv[1] == 'restore' and argv[0] != 'real' else 2):
         print(__doc__, file=sys.stderr)
         return 64

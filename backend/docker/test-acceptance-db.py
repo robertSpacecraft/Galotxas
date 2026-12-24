@@ -3,7 +3,7 @@
 
 Uso: python3 -I -B backend/docker/test-acceptance-db.py [parte]
 Partes independientes, ejecutables a la vez: base, rechazos, fallo, migracion,
-discrepancias, habilitacion, aplicacion y parada. `aplicacion` ocupa los puertos locales 8091 y 5184 y
+discrepancias, habilitacion, aplicacion, parada y escenario. `aplicacion` ocupa los puertos locales 8091 y 5184 y
 usa el Chromium de Playwright ya instalado.
 Sin argumento ejecuta todas en serie.
 Requiere vendor y node_modules instalados y las imágenes locales galotxas-app,
@@ -35,7 +35,7 @@ spec.loader.exec_module(tool)
 
 PART = sys.argv[1] if len(sys.argv) > 1 else 'todas'
 MODE = {'todas': 'synthetic', 'base': 'synthetic', 'rechazos': 'synthetic-b', 'fallo': 'synthetic-c', 'migracion': 'synthetic-d',
-        'discrepancias': 'synthetic-e', 'habilitacion': 'synthetic-f', 'aplicacion': 'synthetic-g', 'parada': 'synthetic-h'}[PART]
+        'discrepancias': 'synthetic-e', 'habilitacion': 'synthetic-f', 'aplicacion': 'synthetic-g', 'parada': 'synthetic-h', 'escenario': 'synthetic-i'}[PART]
 FIXTURE = MODE.replace('synthetic', 'galotxas-g05c-fixture')
 LABEL = f'{tool.LABEL}={FIXTURE}'
 ENV = tool.Env(MODE)
@@ -473,6 +473,7 @@ def migration_discrepancies(directory):
 
 
 ADMIN_PASSWORD = 'Local-Acceptance-7!'
+PLAYER_PASSWORD = 'Jugadora-Acceptance-7!'
 
 
 def request(port, method, path, body=None, headers=None):
@@ -665,6 +666,57 @@ def application(directory):
     go('destroy')
 
 
+def scenario_cycle(directory):
+    """Preparación, guion HTTP, guía manual completa y comparación final."""
+    go('prepare')
+    go('restore', directory / 'official.sql')
+    go('migrate')
+    go('migrate-validate')
+    go('app-start')
+    stops('escenario sin administrador', 'administrador local', 'app-scenario')
+    terminal('app-admin', [('Contrase', ADMIN_PASSWORD), ('Repite', ADMIN_PASSWORD)])
+    stops('guion HTTP sin escenario', 'falta preparar', 'app-http')
+    code, text = terminal('app-scenario', [('Contrasena para', 'corta'), ])
+    ok(code == 1 and 'no se ha creado nada' in text and query("SELECT COUNT(*) FROM seasons WHERE name LIKE '[G05C%';") == [['0']], 'contrasena corta rechazada', text)
+    code, text = terminal('app-scenario', [('Contrasena para', PLAYER_PASSWORD), ('Repite', PLAYER_PASSWORD)])
+    detail = (ENV.files / 'logs/scenario.err').read_text()[:1500] if code else ''
+    ok(code == 0 and 'historico intacto tras preparar' in text and PLAYER_PASSWORD not in text, 'escenario preparado', text + detail)
+    stops('segundo escenario', 'ya esta preparado', 'app-scenario')
+    text = go('app-evidence')
+    ok('Pasos pendientes: 12' in text and 'FALLO' not in text, 'evidencias iniciales: invariantes correctas y pasos pendientes', text)
+    code, text = terminal('app-http', [('Contrasena de', 'Equivocada-123!')])
+    ok(code == 1 and 'HTTP 4' in text, 'guion HTTP con otra contrasena rechazado', text)
+    code, text = terminal('app-http', [('Contrasena de', ADMIN_PASSWORD)])
+    ok(code == 0 and text.count('HTTP 409') == 3 and text.count('HTTP 204') == 3 and text.count('HTTP 401') == 3 and 'FALLO' not in text, 'guion HTTP D02, D04 y D06', text)
+
+    source = (BACKEND / 'docker/acceptance/walkthrough.php').read_text().replace('<?php', '', 1)
+    failed = []
+    for label, done, message in tool.run_scenario(ENV, {'action': 'walkthrough', 'scenario': tool.scenario(ENV)}, source):
+        print(('    ' if done else '    FALLO ') + f'{label}: {message}')
+        if not done:
+            failed.append(label)
+    ok(not failed, 'guia manual completa', failed)
+    text = go('app-evidence')
+    ok('Todos los pasos' in text, 'evidencias finales completas', text)
+    code, text = terminal('app-http', [('Contrasena de', ADMIN_PASSWORD)])
+    ok(code == 0, 'guion HTTP repetible al final', text)
+    player = tool.Api(ENV)
+    player.call('GET', '/auth/csrf')
+    login, _ = player.call('POST', '/auth/session/login', {'email': f'jugadora1.r1@{tool.DOMAIN}', 'password': PLAYER_PASSWORD})
+    ok((login, player.call('GET', '/me/player-profile')[0]) == (200, 200), 'jugadora sintetica retirada accede a su perfil')
+    ok(player.call('DELETE', '/admin/seasons/1')[0] == 403, 'jugadora sin permisos de administracion')
+    text = go('app-compare')
+    ok('ninguna fila nueva depende' in text and 'identificadas como sinteticas' in text, 'comparacion final', text)
+
+    # Alteraciones que la comparación debe detectar.
+    query("INSERT INTO rounds (category_id,name) VALUES (1,'x'); SELECT 1;")
+    stops('fila nueva unida a una categoria historica', 'rounds.category_id=1', 'app-compare')
+    query("DELETE FROM rounds WHERE category_id=1 AND name='x'; UPDATE users SET email='ajeno@example.test' WHERE email LIKE 'jugadora7%'; SELECT 1;")
+    stops('cuenta nueva sin identificar', 'identificadas como sinteticas', 'app-compare')
+    go('app-stop')
+    go('destroy')
+
+
 def application_stop(directory):
     """Comparación del histórico, parada y nuevo arranque sobre datos ya usados."""
     reference = ENV.state_dir / 'reference-3-migrated.json'
@@ -718,7 +770,8 @@ def main():
                 failing_cycles(directory)
             for part, cycle in (('rechazos', migration_rejections), ('fallo', migration_failure), ('migracion', migration_success),
                                 ('discrepancias', migration_discrepancies), ('habilitacion', application_rejections),
-                                ('aplicacion', application), ('parada', application_stop)):
+                                ('aplicacion', application), ('parada', application_stop),
+                                ('escenario', scenario_cycle)):
                 if PART in ('todas', part):
                     cycle(directory)
         finally:
