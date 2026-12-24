@@ -8,6 +8,7 @@ use App\Services\CategoryEntryWithdrawalService;
 use App\Services\OfficializeLeagueResultService;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\MonotonicDeadline;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
@@ -19,9 +20,9 @@ $signal = function (string $point, string $value = '1') use ($marker): void {
     rename($marker($point).'.tmp', $marker($point));
 };
 $wait = function (string $point) use ($marker): void {
-    $deadline = microtime(true) + 12;
+    $deadline = MonotonicDeadline::start(12);
     while (! is_file($marker($point))) {
-        if (microtime(true) > $deadline) {
+        if ($deadline->isAfter()) {
             throw new RuntimeException('Timeout de barrera '.$point);
         }
         usleep(10_000);
@@ -47,7 +48,7 @@ try {
     $seen = [];
     DB::connection()->beforeExecuting(function (string $sql) use ($input, $signal, $wait, &$seen): void {
         $point = match (true) {
-            str_contains($sql, 'from `public_identity_authorizations`') && str_contains($sql, 'for update') => 'guard',
+            str_contains($sql, 'from `players`') && str_contains($sql, 'for update') => 'guard',
             str_starts_with($sql, 'insert into `category_official_results`') => 'official_insert',
             str_starts_with($sql, 'insert into `category_entry_withdrawals`') => 'withdrawal_insert',
             default => null,

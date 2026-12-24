@@ -2,11 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\CategoryDeletionConflictException;
+use App\Exceptions\OfficialResultMutationBlockedException;
 use App\Exceptions\ScheduleGenerationException;
 use App\Models\Category;
 use App\Models\Player;
 use App\Services\GenerateCupService;
 use App\Services\GenerateLeagueScheduleService;
+use App\Services\LeagueCompetition\LeagueOfficialSourceV2;
+use App\Services\LeagueCompetition\VerifyLeagueOfficialResult;
 use App\Services\MatchRescheduleRequestService;
 use App\Services\MatchResultService;
 use App\Services\Media\MediaObjectKeyGenerator;
@@ -26,6 +30,9 @@ use Tests\Concerns\CreatesOfficialLeagueFixture;
 use Tests\Concerns\CreatesResultRevisionFixtures;
 use Tests\Concerns\CreatesWithdrawalWriterFixtures;
 use Tests\Support\AdministrativeMatchPrecondition;
+use Tests\Support\AncestorConcurrencyPdo;
+use Tests\Support\AncestorRaceState;
+use Tests\Support\MonotonicDeadline;
 use Tests\TestCase;
 
 class CategoryDestructiveWriterConcurrencyTest extends TestCase
@@ -72,7 +79,7 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
     public static function writers(): array
     {
         $cases = [];
-        foreach (['report', 'admin', 'reset', 'withdraw', 'request', 'confirm', 'officialize', 'officialize-cup', 'league', 'league-regenerate', 'cup', 'cup-regenerate', 'cup-finals', 'cup-preparatory', 'cup-regenerate-preparatory', 'ensure', 'register', 'team'] as $operation) {
+        foreach (['report', 'admin', 'reset', 'withdraw', 'request', 'confirm', 'officialize', 'officialize-cup', 'league', 'league-regenerate', 'cup', 'cup-regenerate', 'cup-finals', 'cup-preparatory', 'cup-regenerate-preparatory', 'cup-delete', 'ensure', 'register', 'team'] as $operation) {
             foreach ([true, false] as $writerFirst) {
                 foreach (['api', 'blade'] as $http) {
                     $cases[$operation.'-'.($writerFirst ? 'writer' : 'delete').'-'.$http] = [$operation, $writerFirst, $http];
@@ -86,7 +93,9 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
     #[DataProvider('writers')]
     public function test_real_writer_and_http_deletion_serialize_without_losing_history(string $operation, bool $writerFirst, string $http): void
     {
-        $f = $this->writerFixture($operation === 'team' ? 'doubles' : 'singles');
+        $leagueOfficialization = $operation === 'officialize';
+        $f = $this->writerFixture($operation === 'team' ? 'doubles' : 'singles',
+            withMatch: ! in_array($operation, ['ensure', 'register', 'team'], true));
         $payload = $this->writerPayload($f, $operation);
         $payload += ['category' => $f['category']->id];
         if ($operation === 'reset') {
@@ -96,14 +105,18 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
             app(MatchRescheduleRequestService::class)->submitRequest($f['match'], $f['players'][0]->user, '2027-07-03', '18:00', $f['venue']->id);
         } elseif ($operation === 'withdraw') {
             $payload['withdrawal'] = $this->withdrawalPayload($f);
-        } elseif (str_starts_with($operation, 'officialize') || str_starts_with($operation, 'cup') && ! str_contains($operation, 'preparatory')) {
+        } elseif ($leagueOfficialization || in_array($operation, ['officialize-cup', 'cup', 'cup-regenerate', 'cup-finals'], true)) {
             // These fixtures intentionally carry league history. Separate
             // preparatory Cup cases exercise the supported all-zero ranking.
-            $ready = $operation === 'officialize-cup' ? $this->createReadySinglesCup(4) : $this->createReadySinglesLeague(4);
+            $ready = $operation === 'officialize-cup'
+                ? $this->createReadySinglesCup(4)
+                : $this->createReadySinglesLeague(4, instrumented: $leagueOfficialization);
             $f['category'] = $ready['category'];
             $payload['category'] = $ready['category']->id;
-            $ready['category']->update(['age_group' => 'open', 'gender' => 'female', 'level' => 2]);
-            $ready['category']->championship->update(['start_date' => '2027-07-02', 'end_date' => '2027-09-10']);
+            if (! $leagueOfficialization) {
+                $ready['category']->update(['age_group' => 'open', 'gender' => 'female', 'level' => 2]);
+                $ready['category']->championship->update(['start_date' => '2027-07-02', 'end_date' => '2027-09-10']);
+            }
             if (str_starts_with($operation, 'cup-')) {
                 app(GenerateCupService::class)->generateSemifinals($ready['category']);
                 if ($operation === 'cup-finals') {
@@ -127,7 +140,7 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
         if ($operation === 'league-regenerate') {
             app(GenerateLeagueScheduleService::class)->generate($f['category']->championship);
         }
-        if ($operation === 'cup-regenerate-preparatory') {
+        if (in_array($operation, ['cup-regenerate-preparatory', 'cup-delete'], true)) {
             app(GenerateCupService::class)->generateSemifinals($f['category']);
         }
         $category = $f['category'];
@@ -144,7 +157,8 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
             $payload['write_precondition'] = AdministrativeMatchPrecondition::for($f['match']);
         }
         $monitor = $this->monitor();
-        $before = $this->snapshot($monitor);
+        $snapshot = $leagueOfficialization ? AncestorRaceState::snapshot(...) : $this->snapshot(...);
+        $before = $snapshot($monitor);
         fwrite(STDERR, "\nC1.1-C initial ".json_encode(['operation' => $operation, 'writer_first' => $writerFirst,
             'http' => $http, 'category' => $category->id, 'rows' => $before], JSON_THROW_ON_ERROR)."\n");
         $deletion = ['operation' => 'delete', 'category' => $category->id, 'admin' => $f['admin']->id, 'http' => $http];
@@ -155,15 +169,22 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
         $this->until(fn () => is_file($firstDir.'/holding'), 'first category mutex', $firstDir);
         [$second, $secondDir, $requester] = $this->start($secondPayload);
         $this->release($secondDir, 'start');
-        $this->waiting($monitor, $requester, $blocker, $secondDir);
-        $this->assertSame($before, $this->snapshot($monitor), 'Neither transaction may publish before release');
+        $lock = $this->waiting($monitor, $requester, $blocker, $secondDir, $category->id);
+        if ($leagueOfficialization) {
+            $this->assertSame('RECORD', $lock['lock_type']);
+            $this->assertSame('X', $lock['lock_mode']);
+            $this->assertSame('X', $lock['blocking_mode']);
+            $this->assertSame('READ COMMITTED', $lock['requester_isolation']);
+            $this->assertSame('READ COMMITTED', $lock['blocker_isolation']);
+        }
+        $this->assertSame($before, $snapshot($monitor), 'Neither transaction may publish before release');
         $this->release($firstDir, 'release');
         $firstResult = $this->outcome($first, $firstDir);
         $secondResult = $this->outcome($second, $secondDir);
         [$writer, $delete] = $writerFirst ? [$firstResult, $secondResult] : [$secondResult, $firstResult];
-        $cupHistory = str_starts_with($operation, 'cup') && ! str_contains($operation, 'preparatory');
-        $protectedInitially = in_array($operation, ['reset', 'confirm'], true) || str_starts_with($operation, 'officialize') || $cupHistory;
-        $protectedAfterWriter = in_array($operation, ['report', 'admin', 'reset', 'withdraw', 'confirm'], true) || str_starts_with($operation, 'officialize') || $cupHistory;
+        $cupHistory = in_array($operation, ['cup', 'cup-regenerate', 'cup-finals'], true);
+        $protectedInitially = in_array($operation, ['reset', 'confirm', 'league-regenerate'], true) || str_starts_with($operation, 'officialize') || $cupHistory;
+        $protectedAfterWriter = in_array($operation, ['report', 'admin', 'reset', 'withdraw', 'confirm', 'league', 'league-regenerate'], true) || str_starts_with($operation, 'officialize') || $cupHistory;
         $deferred = $operation === 'request' && $writerFirst || $operation === 'confirm' && ! $writerFirst;
         $deleted = ! $protectedInitially && (! $writerFirst || ! $protectedAfterWriter && ! $deferred);
         $this->assertSame($deleted ? 0 : 1, (int) $monitor->query('SELECT COUNT(*) FROM categories WHERE id='.(int) $category->id)->fetchColumn(), json_encode(['writer' => $writer, 'delete' => $delete], JSON_THROW_ON_ERROR));
@@ -184,6 +205,8 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
             if (! $deleted) {
                 $this->assertCommittedRowsSurvive($writer['committed_snapshots'], $monitor);
                 $this->assertEvidence($operation, $category->id, $monitor);
+            } elseif ($operation === 'cup-delete') {
+                $this->assertSame(['league'], array_column(end($writer['committed_snapshots'])['rounds'], 'type'));
             }
         } else {
             $this->assertSame('exception', $writer['status'], json_encode($writer));
@@ -221,8 +244,17 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
             $locks = array_values(array_filter($writer['sql'], fn ($sql) => str_contains($sql, 'for update')));
             $this->assertStringContainsString('from `categories`', $locks[0]);
         }
+        $after = $snapshot($monitor);
+        if ($leagueOfficialization) {
+            $this->assertSame(1, $writer['begins']);
+            $this->assertSame(1, $writer['commits']);
+            $this->assertSame(0, $writer['rollbacks']);
+            $message = $writerFirst ? OfficialResultMutationBlockedException::MESSAGE : CategoryDeletionConflictException::PROTECTED_MESSAGE;
+            $this->assertSame($message, $http === 'api' ? $delete['json']['message'] : $delete['flash']['error']);
+            $this->assertLeagueOfficializationState($category->id, $before, $after);
+        }
         fwrite(STDERR, "\nC1.1-C {$operation}/{$http}/".($writerFirst ? 'writer-first' : 'delete-first')." connections={$writer['connection']},{$delete['connection']} deleted=".(int) $deleted."\n");
-        fwrite(STDERR, "\nC1.1-C final ".json_encode($this->snapshot($monitor), JSON_THROW_ON_ERROR)."\n");
+        fwrite(STDERR, "\nC1.1-C final ".json_encode($after, JSON_THROW_ON_ERROR)."\n");
     }
 
     public static function foreignEdges(): array
@@ -348,7 +380,7 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
     public static function missingCategoryHttpOperations(): array
     {
         $cases = [];
-        foreach (['report', 'admin', 'request', 'ensure', 'register', 'team', 'cup', 'officialize', 'officialize-cup'] as $operation) {
+        foreach (['report', 'admin', 'request', 'ensure', 'register', 'team', 'cup', 'cup-delete', 'cup-finals', 'officialize', 'officialize-cup'] as $operation) {
             foreach (['application/json', 'text/html'] as $accept) {
                 $cases[$operation.'-'.$accept] = [$operation, $accept];
             }
@@ -374,10 +406,15 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
             'register' => "/admin/categories/{$category}/registrations",
             'team' => "/admin/categories/{$category}/teams",
             'cup' => "/admin/categories/{$category}/generate-cup",
+            'cup-delete' => "/admin/categories/{$category}/cup",
+            'cup-finals' => "/admin/categories/{$category}/generate-finals",
             'officialize' => "/admin/categories/{$category}/official-results/league/officialize",
             'officialize-cup' => "/admin/categories/{$category}/official-results/cup/officialize",
         };
-        if ($operation === 'report') {
+        if ($operation === 'cup-delete') {
+            $method = 'DELETE';
+            app(GenerateCupService::class)->generateSemifinals($f['category']);
+        } elseif ($operation === 'report') {
             $data = ['home_score' => 10, 'away_score' => 0];
         } elseif ($operation === 'admin') {
             $method = 'PATCH';
@@ -411,7 +448,8 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
         $this->until(fn () => is_file($deleteDir.'/holding'), 'deletion mutex', $deleteDir);
         [$process, $directory, $requester] = $this->start($payload);
         $this->release($directory, 'start');
-        $this->waiting($monitor, $requester, $blocker, $directory);
+        $this->waiting($monitor, $requester, $blocker, $directory, $f['category']->id);
+        $this->assertSame($before, $this->snapshot($monitor));
         $this->release($deleteDir, 'release');
         $delete = $this->outcome($deletion, $deleteDir);
         $writer = $this->outcome($process, $directory);
@@ -438,6 +476,7 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
         }
         $this->assertSame(0, $writer['commits']);
         $this->assertSame(1, $writer['rollbacks']);
+        $this->assertSame([], array_filter($writer['sql'], static fn ($sql) => preg_match('/^(delete|insert|update) /i', $sql)));
         $this->assertSame([], $writer['committed_snapshots']);
         $this->assertSame([], $writer['media_deletes']);
         $this->assertFalse($writer['physical_active_on_exit']);
@@ -503,6 +542,7 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
             'report' => 'match_result_reports', 'admin', 'reset' => 'game_match_result_revisions',
             'withdraw' => 'category_entry_withdrawals', 'request', 'confirm' => 'match_reschedule_requests',
             'officialize', 'officialize-cup' => 'category_official_results', 'cup', 'cup-regenerate', 'cup-finals' => 'rounds',
+            'league', 'league-regenerate' => 'league_generation_manifests',
         };
         $this->assertGreaterThan(0, (int) $observer->query("SELECT COUNT(*) FROM `{$table}`")->fetchColumn());
         if ($operation === 'reset') {
@@ -511,6 +551,27 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
         if ($operation === 'cup-finals') {
             $this->assertSame(1, (int) $observer->query("SELECT COUNT(*) FROM rounds WHERE category_id={$category} AND stage='final'")->fetchColumn());
         }
+    }
+
+    private function assertLeagueOfficializationState(int $categoryId, array $before, array $after): void
+    {
+        $expectedOfficialRows = [
+            'category_official_results' => 1,
+            'category_official_result_sources' => 1,
+            'category_official_result_participants' => 4,
+            'category_official_league_rows' => 4,
+            'category_official_result_match_snapshots' => 6,
+        ];
+        foreach ($expectedOfficialRows as $table => $count) {
+            $this->assertSame([], $before[$table], $table);
+            $this->assertCount($count, $after[$table], $table);
+        }
+        $this->assertSame(array_diff_key($before, $expectedOfficialRows), array_diff_key($after, $expectedOfficialRows));
+        $official = $after['category_official_results'][0];
+        $this->assertSame($categoryId, (int) $official['category_id']);
+        $this->assertSame(1, (int) $official['version']);
+        $this->assertSame('official', $official['status']);
+        app(VerifyLeagueOfficialResult::class)->verify((int) $official['id'], LeagueOfficialSourceV2::SCHEMA);
     }
 
     private function assertCommittedRowsSurvive(array $snapshots, PDO $observer): void
@@ -523,7 +584,19 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
 
     private function monitor(): PDO
     {
-        return new PDO('mysql:host=test-db;dbname=galotxas_testing', 'root', 'root_test', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $monitor = new PDO('mysql:host=test-db;dbname=galotxas_testing', 'root', 'root_test', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $this->assertIdentity(AncestorConcurrencyPdo::identity($monitor), 'root');
+
+        return $monitor;
+    }
+
+    private function assertIdentity(array $identity, string $user): void
+    {
+        $this->assertSame('galotxas_testing', $identity['db']);
+        $this->assertSame($user, explode('@', $identity['account'], 2)[0]);
+        $this->assertSame(getenv('GALOTXAS_TEST_DB_HOSTNAME'), $identity['server']);
+        $this->assertSame(3306, (int) $identity['port']);
+        $this->assertMatchesRegularExpression('/^11\.4\..*MariaDB/i', $identity['version']);
     }
 
     private function snapshot(PDO $observer): array
@@ -551,7 +624,10 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
         $this->workers[] = $worker;
         $this->until(fn () => is_file($directory.'/ready'), 'worker ready', $directory);
 
-        return [$worker, $directory, json_decode(file_get_contents($directory.'/ready'), true)['connection']];
+        $identity = json_decode(file_get_contents($directory.'/ready'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertIdentity($identity, 'galotxas_test');
+
+        return [$worker, $directory, (int) $identity['connection']];
     }
 
     private function release(string $directory, string $signal): void
@@ -561,7 +637,7 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
 
     private function until(callable $condition, string $description, string $directory): void
     {
-        $deadline = microtime(true) + 12;
+        $deadline = MonotonicDeadline::start(12);
         do {
             if ($condition()) {
                 return;
@@ -570,30 +646,38 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
                 $this->fail($description.': premature exit '.file_get_contents($directory.'/outcome'));
             }
             usleep(100000);
-        } while (microtime(true) < $deadline);
+        } while ($deadline->isBefore());
         $this->fail('Timeout: '.$description);
     }
 
-    private function waiting(PDO $observer, int $requester, int $blocker, string $directory): void
+    private function waiting(PDO $observer, int $requester, int $blocker, string $directory, ?int $categoryId = null): array
     {
         $this->assertNotSame($requester, $blocker);
-        $this->until(function () use ($observer, $requester, $blocker): bool {
-            $query = $observer->prepare('SELECT COUNT(*) FROM information_schema.INNODB_LOCK_WAITS w JOIN information_schema.INNODB_TRX r ON r.trx_id=w.requesting_trx_id JOIN information_schema.INNODB_TRX b ON b.trx_id=w.blocking_trx_id WHERE r.trx_mysql_thread_id=? AND b.trx_mysql_thread_id=?');
-            $query->execute([$requester, $blocker]);
+        $this->assertNotContains((int) $observer->query('SELECT CONNECTION_ID()')->fetchColumn(), [$requester, $blocker]);
+        $details = [];
+        $this->until(function () use ($observer, $requester, $blocker, &$details): bool {
+            $details = AncestorConcurrencyPdo::lockWaits($observer, $requester, $blocker);
 
-            return (int) $query->fetchColumn() > 0;
+            return $details !== [];
         }, "InnoDB wait {$requester} -> {$blocker}", $directory);
-        fwrite(STDERR, "\nC1.1-C verified wait {$requester} -> {$blocker}\n");
-        $locks = $observer->prepare('SELECT r.trx_mysql_thread_id requester,b.trx_mysql_thread_id blocker,r.trx_query,rl.lock_table,rl.lock_index,rl.lock_mode,rl.lock_data FROM information_schema.INNODB_LOCK_WAITS w JOIN information_schema.INNODB_TRX r ON r.trx_id=w.requesting_trx_id JOIN information_schema.INNODB_TRX b ON b.trx_id=w.blocking_trx_id JOIN information_schema.INNODB_LOCKS rl ON rl.lock_id=w.requested_lock_id WHERE r.trx_mysql_thread_id=? AND b.trx_mysql_thread_id=?');
-        $locks->execute([$requester, $blocker]);
-        $details = $locks->fetchAll(PDO::FETCH_ASSOC);
-        $this->assertNotEmpty($details);
+        if ($categoryId !== null) {
+            $this->assertSame('`galotxas_testing`.`categories`', $details[0]['lock_table']);
+            $this->assertSame($details[0]['lock_table'], $details[0]['blocking_table']);
+            $this->assertSame('PRIMARY', $details[0]['lock_index']);
+            $this->assertSame($details[0]['lock_index'], $details[0]['blocking_index']);
+            $this->assertSame((string) $categoryId, $details[0]['lock_data']);
+            $this->assertSame($details[0]['lock_data'], $details[0]['blocking_data']);
+            $this->assertStringStartsWith('X', $details[0]['blocking_mode']);
+        }
         fwrite(STDERR, "\nC1.1-C lock details ".json_encode($details, JSON_THROW_ON_ERROR)."\n");
+
+        return $details[0];
     }
 
     private function outcome(Process $process, string $directory): array
     {
         $this->assertSame(0, $process->wait(), $process->getErrorOutput());
+        $this->assertFalse($process->isRunning());
         $result = json_decode(file_get_contents($directory.'/outcome'), true, flags: JSON_THROW_ON_ERROR);
         // Preserve full SQL order, evidence and physical transaction diagnostics.
         $root = getenv('E6_C11C_LOG_DIRECTORY');

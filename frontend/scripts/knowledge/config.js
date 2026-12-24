@@ -50,6 +50,7 @@ export const COLLECTIONS = [
 
 export const EXCLUDED_MARKDOWN = new Map([
   ['AGENTS.md', 'instrucciones técnicas para agentes'],
+  ['CLAUDE.md', 'alias de las instrucciones técnicas para agentes'],
   ['README.md', 'README técnico de knowledge'],
   ['conceptos/README.md', 'índice documental de Conceptos'],
   [

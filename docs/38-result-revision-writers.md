@@ -8,16 +8,12 @@ sin BLOCKER/HIGH; remediación M-1–M-5 verificada localmente y confirmada por
 auditoría diferencial independiente. Esa revisión detectó N-1, cuya corrección
 focal se documenta al final. Sin despliegue. La autorización del usuario
 aprueba D1/D2 y limita esta etapa a writers, consumidores y verificación aislada.
-**Estado histórico de Stage 2:** su autorización mantuvo P1/P2 y los guards de
-borrado de contenedores E6 pendientes. **Estado posterior vigente:** P1/P2 son
-objetivos de producto APPROVED por el [registro E6-A](07-decisions.md#g03-e6--p1p2-aprobadas-y-condiciones-de-diseño-e6-a);
-los guards E6 siguen [PROPOSED / NOT IMPLEMENTED](39-competitive-history-deletion-guards.md).
-Esta aprobación posterior no modifica la evidencia ni el alcance ejecutado de
-Stage 2. La opción A de E6-A N-1 está APPROVED como contención temporal;
-E6-C1 debe implementarla y verificarla antes de activarse, sin autorización de
-implementación por este registro. Es distinta del N-1 de mensajes de calendario
-de Stage 2 documentado aquí. No se implementan c3, preview v3,
-oficialización v2, backfill, reparación ni purga.
+La autorización de Stage 2 cubrió sólo las revisiones y sus consumidores.
+La integración posterior de E6 y la opción A de E6-A N-1 se recogen en el
+[estado por operación](39-competitive-history-deletion-guards.md#estado-por-operación).
+Ese N-1 es distinto del de mensajes de calendario de Stage 2.
+C3, preview v3, oficialización v2, backfill, reparación y purga quedaron
+fuera de Stage 2.
 
 Se leyeron los cinco Markdown del paquete recibido y se verificaron sus bytes
 con `sha256sum --check SHA256SUMS.txt`: todos OK.
@@ -220,6 +216,17 @@ conexión o el resultado del commit es incierto, se conserva esa incertidumbre.
 El fatal es un contrato: si un llamador lo ignora, no impide físicamente escribir
 después en autocommit. Nunca se reintenta sólo una revisión ni se usa un job
 posterior al commit.
+
+### Consumidor de oficialización de Liga v2
+
+B3 lee las cadenas desde c4 dentro del mutex de categoría. Un primer reporte
+de participante deja el encuentro `submitted`, identifica al autor y
+mantiene nulos los campos del resultado. El clasificador de Liga reconoce
+esta transición como deportiva pendiente cuando el autor coincide con el
+reporte verificado. La oficialización espera un desenlace acreditado. Si un
+reporte concordante completa la validación antes de la emisión, ésta reevalúa
+la cadena confirmada y congela el resultado genuino.
+[Contrato de Liga v2](36-league-provenance-and-official-evidence.md#b3--activación-operacional).
 
 ### Lecturas bloqueadas adicionales de reportes
 
@@ -561,7 +568,7 @@ y presenta el mensaje técnico genérico. No muestra mensajes arbitrarios de
 Throwable, RuntimeException o PDOException. La instrucción accionable se reserva
 a los rechazos de dominio tipados; no se infiere E6 de un errno 1451.
 
-P1/P2, guards E6 y c3 permanecen PENDING. Sin backfill, reparación automática,
+Aquel cierre dejó P1/P2, guards E6 y c3 para bloques posteriores. Sin backfill, reparación automática,
 purga, migraciones remotas, despliegues ni operaciones Git de escritura.
 
 Inventario N-1 respecto del árbol previo:
@@ -592,3 +599,99 @@ presenta como corregida. **GO WITH CONDITIONS para commit de Stage 2:** mantener
 su seguimiento explícito. L-1 conserva además la comprobación APP_DEBUG=false
 antes de cualquier activación productiva futura, que no está autorizada aquí.
 Ninguna observación amplía este bloque a E6 ni a etapas posteriores.
+
+
+## Extensión DM-2 de `admin_status_changed`
+
+El archivo registra cambios `scheduled → postponed` con el writer existente.
+El payload causal identifica el evento de archivo real y conserva las
+coordenadas de calendario. El writer comprueba el motivo de revisión, acción,
+UUID, actor, categoría, partido y valores anteriores contra el evento y sus
+partidos. La retirada conserva su causalidad propia. La validación sigue
+aceptando los formatos de revisiones anteriores y sus bytes se conservan.
+La confirmación escribe estado, evento, evidencia y revisiones en una sola
+raíz. [Contrato DM-2](40-category-administrative-archive.md).
+
+## Procedencia operacional B2.c3
+
+El writer contrasta la generación vigente y su digest con el fixture,
+incluidas la ronda y las identidades de los dos lados. Una revisión nueva con
+pertenencia acreditada guarda `manifested_generation` y la pareja de
+referencias ID/digest. La lectura de la cadena verifica esa pertenencia para
+cada revisión enlazada. La cobertura, los bytes y los enlaces de revisiones
+históricas se conservan. Las revisiones de archivo DM-2 mantienen la causa
+`archive_event_id` y pueden acreditar el mismo manifest. Una reprogramación
+sólo de calendario sigue fuera del journal deportivo. [Contrato operativo](36-league-provenance-and-official-evidence.md#b2c3c4--implementación-local).
+
+## Copa B4.1 y B4.2
+
+Renuncias y retiradas de Copa conservan la cadena de revisiones de partidos.
+B4.2 guarda las resoluciones por retirada en evidencia independiente y
+verifica la cadena genuina cuando utiliza un partido validado del cuadro.
+`ck_gmrr_event` y `ck_gmrr_withdrawal_cause` conservan su dominio. La guarda
+común protege las resoluciones, sus partidos de origen y las semifinales de
+las que ya dependen fases posteriores de un cuadro acreditado. Los writers
+ordinarios siguen verificando la precondición `gmrs1` para resultados.
+[Contrato B4.2](41-cup-withdrawals.md#5-b42--retiradas-tras-el-sorteo).
+
+## Prefijo histórico de resultados de Copa v2
+
+El documento interno `cup-source-v2` referencia por ID y digest el prefijo
+del diario verificado por B4.2 y conserva el estado terminal de partido.
+`GameMatchResultRevisionWriter::verifyCupV2Prefix` reutiliza las
+comprobaciones de secuencia, continuidad, evento, comando y digest. La
+pertenencia procede de las coordenadas congeladas y las retiradas de Copa
+se verifican mediante B4.2. La reconstrucción sigue recuperando el mismo
+prefijo cuando el diario contiene revisiones posteriores. Los snapshots
+derivados corresponden a partidos genuinos validados.
+[Contrato B4.3](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2).
+
+En B4.3b, con Copa v2 vigente, los escritores que usan
+`OfficialResultMutationGuard::lockAndGuardMatch` (`MatchResultService`,
+`MatchResultReportService` y la resolución de reprogramaciones) rechazan
+también el tercer puesto. Las pruebas cubren reset, corrección, reporte y
+confirmación de una reprogramación pactada. Tras la reapertura, una
+corrección legítima añade revisiones al diario; la versión anterior sigue
+verificando su prefijo original y la nueva emisión referencia el prefijo
+ampliado.
+[Contrato B4.3b](41-cup-withdrawals.md#7-b43b--agregado-oficial-de-copa-v2).
+
+Con B4.3c, los workflows de resultado y de reprogramación informan del
+bloqueo `cup_match_resolved`. Los writers de ambos recorridos mantienen
+la comprobación bajo el bloqueo de categoría cuando reciben una petición
+directa o desde una vista obsoleta. La resolución se guarda en la evidencia
+de Copa. El diario de revisiones continúa acreditando los resultados genuinos.
+
+## Evidencia cerrada por una resolución de incidencia (G0.4)
+
+`MatchResultReportService` rechaza cualquier envío o confirmación de un jugador
+si algún reporte del partido, de su lado o del rival, está cerrado en
+`league_incident_resolutions`. `MatchRescheduleRequestService` rechaza enviar,
+reenviar o confirmar una solicitud cerrada. Las consultas bloquean las filas de
+resolución dentro de la transacción del escritor. Las resoluciones no escriben
+revisiones de resultado: anclan la cabeza vigente. La edición administrativa
+auditada sigue siendo la vía de un resultado genuino posterior.
+[Contrato](42-league-incidents-and-withdrawal-administration.md#irrevocabilidad-de-la-incidencia-no-del-partido).
+
+G0.5b-FIX no cambia estos writers. Alinea con ellos las acciones que la API
+ofrece (`incident_closed`) y deja de serializar los reportes cerrados en los
+flujos del participante.
+[Contrato](42-league-incidents-and-withdrawal-administration.md#acciones-alineadas-con-los-writers-m02m03).
+La validez de una resolución exige además su ancla causal verificada. Las
+resoluciones siguen sin escribir revisiones.
+[Regla](42-league-incidents-and-withdrawal-administration.md#ancla-causal-verificada-m01).
+
+## Instantes de los writers y orden causal (G0.5b-CLOCK)
+
+Los writers de revisiones, observaciones, resoluciones y reaperturas guardan
+el instante de escritura (`recorded_at`, `observed_at`, `resolved_at`,
+`reopened_at`) como dato declarado. El orden entre escrituras se acredita por
+la secuencia y el digest del diario, por el contexto capturado bajo bloqueo y
+por las referencias persistidas, nunca por la comparación de esos instantes.
+Una discrepancia cronológica queda como diagnóstico.
+
+Los writers de Copa (retirada y generación de fases posteriores) conservan una
+comprobación cronológica entre la resolución y su causa. Releen la Copa bajo
+bloqueo antes de confirmar, así que una discrepancia revierte la transacción
+sin dejar evidencia. Es un rechazo transitorio recuperable.
+[Comparaciones examinadas](36-league-provenance-and-official-evidence.md#comparaciones-examinadas).

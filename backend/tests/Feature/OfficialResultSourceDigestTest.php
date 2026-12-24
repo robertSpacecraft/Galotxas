@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Category;
 use App\Models\Player;
-use App\Services\EvaluateLeagueOfficializationReadinessService;
+use App\Services\EvaluateLegacyLeagueOfficializationReadinessService;
 use App\Services\LeagueOfficializationSource;
 use App\Services\OfficialResultSourceDigestService;
 use Illuminate\Database\Eloquent\Collection;
@@ -188,7 +188,7 @@ class OfficialResultSourceDigestTest extends TestCase
 
     private function source(int $categoryId): LeagueOfficializationSource
     {
-        $readiness = app(EvaluateLeagueOfficializationReadinessService::class)->evaluate($categoryId);
+        $readiness = app(EvaluateLegacyLeagueOfficializationReadinessService::class)->evaluate($categoryId);
         $this->assertTrue($readiness->isReady(), implode(', ', $readiness->reasonCodes()));
 
         return $readiness->source;

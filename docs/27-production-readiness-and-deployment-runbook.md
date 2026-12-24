@@ -894,12 +894,13 @@ versionada usa una imagen efímera separada en `backend/backup/`, con cliente
 MariaDB 11.4, restic y rclone, y mantiene las credenciales fuera de argumentos
 y logs. El job no forma parte del runtime web ni restaura automáticamente.
 
-### Job externo de backup preparado en 7G.3
+### Job externo de backup en producción
 
 La prueba manual de producción acreditó un snapshot restic cifrado con dump y
 media, restauración aislada, SHA-256 idéntico para el dump, importación en una
 MariaDB 11.4 efímera y `restic check` sin errores. Sobre esa evidencia se
-versiona un job no interactivo, todavía **no desplegado ni programado**, con el
+versionó un job no interactivo, desplegado y programado durante 7G.3 en el
+servicio Railway `backup-production` ([registro](06-roadmap.md)), con el
 siguiente contrato:
 
 - ejecución por defecto: `/usr/local/bin/galotxas-backup backup`;
@@ -921,20 +922,23 @@ siguiente contrato:
 
 Los nombres y defaults no sensibles están inventariados en
 `backend/backup/.env.example`. Credenciales DB de backup, S3, OAuth de Google y
-password restic se cargarán exclusivamente como secrets/references del servicio
-efímero. Desplegar el servicio, vincular referencias, elegir schedule y ejecutar
-el primer backup automatizado siguen siendo pasos manuales posteriores; este
-cambio no cierra 7G.3.
+password restic se cargan exclusivamente como secrets/references del servicio
+efímero. 7G.3 registró el despliegue, las referencias, la programación en cron
+UTC, las alertas y el primer backup supervisado.
 
-Existe además un gate previo de OAuth: la aplicación propia `Galotxas Backup`
-está configurada como External + Testing. Google documenta que, al solicitar
-scopes distintos de identidad básica como Drive, los refresh tokens emitidos en
-Testing caducan a los siete días. El token actual no es una credencial
-productiva definitiva. Antes de desplegar o programar el job, el operador debe,
-si Google lo permite para este uso, pasar la aplicación a `In production`,
-revocar la concesión de Testing, autorizarla de nuevo y guardar como secret el
-nuevo token. La referencia canónica es la sección
-[Refresh token expiration de Google OAuth 2.0](https://developers.google.com/identity/protocols/oauth2#expiration).
+El 2026-12-23 se comprobó que el repositorio contenía snapshots diarios de
+producción entre el 19 y el 23 de diciembre, en torno a las 04:00 CET. La
+expresión cron exacta no está registrada aquí y debe consultarse en Railway.
+Ese día se recuperaron y verificaron en local el dump y el manifiesto de un
+snapshot, sin importarlos en MariaDB
+([G0.5c.1](05-testing.md#g05c1--recuperación-verificada-del-backup-de-producción)).
+
+La aplicación OAuth propia `Galotxas Backup` pasó de Testing a `In production`
+durante 7G.3, con acceso limitado al scope `drive.file`. El paso resolvía la
+[caducidad a los siete días](https://developers.google.com/identity/protocols/oauth2#expiration)
+de los refresh tokens emitidos en Testing. La configuración de Rclone de cada
+equipo de recuperación tiene su propia autorización: si falla, se reautentica
+en ese equipo, sin deducir de ello un fallo del job de Railway.
 
 ## Estrategia de backup en capas
 
@@ -1025,6 +1029,480 @@ Antes de cualquier `php artisan migrate --force` productivo:
 Una DB completamente vacía puede registrar “sin datos que preservar”, pero no
 permite saltarse el restore drill previo al Go ni la activación de la política
 para los siguientes cambios.
+
+### Migraciones de retiradas: `withdrawals:migrate`
+
+**Procedimiento canónico** de las diez migraciones `2026_11_08`–`2026_12_20` y de
+su despliegue. Sustituye para esta release al
+[gate genérico](#gate-predeploy-con-cambios-de-esquema) y a su `migrate --force`.
+
+**Ensayado solo en local**, con datos sintéticos
+([registro](05-testing.md#g05d4--validación-definitiva-y-candidato)).
+Staging requiere la autorización de G0.5e y producción la de G0.5f. Que esté
+escrito no autoriza a ejecutarlo.
+
+**No usar `migrate --force` para ellas.** La primera migración no tiene guarda:
+fuera del procedimiento se aplica y el proceso se detiene en la segunda, con un
+estado parcial.
+
+| Dónde | Qué es |
+| --- | --- |
+| **[PC]** | Terminal WSL de Roberto, en la carpeta privada de la ventana. |
+| **[API]** | Consola del contenedor del backend: `backend-staging` o `backend-production`. |
+| **[BD]** | Sesión SQL administrativa. Se abre y se cierra en cada uso. No se graba. |
+| **[Panel]** | Railway, Vercel o GitHub en el navegador. |
+
+**Las paradas** marcadas como **CONFIRMAR** necesitan una decisión escrita de
+Roberto. Cualquier resultado distinto del esperado es **NO-GO**: no se avanza y no
+se repite la orden.
+
+#### Identidad del candidato
+
+`backend/` y `frontend/` deben tener estos árboles Git, en la rama, en `develop`
+y en `main`. La fusión crea otro commit, pero no cambia los árboles.
+
+| Directorio | Árbol |
+| --- | --- |
+| `backend` | `0e6c67371cce038e23be6cc9088da82bd78b54df` |
+| `frontend` | `c63a3173e00a8874b96c36aa13a5b125e6d37e4d` |
+| `knowledge` | `5f445a5414dabb210a850caf48d541b6978b9e5b` |
+| `legal` | `563f98810650b9b6d45c5d29d864c437d6dea17b` |
+
+```bash
+# [PC] REF es origin/develop en staging y origin/main en producción
+git fetch origin
+for d in backend frontend knowledge legal; do echo "$d $(git rev-parse "$REF:$d")"; done
+```
+
+Cualquier cambio en esos directorios crea otro candidato: exige revisar qué
+pruebas repetir y, si staging ya estaba en GO, volver a acreditarlo.
+
+#### Evidencias
+
+```bash
+# [PC] una carpeta por ventana
+umask 077; mkdir -p ~/galotxas-ventanas/staging && cd ~/galotxas-ventanas/staging
+script -f ventana.log
+# dentro de script, conectar con [API]; proyecto y entorno siempre explícitos
+railway ssh --project <id> --environment <entorno> --service <servicio>
+```
+
+La consola web no queda grabada por `script`: si se usa, hay que copiar su salida
+completa. No usar `railway ssh --session`: instala tmux en el contenedor y no
+está ensayado.
+
+| Evidencia | De dónde sale |
+| --- | --- |
+| SHA-256 de la copia | **[PC]**, calculado sobre el dump, no copiado de un mensaje. |
+| Referencia histórica original | Línea `Referencia histórica` del primer `--check`. Anotarla también aparte: sin ella no se puede reanudar. |
+| Journals | Líneas `JOURNAL` de `ventana.log`. Las del contenedor se pierden al reemplazarlo. |
+| Migraciones | `migrate:status` antes y después. |
+| Sonda | `sonda-antes.json` y `sonda-despues.json`. |
+| Cierre continuo | `vigilancia.log`. |
+| Identidad | Árboles, commit desplegado e ID de los despliegues de Railway y Vercel. |
+
+Al terminar: `grep -a JOURNAL ventana.log > journal.txt`,
+`sha256sum * > SHA256SUMS` y `chmod 400 *`.
+
+Nunca se graban contraseñas, variables de entorno completas, la salida literal de
+`SHOW GRANTS`, que incluye el hash de la cuenta, ni las consultas de otras
+sesiones. Ninguna de estas evidencias se incorpora a Git.
+
+#### Comandos comunes
+
+**Pegar un guion en la consola.** La versión anterior no incluye la sonda ni el
+generador. `/tmp` desaparece con el contenedor.
+
+```bash
+# [PC] genera el texto que se pega en [API]
+f=acceptance-probe.php
+{ echo "base64 -d <<'EOF' | gunzip > /tmp/$f"; gzip -9c backend/scripts/$f | base64 -w76; echo EOF; } > pegar.txt
+sha256sum backend/scripts/$f
+# [API] después de pegar; debe coincidir
+sha256sum /tmp/acceptance-probe.php
+```
+
+**Sesiones de la aplicación.** Sin `PROCESS` solo muestra las de la propia cuenta,
+que son las de la aplicación.
+
+```bash
+# [API] sin otras sesiones solo escribe «fin»
+php artisan tinker --execute='foreach (DB::select("SELECT USER, COMMAND, TIME, STATE FROM information_schema.PROCESSLIST WHERE ID <> CONNECTION_ID()") as $s) { echo json_encode($s), PHP_EOL; } echo "fin", PHP_EOL;'
+```
+
+**Triggers.** Esperado: `"triggers":22,"propietarios":1,"es_la_cuenta":1`.
+
+```bash
+# [API]
+php artisan tinker --execute='echo json_encode(DB::selectOne("SELECT COUNT(*) AS triggers, COUNT(DISTINCT DEFINER) AS propietarios, MIN(DEFINER = CURRENT_USER()) AS es_la_cuenta FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE()")), PHP_EOL;'
+```
+
+**Vigilancia del cierre.** En una terminal aparte, desde que se activa el
+mantenimiento hasta que se autoriza la reapertura.
+
+```bash
+# [PC] API=https://api-staging.galotxesmonover.es o https://api.galotxesmonover.es
+while sleep 2; do
+  for ruta in / /api/v1/seasons /up; do
+    codigo=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$API$ruta")
+    aviso=''; [ "$ruta" != /up ] && [ "$codigo" = 200 ] && aviso=' ABIERTO: PARAR'
+    echo "$(date -u +%FT%TZ) $ruta $codigo$aviso"
+  done
+done | tee vigilancia.log
+```
+
+| Momento | `/` y la API | `/up` |
+| --- | --- | --- |
+| Mantenimiento activo | 503 | 200 |
+| PHP-FPM detenido | 502 | 502 |
+| Cambio de contenedor | 502, 503 o sin respuesta | Cualquiera |
+| **NO-GO siempre** | **200** | — |
+
+`/up` no pasa por el mantenimiento: su 200 no acredita ni el cierre ni la
+apertura. Un 502 tampoco acredita el mantenimiento. El muestreo cada dos segundos
+puede no ver una apertura más breve; lo compensan el 503 comprobado antes de
+detener PHP-FPM y la referencia histórica. La web de Vercel sigue respondiendo
+200 durante toda la ventana, porque es estática: no se vigila aquí.
+
+#### Permiso `PROCESS` temporal
+
+Sin él, las sesiones de otras cuentas son invisibles: el comando se bloquea y no
+afirma que no existan.
+
+1. **[API]** Identificar la cuenta efectiva en la línea `Sesión` de `--check`,
+   tomada de `CURRENT_USER()`. No deducirla de las variables: `usuario@%` y
+   `usuario@host` son cuentas distintas.
+2. **[BD]** Con ese valor exacto:
+
+   ```sql
+   SHOW GRANTS FOR 'cuenta'@'host';
+   GRANT PROCESS ON *.* TO 'cuenta'@'host';
+   ```
+
+   Antes de concederlo, `SHOW GRANTS` debe mostrar solo `USAGE` global y
+   `ALL PRIVILEGES` sobre su base.
+3. **Cerrar la sesión [BD].** El comando bloquea ante cualquier otro cliente
+   conectado, también el del backup o el visor de datos de Railway.
+4. **[BD]** Al terminar, `REVOKE PROCESS ON *.* FROM 'cuenta'@'host';` y repetir
+   `SHOW GRANTS`: debe coincidir con el inicial.
+
+Los triggers pertenecen a la cuenta que migra. **Debe conservar `TRIGGER` y no
+eliminarse**, tampoco al rotar credenciales.
+
+#### Staging: preparación
+
+Antes de integrar nada en `develop`, con la versión actual desplegada.
+
+| N.º | Acción | GO |
+| --- | --- | --- |
+| P1 | **[Panel]** Confirmar proyecto `Galotxas Staging`, servicio `backend-staging`, una sola réplica, rama `develop` y si el despliegue es automático. | Todo coincide. |
+| P2 | **[API]** `printenv RAILWAY_GIT_COMMIT_SHA` y `php artisan about --only=environment`. | El commit es el desplegado y el entorno, `staging`. |
+| P3 | **[Panel]** Definir `APP_MAINTENANCE_DRIVER=cache` y `APP_MAINTENANCE_STORE=database`, y redesplegar **la versión actual**. | Despliegue correcto del mismo commit. |
+| P4 | **[API]** `php artisan config:show app.maintenance` | `driver` es `cache` y `store`, `database`. |
+| P5 | **[API]** `php artisan down`, comprobar 503 en `/`; redesplegar la misma versión, comprobar 503 otra vez; `php artisan up`. | El cierre sobrevive al redespliegue. |
+| P6 | **[API]** `php artisan migrate:status` | 54 aplicadas, la última `2026_11_05_000000`, ninguna pendiente. |
+| P7 | **[BD]** Confirmar que la cuenta administrativa puede conceder: `SHOW GRANTS` propio con `GRANT OPTION` global. Cerrar. | Puede conceder y revocar `PROCESS`. |
+| P8 | [Ensayo de la consola](#ensayo-de-la-consola-de-railway). | Comportamiento anotado. |
+| P9 | [Histórico oficial v1](#datos-sintéticos-de-staging). | Cinco versiones: cuatro oficiales y una reabierta. |
+| P10 | **[API]** Pegar la sonda y ejecutar `php /tmp/acceptance-probe.php`. Guardar como `sonda-antes.json`. | `total`, `digest` y `rows` iguales en Liga y en Copa, e `issues` vacío. |
+
+**CONFIRMAR** el inicio de la ventana con P1–P10 en GO.
+
+#### Staging: ventana
+
+| N.º | Acción | GO |
+| --- | --- | --- |
+| 1 | **[PC]** Iniciar `ventana.log`. **[API]** `printenv RAILWAY_GIT_COMMIT_SHA` y `php artisan migrate:status`. | Versión anterior y 54 migraciones. |
+| 2 | **[API]** `php artisan down`. **[PC]** Iniciar la vigilancia. | 503 en `/` y en la API; 200 en `/up`. |
+| 3 | **[API]** `kill -QUIT "$(pgrep -o php-fpm)"`. Termina las peticiones en curso y no admite más. **Solo después del 503.** | 502 en todas las rutas. |
+| 4 | **[API]** Consulta de sesiones de la aplicación. | Solo `fin`. |
+| 5 | [Copia previa de staging](#copia-previa). | Verificada y restaurada en local. |
+| 6 | **[API]** Repetir el paso 4. | Solo `fin`. |
+| 7 | **CONFIRMAR** la integración. Fusionar en `develop` y publicar. **[PC]** Comprobar los [árboles](#identidad-del-candidato). | Los cuatro coinciden. |
+| 8 | **[Panel]** Esperar a Railway y Vercel. | Ambos correctos y del commit fusionado. |
+| 9 | **[API]** Reconectar. `printenv RAILWAY_GIT_COMMIT_SHA` | Es el commit fusionado. |
+| 10 | **[PC]** Revisar la vigilancia. | 503 en `/` y en la API con la versión nueva, 200 en `/up` y ningún aviso. |
+| 11 | **[API]** `php artisan withdrawals:migrate --check` | Solo bloquean `PROCESS` y las conexiones no concluyentes. Anotar `Sesión`. |
+| 12 | **[BD]** [Conceder `PROCESS`](#permiso-process-temporal) y cerrar la sesión. | Concedido a la cuenta exacta. |
+| 13 | **[API]** `php artisan withdrawals:migrate --check` | Todo `OK`. Anotar la referencia histórica. |
+| 14 | **CONFIRMAR.** **[API]** `php artisan withdrawals:migrate --backup-sha256=<sha> --history-sha256=<ref>` y escribir la frase que pide. | «Migraciones aplicadas. El mantenimiento sigue activo.» |
+| 15 | **[API]** `php artisan withdrawals:migrate --check --history-sha256=<ref>`, `php artisan migrate:status` y la consulta de triggers. | Postflight `OK`, 64 migraciones y 22 triggers de la cuenta. |
+| 16 | **[BD]** Revocar `PROCESS` y cerrar. | `SHOW GRANTS` como al principio. |
+| 17 | **[API]** `php artisan deploy:check` y `php scripts/acceptance-probe.php`. Guardar como `sonda-despues.json`. | `deploy:check` correcto. `rankings`, `total`, `digest` y `rows` iguales que antes, y `schema` igual a `total`. |
+| 18 | **CONFIRMAR** la reapertura. Detener la vigilancia. **[API]** `php artisan up`. | 200 en `/` y en la API. |
+| 19 | [Smoke](#smoke-no-destructivo-post-deploy) y [aceptación](#aceptación-de-nivel-3-en-staging). | Según sus criterios. |
+
+**Dependencias del orden.** El paso 3 va después de comprobar el 503, porque
+detener PHP-FPM lo oculta. La copia va antes de integrar, porque publicar la rama
+puede desplegar automáticamente. `PROCESS` se concede después del despliegue y se
+revoca antes de abrir. Si la migración falla, se revoca al terminar el
+diagnóstico.
+
+**Anular la ventana antes del paso 7.** **[API]** `php-fpm --daemonize`, comprobar
+503 en `/` y, con la aprobación de Roberto, `php artisan up`. No queda ningún
+cambio.
+
+**Prohibido entre los pasos 2 y 18:** `cache:clear` y `optimize:clear`, porque el
+mantenimiento vive en la tabla `cache`; `migrate`, cualquier otro despliegue,
+cambios de variables, el visor de datos de Railway y toda escritura.
+
+**Durante el paso 14:** no cerrar la terminal, no pulsar `Ctrl+C` ni `Ctrl+S` y no
+suspender el equipo.
+
+#### Copia previa
+
+`--backup-sha256` solo registra el valor declarado. **No demuestra** la integridad
+del archivo, su destino ni que se pueda restaurar. Eso se acredita aquí.
+
+**Staging.** No tiene job de backup. Los datos son sintéticos.
+
+```bash
+# [PC] host y puerto del acceso TCP de la base de staging; la contraseña no se ve ni se graba
+read -rs MYSQL_PWD; export MYSQL_PWD
+docker run --rm -e MYSQL_PWD mariadb:11.4.12 mariadb-dump --host=<host> --port=<puerto> --user=<cuenta> \
+  --single-transaction --quick --skip-lock-tables --routines --triggers --events --hex-blob \
+  --skip-comments --default-character-set=utf8mb4 --databases galotxas_staging > previo.sql
+echo "salida $?"; unset MYSQL_PWD
+sha256sum previo.sql
+# restauración en una base vacía, sin red y desechable
+docker run -d --name galotxas-restauracion --network none --tmpfs /var/lib/mysql \
+  -e MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 mariadb:11.4.12
+until docker exec galotxas-restauracion healthcheck.sh --connect --innodb_initialized; do sleep 1; done
+docker exec -i galotxas-restauracion mariadb < previo.sql && echo importado
+docker exec galotxas-restauracion mariadb galotxas_staging -Ne \
+  "SELECT COUNT(*), MAX(migration) FROM migrations; SELECT COUNT(*) FROM category_official_results"
+docker rm -f galotxas-restauracion
+```
+
+GO: salida 0, importado, 54 migraciones y cinco resultados oficiales o reabiertos.
+
+**Producción.** La toma el job acreditado `backup-production`, cifrada y con la
+media.
+
+1. **[Panel]** Lanzar una ejecución manual de `backup-production` y esperar
+   «Encrypted database and media backup completed successfully».
+2. **[PC]** Localizarla y verificarla. Restic pide la contraseña.
+
+   ```bash
+   export RESTIC_REPOSITORY=rclone:gdrive-galotxes-backup:galotxes-backup-drivefile/production
+   restic snapshots --host galotxas-production-backup --tag galotxas-production --latest 1
+   restic ls <id> | grep -E 'manifest.json|\.sql$'
+   restic dump <id> <ruta>/manifest.json
+   restic dump <id> <ruta>/database/galotxas.sql | sha256sum
+   ```
+
+   GO: la fecha es posterior al paso 4 y el SHA-256 calculado coincide con
+   `database_dump_sha256`. El dump no se guarda en el equipo.
+3. **[PC] Protegerla de la retención.** Sin este paso, el siguiente backup del
+   mismo día UTC la elimina.
+
+   ```bash
+   restic tag --set galotxas-pre-g05f <id>
+   restic snapshots --tag galotxas-pre-g05f
+   ```
+
+   **El ID del snapshot cambia**: anotar el nuevo y repetir con él el SHA-256.
+4. **[PC]** `restic check` sin errores.
+5. **CONFIRMAR** cómo se acredita la restauración. Importar datos reales en local
+   exige una autorización nueva de Roberto: la excepción de G0.5c terminó. Sin
+   ella, la evidencia es el mismo job, restaurado en G0.5c.2, y el ensayo de
+   staging.
+
+La copia protegida no caduca sola. Roberto decide cuándo retirarla.
+
+#### Producción
+
+Mismo procedimiento que staging, con estas diferencias.
+
+**Antes de la ventana**
+
+- **Staging en GO**, con su aceptación firmada, y los mismos árboles en el
+  candidato.
+- **[Panel]** `Galotxas Production`, `backend-production`, una sola réplica, rama
+  `main`. Railway y Vercel despliegan `main` automáticamente.
+- **[API]** P2, P4 y P6 con `production`. La persistencia ya está configurada,
+  según lo comunicado por Roberto; se vuelve a comprobar.
+- **[BD]** P7 con la cuenta administrativa de producción.
+- Ventana lejos del backup programado, en torno a las 04:00 CET, y sin
+  competición en curso.
+
+**Prohibido en producción:** el generador de escenarios, cualquier dato
+sintético y toda modificación, regularización, reapertura o borrado de
+resultados reales. La sonda es de solo lectura y sí se usa.
+
+**Cambios en la ventana**
+
+| Paso | En producción |
+| --- | --- |
+| Después del 4 | **Reconfirmar E1**, ya con las escrituras congeladas, y ejecutar la sonda previa. |
+| 5 | Copia de producción, protegida de la retención. |
+| 7 | Fusionar en `main`. |
+| 14 | La frase empieza por `MIGRAR production`. |
+| 19 | Solo smoke de lectura, revisión del histórico v1 en la web y `media:probe` si procede. No se crean retiradas de prueba. |
+
+**Consulta de E1**
+
+```bash
+# [API] solo identificadores, estados y recuentos
+php artisan tinker --execute='foreach (DB::select("SELECT c.id AS categoria, h.status AS campeonato, (SELECT COUNT(*) FROM rounds r JOIN game_matches m ON m.round_id = r.id WHERE r.category_id = c.id) AS partidos, (SELECT COUNT(*) FROM rounds r JOIN game_matches m ON m.round_id = r.id WHERE r.category_id = c.id AND m.status NOT IN (\"validated\", \"cancelled\")) AS abiertos, (SELECT COUNT(*) FROM category_official_results o WHERE o.category_id = c.id AND o.status = \"official\" AND o.competition_part = \"league\") AS liga, (SELECT COUNT(*) FROM category_official_results o WHERE o.category_id = c.id AND o.status = \"official\" AND o.competition_part = \"cup\") AS copa FROM categories c JOIN championships h ON h.id = c.championship_id ORDER BY c.id") as $f) { echo json_encode($f), PHP_EOL; } echo "fin", PHP_EOL;'
+```
+
+- **GO:** cada categoría con partidos tiene `liga` 1, `copa` 1 y `abiertos` 0, y
+  la sonda reproduce todos los digests.
+- **NO-GO:** cualquier otra combinación, aunque el campeonato figure como
+  `finished`. Ese estado es administrativo y **no** acredita la oficialización.
+  Se anula la ventana y Roberto decide; no se corrige nada durante ella.
+
+#### Interrupciones y recuperación
+
+**Siempre primero:** mantener el mantenimiento, conservar `ventana.log`, no
+repetir la orden y esperar a que terminen las sesiones. MariaDB puede completar un
+`CREATE` después de que el proceso haya muerto. Después, **[API]**
+`php artisan withdrawals:migrate --check` y contrastarlo con la última línea
+`JOURNAL`.
+
+**1. Fallo antes del primer DDL.** `--check` sale en `OK` y sin migraciones
+aplicadas. Corregir la causa y repetir desde el paso 13, con otra confirmación.
+Si la causa exige tocar código, es otro candidato.
+
+**2. Fallo parcial de una migración.** `--check` muestra objetos sin registrar,
+una definición distinta o un journal sin resolver. **Parar.** No hay reparación
+automática, y no se borra ni se registra nada a mano. Roberto decide entre una
+corrección revisada hacia delante y la restauración.
+
+**3. Interrupción o pérdida de conexión.** Reconectar y diagnosticar:
+
+| Diagnóstico | Actuación |
+| --- | --- |
+| Ninguna aplicada y todo conforme | Caso 1. |
+| Tramo inicial exacto y nada sin registrar | `--resume --check --history-sha256=<ref>`. Si es `OK`, **CONFIRMAR** y repetir sin `--check` y con `--backup-sha256`. |
+| Diez aplicadas | Ejecutar el paso 15. |
+| Cualquier otro | Caso 2. |
+| Referencia original perdida | **Parar.** No se sustituye por otra tomada después. |
+
+Si el contenedor se ha reemplazado, sus journals ya no existen. Decide el
+esquema, junto con `ventana.log`.
+
+**4. Migración completa con postflight incorrecto.** No reabrir.
+
+| Línea en `BLOQUEO` | Actuación |
+| --- | --- |
+| Tablas, triggers o `archived_at` | Caso 2. |
+| Histórico o referencia | Hubo una escritura o un cambio de datos. Parar y localizarlo comparando con la copia en una base separada. |
+| Tablas nuevas con filas | Alguien ha escrito. Comprobar si el servicio llegó a abrirse. |
+| `deploy:check` | Corregir la configuración. Se puede redesplegar el mismo commit, porque el cierre persiste. |
+
+**5. Fallo del backend.** Si el despliegue nuevo no arranca **antes de migrar**,
+volver a desplegar el commit anterior: el esquema no ha cambiado. Si falla
+**después de migrar**, mantener el cierre y corregir hacia delante.
+`2d18293` [lee bien](05-testing.md#código-anterior-sobre-el-esquema-migrado) el
+esquema nuevo vacío, pero no tiene modo de solo lectura y las ligas que cree
+quedan sin procedencia. **No se autoriza reabrir normalmente con el código anterior
+sobre el esquema migrado.** Solo sirve de contención, con el mantenimiento activo.
+
+**6. Fallo del frontend.** **[Panel]** Mantener o restaurar en Vercel el despliegue
+anterior. Antes de abrir la API, la ventana puede quedarse cerrada mientras se
+corrige. La web anterior no está ensayada con datos v2: después de crearlos, se
+corrige hacia delante.
+
+**7. Incidencia después de reabrir.** `php artisan down`, vigilancia y **una copia
+nueva** antes de cualquier decisión, porque ya puede haber datos legítimos. Con
+datos v2 no se vuelve al código anterior. Restaurar la copia previa pierde todo lo
+escrito después: solo ante un daño irreparable y con aprobación expresa.
+
+**Restauración de la copia previa.** Siempre con decisión humana.
+
+1. Importarla en una **base vacía, separada y sin tráfico**. Nunca encima de la
+   migrada: conservaría las tablas y los triggers nuevos.
+2. Importar con la cuenta propietaria de los triggers; con otra hace falta
+   `SET USER`. Si el dump es posterior a la migración, esa cuenta debe existir y
+   tener `TRIGGER`.
+3. Comprobar 54 migraciones, los recuentos, la sonda y, con el código nuevo,
+   `--check` con la referencia original.
+4. **CONFIRMAR** el cambio de base, qué versión del código la acompaña y qué
+   hacer con sesiones y tokens restaurados. Conservar la base dañada.
+
+**Nunca, en entornos persistentes:** `migrate:rollback`, `migrate:fresh`,
+`migrate:reset` ni `db:wipe`.
+
+#### Ensayo de la consola de Railway
+
+Inocuo: no usa la base ni la aplicación. Se ejecuta **solo en staging, en P8**.
+Nunca se provoca una desconexión durante la migración.
+
+```bash
+# [API] un minuto; escribe en la pantalla y en /tmp
+php -r '$f="/tmp/consola.log"; for ($i = 1; $i <= 60; $i++) { file_put_contents($f, gmdate("H:i:s")." $i\n", FILE_APPEND); echo "tic $i\n"; sleep(1); } file_put_contents($f, "fin\n", FILE_APPEND);'
+```
+
+Hacia el segundo 15, cerrar la terminal de golpe. Reconectar pasado un minuto y
+ejecutar `tail -2 /tmp/consola.log; pgrep -af consola.log`. Repetirlo cortando la
+red en vez de cerrar la ventana y, si se va a usar, con la consola web. Borrar
+después `/tmp/consola.log`.
+
+| Resultado | Significado |
+| --- | --- |
+| Termina en `fin` | El proceso siguió. Tras un corte real, **esperar y diagnosticar**; puede seguir trabajando. |
+| Se detiene en torno al segundo 15 | El corte lo mata. Tras un corte real, diagnosticar con el caso 3. |
+| Sigue vivo sin avanzar | Quedó bloqueado escribiendo. Parar y consultar antes de terminarlo. |
+
+Ningún resultado permite reanudar sin `--check`. En Docker local el proceso
+siguió hasta el final; eso no predice el comportamiento de Railway.
+
+#### Datos sintéticos de staging
+
+`scripts/acceptance-scenario.php` rechaza siempre producción. En staging exige el
+destino escrito en `target`. Solo se usa con la autorización de G0.5e.
+
+**Histórico oficial v1, antes de migrar.** Se crea con la versión desplegada, sin
+adelantar el candidato: el guion se [pega en la consola](#comandos-comunes) y envía
+peticiones a las rutas ordinarias del panel. No inserta filas. Crea Liga y Copa
+oficiales de Individual y Dobles, con una versión reabierta.
+
+```bash
+# [API] con acceptance-scenario.php pegado y su SHA-256 comprobado
+SCENARIO='{"action":"official-v1","admin":"<cuenta>","target":"staging galotxas_staging@<host>"}' \
+  php /tmp/acceptance-scenario.php
+```
+
+Se ejecuta **una vez**. Si falla a medias, no se borra ni se repite sin revisar:
+otra ejecución crea otro conjunto. Alternativa: crear lo mismo a mano en el panel.
+
+**Escenario v2, después de abrir.** El candidato ya incluye los guiones.
+
+```bash
+# [API] guardar la salida: es el valor de "scenario"
+SCENARIO='{"action":"prepare","admin":"<cuenta>","target":"<destino>"}' php scripts/acceptance-scenario.php
+SCENARIO='{"action":"deletions","admin":"<cuenta>","target":"<destino>","scenario":<salida>}' php scripts/acceptance-scenario.php
+SCENARIO='{"action":"evidence","admin":"<cuenta>","target":"<destino>","scenario":<salida>,"rankings":<rankings de sonda-antes>}' php scripts/acceptance-scenario.php
+```
+
+Las cuentas se crean con una contraseña aleatoria que no se muestra. Para entrar
+en Mi Panel, se cambia antes desde el panel administrativo.
+
+#### Aceptación de nivel 3 en staging
+
+Con datos sintéticos **persistentes**: se conservan después de aceptar. No se usa
+una copia de producción, anonimizada o no. Los recorridos son los de la
+[guía de G0.5c.4](05-testing.md#guía-de-ejecución), pasos 1 a 8.
+
+| Área | Cómo se acredita |
+| --- | --- |
+| Histórico v1 conservado | Sonda antes y después, y revisión visual. |
+| Liga v2 y procedencia | `prepare` y `evidence`. |
+| Incidencias y retiradas de Liga | Guía, pasos 2 y 3. |
+| Oficialización y reapertura | Guía, pasos 4 y 5c. |
+| Copa: renuncia, cuadros y retirada | Guía, paso 5. |
+| Archivo DM-2 y D07 | Guía, pasos 1 y 6. |
+| D08, D09 y D10 | Guía, pasos 5a y 5b. |
+| D01, D03 y D05 | Guía, paso 7. |
+| D02, D04 y D06 | `deletions`: nueve comprobaciones. |
+| Rankings y Mi Panel | Guía, paso 8, y `evidence`. |
+| Triggers | 22, de la cuenta y activos sin `PROCESS`: los recorridos se hacen después de revocarlo. |
+| Permisos y recuperación | `SHOW GRANTS` final, copia restaurada y ensayo de la consola. |
+
+**GO:** `evidence` sin pasos pendientes, `deletions` completo, smoke correcto y
+aceptación escrita de Roberto. Solo entonces puede solicitarse G0.5f.
 
 ## Restore drill obligatorio en staging
 

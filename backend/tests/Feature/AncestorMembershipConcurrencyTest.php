@@ -141,18 +141,28 @@ class AncestorMembershipConcurrencyTest extends AncestorRaceTestCase
             if ($deleted && in_array($operation, ['category-create', 'championship-create'], true)) {
                 $table = $operation === 'category-create' ? 'categories' : 'championships';
                 $this->assertNotContains($writer['created'], array_column($after[$table], 'id'));
+                if ($operation === 'category-create') {
+                    $committed = end($writer['snapshots']);
+                    $this->assertContains($writer['created'], array_column($committed['league_category_geneses'], 'category_id'));
+                    $this->assertNotContains($writer['created'], array_column($after['league_category_geneses'], 'category_id'));
+                }
                 $lockQueries = array_filter($delete['sql'], fn ($row) => str_contains($row['sql'], 'from `'.$table.'` force index (PRIMARY)') && str_contains($row['sql'], 'for update'));
                 $this->assertNotEmpty(array_filter($lockQueries, fn ($row) => preg_match('/\b'.$writer['created'].'\b/', $row['sql']) === 1), 'New committed descendant must enter the locked set');
             }
         } else {
             $this->assertSame('exception', $writer['status']);
-            $fk = in_array($operation, ['category-create', 'championship-create', 'move-in'], true);
+            $fk = in_array($operation, ['championship-create', 'move-in'], true);
             $this->assertSame($fk ? QueryException::class : ModelNotFoundException::class, $writer['class'], json_encode($writer['chain']));
             $this->assertSame($fk ? 1452 : null, $writer['errno']);
             $this->assertSame(0, $writer['commits']);
             $this->assertSame(1, $writer['rollbacks']);
             if (! $fk) {
                 $this->assertSame($operation === 'season-update' ? Season::class : Championship::class, $writer['missing_model']);
+                if ($operation === 'category-create') {
+                    $this->assertSame([$championship->id], $writer['missing_ids']);
+                    $this->assertSame([], array_values(array_filter($writer['sql'],
+                        fn (array $statement) => preg_match('/^insert into `(?:categories|league_category_geneses)`/i', $statement['sql']))));
+                }
             }
         }
         $this->assertSame(! $deleted, in_array($h['root']->id, array_column($after[$kind.'s'], 'id')));

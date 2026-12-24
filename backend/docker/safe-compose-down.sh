@@ -2,6 +2,11 @@
 
 set -euo pipefail
 
+if [[ "${1:-}" == b2 ]]; then
+  printf '%s\n' 'El perfil B2 del host ha sido retirado.' >&2
+  exit 64
+fi
+
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 MODE="${1:-}"
 PROJECT_NAME="${2:-}"
@@ -13,6 +18,7 @@ if [[ -z "${MODE}" || -z "${PROJECT_NAME}" || -z "${COMPOSE_FILE}" ]]; then
 fi
 
 if [[ "${MODE}" == "test" ]]; then
+  "${SCRIPT_DIR}/compose-isolation-guard.sh" local-daemon
   GATE="${SCRIPT_DIR}/test-stack-gate.py"
   if [[ ! ${GALOTXAS_TEST_STACK_FD+x} ]]; then
     exec /usr/bin/python3 -I -B "${GATE}" enter helper -- "$@"
@@ -49,6 +55,14 @@ fi
 
 if [[ "${MODE}" == "test" ]]; then
   /usr/bin/python3 -I -B "${GATE}" phase CLEANING
+  resources="$("${SCRIPT_DIR}/compose-isolation-guard.sh" test-resources test "${PROJECT_NAME}" cleanup)"
+  while read -r kind object_id; do
+    case "${kind}" in
+      container) docker container rm --force "${object_id}" ;;
+      network) docker network rm "${object_id}" ;;
+    esac
+  done <<< "${resources}"
+  exit
 fi
 
 docker compose \

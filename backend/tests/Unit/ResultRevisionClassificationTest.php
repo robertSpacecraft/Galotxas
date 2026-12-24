@@ -3,6 +3,9 @@
 namespace Tests\Unit;
 
 use App\Services\GameMatchResultRevisionWriter;
+use App\Services\LeagueCompetition\LeagueProvenance;
+use App\Services\OfficialResultActorSnapshotService;
+use App\Services\UnicodeTextService;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -12,7 +15,8 @@ class ResultRevisionClassificationTest extends TestCase
     public function test_final_exclusive_predicates(array $before, array $after, ?string $event): void
     {
         $empty = ['home_entry_id' => 1, 'away_entry_id' => 2, 'status' => 'scheduled', 'home_score' => null, 'away_score' => null, 'winner_entry_id' => null, 'submitted_by' => null, 'validated_by' => null];
-        $this->assertSame($event, (new GameMatchResultRevisionWriter)->classify(array_replace($empty, $before), array_replace($empty, $after)));
+        $provenance = new LeagueProvenance(new OfficialResultActorSnapshotService(new UnicodeTextService));
+        $this->assertSame($event, (new GameMatchResultRevisionWriter($provenance))->classify(array_replace($empty, $before), array_replace($empty, $after)));
     }
 
     public static function boundaries(): iterable

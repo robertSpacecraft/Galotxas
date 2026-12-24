@@ -8,11 +8,14 @@ final readonly class LeagueOfficializationReadiness
     public function __construct(
         public array $issues,
         public ?LeagueOfficializationSource $source = null,
+        public string $status = 'sporting_blocker',
+        public ?array $payload = null,
+        public ?int $nextVersion = null,
     ) {}
 
     public function isReady(): bool
     {
-        return $this->issues === [] && $this->source !== null;
+        return $this->issues === [] && ($this->payload !== null || $this->source !== null);
     }
 
     /** @return list<string> */

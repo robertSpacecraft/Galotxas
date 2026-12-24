@@ -11,13 +11,17 @@ use App\Models\CategoryEntryWithdrawalMatch;
 use App\Models\CategoryOfficialResult;
 use App\Models\GameMatch;
 use App\Models\User;
+use App\Services\LeagueCompetition\LeagueProvenance;
+use App\Services\LeagueIncident\LeagueIncidentEvidence;
+use App\Services\LeagueCompetition\LeagueSnapshotProjection;
+use App\Services\LeagueCompetition\LeagueWithdrawalObservation;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Internal only: no operational caller until G0.2c, G0.3 and G0.4 are complete.
+ * Operational caller since G0.4: Admin\CategoryEntryWithdrawalController.
  *
  * A caller using an ambient transaction must acquire the category lock before
  * its first consistent read (notably championship modality). Savepoints cannot
@@ -28,14 +32,38 @@ class CategoryEntryWithdrawalService
 {
     private const RESULT_FIELDS = ['home_score', 'away_score', 'winner_entry_id', 'submitted_by', 'validated_by'];
 
-    private const SCHEDULE_TIMEZONE = 'Europe/Madrid';
+    public const SCHEDULE_TIMEZONE = 'Europe/Madrid';
 
     public function __construct(
         private readonly CategoryEntryService $entries,
         private readonly OfficialResultMutationGuard $guard,
         private readonly GameMatchResultRevisionWriter $revisions,
         private readonly MatchParticipantTransaction $transaction,
+        private readonly LeagueProvenance $provenance,
+        private readonly LeagueWithdrawalObservation $observations,
     ) {}
+
+    /** Establish the observed boundary as a separate authorized operation before preview. */
+    public function establishLegacyBoundary(int $categoryId, User $actor): void
+    {
+        $this->transaction->run(function () use ($categoryId, $actor): void {
+            $category = new Category;
+            $category->id = $categoryId;
+            $this->entries->lockForParticipantMutation($category);
+            $state = $this->snapshot($categoryId, 0, true);
+            $this->assertNoCup($state);
+            $currentActor = User::query()->whereKey($actor->id)->lockForUpdate()->first();
+            $this->require($currentActor !== null && $currentActor->active && $currentActor->role === 'admin', 'La retirada requiere un administrador activo.');
+            $chain = $this->provenance->read($categoryId, true);
+            if ($chain['genesis'] === null) {
+                $this->provenance->establish($categoryId, $state['category'][0]['championship_id'], $state['championship'][0]['type'],
+                    'legacy_boundary', $currentActor, [
+                        'scope' => 'withdrawal_preparation', 'round_ids' => array_column($state['rounds'], 'id'),
+                        'fixture_ids' => array_column($state['matches'], 'id'),
+                    ]);
+            }
+        });
+    }
 
     /**
      * Read-only summary. IDs are sorted; legacy selection is explicit and bound
@@ -49,15 +77,15 @@ class CategoryEntryWithdrawalService
         $legacyAnnulledIds = $this->ids($legacyAnnulledIds);
 
         return DB::transaction(function () use ($categoryId, $entryId, $affectedPlayerId, $legacyAnnulledIds): array {
-            $category = Category::query()->findOrFail($categoryId);
+            $category = Category::query()->findOrFail($categoryId, ['id', 'archived_at']);
             $this->guard->assertAllowed(new OfficialResultLock(
                 $category,
-                CategoryOfficialResult::query()->where('category_id', $categoryId)->where('status', 'official')->get(),
+                CategoryOfficialResult::query()->where('category_id', $categoryId)->where('status', 'official')->get(['id', 'category_id', 'competition_part', 'status']),
             ), OfficialResultMutationImpact::PARTICIPANTS);
 
             $state = $this->snapshot($categoryId, $entryId, false);
 
-            return $this->analyse($state, $entryId, $affectedPlayerId, $legacyAnnulledIds, CarbonImmutable::now());
+            return $this->analyse($state, $entryId, $affectedPlayerId, $legacyAnnulledIds, CarbonImmutable::now(), false);
         });
     }
 
@@ -83,7 +111,9 @@ class CategoryEntryWithdrawalService
         ?int $affectedPlayerId = null,
         array $legacyAnnulledIds = [],
         bool $attestPastOrUndatedNotPlayed = false,
+        ?int $confirmationVersion = null,
     ): CategoryEntryWithdrawal {
+        $this->require($confirmationVersion === null || in_array($confirmationVersion, [2, LeagueWithdrawalObservation::VERSION], true), 'La versión de confirmación no es válida.');
         $reason = trim($reason);
         $this->require($reason !== '' && preg_match('/[^\s]/u', $reason) === 1, 'El motivo de retirada es obligatorio.');
         $this->require($confirmAllNotPlayed, 'Debes confirmar expresamente que todos los partidos propuestos no se disputaron.');
@@ -91,7 +121,7 @@ class CategoryEntryWithdrawalService
         $confirmedNotPlayedIds = $this->ids($confirmedNotPlayedIds);
         $legacyAnnulledIds = $this->ids($legacyAnnulledIds);
 
-        return $this->transaction->run(function () use ($categoryId, $entryId, $actor, $reason, $expectedDigest, $confirmedNotPlayedIds, $affectedPlayerId, $legacyAnnulledIds, $attestPastOrUndatedNotPlayed): CategoryEntryWithdrawal {
+        return $this->transaction->run(function () use ($categoryId, $entryId, $actor, $reason, $expectedDigest, $confirmedNotPlayedIds, $affectedPlayerId, $legacyAnnulledIds, $attestPastOrUndatedNotPlayed, $confirmationVersion): CategoryEntryWithdrawal {
             $category = new Category;
             $category->id = $categoryId;
             $this->entries->lockForParticipantMutation($category);
@@ -106,6 +136,12 @@ class CategoryEntryWithdrawalService
             if ($withdrawals->isNotEmpty()) {
                 $existing = $withdrawals->sole();
                 $evidence = collect($state['withdrawal_matches'])->where('withdrawal_id', $existing['id']);
+                $marker = collect($state['confirmation_versions'])->firstWhere('withdrawal_id', $existing['id']);
+                $storedVersion = $marker['confirmation_version'] ?? 2;
+                $this->require($confirmationVersion === null || $confirmationVersion === $storedVersion, 'La versión no coincide con la retirada ya registrada.');
+                $observation = $this->observations->read($categoryId, $existing,
+                    $this->observations->causes($evidence->values()->all()),
+                    $storedVersion === 2 ? ['genesis' => null, 'manifests' => []] : $this->provenance->read($categoryId, true), true);
                 $this->require(
                     $existing['confirmed_digest'] === $expectedDigest
                     && (int) $existing['actor_user_id'] === (int) $actor->id
@@ -118,31 +154,35 @@ class CategoryEntryWithdrawalService
                 // Replay against the original decision time: a future fixture
                 // becoming overdue later must not invalidate an exact retry.
                 $originalDecisionTime = CarbonImmutable::parse($existing['withdrawn_at'], config('app.timezone'));
-                $requiresSpecialVerification = $evidence->where('action', 'not_played')->contains(function (array $row) use ($state, $originalDecisionTime): bool {
-                    $match = collect($state['matches'])->firstWhere('id', $row['game_match_id']);
+                $requiresSpecialVerification = $observation !== null
+                    ? $observation['special_verification_match_ids'] !== []
+                    : $evidence->where('action', 'not_played')->contains(function (array $row) use ($state, $originalDecisionTime): bool {
+                        $match = collect($state['matches'])->firstWhere('id', $row['game_match_id']);
 
-                    return $this->scheduleTiming($match, $originalDecisionTime)['schedule_timing'] !== 'future';
-                });
+                        return $this->scheduleTiming($match, $originalDecisionTime)['schedule_timing'] !== 'future';
+                    });
                 $this->assertSpecialAttestation($requiresSpecialVerification, $attestPastOrUndatedNotPlayed);
 
                 $instrumented = DB::table('game_match_result_revisions')->whereIn('game_match_id', $evidence->pluck('game_match_id'))
                     ->orderBy('game_match_id')->orderBy('revision_sequence')->lockForUpdate()->get();
                 // Old withdrawals remain old; never fabricate their revisions.
                 // Once instrumented evidence exists, every causal match must agree.
-                if ($instrumented->isNotEmpty()) {
+                if ($observation !== null || $instrumented->isNotEmpty()) {
                     foreach ($evidence->sortBy('game_match_id') as $row) {
                         $match = GameMatch::query()->whereKey($row['game_match_id'])->lockForUpdate()->firstOrFail();
-                        $head = $this->revisions->head($match, $this->revisions->state($match));
-                        $this->require($head !== null && $head['cause_withdrawal_id'] === (int) $existing['id']
-                            && $head['event_kind'] === 'withdrawal_'.$row['action'], 'La evidencia de revisión de la retirada es incoherente.');
+                        $chain = $this->revisions->verifiedChain($match, $this->revisions->state($match));
+                        $this->require(collect($chain)->contains(fn (array $revision): bool => $revision['cause_withdrawal_id'] === $existing['id']
+                            && $revision['event_kind'] === 'withdrawal_'.$row['action']), 'La evidencia de revisión de la retirada es incoherente.');
                     }
                 }
 
                 return CategoryEntryWithdrawal::query()->lockForUpdate()->findOrFail($existing['id']);
             }
 
+            $this->require(($confirmationVersion ?? LeagueWithdrawalObservation::VERSION) === LeagueWithdrawalObservation::VERSION,
+                'Vuelve a previsualizar la retirada con el contrato v3.');
             $decisionTime = CarbonImmutable::now();
-            $preview = $this->analyse($state, $entryId, $affectedPlayerId, $legacyAnnulledIds, $decisionTime);
+            $preview = $this->analyse($state, $entryId, $affectedPlayerId, $legacyAnnulledIds, $decisionTime, true);
             $this->require(hash_equals($preview['digest'], $expectedDigest), 'La previsualización ha caducado; vuelve a previsualizar.');
             $this->require($preview['eligible'], 'Hay partidos bloqueados que deben resolverse antes de retirar la entrada.');
             $this->require(array_column($preview['proposed_not_played'], 'id') === $confirmedNotPlayedIds, 'La confirmación no coincide con el conjunto completo propuesto.');
@@ -163,6 +203,7 @@ class CategoryEntryWithdrawalService
                 'confirmed_digest' => $expectedDigest,
                 'withdrawn_at' => $decisionTime,
             ]);
+            $causes = [];
             foreach ($proposals as $proposal) {
                 $match = collect($state['matches'])->firstWhere('id', $proposal['id']);
                 $evidence = [
@@ -175,6 +216,7 @@ class CategoryEntryWithdrawalService
                     $evidence['previous_'.$field] = $match[$field];
                 }
                 CategoryEntryWithdrawalMatch::query()->create($evidence);
+                $causes[] = $evidence;
                 $changedMatch = GameMatch::query()->lockForUpdate()->findOrFail($match['id']);
                 $changedMatch->update(array_merge(
                     ['status' => 'cancelled'], array_fill_keys(self::RESULT_FIELDS, null),
@@ -184,16 +226,24 @@ class CategoryEntryWithdrawalService
             }
             CategoryEntry::query()->lockForUpdate()->findOrFail($entryId)->update(['status' => CategoryEntryService::WITHDRAWN]);
 
+            $this->observations->append((int) $withdrawal->id, $categoryId, $entryId, $preview['provenance'],
+                $currentActor, $this->observations->causes($causes), array_map(
+                    static fn (array $proposal) => array_intersect_key($proposal, ['id' => true, 'scheduled_date' => true]),
+                    $preview['proposed_not_played'],
+                ), $expectedDigest);
+
             return $withdrawal;
         });
     }
 
-    private function analyse(array $state, int $entryId, ?int $affectedPlayerId, array $legacyIds, CarbonImmutable $asOf): array
+    private function analyse(array $state, int $entryId, ?int $affectedPlayerId, array $legacyIds, CarbonImmutable $asOf, bool $lock): array
     {
         $entry = $this->identity($state, $entryId, $affectedPlayerId);
         $this->require($entry['status'] === CategoryEntryService::APPROVED && ! collect($state['withdrawals'])->contains('category_entry_id', $entryId), 'La entrada no está aprobada o ya tiene una retirada.');
         $this->assertNoCup($state);
+        $context = $this->observations->context($state, $entryId, $lock);
         $summary = [
+            'version' => LeagueWithdrawalObservation::VERSION, 'provenance' => $context,
             'category_id' => $entry['category_id'], 'entry_id' => $entryId,
             'affected_player_id' => $affectedPlayerId, 'legacy_annulled_ids' => $legacyIds,
             'schedule_timezone' => self::SCHEDULE_TIMEZONE,
@@ -227,8 +277,11 @@ class CategoryEntryWithdrawalService
         }
         $summary['special_verification_match_ids'] = array_column(array_filter($summary['proposed_not_played'], fn (array $proposal): bool => $proposal['requires_special_verification']), 'id');
         $summary['requires_special_verification'] = $summary['special_verification_match_ids'] !== [];
-        $summary['eligible'] = $summary['blocked'] === [];
-        $summary['digest'] = hash('sha256', json_encode($this->canonical(['version' => 2, 'state' => $state, 'decision' => $summary]), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $summary['requires_boundary'] = $context['genesis_id'] === null;
+        $summary['eligible'] = $summary['blocked'] === [] && ! $summary['requires_boundary'];
+        $summary['digest'] = ResultRevisionCanonicalJson::digest([
+            'version' => LeagueWithdrawalObservation::VERSION, 'state' => $state, 'decision' => $summary,
+        ]);
 
         return $summary;
     }
@@ -310,7 +363,15 @@ class CategoryEntryWithdrawalService
                 return 'inconsistent_participants';
             }
         }
-        $requests = collect($state['requests'])->where('game_match_id', $match['id']);
+        // G0.4: an audited resolution covers exactly its own row, by value.
+        // G0.5b-FIX M01: a closure counts only with a verified causal anchor.
+        $coverage = LeagueIncidentEvidence::coverage($state['category'][0]['id'], $match['id'], $state['reports'], $state['requests'],
+            $state['incident_resolutions'], $state['revisions']);
+        if ($coverage['inconsistent']) {
+            return 'inconsistent_incident_resolution';
+        }
+        $requests = collect($state['requests'])->where('game_match_id', $match['id'])
+            ->reject(fn (array $request): bool => in_array($request['id'], $coverage['request_ids'], true));
         if ($requests->contains(fn (array $request): bool => $request['status'] !== 'validated')) {
             return 'pending_reschedule';
         }
@@ -329,8 +390,11 @@ class CategoryEntryWithdrawalService
         // A validated live result resolves its historical reports, including a
         // conflict later adjudicated by an administrator. An earlier withdrawal
         // also retains its immutable reports when the other entry later leaves.
+        // Reports closed as an incident do not prove that the fixture was not
+        // played: the withdrawal still requires its collective declaration.
         $resolvedReports = $match['status'] === 'validated'
-            || ($match['status'] === 'cancelled' && ($previousWithdrawal['action'] ?? null) === 'legacy_annulled');
+            || ($match['status'] === 'cancelled' && ($previousWithdrawal['action'] ?? null) === 'legacy_annulled')
+            || ($reports->isNotEmpty() && $reports->pluck('id')->diff($coverage['report_ids'])->isEmpty());
         if ($reports->isNotEmpty() && (! $resolvedReports
             || $reports->pluck('side')->unique()->count() !== $reports->count()
             || $reports->contains(fn (array $report): bool => ! $this->sideContainsAuthor($state, $match, $report)))) {
@@ -352,6 +416,13 @@ class CategoryEntryWithdrawalService
             || collect(self::RESULT_FIELDS)->contains(fn (string $field): bool => $match[$field] !== null)) {
             return 'ambiguous_result';
         }
+        // G0.5b-FIX H02: once this entry is withdrawn the guard freezes the
+        // fixture, so an ordinary cancellation without a withdrawal cause would
+        // stay unresolved forever. Restore it by the ordinary administrative
+        // route first; a withdrawal-caused cancellation is retained as is.
+        if ($match['status'] === 'cancelled' && $previousWithdrawal === null) {
+            return 'ordinary_cancellation';
+        }
 
         return null;
     }
@@ -370,45 +441,47 @@ class CategoryEntryWithdrawalService
         return in_array($evidence['player_id'], $playerIds, true) && $player !== null && $player['user_id'] === $evidence['user_id'];
     }
 
-    /** Raw, deterministically ordered values avoid model casts/accessors in hashes. */
+    /** Raw projections are shared by preview and the authoritative confirmation. */
     private function snapshot(int $categoryId, int $entryId, bool $lock): array
     {
-        $read = function (Builder $query, bool $current = true) use ($lock): array {
-            return ($lock && $current ? $query->lockForUpdate() : $query)->orderBy('id')->get()->map(fn ($row): array => (array) $row)->all();
-        };
-        $state['category'] = $read(DB::table('categories')->where('id', $categoryId));
-        // Do not invert the championship writer's championship -> category order.
-        $state['championship'] = $read(DB::table('championships')->where('id', $state['category'][0]['championship_id']), false);
-        $state['rounds'] = $read(DB::table('rounds')->where('category_id', $categoryId));
+        $read = fn (Builder $query, array $shape, bool $current = true): array => LeagueSnapshotProjection::rows($query, $shape, $lock && $current);
+        $state['category'] = $read(DB::table('categories')->where('id', $categoryId), [
+            'championship_id' => 'int', 'archived_at' => '?string', 'status' => 'string',
+        ]);
+        // Championship is above category in the lock order.
+        $state['championship'] = $read(DB::table('championships')->where('id', $state['category'][0]['championship_id']), ['type' => 'string'], false);
+        $state['official'] = $read(DB::table('category_official_results')->where('category_id', $categoryId), ['status' => 'string', 'version' => 'int', 'source_digest' => 'string']);
+        $state['rounds'] = $read(DB::table('rounds')->where('category_id', $categoryId), array_diff_key(LeagueSnapshotProjection::shape('rounds'), ['name' => true]));
         $state['matches'] = $read(DB::table('game_matches')->where(fn (Builder $query) => $query
-            ->whereIn('round_id', array_column($state['rounds'], 'id'))->orWhere('home_entry_id', $entryId)->orWhere('away_entry_id', $entryId)));
+            ->whereIn('round_id', array_column($state['rounds'], 'id'))->orWhere('home_entry_id', $entryId)->orWhere('away_entry_id', $entryId)), LeagueSnapshotProjection::shape('matches'));
         $state['entries'] = $read(DB::table('category_entries')->where(fn (Builder $query) => $query->where('category_id', $categoryId)
-            ->orWhereIn('id', array_merge(array_column($state['matches'], 'home_entry_id'), array_column($state['matches'], 'away_entry_id')))));
-        $state['teams'] = $read(DB::table('teams')->where(fn (Builder $query) => $query->where('category_id', $categoryId)->orWhereIn('id', array_column($state['entries'], 'team_id'))));
-        $state['members'] = $read(DB::table('team_members')->whereIn('team_id', array_column($state['teams'], 'id')));
-        $state['registrations'] = $read(DB::table('category_registrations')->where('category_id', $categoryId));
-        $state['players'] = $read(DB::table('players')->select('id', 'user_id', 'active')->whereIn('id', array_merge(array_column($state['entries'], 'player_id'), array_column($state['members'], 'player_id'))));
+            ->orWhereIn('id', array_merge(array_column($state['matches'], 'home_entry_id'), array_column($state['matches'], 'away_entry_id')))), LeagueSnapshotProjection::shape('entries'));
+        $state['teams'] = $read(DB::table('teams')->where(fn (Builder $query) => $query->where('category_id', $categoryId)->orWhereIn('id', array_column($state['entries'], 'team_id'))), ['category_id' => '?int']);
+        $state['members'] = $read(DB::table('team_members')->whereIn('team_id', array_column($state['teams'], 'id')), LeagueSnapshotProjection::shape('members'));
+        $state['registrations'] = $read(DB::table('category_registrations')->where('category_id', $categoryId), ['player_id' => 'int', 'status' => 'string']);
+        $state['players'] = $read(DB::table('players')->whereIn('id', array_merge(array_column($state['entries'], 'player_id'), array_column($state['members'], 'player_id'))), LeagueSnapshotProjection::shape('players'));
         $matchIds = array_column($state['matches'], 'id');
-        $state['reports'] = $read(DB::table('match_result_reports')->whereIn('game_match_id', $matchIds));
-        $state['requests'] = $read(DB::table('match_reschedule_requests')->whereIn('game_match_id', $matchIds));
-        $state['withdrawals'] = $read(DB::table('category_entry_withdrawals')->whereIn('category_entry_id', array_column($state['entries'], 'id')));
-        $state['withdrawal_matches'] = $read(DB::table('category_entry_withdrawal_matches')->where(fn (Builder $query) => $query->whereIn('withdrawal_id', array_column($state['withdrawals'], 'id'))->orWhereIn('game_match_id', $matchIds)));
+        $state['reports'] = $read(DB::table('match_result_reports')->whereIn('game_match_id', $matchIds), LeagueSnapshotProjection::shape('reports'));
+        $state['requests'] = $read(DB::table('match_reschedule_requests')->whereIn('game_match_id', $matchIds), LeagueSnapshotProjection::shape('requests'));
+        $state['incident_resolutions'] = $read(DB::table('league_incident_resolutions')->where(fn (Builder $query) => $query
+            ->whereIn('game_match_id', $matchIds)->orWhereIn('result_report_id', array_column($state['reports'], 'id'))
+            ->orWhereIn('reschedule_request_id', array_column($state['requests'], 'id'))), LeagueIncidentEvidence::ROW);
+        $state['revisions'] = $read(DB::table('game_match_result_revisions')->whereIn('game_match_id', $matchIds), LeagueIncidentEvidence::ANCHOR_SHAPE);
+        $state['withdrawals'] = $read(DB::table('category_entry_withdrawals')->whereIn('category_entry_id', array_column($state['entries'], 'id')), LeagueSnapshotProjection::shape('withdrawals'));
+        $state['withdrawal_matches'] = $read(DB::table('category_entry_withdrawal_matches')->where(fn (Builder $query) => $query->whereIn('withdrawal_id', array_column($state['withdrawals'], 'id'))->orWhereIn('game_match_id', $matchIds)), LeagueSnapshotProjection::shape('withdrawalMatches'));
+        $withdrawalIds = array_column($state['withdrawals'], 'id');
+        $state['observations'] = $read(DB::table('category_entry_withdrawal_observations')->whereIntegerInRaw('withdrawal_id', $withdrawalIds), [
+            'withdrawal_id' => 'int', 'category_id' => 'int', 'genesis_id' => 'int', 'genesis_digest' => 'string',
+            'generation_context' => 'string', 'manifest_id' => '?int', 'manifest_digest' => '?string',
+            'confirmation_version' => '?int', 'observation_digest' => 'string',
+        ]);
+        $versions = DB::table('category_entry_withdrawal_confirmation_versions')->whereIntegerInRaw('withdrawal_id', $withdrawalIds);
+        $state['confirmation_versions'] = ($lock ? $versions->lockForUpdate() : $versions)->orderBy('withdrawal_id')
+            ->get(['withdrawal_id', 'confirmation_version'])
+            ->map(fn ($row) => LeagueSnapshotProjection::normalize((array) $row, ['withdrawal_id' => 'int', 'confirmation_version' => 'int']))
+            ->all();
 
         return $state;
-    }
-
-    private function canonical(array $value): array
-    {
-        if (! array_is_list($value)) {
-            ksort($value, SORT_STRING);
-        }
-        foreach ($value as &$item) {
-            if (is_array($item)) {
-                $item = $this->canonical($item);
-            }
-        }
-
-        return $value;
     }
 
     /** @return list<int> */

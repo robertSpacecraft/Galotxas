@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Exceptions\CompetitionTransactionFailureException;
 use App\Models\Category;
 use App\Models\Championship;
 use App\Models\GameMatch;
@@ -17,6 +18,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AdministrativeMatchPrecondition;
+use Tests\Support\AncestorConcurrencyPdo;
 use Tests\Support\MonotonicDeadline;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
@@ -26,6 +28,8 @@ $app->make(ConsoleKernel::class)->bootstrap();
 
 [, $action, $payloadJson, $barrierDirectory, $label, $holdAfterAction] = $_SERVER['argv'];
 $payload = json_decode($payloadJson, true, flags: JSON_THROW_ON_ERROR);
+// D07-D10 generators own their E6 root: no caller transaction or SET TRANSACTION.
+$cupGeneration = in_array($action, ['generate_league', 'generate_cup', 'generate_cup_finals'], true);
 $marker = static fn (string $name): string => $barrierDirectory.'/'.$label.'.'.$name;
 
 $signal = static function (string $name) use ($marker): void {
@@ -76,6 +80,7 @@ try {
         $action,
         $payload,
         $holdAfterAction,
+        $cupGeneration,
         $signal,
         $wait,
         &$outcome,
@@ -165,12 +170,18 @@ try {
                 'class' => $exception::class,
                 'message' => $exception->getMessage(),
             ];
+            if ($cupGeneration && $exception instanceof CompetitionTransactionFailureException) {
+                $outcome += ['transaction_outcome' => $exception->outcome, 'database_error' => $exception->databaseError,
+                    'database_error_source' => $exception->databaseErrorSource,
+                    'operation_failures' => array_map(static fn (Throwable $failure): string => $failure::class, $exception->operationFailures)];
+            }
         }
 
-        $signal('acted');
-
-        if ($holdAfterAction === '1') {
-            $wait('release');
+        if (! $cupGeneration) {
+            $signal('acted');
+            if ($holdAfterAction === '1') {
+                $wait('release');
+            }
         }
     };
 
@@ -186,12 +197,36 @@ try {
             }
         });
         $runAction();
+    } elseif ($cupGeneration || ($action === 'lock_venues' && ($payload['cup_barrier'] ?? false))) {
+        $cupPdo = new AncestorConcurrencyPdo;
+        DB::connection()->setPdo($cupPdo)->setReadPdo($cupPdo);
+        $identity = AncestorConcurrencyPdo::identity($cupPdo);
+        file_put_contents($marker('identity').'.tmp', json_encode($identity, JSON_THROW_ON_ERROR), LOCK_EX);
+        rename($marker('identity').'.tmp', $marker('identity'));
+        if ($cupGeneration) {
+            // The generator owns its root. Hold it after a real INSERT, before COMMIT:
+            // Copa after its second match, Liga after its first replacement match.
+            $inserted = 0;
+            $holdAt = $action === 'generate_league' ? 1 : 2;
+            $cupPdo->afterStatement = static function (string $sql) use (&$inserted, $holdAt, $signal, $wait, $holdAfterAction): void {
+                if ($holdAfterAction === '1' && str_starts_with($sql, 'insert into `game_matches`') && ++$inserted === $holdAt) {
+                    $signal('acted');
+                    $wait('release');
+                }
+            };
+            $runAction();
+        } else {
+            DB::statement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+            DB::transaction($runAction);
+        }
+        $outcome['root'] = ['begins' => $cupPdo->begins, 'commits' => $cupPdo->commits,
+            'rollbacks' => $cupPdo->rollbacks, 'physical_active' => $cupPdo->inTransaction(), 'level' => DB::transactionLevel()];
+        $outcome['identity'] = $identity;
+        $outcome['events'] = $cupPdo->events;
+        $outcome['locks'] = array_values(array_filter($cupPdo->sql, static fn ($row) => str_contains($row['sql'], 'for update')));
     } elseif ($action === 'delete_venue') {
         $runAction();
     } else {
-        if (in_array($action, ['generate_league', 'generate_cup', 'generate_cup_finals'], true)) {
-            DB::statement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
-        }
         DB::transaction($runAction);
     }
 } catch (Throwable $exception) {

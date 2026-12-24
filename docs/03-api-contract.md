@@ -157,8 +157,24 @@ datos internos de jugador o equipo. El frontend reconoce las fases de Copa por
 sustituye al campeón oficial de Copa, que React obtiene exclusivamente de
 `officialResults.cup.champion` tras consumir `official-results`.
 
-Este endpoint común alimenta dos vistas React distintas sin ampliar el
-contrato API: `/categories/{category}/schedule` selecciona sólo
+Los partidos de Copa acreditada añaden `cup_sporting_state` en el calendario
+y en el detalle público. `outcome` toma los valores `pending`, `pending_report`,
+`played`, `walkover` o `double_withdrawal`. `playable` indica si el partido
+está pendiente y programado. `winning_side` indica `home` o `away` en un
+avance por retirada, y es `null` en los demás casos. En ambas resoluciones
+los tanteos y el ganador de marcador son nulos. La fecha y la pista conservan
+la reserva cuando ya existía. No se publica la causa privada.
+
+`venue_reserved` (G0.5b-FIX2, booleano) indica si el partido ocupa
+efectivamente su pista según `VenueOccupancyPolicy`: estado ocupante, pista y
+fecha. Un partido resuelto que conserva la fecha en estado aplazado o
+cancelado publica `false`. React lo usa solo para elegir entre «Fecha
+reservada» y la etiqueta neutra «Fecha». No deduce la reserva de la fecha ni
+del estado. Un valor ausente o no booleano se trata como `false`. Es un campo
+aditivo del calendario, del detalle público y de Mi Panel. No forma parte de
+ningún formato canónico ni de los vectores.
+
+Este endpoint común alimenta dos vistas React distintas: `/categories/{category}/schedule` selecciona sólo
 `type=league`, mientras `/categories/{category}/cup` exige conjuntamente
 `type=cup`, `phase=cup` y un stage `semifinal`, `final` o `third_place`. El
 frontend no infiere rondas legadas por `name` u `order`.
@@ -194,6 +210,16 @@ Los dos endpoints de escritura de resultados comparten un límite de diez intent
 Los endpoints de registro en campeonato forman parte del inicio de una operación desde la experiencia pública aunque exijan autenticación: sólo admiten campeonatos efectivamente públicos y responden `404` para una rama privada. La categoría sugerida también debe pertenecer al campeonato y ser efectivamente pública. En cambio, `/me/championship-registrations` conserva las solicitudes propias ya existentes aunque después se oculte la competición.
 
 Las rutas `/me/*` y los workflows en los que el usuario participa son contextos personales: no aplican el scope público a sus partidos, calendario, rankings o solicitudes. El fallback de lectura de `/matches/{gameMatch}/workflow` para un usuario no participante sí exige que el partido sea público. Las rutas administrativas mantienen acceso a entidades privadas y gestionan `is_public` sin aplicar scopes públicos.
+
+Las representaciones de categoría incluyen `archived_at` como instante UTC
+ISO 8601 o nulo. El archivo conserva la visibilidad efectiva y la consulta
+histórica. `/me/calendar` y `/me/matches/pending-actions` excluyen categorías
+archivadas. `/me/matches` conserva su historial. Los workflows de resultado
+y reprogramación informan `blocked_reason: category_archived` para el
+participante y deshabilitan sus acciones. Las rutas de escritura revalidan
+el estado bajo bloqueo. Actor, motivo y eventos de archivo son datos de
+administración Blade.
+
 
 ### API administrativa
 
@@ -408,16 +434,39 @@ seguir publicándose. Si existe una versión vigente de cada parte, el payload e
 }
 ```
 
-`ranking` respeta la `position` persistida. No se publican históricos,
-subcampeón, tercero, snapshots de partidos, identificadores `source_*`, digest,
-actor, estado, parte, metadatos de reapertura, `display_name_snapshot` interno
-ni timestamps técnicos. La identidad procede exclusivamente del
-`public_display_name` congelado; `public_anonymized_at` no nulo o un nombre
-público nulo/vacío se proyectan como `Participante` sin consultar identidades
-vivas.
+`version` es el ordinal de la versión oficial. La primera Copa v2 tiene
+ordinal 1 y `source_schema: "cup-source-v2"`. Este formato conserva
+`champion` y añade `positions` con las posiciones 1 a 4 en orden oficial.
+Cada fila contiene `position`, `entry_type`, `public_display_name` y
+`source` (`played` o `walkover`). La Copa v1 conserva el objeto de campeón
+del ejemplo.
+
+El servidor verifica el agregado v2 antes de publicarlo. Los documentos y
+snapshots de evidencia, identificadores de origen, actores, motivos, reportes
+y metadatos de reapertura quedan en sus ámbitos autorizados. Liga conserva su
+orden oficial y sus reglas de proyección de snapshots.
+
+##### Identidad en resultados oficiales (G0.5b-FIX)
+
+Toda `public_display_name` de `league.ranking`, `cup.champion` y
+`cup.positions`, en v1 y v2, sale de la identidad congelada en la
+oficialización, filtrada por la autorización efectiva en el momento de la
+lectura:
+
+- una pareja y un adulto conservan la identidad congelada;
+- un menor la conserva solo si su autorización efectiva actual produce
+  exactamente esa identidad;
+- en cualquier otro caso (revocación, caducidad, flag desactivado,
+  autorización sustituta, jugador inexistente o sin fecha de nacimiento,
+  identidad anonimizada o vacía) se publica `Participante`.
+
+Nunca se sustituye por una identidad más reciente. La forma JSON, el orden y
+los campos deportivos no cambian. Para decidirlo, la lectura consulta
+jugadores, usuarios y autorizaciones, pero no lee entradas ni parejas.
+[Regla](21-privacy-hardening-and-public-identity.md#identidad-histórica-y-autorización-efectiva-en-resultados-oficiales-g05b-fix).
 
 Desde 6.F.4, React usa `league.ranking` como única clasificación oficial y
-`cup.champion` como único campeón oficial. El resumen puede proyectar el Top 3
+`cup.champion` como único campeón oficial, en v1 y v2. El resumen puede proyectar el Top 3
 de las filas recibidas, pero no las ordena ni recalcula; la tabla de
 Clasificación conserva el snapshot completo. Aunque el contrato incluya
 `version` y `officialized_at`, la interfaz pública no presenta esos campos ni
@@ -696,6 +745,14 @@ Estas rutas no publican la foto ni amplían `public_competition_identity`.
 
 Cada elemento de `matches` se serializa mediante `ParticipantMatchResource`, igual que `GET /api/v1/me/matches`. `MatchResource` deja de usarse en estos dos contratos de Mi Panel y queda reservado al contrato administrativo amplio; los endpoints de reprogramación también utilizan el contrato mínimo de participante donde devuelven un partido.
 
+Mi Panel recibe `cup_sporting_state` en `/me/calendar` y `/me/matches`.
+El calendario conserva las reservas previas y el listado de partidos incluye
+también los enfrentamientos resueltos sin reserva. `/me/matches/pending-actions`
+omite estas resoluciones. Los workflows de reportes y reprogramación informan
+del bloqueo `cup_match_resolved`. Las escrituras directas pasan por las
+guardas transaccionales y pueden devolver el conflicto de oficialización
+vigente.
+
 El controlador del calendario no carga `winnerEntry`, `resultReports`, `submittedBy`, `validatedBy` ni `season`; `ParticipantMatchResource` usa `whenLoaded`, por lo que `winner_entry` no aparece en el calendario y `round.category.championship.season` es `null` en este contexto.
 
 El endpoint no devuelve modelos Eloquent directamente ni expone relaciones completas de forma implícita.
@@ -741,6 +798,48 @@ exponen motivo, actor o evidencia de retirada. La lectura oficial de
 B1 no modifica esos snapshots ni readiness o Copa. Las discrepancias entre
 estado y registro de retirada se excluyen conservadoramente sin reparar datos;
 su validación explícita en readiness queda pendiente de G0.3-B2/B3.
+
+---
+
+## Estado de retirada de Liga (G0.4)
+
+Es una ampliación aditiva, sin cambiar los envelopes:
+
+- `GET /categories/{category}/schedule`, `GET /matches/{match}`, el `workflow`
+  del partido, `GET /me/matches`, `GET /me/matches/pending-actions` y
+  `GET /me/calendar` añaden `league_withdrawal` a los partidos con evidencia de
+  retirada de Liga: `outcome` (`not_played` o `legacy_annulled`),
+  `withdrawn_side` (`home`, `away` o `null`) y `upcoming` (booleano, solo
+  verdadero en `not_played` con fecha futura). Los partidos sin esa evidencia no
+  incluyen la clave.
+- Las entradas públicas y de participante añaden `withdrawn: true` solo cuando
+  la inscripción está retirada. En los demás casos la clave no aparece.
+- `workflow` y `reschedule-workflow` devuelven `blocked_reason:
+  "league_withdrawal"` en esos partidos. Desde G0.5b-FIX, `workflow` devuelve
+  también `my_report`, `same_side_report_by_teammate` y `opposite_report` a
+  `null`: un partido resuelto por retirada no republica marcadores ni
+  comentarios de reportes.
+
+### Incidencias cerradas en los workflows (G0.5b-FIX)
+
+Las acciones ofrecidas siguen las guardas de los writers de incidencias:
+
+- `workflow` devuelve `can_report: false` y `blocked_reason:
+  "incident_closed"` si el partido tiene un reporte cerrado por una resolución.
+  Los reportes cerrados no se serializan;
+- `reschedule-workflow` devuelve `can_submit: false`, `can_confirm: false` y
+  `blocked_reason: "incident_closed"` si el partido tiene una solicitud
+  cerrada, y omite esa solicitud en `my_request` y `opposite_request`;
+- `/me/matches/pending-actions` omite los partidos con reportes cerrados;
+- una solicitud cerrada no bloquea `workflow`: un resultado genuino posterior
+  sigue pudiendo reportarse y confirmarse.
+
+El valor es aditivo dentro del enumerado existente de `blocked_reason`.
+[Contrato](42-league-incidents-and-withdrawal-administration.md#acciones-alineadas-con-los-writers-m02m03).
+
+El estado `cancelled` no implica por sí solo una retirada. No se exponen el
+motivo, el administrador, los reportes internos, las resoluciones de incidencia
+ni las huellas. [Contrato](42-league-incidents-and-withdrawal-administration.md#3-api-y-react).
 
 ---
 

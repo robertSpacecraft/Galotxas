@@ -10,6 +10,7 @@ use App\Models\CategoryEntryWithdrawal;
 use App\Models\CategoryEntryWithdrawalMatch;
 use App\Models\GameMatch;
 use App\Models\User;
+use App\Services\CategoryEntryWithdrawalService;
 use App\Services\GameMatchResultRevisionWriter;
 use App\Services\MatchResultReportService;
 use App\Services\MatchResultService;
@@ -148,28 +149,114 @@ class ResultRevisionStage2Test extends TestCase
         $this->withdraw($payload);
     }
 
-    public function test_withdrawal_legacy_annulment_preserves_genuine_and_preexisting_cancelled_matches(): void
+    /**
+     * H02 (G0.5b-FIX): an ordinary cancellation of the withdrawing entry, with
+     * no accredited withdrawal cause, blocks the whole withdrawal. Neither the
+     * explicit legacy annulment nor the genuine result is partially written.
+     */
+    public function test_withdrawal_with_an_ordinary_cancellation_is_blocked_without_partial_writes(): void
+    {
+        [$f, $ordinary, $genuine] = $this->legacyAnnulmentFixture('cancelled');
+        $payload = $this->withdrawalPayload($f, [$f['match']->id]);
+        $preview = app(CategoryEntryWithdrawalService::class)->preview($f['category']->id, $f['entries'][0]->id, legacyAnnulledIds: [$f['match']->id]);
+        $this->assertFalse($preview['eligible']);
+        $this->assertSame([[$ordinary->id, 'ordinary_cancellation']],
+            array_map(fn (array $row): array => [$row['id'], $row['reason']], $preview['blocked']));
+        $this->assertSame([], $preview['cancelled'], 'Una cancelación sin causa acreditada no se trata como causada.');
+
+        $before = $this->withdrawalSnapshot();
+        foreach ([1, 2] as $attempt) {
+            try {
+                $this->withdraw($payload);
+                $this->fail('La retirada no debe confirmarse con una cancelación ordinaria (intento '.$attempt.').');
+            } catch (CategoryEntryIntegrityException $exception) {
+                $this->assertSame('Hay partidos bloqueados que deben resolverse antes de retirar la entrada.', $exception->getMessage());
+            }
+            $this->assertSame($before, $this->withdrawalSnapshot(), 'Sin escrituras parciales (intento '.$attempt.').');
+        }
+        $this->assertSame('cancelled', $ordinary->fresh()->status->value);
+        $this->assertSame(10, $genuine->fresh()->home_score);
+        $this->assertSame('validated', $f['match']->fresh()->status->value);
+        $this->assertSame('approved', $f['entries'][0]->fresh()->status);
+    }
+
+    /**
+     * The cancellation left by a legitimate earlier withdrawal of the rival is
+     * preserved; the explicit legacy annulment writes exactly one revision;
+     * the genuine result stays intact; the retry is idempotent.
+     */
+    public function test_withdrawal_legacy_annulment_preserves_genuine_results_and_a_cancellation_caused_by_a_prior_withdrawal(): void
+    {
+        [$f, $caused, $genuine] = $this->legacyAnnulmentFixture('scheduled');
+        $genuineAttributes = $genuine->fresh()->getAttributes();
+        $rival = $this->withdrawalPayload($f);
+        $rival['entryId'] = $f['entries'][2]->id;
+        $rivalPreview = app(CategoryEntryWithdrawalService::class)->preview($f['category']->id, $f['entries'][2]->id);
+        $this->assertSame([$caused->id], array_column($rivalPreview['proposed_not_played'], 'id'));
+        $rival['expectedDigest'] = $rivalPreview['digest'];
+        $rival['confirmedNotPlayedIds'] = [$caused->id];
+        $this->withdraw($rival);
+        $rivalWithdrawal = CategoryEntryWithdrawal::query()->where('category_entry_id', $f['entries'][2]->id)->sole();
+        $this->assertSame('cancelled', $caused->fresh()->status->value);
+        $causedRevisions = $this->revisions($caused->id);
+
+        $payload = $this->withdrawalPayload($f, [$f['match']->id]);
+        $preview = app(CategoryEntryWithdrawalService::class)->preview($f['category']->id, $f['entries'][0]->id, legacyAnnulledIds: [$f['match']->id]);
+        $this->assertTrue($preview['eligible'], json_encode($preview['blocked']));
+        $this->assertSame([$caused->id], array_column($preview['cancelled'], 'id'), 'La cancelación causada por la retirada anterior se conserva.');
+        $this->assertSame([$f['match']->id], array_column($preview['proposed_legacy_annulled'], 'id'));
+        $this->assertSame([], $preview['proposed_not_played']);
+
+        $this->withdraw($payload);
+        $after = $this->withdrawalSnapshot();
+        $this->withdraw($payload);
+        $this->assertSame($after, $this->withdrawalSnapshot(), 'El reintento exacto es idempotente.');
+
+        $annulled = $this->revisions($f['match']->id);
+        $this->assertCount(1, $annulled);
+        $this->assertSame('withdrawal_legacy_annulled', $annulled[0]['event_kind']);
+        $before = json_decode($annulled[0]['before_state_payload'], true);
+        $this->assertSame(0, $before['away_score']);
+        $this->assertSame($f['admin']->id, $before['validated_by']);
+        $withdrawal = CategoryEntryWithdrawal::query()->where('category_entry_id', $f['entries'][0]->id)->sole();
+        $this->assertSame([[$f['match']->id, 'legacy_annulled']], DB::table('category_entry_withdrawal_matches')
+            ->where('withdrawal_id', $withdrawal->id)->get()->map(fn ($row): array => [$row->game_match_id, $row->action])->all());
+
+        $this->assertSame('cancelled', $caused->fresh()->status->value);
+        $this->assertSame($causedRevisions, $this->revisions($caused->id));
+        $this->assertSame([$rivalWithdrawal->id], DB::table('category_entry_withdrawal_matches')->where('game_match_id', $caused->id)->pluck('withdrawal_id')->all());
+        $this->assertSame($genuineAttributes, $genuine->fresh()->getAttributes());
+        $this->assertSame([], $this->revisions($genuine->id));
+    }
+
+    /** @return array{0: array, 1: GameMatch, 2: GameMatch} */
+    private function legacyAnnulmentFixture(string $rivalMatchStatus): array
     {
         $f = $this->writerFixture();
         $f['match']->update(['status' => 'validated', 'home_score' => 10, 'away_score' => 0,
             'winner_entry_id' => $f['entries'][0]->id, 'submitted_by' => $f['admin']->id, 'validated_by' => $f['admin']->id]);
-        $cancelled = GameMatch::factory()->create(['round_id' => $f['match']->round_id,
-            'home_entry_id' => $f['entries'][0]->id, 'away_entry_id' => $f['entries'][2]->id, 'status' => 'cancelled', 'scheduled_date' => null, 'venue_id' => null]);
+        $rivalMatch = GameMatch::factory()->create(['round_id' => $f['match']->round_id,
+            'home_entry_id' => $f['entries'][0]->id, 'away_entry_id' => $f['entries'][2]->id, 'status' => $rivalMatchStatus, 'scheduled_date' => null, 'venue_id' => null]);
         $genuine = GameMatch::factory()->create(['round_id' => $f['match']->round_id,
             'home_entry_id' => $f['entries'][0]->id, 'away_entry_id' => $f['entries'][3]->id, 'status' => 'validated',
             'home_score' => 10, 'away_score' => 0, 'winner_entry_id' => $f['entries'][0]->id,
             'scheduled_date' => null, 'venue_id' => null]);
-        $payload = $this->withdrawalPayload($f, [$f['match']->id]);
-        $this->withdraw($payload);
-        $this->withdraw($payload);
-        $this->assertDatabaseCount('game_match_result_revisions', 1);
-        $row = DB::table('game_match_result_revisions')->first();
-        $this->assertSame('withdrawal_legacy_annulled', $row->event_kind);
-        $before = json_decode($row->before_state_payload, true);
-        $this->assertSame(0, $before['away_score']);
-        $this->assertSame($f['admin']->id, $before['validated_by']);
-        $this->assertSame('cancelled', $cancelled->fresh()->status->value);
-        $this->assertSame(10, $genuine->fresh()->home_score);
+
+        return [$f, $rivalMatch, $genuine];
+    }
+
+    private function revisions(int $matchId): array
+    {
+        return DB::table('game_match_result_revisions')->where('game_match_id', $matchId)->orderBy('revision_sequence')->get()
+            ->map(fn ($row): array => (array) $row)->all();
+    }
+
+    private function withdrawalSnapshot(): array
+    {
+        return $this->writerSnapshot() + collect(['game_match_result_revisions' => 'id', 'category_entry_withdrawal_observations' => 'id',
+            'category_entry_withdrawal_confirmation_versions' => 'withdrawal_id', 'league_category_geneses' => 'id', 'league_generation_manifests' => 'id'])
+            ->map(fn (string $order, string $table): array => DB::table($table)->orderBy($order)->get()->map(fn ($row): array => (array) $row)->all())
+            ->all();
     }
 
     public function test_old_withdrawal_retry_returns_original_without_fabricating_revisions(): void
@@ -187,7 +274,7 @@ class ResultRevisionStage2Test extends TestCase
         ]);
         $f['entries'][0]->update(['status' => 'withdrawn']);
         $f['match']->update(['status' => 'cancelled']);
-        $this->withdraw($payload);
+        $this->withdraw($payload + ['confirmationVersion' => 2]);
         $this->assertDatabaseCount('game_match_result_revisions', 0);
         $this->assertDatabaseCount('category_entry_withdrawals', 1);
         $this->assertDatabaseHas('category_entry_withdrawals', ['id' => $old->id, 'confirmed_digest' => $payload['expectedDigest']]);

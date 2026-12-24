@@ -52,6 +52,7 @@ class CategoryEntryWithdrawalConcurrencyTest extends TestCase
             'home_entry_id' => $entry->id, 'away_entry_id' => $opponent->id, 'scheduled_date' => now()->addDays(3)->startOfHour(),
         ]);
         $service = app(CategoryEntryWithdrawalService::class);
+        $service->establishLegacyBoundary($category->id, $admin);
         $preview = $service->preview($category->id, $entry->id);
         $payload = [
             'categoryId' => $category->id, 'entryId' => $entry->id, 'actor' => $admin->id,
@@ -74,6 +75,9 @@ class CategoryEntryWithdrawalConcurrencyTest extends TestCase
             MatchResultReport::create(['game_match_id' => $match->id, 'user_id' => $player->user_id, 'player_id' => $player->id, 'side' => 'home', 'status' => 'submitted', 'home_score' => 10, 'away_score' => 0]);
         } elseif ($change === 'official') {
             $this->officialResult($category, OfficialResultCompetitionPart::LEAGUE);
+        } elseif ($change === 'ordinary cancellation') {
+            // G0.5b-FIX H02: a cancellation committed while the confirmation waits.
+            $match->update(['status' => 'cancelled']);
         }
         $process = new Process([PHP_BINARY, base_path('tests/Support/CategoryEntryWithdrawalRaceWorker.php'), json_encode($payload, JSON_THROW_ON_ERROR), 'ambient'], base_path(), timeout: 30);
         try {
@@ -99,6 +103,12 @@ class CategoryEntryWithdrawalConcurrencyTest extends TestCase
             if ($change === 'report') {
                 $this->assertSame(1, MatchResultReport::query()->count());
             }
+            if ($change === 'ordinary cancellation') {
+                $this->assertSame('cancelled', $match->fresh()->status->value);
+                $fresh = $service->preview($category->id, $entry->id);
+                $this->assertFalse($fresh['eligible']);
+                $this->assertSame([[$match->id, 'ordinary_cancellation']], array_map(fn (array $row): array => [$row['id'], $row['reason']], $fresh['blocked']));
+            }
         } finally {
             if ($process->isRunning()) {
                 $process->stop(1);
@@ -111,7 +121,7 @@ class CategoryEntryWithdrawalConcurrencyTest extends TestCase
 
     public static function concurrentChanges(): array
     {
-        return [['retry'], ['conflicting retry'], ['validated result'], ['report'], ['official']];
+        return [['retry'], ['conflicting retry'], ['validated result'], ['report'], ['official'], ['ordinary cancellation']];
     }
 
     private function waitUntilBlocked(Process $process): void

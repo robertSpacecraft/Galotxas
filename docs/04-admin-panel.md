@@ -475,99 +475,110 @@ Posteriormente se crean los correspondientes `CategoryEntry` que competirán en 
 
 El equipo, sus dos miembros (delantero y zaguero) y su `CategoryEntry` `approved` se crean en una única transacción protegida por el guard de resultados oficiales; los dos jugadores deben tener inscripción aprobada en la categoría y no pertenecer ya a otro equipo de ella. Eliminar el equipo elimina también su entrada. El estado `status` de una entrada no dispone de ciclo de vida administrativo.
 
+## Retirada competitiva de un jugador o pareja (pendiente)
+
+El flujo Blade debe pasar de la entrada existente a previsualización y
+confirmación autorizadas, con motivo, huella vigente, conjunto íntegro de no
+disputados y acreditación adicional para propuestas pasadas o sin fecha.
+Debe exponer los bloqueos con información accionable, resolver solicitudes
+pendientes y reportes huérfanos con evidencia y mostrar el resultado de la
+confirmación. El estado se proyecta desde backend a calendarios e históricos,
+con la identidad original de ambos rivales. Véanse
+[dominio](01-domain.md#flujo-futuro-y-presentación-g04) y
+[plan de activación](06-roadmap.md#retiradas-de-jugadores-g0).
+
 ---
 
 # 9. Calendario y fases
 
-**Estado local B1 (2026-11-26):** existe un adaptador Blade específico de
-fallos de calendario, probado por invocación directa y todavía **sin llamadores
-operacionales**. Distingue los cinco outcomes E6 antes de inspeccionar causas;
-preserva textos deportivos revisados, conflicto de pista sólo acreditado y
-rollback limpio, y 404 estándar sólo por ausencia tipada de raíz requerida.
-Mantiene diagnóstico correlacionado, error flash y navegación administrativa
-segura sin SQL/paths/datos privados; committed con fallo no crea success.
-No se han modificado rutas, controladores, generadores, concern compartido,
-autenticación, rol, CSRF, sesión ni flashes de éxito actuales. Las acciones
-D07–D10 siguen con su comportamiento anterior. Contrato y evidencia:
-[doc39 §30](39-competitive-history-deletion-guards.md#30-e6-d07d10-b1--prerrequisitos-y-respuestas-sin-conexión-operacional).
-Corrección DP-5 (2026-11-27): el texto «La pista seleccionada ya está ocupada…»
-sólo se muestra con rollback confirmado y causa acreditada por driver y
-esquema instalado; en otro caso, texto genérico de rollback o de outcome, sin
-SQL ni índices. Las pantallas actuales conservan el mismo mensaje para el
-conflicto real (doc39 §30.7). Auditoría independiente B1: **GO WITH CONDITIONS
-para commit LOCAL**. M1 rechaza el nombre de índice prefijado sin ampliar
-formatos; sólo está acreditado el ER_DUP_ENTRY no prefijado de MariaDB 11.4.10
-en inglés (`lc_messages=en_US`). M2 y los LOW siguen abiertos; el adaptador
-requiere su frontera E6 correcta (L8). M3 queda pendiente de corrección de
-fiabilidad separada antes de B4, sin causa demostrada del timeout de 8 s.
-Estado y límites: doc39 §30.8; comprobación diferencial M1 pendiente. A-H1
-sigue OPEN de implementación B3.
-Los párrafos de B0 conservan su contexto histórico; B2–B5 no autorizados.
-**LOCAL ONLY / NOT DEPLOYABLE.**
+Las acciones existentes en Blade son generar Liga por campeonato, generar
+semifinales, eliminar Copa y generar final/tercer puesto por categoría.
+Requieren administrador activo, sesión y CSRF. D08–D10 usan el adaptador de
+resultados de E6, con validación operacional pendiente. D07 conserva su
+recorrido anterior hasta integrar su preflight E6 y DP-1.
 
-El administrador puede generar:
-
-**Estado local E6 D07–D10-B0 (2026-11-24):** sólo consolidación documental,
-sin cambios de aplicación. DP-1…DP-8 están **APROBADAS PARA IMPLEMENTACIÓN
-LOCAL**, sin implementar, en
-[doc39 §29](39-competitive-history-deletion-guards.md#29-e6-d07-d10-b0--contrato-documental-y-decisiones-ratificadas).
-Las cuatro acciones existentes son Blade: generar Liga por campeonato,
-generar semifinales, eliminar Copa y generar Final/tercer puesto por categoría.
-Se mantienen autenticación, administrador activo, CSRF, rutas y flashes de
-éxito. No hay API nueva ni renderer global propuestos.
-
-El contrato aprobado conserva primero los mensajes de oficiales y las
-validaciones deportivas existentes cuando correspondan; la lectura histórica
-se adelanta por seguridad sin desplazar automáticamente esos mensajes. E6
-distinguirá sustitución de calendario de eliminación de Copa. Sólo D07 tendría
-la contención de procedencia por genesis, incluso sin partidos previos;
-genesis/manifests de Liga ajenos no bloquearían D08–D10. La eliminación D09
-no adquiere el veto global de retirada de D08/D10 y D10 retiene semifinales.
-
-También están aprobados, sin implementar, el 404 estándar tras desaparición de Category o
-Championship y el adaptador Blade con estados `not_started`, `rolled_back`,
-`rollback_unconfirmed`, `commit_uncertain` y `committed` con fallo posterior.
-El último informa de cambio confirmado; los inciertos no sugieren repetirlo.
-El mensaje específico de pista sólo se recuperaría tras rollback confirmado
-y causa de ocupación identificada, nunca por cualquier 1062. Textos exactos y
-condiciones: doc39 §29.4. Hoy el concern sigue mostrando error genérico para
-Championship ausente y no presenta aún esos diagnósticos E6 de calendario.
-**Estado histórico B0: LOCAL ONLY / NOT DEPLOYABLE; B1–B5 aún no estaban
-autorizados.** B1 se autorizó y ejecutó posteriormente, según el registro
-vigente al inicio de esta sección; B2–B5 siguen sin autorizar.
+Los mensajes de protección oficial y las validaciones deportivas mantienen su
+precedencia aprobada. El adaptador distingue no iniciada, revertida, rollback
+sin confirmar, commit incierto y cambio confirmado con fallo posterior. Los
+resultados inciertos requieren comprobar el estado antes de reintentar. El 404
+exige procedencia acreditada de la raíz ausente. El mensaje de pista exige
+rollback limpio y conflicto de ocupación acreditado en el esquema y el driver.
+El [contrato E6](39-competitive-history-deletion-guards.md#estado-por-operación)
+recoge los detalles y el alcance de cada acción.
 
 ## Liga
 
 Fase base de la competición.
 
+**Retiradas de Liga** (en la cabecera de la sección Liga de la categoría)
+lista las inscripciones. Las retiradas aparecen como «Retirado», junto con el
+historial interno: autor, fecha, integrante y motivo.
+
+**Registrar retirada** abre una previsualización de solo lectura con:
+
+- los resultados genuinos que se conservan, con una anulación legacy explícita
+  opcional que vuelve a previsualizar;
+- los partidos propuestos como no disputados por retirada;
+- las cancelaciones existentes;
+- los bloqueos.
+
+Para confirmar hay que declarar que ninguno de los partidos propuestos se
+disputó y, si hay partidos con fecha pasada o sin fecha, hacer además la
+atestación especial. En dobles se puede indicar el integrante que abandona,
+pero la retirada afecta a la pareja completa.
+
+Una solicitud de reprogramación pendiente o los reportes huérfanos se resuelven
+desde el propio bloqueo, con **Resolver la solicitud pendiente** o **Cerrar los
+reportes como incidencia**. Hay que indicar un motivo, y la evidencia original
+se conserva.
+
+Una **cancelación ordinaria sin causa de retirada** de un partido de la entrada
+también bloquea la retirada (G0.5b-FIX). Tras la retirada, la guarda
+congelaría el partido y la Liga no podría oficializarse. El bloqueo enlaza la
+fila del partido en el calendario de Liga: allí se devuelve a «Programado» o
+«Aplazado» con la edición administrativa auditada y se vuelve a previsualizar.
+El panel no convierte la cancelación ni infiere un resultado. Las
+cancelaciones causadas por una retirada anterior se conservan.
+
+Una incidencia cerrada no vuelve a abrirse desde el panel. Una resolución cuya
+ancla causal no coincide con el diario de revisiones no vale como cierre:
+bloquea la retirada con «Una resolución de incidencia no coincide con su
+evidencia» y la oficialización como fallo técnico de integridad. Requiere
+revisión técnica.
+[Contrato](42-league-incidents-and-withdrawal-administration.md#7-remediación-g05b-fix).
+
+Con Copa generada, la retirada se gestiona desde Participación en Copa. Las
+categorías sin procedencia instrumentada no admiten la retirada desde el panel
+(E1/E2). Los partidos protegidos por una retirada se consultan en solo lectura.
+[Contrato](42-league-incidents-and-withdrawal-administration.md).
+
 ## Copa
 
-Fase eliminatoria generada a partir de la clasificación de liga.
+Para una nueva Copa, oficializa primero la Liga v2. **Participación en Copa**
+muestra los elegibles en orden oficial y permite previsualizar y confirmar
+su renuncia irrevocable. Con cuatro disponibles, **Generar copa** constituye
+los cruces 1.º–4.º y 2.º–3.º y acredita la versión de Liga que los originó.
 
-El flujo esperado para la gestión administrativa de la Copa es:
+Una vez generado el cuadro, **Participación en Copa** muestra los efectos de
+la retirada de un jugador o una pareja. Permite comprobar partidos, avance
+por retirada, posiciones, reportes pendientes y dobles retiradas. El motivo
+y el autor forman parte del historial administrativo. El bloqueo impide
+confirmar y obliga a volver a previsualizar cuando cambia el estado.
 
-1. Generar manualmente las semifinales (1.º vs 4.º y 2.º vs 3.º) tras finalizar la Liga. Desde 5.7-F5 se asignan fecha y pista durante la generación.
-2. Tras la validación de resultados de ambas semifinales, generar manualmente la Final (con los ganadores) y el tercer/cuarto puesto (con los perdedores).
+**Generar finales** usa semifinales genuinamente validadas o resueltas.
+La final y el tercer puesto se generan juntos. Una resolución ya conocida
+puede determinar un enfrentamiento sin reserva. Si existía una reserva al
+confirmar la retirada, la tabla conserva su fecha, hora y pista. Esa fila
+muestra la resolución y se consulta sin formulario de resultado.
 
-La caracterización posterior descartó el supuesto defecto general de
-persistencia: la actualización directa de un partido de Copa, la confirmación
-coincidente entre participantes y la resolución administrativa de un conflicto
-persisten el resultado oficial y vuelven a mostrarlo en el detalle de
-categoría. Liga y Copa comparten controlador, servicio y reglas deportivas.
-
-Las rondas generadas registran `phase=cup` y el `stage` explícito de
-semifinal, final o tercer puesto. Final y tercer puesto sólo se generan cuando
-hay exactamente dos semifinales validadas, con tanteos completos y sin empate;
-la operación conserva los emparejamientos ganador/ganador y perdedor/perdedor y
-reemplaza finales previas sólo si son sustituibles, dentro de la misma
-transacción. Puede cambiar los IDs; no constituye idempotencia por identidad.
-
-Fecha, hora y pista continúan siendo obligatorias al guardar desde Blade. Los
-partidos recién generados tienen estado `scheduled`, fecha y pista reales,
-según las políticas de ventana y ocupación de 5.7-F. Si se envían tanteos con
-un estado que no admite resultado, el Form Request muestra un error comprensible; ya no se borran
-silenciosamente. Esta regla común no introduce estados, automatismos ni un
-workflow exclusivo de Copa.
+**Oficializar Copa** requiere las cuatro posiciones en v2. El detalle de la
+versión muestra el ordinal, el formato de evidencia, campeón, subcampeón,
+tercero y cuarto, junto con los resultados genuinos. **Reabrir** cambia el
+lifecycle y conserva la evidencia. La reapertura de Liga sigue condicionada
+por la existencia del cuadro acreditado. Una Copa v1 histórica conserva la
+generación de fases posteriores, oficialización, reapertura y consulta de
+campeón según su contrato.
+[Contrato de Copa](41-cup-withdrawals.md#79-activación-operacional-b43c).
 
 ## Configuración de pistas
 
@@ -656,16 +667,19 @@ Copa independientes:
 - si existe un current official, muestra «Oficial», versión, fecha, actor
   snapshot y acciones para ver el detalle o iniciar la reapertura; no ofrece
   una nueva oficialización;
-- sin current official, consulta la readiness del backend;
+- sin current official, consulta la disponibilidad v2 de Liga y la
+  disponibilidad vigente de Copa.
+- la evidencia v2 incoherente bloquea las acciones de Liga y muestra un mensaje
+  de integridad.
 - READY ofrece el formulario POST «Oficializar Liga/Copa» con confirmación;
 - NOT READY muestra los motivos seguros en español y un control visual y
   funcionalmente deshabilitado, sin formulario POST accionable.
 
 Debajo se presenta un histórico compacto con todas las versiones de ambas
 partes. El detalle es read-only y usa exclusivamente datos persistidos: Liga
-muestra ranking snapshot y evidencia de partidos; Copa muestra el campeón
-snapshot y los tres partidos decisivos, sin inventar subcampeón o tercero ni
-resolver identidades desde entidades vivas.
+muestra el formato de fuente por separado del ordinal, la clasificación
+persistida y la evidencia de partidos. Copa muestra el campeón snapshot y los
+tres partidos decisivos con la identidad persistida.
 
 «Reabrir» conduce a una pantalla de confirmación que exige un motivo no vacío
 de hasta 2.000 caracteres. La ruta comprueba que el resultado pertenece a la
@@ -686,7 +700,8 @@ control aparece deshabilitado y no contiene enlace.
 La descarga reúne las partes de Liga y Copa que existan, muestra el estado
 `live` y mantiene la proyección pública de identidad sin PII administrativa.
 No oficializa ni reabre resultados, no consulta snapshots oficiales y no
-guarda el archivo generado.
+guarda el archivo generado. Una resolución de Copa aparece como retirada o
+doble retirada, sin tanteo, y conserva la reserva existente.
 
 El backend rechaza de forma controlada una categoría sin partidos, una
 estructura ambigua, participantes inválidos, un resultado `validated`

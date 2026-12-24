@@ -13,10 +13,10 @@ use App\Models\Category;
 use App\Models\Championship;
 use App\Services\CategoryEntryService;
 use App\Services\CategoryMutationService;
+use App\Services\GenerateLeagueScheduleService;
 use App\Services\OfficialResultProtectedDeletionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
 class CategoryController extends Controller
@@ -38,7 +38,7 @@ class CategoryController extends Controller
         $validated = $request->validated();
         $championship = Championship::query()->findOrFail($validated['championship_id']);
 
-        $category = $mutations->create($championship, $validated);
+        $category = $mutations->create($championship, $validated, actor: $request->user());
         $category->load('championship.season');
 
         return $this->successResponse(
@@ -88,15 +88,13 @@ class CategoryController extends Controller
     ) {
         $validated = $request->validated();
 
-        return DB::transaction(function () use ($category, $validated, $entries) {
-            $lock = $entries->lockForParticipantMutation($category);
-
+        return app(GenerateLeagueScheduleService::class)->changeComposition($category, function ($lock) use ($validated, $entries) {
             return $entries->create(
                 $lock,
                 $validated['entry_type'],
                 isset($validated['player_id']) ? (int) $validated['player_id'] : null,
                 isset($validated['team_id']) ? (int) $validated['team_id'] : null,
             );
-        });
+        }, $request->user(), newPlayerIds: isset($validated['player_id']) ? [(int) $validated['player_id']] : []);
     }
 }

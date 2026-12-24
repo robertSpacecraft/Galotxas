@@ -13,15 +13,8 @@ $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
 
 try {
-    DB::beginTransaction();
-    // Establish the caller's RR snapshot before waiting on the real service's
-    // category mutex. Every relevant withdrawal table is deliberately stale.
-    foreach (['category_entries', 'game_matches', 'category_entry_withdrawals', 'category_entry_withdrawal_matches'] as $table) {
-        DB::table($table)->get();
-    }
     $actor = User::query()->findOrFail((int) $_SERVER['argv'][2]);
     $result = app(OfficializeLeagueResultService::class)->officialize((int) $_SERVER['argv'][1], $actor);
-    DB::commit();
     $outcome = ['status' => 'ok', 'id' => $result->id];
 } catch (Throwable $exception) {
     while (DB::transactionLevel() > 0) {

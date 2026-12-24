@@ -3,6 +3,7 @@
 namespace App\Services\LeagueCompetition;
 
 use App\Enums\ChampionshipType;
+use App\Services\LeagueIncident\LeagueIncidentEvidence;
 
 /**
  * Explicit read boundary, NOT a loader or proof of historical cohort ownership.
@@ -20,7 +21,7 @@ final readonly class CompetitionSnapshot
      * ? means nullable VALUE, never an optional key. Extra raw columns are allowed.
      * Strings deliberately retain legacy values for classification, not coercion.
      */
-    private const SHAPES = [
+    public const SHAPES = [
         'entries' => ['category_id' => 'int', 'status' => 'string', 'entry_type' => 'string', 'player_id' => '?int', 'team_id' => '?int'],
         'rounds' => ['category_id' => 'int', 'name' => 'string', 'type' => 'string', 'phase' => '?string', 'stage' => '?string', 'order' => 'int'],
         'matches' => ['round_id' => 'int', 'venue_id' => '?int', 'scheduled_date' => '?string', 'home_entry_id' => '?int', 'away_entry_id' => '?int', 'status' => 'string', 'home_score' => '?int', 'away_score' => '?int', 'winner_entry_id' => '?int', 'submitted_by' => '?int', 'validated_by' => '?int'],
@@ -31,6 +32,7 @@ final readonly class CompetitionSnapshot
         'players' => ['user_id' => '?int'],
         'reports' => ['game_match_id' => 'int', 'user_id' => 'int', 'player_id' => 'int', 'side' => 'string', 'home_score' => 'int', 'away_score' => 'int', 'status' => 'string', 'comment' => '?string'],
         'requests' => ['game_match_id' => 'int', 'user_id' => 'int', 'player_id' => 'int', 'side' => 'string', 'requested_scheduled_date' => 'string', 'requested_venue_id' => 'int', 'status' => 'string', 'comment' => '?string'],
+        'incidentResolutions' => LeagueIncidentEvidence::ROW,
     ];
 
     /**
@@ -44,6 +46,7 @@ final readonly class CompetitionSnapshot
      * @param  list<array<string, int|string|null>>  $players
      * @param  list<array<string, int|string|null>>  $reports
      * @param  list<array<string, int|string|null>>  $requests
+     * @param  list<array<string, int|string|null>>  $incidentResolutions  G0.4 audited closures touching these fixtures
      */
     public function __construct(
         public int $categoryId,
@@ -58,6 +61,7 @@ final readonly class CompetitionSnapshot
         public array $players,
         public array $reports,
         public array $requests,
+        public array $incidentResolutions = [],
     ) {
         foreach (self::SHAPES as $group => $shape) {
             self::validateRows($group, $this->$group, ['id' => 'int'] + $shape);

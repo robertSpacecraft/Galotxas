@@ -10,19 +10,23 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreCategoryRequest;
 use App\Http\Requests\Admin\UpdateCategoryRequest;
 use App\Http\Responses\CategoryDeletionResponse;
+use App\Http\Responses\ScheduleMutationResponse;
 use App\Models\Category;
 use App\Models\CategoryRegistration;
 use App\Models\Championship;
 use App\Models\ChampionshipRegistrationRequest;
 use App\Models\Venue;
 use App\Services\Admin\CategoryOfficialResultsPresentationService;
+use App\Services\CategoryArchiveService;
 use App\Services\CategoryMutationService;
+use App\Services\CupCompetition\CupMatchSportingState;
 use App\Services\GenerateCupService;
 use App\Services\MatchWritePrecondition;
 use App\Services\OfficialResultProtectedDeletionService;
 use App\Services\Ranking\BuildCategoryRankingService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 class CategoryController extends Controller
@@ -32,7 +36,10 @@ class CategoryController extends Controller
     public function index(Championship $championship)
     {
         $championship->loadMissing('season');
-        $categories = $championship->categories()->orderBy('level')->get();
+        $categories = $championship->categories()
+            ->addSelect(['has_archive_history' => DB::table('category_archive_events')
+                ->select('id')->whereColumn('category_id', 'categories.id')->limit(1)])
+            ->orderBy('level')->get();
 
         return view('admin.categories.index', compact('championship', 'categories'));
     }
@@ -59,7 +66,7 @@ class CategoryController extends Controller
     {
         $validated = $request->validated();
 
-        $mutations->create($championship, $validated, $request->file('image'));
+        $mutations->create($championship, $validated, $request->file('image'), $request->user());
 
         return redirect()
             ->route('admin.championships.categories', $championship)
@@ -70,6 +77,7 @@ class CategoryController extends Controller
         Category $category,
         BuildCategoryRankingService $rankingService,
         CategoryOfficialResultsPresentationService $officialResults,
+        CategoryArchiveService $archive,
     ) {
         $category->load([
             'championship.season',
@@ -77,6 +85,7 @@ class CategoryController extends Controller
             'teams.players.user',
             'entries.player.user',
             'entries.team.players.user',
+            'rounds.matches' => fn ($query) => CupMatchSportingState::select($query),
             'rounds.matches.homeEntry.player.user',
             'rounds.matches.homeEntry.team.players.user',
             'rounds.matches.awayEntry.player.user',
@@ -84,14 +93,16 @@ class CategoryController extends Controller
             'rounds.matches.venue',
         ]);
 
-        $forms = app(MatchWritePrecondition::class)->forms(
-            $category->rounds->flatMap(fn ($round) => $round->matches->modelKeys()),
-            ['homeEntry.player.user', 'homeEntry.team.players.user', 'awayEntry.player.user', 'awayEntry.team.players.user', 'venue'],
-        );
-        foreach ($category->rounds as $round) {
-            $round->setRelation('matches', new Collection(
-                $round->matches->map(fn ($match) => $forms->get($match->id)?->match)->filter()->all(),
-            ));
+        if ($category->archived_at === null) {
+            $forms = app(MatchWritePrecondition::class)->forms(
+                $category->rounds->flatMap(fn ($round) => $round->matches->modelKeys()),
+                ['homeEntry.player.user', 'homeEntry.team.players.user', 'awayEntry.player.user', 'awayEntry.team.players.user', 'venue'],
+            );
+            foreach ($category->rounds as $round) {
+                $round->setRelation('matches', new Collection(
+                    $round->matches->map(fn ($match) => $forms->get($match->id)?->match)->filter()->all(),
+                ));
+            }
         }
 
         $registrations = $category->registrations;
@@ -165,6 +176,7 @@ class CategoryController extends Controller
             'cupRounds' => $cupRounds,
             'hasCompetitionMatches' => $hasCompetitionMatches,
             'officialResults' => $officialResults->prepare($category),
+            'archiveEvents' => $archive->historyFor($category),
         ]);
     }
 
@@ -213,36 +225,45 @@ class CategoryController extends Controller
     }
 
     // Para generar la copa:
-    public function generateCup(Category $category, GenerateCupService $cupService)
+    public function generateCup(Request $request, Category $category, GenerateCupService $cupService, ScheduleMutationResponse $response)
     {
         try {
-            $cupService->generateSemifinals($category);
-
-            return back()->with('success', 'Semifinales de copa generadas correctamente.');
-        } catch (Throwable $e) {
-            return $this->scheduleMutationError($e);
+            $cupService->generateSemifinalsFromOfficialLeague($category, $request->user());
+        } catch (Throwable $failure) {
+            return $response->fromCupRootFailure($request, $failure, [
+                Category::class => (int) $category->id,
+                Championship::class => (int) $category->championship_id,
+            ], $cupService);
         }
+
+        return back()->with('success', 'Semifinales de copa generadas correctamente.');
     }
 
-    public function deleteCup(Category $category, GenerateCupService $cupService)
+    public function deleteCup(Request $request, Category $category, GenerateCupService $cupService, ScheduleMutationResponse $response)
     {
         try {
             $cupService->deleteCup($category);
-
-            return back()->with('success', 'Copa eliminada correctamente.');
-        } catch (Throwable $e) {
-            return $this->scheduleMutationError($e);
+        } catch (Throwable $failure) {
+            return $response->fromCupRootFailure($request, $failure, [
+                Category::class => (int) $category->id,
+                Championship::class => (int) $category->championship_id,
+            ], $cupService);
         }
+
+        return back()->with('success', 'Copa eliminada correctamente.');
     }
 
-    public function generateFinals(Category $category, GenerateCupService $cupService)
+    public function generateFinals(Request $request, Category $category, GenerateCupService $cupService, ScheduleMutationResponse $response)
     {
         try {
             $cupService->generateFinals($category);
-
-            return back()->with('success', 'Final y 3º/4º generados correctamente.');
-        } catch (Throwable $e) {
-            return $this->scheduleMutationError($e);
+        } catch (Throwable $failure) {
+            return $response->fromCupRootFailure($request, $failure, [
+                Category::class => (int) $category->id,
+                Championship::class => (int) $category->championship_id,
+            ], $cupService);
         }
+
+        return back()->with('success', 'Final y 3º/4º generados correctamente.');
     }
 }

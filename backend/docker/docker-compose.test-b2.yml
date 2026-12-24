@@ -1,0 +1,76 @@
+# LOCAL ONLY / NOT DEPLOYABLE — NOT VALIDATED.
+# Only with docker-compose.test.yml through the closed B2 runner.
+services:
+  test-db:
+    labels:
+      org.galotxas.b2.session: ${GALOTXAS_TEST_STACK_SESSION:?}
+    ports: !reset []
+    volumes: !reset []
+    networks: !override [test]
+  test:
+    user: "1000:1000"
+    read_only: true
+    entrypoint: !override ["/bin/sh", "/var/www/docker/b2-test-container-preflight.sh"]
+    command: !override []
+    volumes: !override
+      - type: bind
+        source: ..
+        target: /var/www
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${GALOTXAS_B2_RUN_LOGS:?}
+        target: /var/www/storage/logs
+        read_only: false
+        bind:
+          create_host_path: false
+    tmpfs: !override
+      - /tmp:rw,noexec,nosuid,nodev,size=128m,mode=0700,uid=1000,gid=1000
+    ports: !reset []
+    networks: !override [test]
+    labels:
+      org.galotxas.b2.session: ${GALOTXAS_TEST_STACK_SESSION:?}
+    environment:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      APP_URL: http://localhost
+      APP_MAINTENANCE_DRIVER: file
+      DB_CONNECTION: mariadb
+      DB_HOST: test-db
+      DB_PORT: "3306"
+      DB_DATABASE: galotxas_testing
+      DB_USERNAME: galotxas_test
+      DB_PASSWORD: galotxas_test
+      DB_URL: ""
+      DB_SOCKET: ""
+      LOG_CHANNEL: single
+      LOG_STACK: single
+      LOG_LEVEL: debug
+      LOG_DEPRECATIONS_CHANNEL: "null"
+      LOG_DEPRECATIONS_TRACE: "false"
+      FILESYSTEM_DISK: local
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      BROADCAST_CONNECTION: "null"
+      SPA_SESSION_AUTH_ENABLED: "false"
+      APP_CONFIG_CACHE: /tmp/b2/config.php
+      APP_ROUTES_CACHE: /tmp/b2/routes.php
+      APP_EVENTS_CACHE: /tmp/b2/events.php
+      APP_SERVICES_CACHE: /tmp/b2/services.php
+      APP_PACKAGES_CACHE: /tmp/b2/packages.php
+      VIEW_COMPILED_PATH: /tmp/b2/views
+      COMPOSER_HOME: /tmp/b2/composer
+      COMPOSER_CACHE_DIR: /tmp/b2/composer-cache
+      PULSE_ENABLED: "false"
+      TELESCOPE_ENABLED: "false"
+      NIGHTWATCH_ENABLED: "false"
+      GALOTXAS_TEST_STACK_SESSION: ${GALOTXAS_TEST_STACK_SESSION:?}
+networks:
+  test:
+    internal: true
+    labels:
+      org.galotxas.b2.session: ${GALOTXAS_TEST_STACK_SESSION:?}

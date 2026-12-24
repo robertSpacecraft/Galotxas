@@ -62,16 +62,17 @@ docker compose \
   --file "${E2E_COMPOSE}" \
   config > "${TEMP_DIR}/e2e.yml"
 docker compose \
+  --env-file /dev/null \
   --project-name galotxas-test \
   --file "${TEST_COMPOSE}" \
-  config > "${TEMP_DIR}/test.yml"
+  config --format json > "${TEMP_DIR}/test.json"
 
 expect_pass \
   "the resolved E2E configuration is isolated" \
   "${GUARD}" validate-config e2e galotxas-e2e "${TEMP_DIR}/e2e.yml"
 expect_pass \
   "the resolved backend-test configuration is isolated" \
-  "${GUARD}" validate-config test galotxas-test "${TEMP_DIR}/test.yml"
+  "${GUARD}" validate-config test galotxas-test "${TEMP_DIR}/test.json"
 
 expect_fail \
   "E2E rejects the development project name" \
@@ -169,14 +170,14 @@ expect_fail \
 expect_fail \
   "backend tests reject the development project" \
   1 "Compose isolation guard: expected project 'galotxas-test', received 'galotxas'." \
-  "${GUARD}" validate-config test galotxas "${TEMP_DIR}/test.yml"
+  "${GUARD}" validate-config test galotxas "${TEMP_DIR}/test.json"
 
-sed 's/DB_DATABASE: galotxas_testing/DB_DATABASE: galotxas/' \
-  "${TEMP_DIR}/test.yml" > "${TEMP_DIR}/unsafe-test-database.yml"
+sed 's/"DB_DATABASE": "galotxas_testing"/"DB_DATABASE": "galotxas"/' \
+  "${TEMP_DIR}/test.json" > "${TEMP_DIR}/unsafe-test-database.json"
 expect_fail \
   "backend tests reject a development database" \
   1 "Compose isolation guard: DB_DATABASE is not 'galotxas_testing'." \
-  "${GUARD}" validate-config test galotxas-test "${TEMP_DIR}/unsafe-test-database.yml"
+  "${GUARD}" validate-config test galotxas-test "${TEMP_DIR}/unsafe-test-database.json"
 
 if grep -Eq '(^|[[:space:]])(docker compose|"?\\$\\{?COMPOSE[^[:space:]]*)[^#]*[[:space:]]down([[:space:]]|$)' \
   "${E2E_RUNNER}" "${TEST_RUNNER}"; then

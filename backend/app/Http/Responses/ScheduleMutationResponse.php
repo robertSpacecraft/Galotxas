@@ -4,12 +4,16 @@ namespace App\Http\Responses;
 
 use App\Exceptions\CompetitionTransactionFailureException;
 use App\Exceptions\OfficialResultHistoryDeletionBlockedException;
+use App\Exceptions\CategoryArchivedException;
 use App\Exceptions\OfficialResultMutationBlockedException;
 use App\Exceptions\ScheduleGenerationException;
 use App\Exceptions\ScheduleMutationConflictException;
 use App\Exceptions\VenueOccupancyConflictException;
 use App\Models\Category;
 use App\Models\Championship;
+use App\Services\CompetitionWithdrawalGuard;
+use App\Services\GenerateCupService;
+use App\Services\GenerateLeagueScheduleService;
 use App\Services\MatchScheduleTimePolicy;
 use App\Services\VenueOccupancyService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -23,21 +27,30 @@ use InvalidArgumentException;
 use PDOException;
 use Throwable;
 
-/** Direct invocation only in B1. Accepts failures leaving E6, never success. */
+/** Blade adapter for D07-D10 E6 roots. Accepts failures leaving E6, never success. */
 final class ScheduleMutationResponse
 {
     // Presentation allowlist of existing sports messages, not a new guard order.
     private const SPORTS_MESSAGES = [
         'El campeonato no tiene categorías para generar la liga.',
+        'El campeonato no tiene categorías sin archivar para generar la liga.',
         'No se puede regenerar la liga: existe historial de resultados oficiales.',
         'No se puede regenerar la liga: existe Copa u otra estructura dependiente. Revisa el campeonato.',
         'No se puede regenerar la liga: hay resultados o cambios de estado con historia que debe conservarse.',
         'No se puede regenerar la liga: hay informes de resultado o solicitudes de reprogramación.',
         'No hay suficientes participantes para generar la copa. Se necesitan al menos 4.',
+        'La Copa se genera desde la clasificación oficial de Liga: oficializa antes la Liga.',
+        'La Liga oficial vigente no dispone de evidencia v2 verificable para generar la Copa.',
+        'La evidencia oficial de Liga no es coherente con la categoría; no se puede generar la Copa.',
+        'No hay suficientes participantes disponibles para generar la copa. Se necesitan al menos 4.',
+        'El cuadro de Copa no dispone de procedencia acreditada.',
         'No existen semifinales.',
         'Las semifinales no están correctamente definidas.',
         'Las semifinales deben estar validadas antes de generar la final.',
+        'Las semifinales deben estar validadas o resueltas antes de generar la final.',
+        'Una doble retirada en semifinal impide generar las fases posteriores.',
         'Las semifinales no pueden terminar en empate.',
+        'No se pueden repartir puntos para un partido empatado.',
         'Define el género de la categoría antes de generar la Copa.',
         'No se puede regenerar o eliminar la Copa: existe historial de resultados oficiales de Copa.',
         'No se puede reemplazar o eliminar la Copa: hay resultados o cambios de estado con historia que debe conservarse.',
@@ -47,7 +60,8 @@ final class ScheduleMutationResponse
         'No hay suficientes huecos libres para programar todas las categorías.',
         'No existe una asignación completa con las pistas libres y las restricciones de las categorías. Revisa la ocupación y la configuración de pistas.',
         'La retirada de un participante protege este partido y su historial.',
-        'La evidencia de retirada del partido debe conservarse sin cambios.',
+        CompetitionWithdrawalGuard::PROTECTED_MATCH,
+        CompetitionWithdrawalGuard::PROTECTED_CUP_MATCH,
         'La pista seleccionada no existe.',
         MatchScheduleTimePolicy::NON_CANONICAL_MESSAGE,
     ];
@@ -111,6 +125,32 @@ final class ScheduleMutationResponse
         return $this->respond($request, $failure, $message === null ? 'unknown' : 'rolled_back', $message ?? self::TECHNICAL);
     }
 
+    /** Copa only: native absence needs an identity receipt issued by its E6 caller. */
+    public function fromCupRootFailure(Request $request, Throwable $failure, array $requiredRoots, GenerateCupService $cup): RedirectResponse
+    {
+        return $this->fromCertifiedRootFailure($request, $failure, $cup->consumeConfirmedRootAbsence($failure, $requiredRoots));
+    }
+
+    /** Liga (D07): only the Championship lookup receipt may become a 404. */
+    public function fromLeagueRootFailure(Request $request, Throwable $failure, array $requiredRoots, GenerateLeagueScheduleService $league): RedirectResponse
+    {
+        return $this->fromCertifiedRootFailure($request, $failure, $league->consumeConfirmedRootAbsence($failure, $requiredRoots));
+    }
+
+    private function fromCertifiedRootFailure(Request $request, Throwable $failure, bool $certifiedAbsence): RedirectResponse
+    {
+        if ($certifiedAbsence) {
+            if ($request->hasSession()) {
+                $request->session()->forget('success');
+            }
+            throw $failure;
+        }
+
+        // Only the native, certified branch above may produce a 404.
+        // B1's missingRoot vocabulary is not provenance for these commands.
+        return $this->fromRootFailure($request, $failure, []);
+    }
+
     public function technical(Request $request, Throwable $failure): RedirectResponse
     {
         return $this->respond($request, $failure, 'unknown', self::TECHNICAL);
@@ -154,6 +194,7 @@ final class ScheduleMutationResponse
         // 1062 branch above, never through ordinary propagation.
         if (($cause::class === VenueOccupancyConflictException::class && $cause->getMessage() === VenueOccupancyConflictException::MESSAGE
             && $cause->databaseCause === null)
+            || ($cause::class === CategoryArchivedException::class && $cause->getMessage() === CategoryArchivedException::MESSAGE)
             || ($cause::class === OfficialResultMutationBlockedException::class && $cause->getMessage() === OfficialResultMutationBlockedException::MESSAGE)
             || ($cause::class === OfficialResultHistoryDeletionBlockedException::class && $cause->getMessage() === OfficialResultHistoryDeletionBlockedException::MESSAGE)
             || (in_array($cause::class, [ScheduleGenerationException::class, InvalidArgumentException::class], true)

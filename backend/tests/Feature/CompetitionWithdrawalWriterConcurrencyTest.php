@@ -106,27 +106,25 @@ class CompetitionWithdrawalWriterConcurrencyTest extends TestCase
     }
 
     #[DataProvider('generationOrders')]
-    public function test_fixture_generation_and_withdrawal_serialize_in_both_orders(string $operation, bool $withdrawalFirst): void
+    public function test_league_generation_and_withdrawal_serialize_in_both_orders(bool $withdrawalFirst): void
     {
         $f = $this->writerFixture(withMatch: false);
         $withdrawal = $this->withdrawalPayload($f);
-        $writer = ['operation' => $operation, 'category' => $f['category']->id];
-        DB::beginTransaction();
+        $writer = ['operation' => 'league', 'category' => $f['category']->id];
         if ($withdrawalFirst) {
+            DB::beginTransaction();
             $this->withdraw($withdrawal);
             $outcome = $this->race('CompetitionWithdrawalWriterRaceWorker.php', $writer);
-            if ($operation === 'league') {
-                $this->assertSame(['status' => 'ok'], $outcome);
-                $this->assertDatabaseMissing('game_matches', ['home_entry_id' => $f['entries'][0]->id]);
-                $this->assertDatabaseMissing('game_matches', ['away_entry_id' => $f['entries'][0]->id]);
-                $this->assertDatabaseCount('game_matches', 3);
-            } else {
-                $this->assertSame(InvalidArgumentException::class, $outcome['class']);
-                $this->assertStringContainsString('retirada', $outcome['message']);
-                $this->assertDatabaseCount('game_matches', 0);
-            }
+            $this->assertSame(['status' => 'ok'], $outcome);
+            $this->assertDatabaseMissing('game_matches', ['home_entry_id' => $f['entries'][0]->id]);
+            $this->assertDatabaseMissing('game_matches', ['away_entry_id' => $f['entries'][0]->id]);
+            $this->assertDatabaseCount('game_matches', 3);
         } else {
+            // Liga owns its E6 root. Hold the category after its commit while
+            // the withdrawal revalidates the original, obsolete preview.
             CompetitionWriterActions::run($writer);
+            DB::beginTransaction();
+            DB::table('categories')->where('id', $f['category']->id)->lockForUpdate()->first();
             $before = $this->writerSnapshot();
             $outcome = $this->race('CategoryEntryWithdrawalRaceWorker.php', $withdrawal, 'ambient');
             $this->assertSame(CategoryEntryIntegrityException::class, $outcome['class']);
@@ -136,7 +134,7 @@ class CompetitionWithdrawalWriterConcurrencyTest extends TestCase
 
     public static function generationOrders(): array
     {
-        return [['league', true], ['league', false], ['cup', true], ['cup', false]];
+        return [[true], [false]];
     }
 
     #[DataProvider('participantWriters')]

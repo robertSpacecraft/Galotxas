@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\StaleMatchWritePreconditionException;
 use App\Models\GameMatch;
+use App\Services\CupCompetition\CupMatchSportingState;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
@@ -32,7 +33,7 @@ class MatchWritePrecondition
                 throw new LogicException('La conexión cambió al iniciar el snapshot.');
             }
 
-            return GameMatch::query()->whereKey(collect($ids)->all())->with(array_unique([
+            return CupMatchSportingState::select(GameMatch::query())->whereKey(collect($ids)->all())->with(array_unique([
                 'round.category.championship', ...$relations,
             ]))->get()->mapWithKeys(function (GameMatch $match): array {
                 $token = $this->token($match, false);

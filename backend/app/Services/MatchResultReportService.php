@@ -11,10 +11,13 @@ use App\Models\MatchResultReport;
 use App\Models\Player;
 use App\Models\User;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 class MatchResultReportService
 {
+    public const CLOSED_MESSAGE = 'La organización cerró como incidencia los reportes de este partido. Un resultado genuino se registra por la vía administrativa.';
+
     public function __construct(
         protected MatchResultService $matchResultService,
         private readonly CompetitionWithdrawalGuard $mutationGuard,
@@ -70,6 +73,13 @@ class MatchResultReportService
                 ->where('game_match_id', $lockedMatch->id)
                 ->where('side', $oppositeSide->value)
                 ->lockForUpdate()->first();
+
+            // G0.4: closed orphan reports are never overwritten, paired or reused.
+            $closedIds = collect([$sameSideReport, $oppositeReport])->filter()->map(fn (MatchResultReport $row): int => (int) $row->id)->sort()->values()->all();
+            if ($closedIds !== [] && DB::table('league_incident_resolutions')->whereIn('result_report_id', $closedIds)
+                ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) {
+                throw new InvalidArgumentException(self::CLOSED_MESSAGE);
+            }
 
             if ($sameSideReport) {
                 if ((int) $sameSideReport->player_id === (int) $player->id) {

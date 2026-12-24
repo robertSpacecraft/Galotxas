@@ -660,6 +660,7 @@ class ScheduleMutationResponseTest extends TestCase
     {
         return array_map(fn ($message) => [$message], [
             'Define el género de la categoría antes de generar la Copa.',
+            'No se pueden repartir puntos para un partido empatado.',
             'La categoría 42 debe tener entre 2 y 10 participantes aprobados para generar la liga.',
             'Clasifica el grupo de edad de la categoría 42 antes de generar la Copa.',
             'Clasifica el grupo de edad de la categoría 42 antes de generar la liga.',
@@ -668,6 +669,7 @@ class ScheduleMutationResponseTest extends TestCase
             'No hay pistas permitidas libres para Final (pistas 2, 3) en el viernes reservado de Copa. Revisa la ocupación y los números de pista.',
             'No hay pistas permitidas libres para semifinales en el viernes reservado de Copa. Revisa la ocupación y los números de pista.',
             'No hay pistas permitidas libres para 3º y 4º puesto en el viernes reservado de Copa. Revisa la ocupación y los números de pista.',
+            'La retirada de Copa protege este partido y su historial.',
             'Jornada 3: No hay suficientes huecos libres para programar todas las categorías.',
         ]);
     }

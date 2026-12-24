@@ -149,7 +149,7 @@ export const CategoryDetail = () => {
         <dl className={styles.summaryDetails}>
           <div>
             <dt>Estado</dt>
-            <dd>{getCategoryStatusLabel(category.status)}</dd>
+            <dd>{category.archived_at ? 'Archivada' : getCategoryStatusLabel(category.status)}</dd>
           </div>
           <div>
             <dt>Categoría</dt>

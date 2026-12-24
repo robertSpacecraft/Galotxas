@@ -73,13 +73,37 @@ class CategoryEntryService
             ->type;
     }
 
+    /** The caller owns Category and competition rows for this current read. */
+    public function assertBeforeFirstValidation(int $category): void
+    {
+        $this->locks->assertInsideTransaction();
+        $live = DB::table('game_matches')->join('rounds', 'rounds.id', '=', 'game_matches.round_id')
+            ->where('rounds.category_id', $category)->where('game_matches.status', 'validated')
+            ->lockForUpdate()->first(['game_matches.id']);
+        $history = DB::table('game_match_result_revisions')->where('category_id', $category)
+            ->where(fn ($query) => $query->whereRaw("JSON_VALUE(before_state_payload, '$.status') = 'validated'")
+                ->orWhereRaw("JSON_VALUE(after_state_payload, '$.status') = 'validated'"))
+            ->lockForUpdate()->first(['id']);
+        if ($live !== null || $history !== null) {
+            throw new CategoryEntryIntegrityException('La composición está cerrada desde el primer resultado validado. Usa la retirada competitiva.');
+        }
+    }
+
+    private function assertCompositionWritable(OfficialResultLock $lock): void
+    {
+        $this->assertBeforeFirstValidation($lock->category->id);
+        if ($lock->category->rounds()->where('type', 'league')->exists()) {
+            throw new CategoryEntryIntegrityException('El cambio de participantes requiere regenerar la liga del campeonato en la misma operación.');
+        }
+    }
+
     public function create(
         OfficialResultLock $lock,
         string $entryType,
         ?int $playerId,
         ?int $teamId,
     ): CategoryEntry {
-        $this->locks->assertInsideTransaction();
+        $this->assertCompositionWritable($lock);
 
         $this->assertIdentityShape($entryType, $playerId, $teamId);
         $this->assertModality($this->modality($lock), $entryType);
@@ -162,22 +186,21 @@ class CategoryEntryService
 
     public function deleteForPlayer(OfficialResultLock $lock, int $playerId): int
     {
-        $this->locks->assertInsideTransaction();
-
         $entries = CategoryEntry::query()
             ->where('category_id', $lock->category->id)
             ->where('entry_type', 'player')
             ->where('player_id', $playerId);
 
         $this->deletionGuard->assertEntriesCanBeDeleted($entries->orderBy('id')->lockForUpdate()->pluck('id'));
+        $this->assertCompositionWritable($lock);
 
         return $entries->delete();
     }
 
     public function deleteForTeam(OfficialResultLock $lock, int $teamId): int
     {
-        $this->locks->assertInsideTransaction();
         $this->deletionGuard->assertTeamCanBeDeleted($teamId);
+        $this->assertCompositionWritable($lock);
 
         return CategoryEntry::query()
             ->where('category_id', $lock->category->id)

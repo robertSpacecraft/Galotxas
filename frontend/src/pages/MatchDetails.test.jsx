@@ -51,6 +51,84 @@ describe('MatchDetails', () => {
       .toHaveAttribute('href', '/categories/4/schedule');
   });
 
+  it('keeps an archived match available without prompting for result actions', async () => {
+    matchesService.getMatch.mockResolvedValue({
+      id: 18,
+      status: 'postponed',
+      home_entry: { entry_type: 'player', public_display_name: 'Local RC' },
+      away_entry: { entry_type: 'player', public_display_name: 'Visitante RC' },
+      round: { name: 'Jornada RC', category: { id: 4, name: 'Histórica', archived_at: '2026-12-15T08:00:00Z' } },
+    });
+
+    renderWithProviders(<MatchDetails />, {
+      route: '/matches/18',
+      routePath: '/matches/:matchId',
+      authValue: { isAuthenticated: false },
+    });
+
+    expect(await screen.findByText(/Archivada/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Iniciar sesión' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '← Volver al calendario de la categoría' }))
+      .toHaveAttribute('href', '/categories/4/schedule');
+  });
+
+  it('shows a League withdrawal closure with both rivals, no score and no result prompt', async () => {
+    matchesService.getMatch.mockResolvedValue({
+      id: 19,
+      status: 'cancelled',
+      home_score: null,
+      away_score: null,
+      scheduled_date: '2027-05-15T10:00:00+02:00',
+      league_withdrawal: { outcome: 'not_played', withdrawn_side: 'away', upcoming: true },
+      home_entry: { entry_type: 'team', public_display_name: 'Pareja Roja' },
+      away_entry: { entry_type: 'team', public_display_name: 'Pareja Blava', withdrawn: true },
+      round: { name: 'Jornada 4', category: { id: 4, name: 'Primera', archived_at: null } },
+    });
+
+    renderWithProviders(<MatchDetails />, {
+      route: '/matches/19',
+      routePath: '/matches/:matchId',
+      authValue: { isAuthenticated: false },
+    });
+
+    expect(await screen.findByText('No se disputará · Retirada de Pareja Blava')).toBeInTheDocument();
+    expect(screen.getByText('Fecha prevista')).toBeInTheDocument();
+    expect(screen.queryByText('Fecha reservada')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Partido: Pareja Roja contra Pareja Blava · Retirado' })).toBeInTheDocument();
+    expect(screen.queryByText('vs')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Iniciar sesión' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['scheduled', true, 'Fecha reservada'],
+    ['postponed', false, 'Fecha'],
+    ['cancelled', false, 'Fecha'],
+  ])('labels the kept date of a resolved %s Cup fixture from the accredited reservation', async (status, reserved, label) => {
+    matchesService.getMatch.mockResolvedValue({
+      id: 21,
+      status,
+      home_score: null,
+      away_score: null,
+      scheduled_date: '2027-01-01T10:00:00+01:00',
+      cup_sporting_state: { outcome: 'walkover', playable: false, winning_side: 'home', venue_reserved: reserved },
+      home_entry: { entry_type: 'player', public_display_name: 'Local Copa' },
+      away_entry: { entry_type: 'player', public_display_name: 'Visitante Copa' },
+      round: { name: 'Semifinal', category: { id: 4, name: 'Primera', archived_at: null } },
+    });
+
+    renderWithProviders(<MatchDetails />, {
+      route: '/matches/21',
+      routePath: '/matches/:matchId',
+      authValue: { isAuthenticated: false },
+    });
+
+    expect(await screen.findByText(/Resuelto por retirada/)).toBeInTheDocument();
+    expect(screen.getByText(label)).toBeInTheDocument();
+    if (!reserved) {
+      expect(screen.queryByText('Fecha reservada')).not.toBeInTheDocument();
+    }
+  });
+
   it('allows a failed direct access to retry or return to Campeonatos', async () => {
     const user = userEvent.setup();
     matchesService.getMatch

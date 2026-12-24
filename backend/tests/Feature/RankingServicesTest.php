@@ -434,6 +434,11 @@ class RankingServicesTest extends TestCase
         if ($inconsistency === 'record_only') {
             $f['entries'][0]->update(['status' => 'approved']);
         } else {
+            // Deliberately break the live projection in the synthetic database,
+            // bypassing the application route that protects this evidence.
+            $withdrawalId = $f['entries'][0]->withdrawal()->sole()->id;
+            DB::table('category_entry_withdrawal_observations')->where('withdrawal_id', $withdrawalId)->delete();
+            DB::table('category_entry_withdrawal_confirmation_versions')->where('withdrawal_id', $withdrawalId)->delete();
             $f['entries'][0]->withdrawal()->delete();
         }
         $before = $this->writerSnapshot();

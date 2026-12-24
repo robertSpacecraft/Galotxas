@@ -156,7 +156,9 @@ class CategoryEntryWithdrawalPersistenceTest extends TestCase
     public function test_withdrawn_entries_without_matches_cannot_be_deleted(string $type, string $path, string $shape): void
     {
         $fixture = $this->fixture($type);
+        $round = $fixture['match']->round;
         $fixture['match']->delete();
+        $round->delete();
         if ($shape !== 'record only') {
             $fixture['entry']->update(['status' => CategoryEntryService::WITHDRAWN]);
         }

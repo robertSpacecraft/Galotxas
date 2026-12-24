@@ -3,27 +3,40 @@
 declare(strict_types=1);
 
 use App\Exceptions\CompetitionTransactionFailureException;
+use App\Exceptions\CupParticipationException;
 use App\Http\Controllers\Admin\ChampionshipRegistrationController;
 use App\Models\Category;
 use App\Models\Championship;
 use App\Models\ChampionshipRegistrationRequest;
 use App\Models\GameMatch;
+use App\Models\PublicIdentityAuthorization;
 use App\Models\Season;
 use App\Models\User;
+use App\Services\CategoryArchiveService;
 use App\Services\CategoryEntryWithdrawalService;
 use App\Services\CategoryMutationService;
 use App\Services\ChampionshipMutationService;
 use App\Services\ChampionshipRegistrationPaymentService;
 use App\Services\ChampionshipRegistrationRequestService;
+use App\Services\CupCompetition\CupRenunciationService;
+use App\Services\CupCompetition\CupWithdrawalService;
+use App\Services\CupCompetition\PersistCupOfficialResultV2;
+use App\Services\CupCompetition\ReopenCupOfficialResultV2;
 use App\Services\GenerateCupService;
 use App\Services\GenerateLeagueScheduleService;
+use App\Services\LeagueCompetition\LoadLeagueCompetitionSource;
+use App\Services\LeagueIncident\LeagueIncidentResolutionService;
+use App\Services\MatchRescheduleRequestService;
+use App\Services\MatchResultReportService;
 use App\Services\MatchResultService;
 use App\Services\OfficializeCupResultService;
 use App\Services\OfficializeLeagueResultService;
 use App\Services\OfficialResultProtectedDeletionService;
+use App\Services\PublicIdentityAuthorizationService;
 use App\Services\ReopenCupResultService;
 use App\Services\ReopenLeagueResultService;
 use App\Services\SeasonService;
+use App\Services\UserAuthenticationRevocationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Contracts\Debug\ExceptionHandler;
@@ -49,6 +62,9 @@ if (! app()->environment('testing') || config('database.connections.mariadb.host
 }
 $payload = json_decode($_SERVER['argv'][1], true, flags: JSON_THROW_ON_ERROR);
 $directory = $payload['directory'];
+if ($payload['identity_enabled'] ?? false) {
+    config(['public_identity.authorization_enabled' => true]);
+}
 $signal = static function (string $name, mixed $value) use ($directory): void {
     if (is_array($value)) {
         $value['signal_clock'] = ['monotonic_ns' => hrtime(true), 'wall_seconds' => microtime(true)];
@@ -112,6 +128,15 @@ $hook = static function (string $sql, ?array $params, AncestorConcurrencyPdo $pi
     if (! str_contains($sql, $rule['contains']) || (($rule['for_update'] ?? true) && ! str_contains($sql, 'for update'))) {
         return;
     }
+    if (isset($rule['weight_categories'])) {
+        // Test-only transaction weight. The actual slug update still requests
+        // the FK lock and InnoDB chooses the victim of the real cycle.
+        $ids = implode(',', array_map('intval', $rule['weight_categories']));
+        if ($pinned->exec("UPDATE categories SET description = 'Test transaction weight' WHERE id IN ({$ids})")
+            !== count($rule['weight_categories'])) {
+            throw new RuntimeException('Unexpected fixture weight');
+        }
+    }
     $number = $held++;
     $signal('holding'.$number, ['sql' => $sql, 'params' => $params, 'physical' => $pinned->inTransaction(), 'level' => DB::transactionLevel()]);
     $wait('release'.$number);
@@ -123,8 +148,9 @@ $pdo->beforeStatement = static function ($sql, $params) use ($signal): void {
 if ($payload['controlled_lost_ack'] ?? false) {
     $pdo->afterCommit = static fn () => throw new RuntimeException('Controlled lost COMMIT acknowledgment, not a network proof');
 }
-$connection = (int) $pdo->query('SELECT CONNECTION_ID()')->fetchColumn();
-$performHttp = static function (string $uri, string $method, array $data, string $accept) use ($app): array {
+$identity = AncestorConcurrencyPdo::identity($pdo);
+$connection = (int) $identity['connection'];
+$performHttp = static function (string $uri, string $method, array $data, string $accept, bool $followError = true) use ($app): array {
     $request = Request::create($uri, $method, $data, server: ['HTTP_ACCEPT' => $accept]);
     $kernel = $app->make(HttpKernel::class);
     $response = $kernel->handle($request);
@@ -133,7 +159,7 @@ $performHttp = static function (string $uri, string $method, array $data, string
     $result = ['status' => 'http', 'http' => $response->getStatusCode(), 'body' => $response->getContent(),
         'json' => json_decode($response->getContent(), true), 'location' => $response->headers->get('Location'),
         'flash' => $flash, 'headers' => $response->headers->all()];
-    if ($response->isRedirect() && isset($flash['error'])) {
+    if ($followError && $response->isRedirect() && isset($flash['error'])) {
         $cookies = [];
         foreach ($response->headers->getCookies() as $cookie) {
             $cookies[$cookie->getName()] = $cookie->getValue();
@@ -150,7 +176,7 @@ $performHttp = static function (string $uri, string $method, array $data, string
 $outcome = [];
 try {
     $signal('ready', ['connection' => $connection, 'pid' => getmypid(), 'php' => PHP_VERSION,
-        'memory_limit' => ini_get('memory_limit'), 'server' => $pdo->query('SELECT VERSION()')->fetchColumn()]);
+        'memory_limit' => ini_get('memory_limit'), 'server' => $identity['version'], 'identity' => $identity]);
     $wait('start');
     $signal('running', true);
     if (isset($payload['admin'])) {
@@ -171,7 +197,8 @@ try {
             app(OfficialResultProtectedDeletionService::class)->{'delete'.ucfirst($kind)}($root);
         }
     } elseif ($operation === 'writer-http') {
-        $outcome = $performHttp($payload['route'], $payload['method'] ?? 'POST', $payload['data'] ?? [], $payload['accept'] ?? 'text/html');
+        $outcome = $performHttp($payload['route'], $payload['method'] ?? 'POST', $payload['data'] ?? [], $payload['accept'] ?? 'text/html',
+            $payload['follow_error'] ?? true);
     } elseif ($operation === 'payment') {
         $outcome = $performHttp('/admin/championships/'.$payload['championship'].'/registration-requests/'.$payload['request'].'/payment-status',
             'POST', ['payment_status' => $payload['payment_status']], 'application/json');
@@ -197,6 +224,14 @@ try {
             'season-update' => app(SeasonService::class)->update(Season::findOrFail($payload['season']), $data, $image),
         };
         $outcome += ['created' => $result->id, 'image_path' => $result->image_path];
+    } elseif (in_array($operation, ['archive', 'reactivate'], true)) {
+        app(CategoryArchiveService::class)->confirm(
+            Category::findOrFail($payload['category']),
+            $operation === 'archive' ? 'archived' : 'reactivated',
+            User::findOrFail($payload['user']),
+            'Operación concurrente de archivo',
+            $payload['digest'],
+        );
     } elseif ($operation === 'withdraw') {
         $args = $payload['withdrawal'];
         $args['actor'] = User::findOrFail($args['actor']);
@@ -205,19 +240,80 @@ try {
         app(MatchResultService::class)->updateFromAdmin(GameMatch::findOrFail($payload['match']), $payload['category'],
             CarbonImmutable::parse('2027-07-02 17:00:00'), $payload['venue'], 'scheduled', null, null,
             User::findOrFail($payload['user']), $payload['write_precondition']);
+    } elseif ($operation === 'correct-league-result') {
+        $match = GameMatch::findOrFail($payload['match']);
+        $homeWon = $match->winner_entry_id === $match->home_entry_id;
+        app(MatchResultService::class)->updateFromAdmin($match, $payload['category'],
+            CarbonImmutable::parse($match->scheduled_date), $match->venue_id, 'validated',
+            $homeWon ? 10 : 9, $homeWon ? 9 : 10,
+            User::findOrFail($payload['user']), $payload['write_precondition']);
+    } elseif ($operation === 'revoke-public-identity') {
+        app(PublicIdentityAuthorizationService::class)->revoke(
+            PublicIdentityAuthorization::findOrFail($payload['authorization']), User::findOrFail($payload['user']),
+        );
+    } elseif ($operation === 'deactivate-actor') {
+        DB::transaction(function () use ($payload): void {
+            $actor = User::query()->lockForUpdate()->findOrFail($payload['user']);
+            $actor->update(['active' => false]);
+            app(UserAuthenticationRevocationService::class)->revokeAll($actor);
+        });
     } elseif (in_array($operation, ['officialize', 'officialize-cup', 'reopen-league', 'reopen-cup'], true)) {
         $service = match ($operation) {
             'officialize' => OfficializeLeagueResultService::class, 'officialize-cup' => OfficializeCupResultService::class,
             'reopen-league' => ReopenLeagueResultService::class, default => ReopenCupResultService::class,
         };
         $user = User::findOrFail($payload['user']);
-        str_starts_with($operation, 'reopen') ? app($service)->reopen($payload['category'], $user, 'Reapertura administrativa')
+        str_starts_with($operation, 'reopen') ? app($service)->reopen($payload['category'], $user, 'Reapertura administrativa', $payload['expected_result'] ?? null)
             : app($service)->officialize($payload['category'], $user);
+    } elseif ($operation === 'league-source') {
+        $source = app(LoadLeagueCompetitionSource::class)->read($payload['category']);
+        $outcome['source_status'] = $source->status;
+        $outcome['source_manifest'] = $source->evidence['current_manifest']['id'] ?? null;
+        $outcome['source_revision_count'] = array_sum(array_map('count', $source->evidence['revisions'] ?? []));
     } elseif ($operation === 'league-regenerate') {
         app(GenerateLeagueScheduleService::class)->generate(Category::findOrFail($payload['category'])->championship);
+    } elseif ($operation === 'cup-official-draw') {
+        app(GenerateCupService::class)->generateSemifinalsFromOfficialLeague(Category::findOrFail($payload['category']), User::findOrFail($payload['user']));
+    } elseif ($operation === 'cup-renounce') {
+        $stored = app(CupRenunciationService::class)->confirm($payload['category'], $payload['entry'],
+            User::findOrFail($payload['user']), $payload['reason'] ?? 'Renuncia concurrente', $payload['digest'], $payload['affected_player'] ?? null);
+        $outcome['renunciation'] = (int) $stored['id'];
+    } elseif ($operation === 'cup-withdraw') {
+        $stored = app(CupWithdrawalService::class)->confirm($payload['category'], $payload['entry'],
+            User::findOrFail($payload['user']), 'Retirada concurrente', $payload['digest']);
+        $outcome['cup_withdrawal'] = (int) $stored['id'];
+    } elseif ($operation === 'cup-officialize-v2') {
+        $outcome['official_result'] = app(PersistCupOfficialResultV2::class)->persist($payload['category'], User::findOrFail($payload['user']))->id;
+    } elseif ($operation === 'cup-reopen-v2') {
+        app(ReopenCupOfficialResultV2::class)->reopen($payload['category'], User::findOrFail($payload['user']),
+            'Reapertura concurrente', $payload['expected_result'] ?? null);
+    } elseif (in_array($operation, ['cup-report', 'cup-validate', 'cup-score', 'cup-reschedule'], true)) {
+        $match = GameMatch::findOrFail($payload['match']);
+        $user = User::findOrFail($payload['user']);
+        match ($operation) {
+            'cup-reschedule' => app(MatchRescheduleRequestService::class)->submitRequest($match, $user,
+                $payload['date'], '20:00', $match->venue_id),
+            'cup-report' => app(MatchResultReportService::class)->submitReport($match, $user, 10, 4),
+            'cup-validate' => app(MatchResultService::class)->validateExistingResult($match, $user, $payload['write_precondition']),
+            'cup-score' => app(MatchResultService::class)->updateFromAdmin($match, $payload['category'],
+                CarbonImmutable::parse($match->getRawOriginal('scheduled_date')), $match->venue_id, $payload['status'],
+                $payload['status'] === 'validated' ? 10 : null, $payload['status'] === 'validated' ? 4 : null, $user,
+                $payload['write_precondition']),
+        };
+    } elseif ($operation === 'league-incident-resolve') {
+        $rows = app(LeagueIncidentResolutionService::class)->resolve($payload['category'], $payload['match'], $payload['type'],
+            User::findOrFail($payload['user']), $payload['reason'] ?? 'Incidencia concurrente', $payload['digest'], $payload['evidence']);
+        $outcome['resolutions'] = array_column($rows, 'id');
+    } elseif (in_array($operation, ['league-reschedule-confirm', 'league-report-confirm'], true)) {
+        $match = GameMatch::findOrFail($payload['match']);
+        $user = User::findOrFail($payload['user']);
+        $operation === 'league-reschedule-confirm'
+            ? app(MatchRescheduleRequestService::class)->confirmRequest($match, $user)
+            : app(MatchResultReportService::class)->submitReport($match, $user, null, null, null, confirmOpposite: true);
     } elseif (str_starts_with($operation, 'cup-')) {
         $category = Category::findOrFail($payload['category']);
         match ($operation) {
+            'cup-accredited-finals' => app(GenerateCupService::class)->generateFinalsFromAccreditedDraw($category),
             'cup-finals' => app(GenerateCupService::class)->generateFinals($category),
             'cup-delete', 'cup-delete-history' => app(GenerateCupService::class)->deleteCup($category),
             default => app(GenerateCupService::class)->generateSemifinals($category),
@@ -251,6 +347,7 @@ try {
         }
     }
     $outcome = ['status' => 'exception', 'class' => $error::class, 'errno' => $errno, 'chain' => $chain,
+        'reason' => $error instanceof CupParticipationException ? $error->reason : null,
         'missing_model' => $error instanceof ModelNotFoundException ? $error->getModel() : null,
         'missing_ids' => $error instanceof ModelNotFoundException ? $error->getIds() : [],
         'outcome' => $error instanceof CompetitionTransactionFailureException ? $error->outcome : null];

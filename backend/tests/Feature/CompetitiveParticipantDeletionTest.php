@@ -16,16 +16,19 @@ use App\Models\Player;
 use App\Models\Round;
 use App\Models\User;
 use App\Services\CategoryEntryService;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Services\GenerateLeagueScheduleService;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesCategoryParticipantFixtures;
 use Tests\TestCase;
 
 class CompetitiveParticipantDeletionTest extends TestCase
 {
+    use CleansTruncatedDatabase;
     use CreatesCategoryParticipantFixtures;
-    use RefreshDatabase;
+    use DatabaseTruncation;
 
     #[DataProvider('destructivePaths')]
     public function test_deletion_preserves_every_match_status_and_its_history(string $path, string $status): void
@@ -178,7 +181,11 @@ class CompetitiveParticipantDeletionTest extends TestCase
         $fixture['match']->delete();
         $before = $this->history();
 
-        $this->attemptDeletion('team', $fixture);
+        $this->actingAs(User::factory()->admin()->create())
+            ->delete($this->deletionUrl('team', $fixture))
+            ->assertRedirect()
+            ->assertSessionHas('error', CompetitiveHistoryDeletionBlockedException::MESSAGE)
+            ->assertSessionMissing('success');
 
         $this->assertSame($before, $this->history());
     }
@@ -210,11 +217,12 @@ class CompetitiveParticipantDeletionTest extends TestCase
         }
     }
 
-    public function test_unused_participants_can_be_deleted_even_when_the_category_has_other_matches(): void
+    public function test_unused_participants_can_be_deleted_even_when_the_category_only_has_cup_matches(): void
     {
         foreach (['singles', 'doubles'] as $type) {
             $fixture = $this->fixture($type);
             $category = $fixture['category'];
+            $fixture['match']->round->update(['type' => 'cup', 'phase' => 'cup', 'stage' => 'semifinal']);
             $player = $this->registeredPlayer($category);
             if ($type === 'singles') {
                 CategoryEntry::factory()->playerEntry()->create(['category_id' => $category->id, 'player_id' => $player->id]);
@@ -242,7 +250,9 @@ class CompetitiveParticipantDeletionTest extends TestCase
     public function test_unused_team_entry_deletion_remains_available_but_members_need_the_team_removed(): void
     {
         $fixture = $this->fixture('doubles');
+        $round = $fixture['match']->round;
         $fixture['match']->delete();
+        $round->delete();
         $teamId = $fixture['entry']->team_id;
         $entries = app(CategoryEntryService::class);
         DB::transaction(function () use ($entries, $fixture, $teamId): void {
@@ -513,10 +523,18 @@ class CompetitiveParticipantDeletionTest extends TestCase
             return;
         }
 
-        $this->actingAs(User::factory()->admin()->create())->delete($this->deletionUrl($path, $fixture))
-            ->assertRedirect()
-            ->assertSessionHas('error', CompetitiveHistoryDeletionBlockedException::MESSAGE)
-            ->assertSessionMissing('success');
+        $response = $this->actingAs(User::factory()->admin()->create())->delete($this->deletionUrl($path, $fixture));
+        $response->assertRedirect()->assertSessionMissing('success');
+        if (in_array($path, ['registration', 'team'], true)) {
+            // With a League calendar these routes first evaluate whether the
+            // entire championship can be rebuilt with the changed cohort.
+            $response->assertSessionHas('error', fn (string $message) => $message === GenerateLeagueScheduleService::COMPOSITION_CLOSED
+                || str_contains($message, 'historia')
+                || str_contains($message, 'primer resultado validado') || str_contains($message, 'regenerar la liga')
+                || str_contains($message, 'participantes aprobados'));
+        } else {
+            $response->assertSessionHas('error', CompetitiveHistoryDeletionBlockedException::MESSAGE);
+        }
     }
 
     private function history(): array

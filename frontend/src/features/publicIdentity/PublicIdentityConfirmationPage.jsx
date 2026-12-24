@@ -11,21 +11,25 @@ const modeLabels = {
   anonymous: 'Identidad anónima',
 };
 
-const captureTokenFromLocation = () => {
-  const token = new URLSearchParams(window.location.hash.slice(1)).get('token') ?? '';
-  if (window.location.hash) {
-    window.history.replaceState(
-      window.history.state,
-      '',
-      `${window.location.pathname}${window.location.search}`,
-    );
-  }
+// G0.5b-FIX2: render and initializers only read the fragment. A render that
+// React discards (Suspense, StrictMode) must leave the URL untouched, or the
+// committed render would no longer find the token.
+const readTokenFromLocation = () => (
+  new URLSearchParams(window.location.hash.slice(1)).get('token') ?? ''
+);
 
-  return token;
+const removeFragmentFromLocation = () => {
+  if (!window.location.hash) return;
+  window.history.replaceState(
+    window.history.state,
+    '',
+    `${window.location.pathname}${window.location.search}`,
+  );
 };
 
 export const PublicIdentityConfirmationPage = () => {
-  const [initialToken] = useState(captureTokenFromLocation);
+  // The token lives only in memory: never in storage, cookies, logs or query.
+  const [initialToken] = useState(readTokenFromLocation);
   const token = useRef(initialToken);
   const decisionPending = useRef(false);
   const result = useRef(null);
@@ -35,29 +39,34 @@ export const PublicIdentityConfirmationPage = () => {
   }));
 
   useEffect(() => {
+    // The mount is committed: drop the fragment before the lookup leaves.
+    removeFragmentFromLocation();
+    if (token.current.length < 40) return undefined;
+
+    let current = true;
     const controller = new AbortController();
-    if (token.current.length >= 40) {
-      publicIdentityService.lookup(token.current, { signal: controller.signal })
-        .then((data) => {
-          const noticeMatches = data
-            && minorPublicIdentityNotice
-            && data.scope === minorPublicIdentityNotice.scope
-            && data.notice_version === minorPublicIdentityNotice.version;
-          setState({
-            status: noticeMatches ? 'ready' : 'invalid',
-            data: noticeMatches ? data : null,
-          });
-        })
-        .catch((error) => {
-          if (error.name === 'CanceledError') return;
-          setState({
-            status: error.response?.status === 429 ? 'rate-limited' : 'invalid',
-            data: null,
-          });
+    publicIdentityService.lookup(token.current, { signal: controller.signal })
+      .then((data) => {
+        if (!current) return;
+        const noticeMatches = data
+          && minorPublicIdentityNotice
+          && data.scope === minorPublicIdentityNotice.scope
+          && data.notice_version === minorPublicIdentityNotice.version;
+        setState({
+          status: noticeMatches ? 'ready' : 'invalid',
+          data: noticeMatches ? data : null,
         });
-    }
+      })
+      .catch((error) => {
+        if (!current || error.name === 'CanceledError') return;
+        setState({
+          status: error.response?.status === 429 ? 'rate-limited' : 'invalid',
+          data: null,
+        });
+      });
 
     return () => {
+      current = false;
       controller.abort();
     };
   }, []);

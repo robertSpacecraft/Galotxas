@@ -12,6 +12,8 @@ class ScheduleMutationFaultPdo extends PDO
 {
     public ?Closure $afterDelete = null;
 
+    public ?Closure $afterStatement = null;
+
     public ?Closure $afterCommit = null;
 
     public ?Closure $beforeRollback = null;
@@ -74,6 +76,7 @@ class ScheduleMutationFaultStatement extends PDOStatement
             throw $exception;
         }
         $this->owner->statements[] = ['sql' => $this->queryString, 'affected' => $this->rowCount()];
+        ($this->owner->afterStatement)?->__invoke($this->queryString);
         if (preg_match('/^delete from /i', $this->queryString)) {
             ($this->owner->afterDelete)?->__invoke($this->owner);
         }

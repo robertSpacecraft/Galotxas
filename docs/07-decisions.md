@@ -3256,7 +3256,7 @@ Consecuencias y límites:
   antes de activar c3, con autorización propia. Remotos conservan ADR-041.
 
 Contrato y aceptación detallados:
-[dominio](01-domain.md#borrado-de-categoría-y-ancestros--e6-aprobada-pendiente-de-implementar),
+[dominio](01-domain.md#borrado-de-categoría-ancestros-y-calendarios-e6),
 [arquitectura de procedencia](36-league-provenance-and-official-evidence.md#e6-approved--contrato-normativo-de-borrado),
 [pruebas](05-testing.md#e6--expectativas-de-borrado-aprobadas-implementación-pendiente).
 
@@ -3367,3 +3367,276 @@ la aprobación documental. Esta aprobación no autoriza implementación E6-C1,
 despliegue ni operaciones remotas. P1/P2 conservan su aprobación.
 
 Diseño y correspondencia de auditoría: [documento 39](39-competitive-history-deletion-guards.md).
+
+## G0.3 — Continuidad de Liga v2: DP-1, DM-2 y E1–E5
+
+Estado: **APPROVED como decisiones de producto** por instrucción expresa del
+usuario el 2026-12-14. Este registro no acredita diseño técnico cerrado,
+implementación, validación ni aceptación. Cada bloque conserva su propia
+autorización de implementación y su evidencia. Sustituye las menciones
+anteriores de E1–E5 como PENDING y el estado PENDING de la dirección de DM-2.
+
+| Nivel | Alcance de este registro |
+| --- | --- |
+| Aprobación de producto | DP-1 evolutivo, dirección DM-2, E1–E5, mínimo de Liga v2 y futura simplificación de reportes. |
+| Diseño técnico | DM-2 mínimo propuesto en el [documento 40](40-category-administrative-archive.md). c3–c6 y B3 conservan su contrato en el [documento 36](36-league-provenance-and-official-evidence.md). |
+| Implementación | Ninguna nueva. D01–D10 conservan su estado local en el [documento 39](39-competitive-history-deletion-guards.md#estado-por-operación). |
+| Aceptación | Pendiente. E6 global sigue **NOT_VALIDATED**. |
+
+**DP-1 — relevo controlado.** `GenerateLeagueScheduleService` evoluciona hacia
+la generación instrumentada de c3; no se crea un generador paralelo. El gate
+temporal DP-1 se mantiene hasta que ese recorrido acredite y confirme
+calendario, genesis y manifests en la misma unidad transaccional. Los writers
+de genesis no se activan por separado de ese relevo, porque DP-1 dejaría a D07
+sin poder generar Liga. Se conservan las reglas deportivas, la asignación de
+pistas y las garantías E6.
+
+**DM-2 — archivo administrativo preservador.** Dirección aprobada: archivo no
+destructivo y reversible que conserva categoría, participantes, resultados,
+manifests, retiradas y demás evidencia protegida. Distingue trabajo
+administrativo activo de consulta histórica, con permisos, actor, motivo y
+trazabilidad. No equivale a oficializar, retirar jugadores, anular resultados
+ni ocultar mediante `is_public`. Las operaciones permitidas, la reactivación y
+el tratamiento de reservas de pistas se concretan en su contrato detallado.
+**Gate H-1 vigente:** no activar manifests hasta implementar y verificar DM-2.
+ADR-063 no cambia y la anulación sigue NO AUTORIZADA.
+
+La aprobación posterior de D1–D3 se registra en
+[DM-2 · Decisiones finales](#dm-2--decisiones-finales-de-archivo-administrativo).
+
+**E1 — perímetro de Liga v2.** El único campeonato real finalizado se conserva
+sin regularización retroactiva dentro del alcance ordinario de este
+desarrollo. Los campeonatos futuros usarán procedencia instrumentada y
+oficialización v2. No se desarrolla ahora un procedimiento de adopción legacy.
+Antes del despliegue se confirma que Liga y Copa de ese campeonato están
+efectivamente cerradas.
+
+**E2 — evidencia legacy insuficiente.** No se reconstruyen cronologías por
+inferencia ni se convierten automáticamente resultados asignados
+anteriormente. Una retirada legacy sin evidencia suficiente no es admisible
+para oficialización v2. Los resultados históricos del campeonato anterior no
+se modifican.
+
+**E3 — regeneración.** Se veta la regeneración destructiva cuando existan
+revisiones o evidencia protegida de los fixtures afectados. Las correcciones
+auditadas siguen disponibles. E6 se conserva aunque un partido vuelva a
+`scheduled`.
+
+**E4 — composición de la competición.** El punto de corte deportivo es el
+primer resultado validado de la categoría. Un reset posterior del estado del
+partido no elimina esa frontera.
+
+- Antes de la frontera se permite incorporar y quitar participantes y generar
+  o regenerar Liga si se respetan E3, E6, las restricciones oficiales y la
+  integridad del calendario. Una modificación de participantes no debe dejar
+  una cohorte y un calendario incoherentes utilizables como competición
+  válida. El recorrido instrumentado resuelve esa dependencia sin destruir
+  evidencia ni dejar bloqueos administrativos sin salida.
+- Después de la frontera no se incorporan participantes por el procedimiento
+  ordinario ni se eliminan destruyendo su historia. Se usa la retirada y se
+  mantienen las correcciones auditadas.
+- Los reportes y revisiones anteriores a la validación conservan sus
+  protecciones independientes. Las reglas se aplican a la entrada individual y
+  a la pareja de dobles como unidad.
+
+**E5 — identidad histórica.** Se conserva la identidad histórica interna
+minimizada, separada de su proyección pública. Los retirados pertenecen a la
+evidencia histórica, pero no tienen posición en la clasificación oficial. Se
+preservan las autorizaciones de identidad pública y el sistema de privacidad
+de menores. La presentación concreta de retirados corresponde a G0.4.
+
+**Oficialización de Liga v2.** Tras la activación aceptada de B3, las nuevas
+oficializaciones ordinarias usan v2. Se conservan lectores, serializers y
+verificaciones v1 para las versiones históricas, sin convertir ni reescribir
+resultados oficiales existentes. v1 nunca es fallback de una fuente v2
+ausente, incoherente o dañada. El mínimo deportivo de Liga v2 pasa de tres a
+**dos participantes elegibles**, tanto en categorías constituidas por dos como
+en las que terminan con dos tras retiradas. Con cero o un elegible no se
+oficializa automáticamente. Los requisitos de Copa no cambian y se tratan en
+B4.
+
+**Simplificación futura de reportes de resultado.** Decisión de producto para
+un bloque posterior al cierre de retiradas, sin implementación ni cambios de
+writers o eventos de revisión ahora. El resultado introducido por un único
+jugador autorizado de cualquiera de los lados, incluidos los miembros
+autorizados de una pareja, podrá quedar validado sin confirmación del
+contrario. Condiciones en el [roadmap](06-roadmap.md#simplificación-futura-de-reportes-de-resultado).
+La validación de un partido es distinta de la oficialización versionada de
+una Liga o Copa.
+
+**Validación y despliegue.** Se distinguen cuatro niveles: PHPUnit y
+concurrencia sobre MariaDB desechable con datos sintéticos; aceptación local
+sobre copia anonimizada de producción y escenarios sintéticos; aceptación de
+staging sobre datos sintéticos persistentes, según la
+[revisión de G0.5d](#g05d--procedimiento-remoto-y-datos-de-staging); despliegue
+controlado de producción. Reglas
+en el [registro de pruebas](05-testing.md#niveles-de-validación-de-retiradas).
+
+### G0.5d — Procedimiento remoto y datos de staging
+
+Aprobada por el usuario el 2026-12-24.
+
+- **Migración explícita y supervisada.** Las diez migraciones se aplican con
+  `withdrawals:migrate` desde la consola del backend, nunca al arrancar. No hay
+  servicio migrador, anonimizador ni barrera de arranque.
+- **Admisión mínima.** Las dos guardas admiten el destino exacto solo mientras
+  ese proceso ejecuta la operación. Ninguna variable de entorno la abre.
+- **Sin recuperación automática.** Una migración pendiente puede haber ejecutado
+  DDL. `--resume` solo continúa un tramo inicial con esquema exacto, sin objetos
+  sin registrar y con una nueva confirmación. Lo ambiguo se detiene.
+- **Evidencia fuera del contenedor.** Cada evento se copia a la terminal tras
+  sincronizarse. No se añade un volumen.
+- **Staging usa datos sintéticos persistentes**, con histórico oficial v1 previo.
+  Sustituye a la copia anonimizada en el nivel 3. Los datos de producción siguen
+  prohibidos en staging.
+
+- **`PROCESS` temporal, sin cuenta migradora.** Se concede a la cuenta de Laravel
+  durante la ventana y se revoca al terminar. Migrar con otra cuenta la haría
+  propietaria de los triggers y obligaría a conservarla.
+- **Ámbitos exactos.** Un permiso cuenta solo si nombra literalmente la base:
+  `galotxas\_staging` vale; `galotxas_staging`, donde `_` es comodín, no.
+- **Referencia histórica original.** `--resume` exige la huella guardada antes de
+  la primera migración. Nunca se sustituye por otra tomada tras un fallo.
+- **Código anterior, solo como contención.** Lee bien el esquema migrado vacío,
+  pero no debe volver a escribir.
+
+Una barrera permanente de arranque queda como posible mejora futura.
+
+### G0.5c — Excepción puntual a la anonimización
+
+Aprobada por el usuario el 2026-12-23. La regla general de copias
+anonimizadas sigue vigente sin cambios.
+
+Se permite usar una copia sin anonimizar del snapshot de producción
+`72ce0f84` exclusivamente para G0.5c, en un entorno local aislado y operado
+por Roberto. La excepción:
+
+- no se extiende a staging, producción, otros bloques ni otras copias;
+- exige [neutralización operativa](13-docker-environment-isolation.md#neutralización)
+  antes de habilitar cualquier acceso de aplicación;
+- prohíbe compartir datos personales con agentes, logs externos, informes o
+  capturas;
+- excluye a los menores reales de los recorridos manuales de autorización;
+- finaliza al cerrar G0.5c. La conservación o eliminación de la copia original
+  se decide entonces y no se automatiza.
+
+**Finalizada el 2026-12-24** con el [cierre de G0.5c](05-testing.md#g05c--cierre).
+El usuario mantiene la copia original y el entorno, sin uso, hasta decidir su
+conservación o eliminación.
+
+Motivo: la identidad pública, las autorizaciones y el histórico dependen de
+fechas de nacimiento, estados y nombres congelados. Transformarlos de forma
+incoherente podría confundirse con un defecto de la aplicación.
+
+
+## DM-2 — Decisiones finales de archivo administrativo
+
+El usuario aprobó D1–D3 y autorizó su implementación local el 2026-12-15.
+Este registro completa la decisión de producto sobre DM-2. Su aceptación
+se apoya en [el contrato efectivo](40-category-administrative-archive.md)
+y [la evidencia local](05-testing.md#dm-2--archivo-administrativo-de-categorías).
+
+- **D1:** el archivo aplaza partidos futuros programados y sin disputar cuando
+  las guardas permiten liberar su reserva. El conjunto se confirma atómicamente
+  con el evento, la proyección y las revisiones. Un impedimento rechaza el
+  conjunto. Reactivar preserva el aplazamiento y sus revisiones y no recobra
+  reservas. E3 protege esos fixtures de la regeneración destructiva.
+- **D2:** el archivo es independiente de visibilidad y estado editorial. Las
+  categorías públicas siguen consultables como históricas, con indicación de archivo.
+- **D3:** se admite archivo con resultados validados, también con Liga o Copa
+  oficiales, cuando las restantes guardas lo permiten. Se conserva la condición
+  oficial o no oficial de cada clasificación y toda su evidencia.
+- E6 conserva los eventos incluso después de reactivar. D07 excluye las
+  archivadas del alcance de reemplazo bajo el prefijo ancestral existente.
+  DP-1 sigue vigente en todo el conjunto afectado.
+
+Para el futuro sistema de validación unilateral se aprueba mantener una vía
+de reclamación accesible a las personas participantes afectadas. Su plazo,
+tramitación y efecto sobre el resultado se concretarán en ese bloque.
+
+
+## G0.3-B4 — Copa con retiradas
+
+Estado: **APPROVED como decisiones de producto** por el contrato B4 y por las
+respuestas expresas del usuario del 2026-12-19. B4.1 está implementado y
+validado localmente. B4.2 tiene implementación local. B4.3 sigue pendiente. El contrato técnico
+vive en el [documento 41](41-cup-withdrawals.md).
+
+- **Fuente.** Las nuevas generaciones de Copa parten de la versión oficial
+  vigente de Liga con evidencia `league-source-v2` verificable y coherente con
+  la categoría viva. El cuadro queda vinculado a esa versión. Con menos de
+  cuatro elegibles disponibles no hay Copa, aunque la Liga se oficialice.
+- **Selección.** Los cuatro primeros disponibles por orden oficial juegan 1
+  contra 4 y 2 contra 3. No hay cuadros alternativos, finales directas ni plazas
+  ficticias.
+- **Renuncia previa al sorteo.** Solo afecta a la Copa y no reabre la Liga. La
+  plaza pasa al siguiente disponible por orden oficial. Se admiten renuncias
+  sucesivas. La renuncia es **persistente e irrevocable** en este bloque:
+  pertenece a la Copa de la categoría, registra la versión de Liga observada y
+  sobrevive a la reapertura y reoficialización de Liga.
+- **Tras el sorteo.** Sin sustitutos, reordenaciones ni cambios retroactivos.
+  Semifinal pendiente: el rival avanza por retirada y el retirado pierde el
+  3.º/4.º. Final: el rival es campeón y el retirado subcampeón por retirada.
+  Tercer puesto: el rival es 3.º y el retirado 4.º. Nunca se inventa marcador.
+- **Reporte pendiente.** Un reporte `submitted` o `under_review` no es
+  resultado genuino. La retirada queda **bloqueada hasta resolverlo**.
+- **Retirada doble.** Se registra, sin ganador arbitrario ni desempate por la
+  posición de Liga. Es un impedimento deportivo explícito. Cuando afecta solo al
+  3.º/4.º, también **bloquea la oficialización**.
+- **Cierre de fase por retirada.** Confirmado por el usuario durante B4.2.
+  La primera retirada mantiene abierta la semifinal hasta generar y conservar
+  el cuadro posterior. En final y tercer puesto la fase se cierra al
+  oficializar la Copa. Hasta ese cierre, una segunda retirada registra el
+  impedimento y conserva la resolución anterior.
+- **3.º/4.º obligatorio.** La oficialización de Copa v2 exige el partido por el
+  tercer puesto validado o resuelto por retirada. La evidencia siempre contiene
+  las cuatro posiciones.
+- **Reapertura de Liga.** Se rechaza la reapertura ordinaria mientras exista un
+  cuadro de Copa vivo generado desde su clasificación oficial. Antes de B4 esta
+  protección no existía, aunque el contrato B4 la suponía vigente.
+- **Compatibilidad.** Los vectores congelados de Liga v1, Liga v2 y Copa v1 no
+  cambian. No hay backfill ni reescritura de campeonatos históricos. La ruta
+  Blade conserva la generación v1 hasta la activación completa de B4.3.
+- **Arquitectura aprobada (B4.1-REVIEW, 2026-12-19).** Las resoluciones de Copa
+  por retirada se persisten de forma independiente, sin debilitar ni
+  reinterpretar las restricciones de `game_match_result_revisions`. La
+  oficialización B4 usará una nueva evidencia `cup-source-v2` y conservará
+  íntegro el contrato histórico de Copa v1.
+
+## G0.4 — Resolución auditada de incidencias de Liga
+
+Estado: **APPROVED** por el usuario el 2026-12-20 (opción A con precisiones).
+Implementado y validado localmente en G0.4. El contrato técnico vive en el
+[documento 42](42-league-incidents-and-withdrawal-administration.md).
+
+- **Contrato.** Se mantiene `league-source-v2`. Cuando un partido tiene
+  resoluciones, la evidencia las incorpora en la clave aditiva
+  `incident_resolutions`. Los vectores anteriores conservan sus bytes y sus
+  digests, y un vector nuevo fija los casos con incidencias resueltas. El
+  clasificador y el verificador comprueban identidad, pertenencia, integridad,
+  cobertura exacta y causalidad. Una resolución posterior nunca reinterpreta una
+  versión oficial anterior, porque solo se admite sin Liga oficial vigente.
+- **Irrevocabilidad de la incidencia, no del partido.**
+  - Una solicitud cerrada no puede confirmarse, sobrescribirse ni
+    reutilizarse.
+  - Cerrar una solicitud no impide reportar un resultado genuino. Si la
+    unicidad impide abrir otra solicitud, el horario se cambia por la vía
+    administrativa ordinaria.
+  - Los reportes cerrados tampoco pueden sobrescribirse ni reutilizarse. Un
+    resultado genuino posterior va por la vía administrativa auditada.
+  - Cerrar reportes no acredita que el partido no se disputara.
+  - Una solicitud pendiente en un partido validado puede cerrarse sin alterar
+    el resultado.
+  - Los reportes `submitted` o `under_review` siguen las vías ordinarias.
+- **Alcance.** Es un mecanismo general de Liga. No sustituye la resolución de
+  conflictos ni convierte una incidencia en resultado. La vinculación a la
+  evidencia afectada es exacta. La persistencia es independiente y append-only,
+  con autoría, motivo, fecha, huella, ancla causal y copia de la evidencia
+  original, que no se modifica ni se borra.
+- **Procedencia legacy.** Se mantienen E1/E2. Blade no habilita
+  `establishLegacyBoundary` ni la adopción legacy.
+- **Presentación (aplicación del doc 01, sin decisión nueva).** El estado de
+  retirada lo proyecta el backend y React lo muestra tal cual. Los partidos
+  afectados se muestran sin tanteos y sin acciones. Los retirados siguen
+  visibles con su identidad histórica. Nunca se publican el motivo, el actor ni
+  la evidencia interna.

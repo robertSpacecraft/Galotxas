@@ -74,7 +74,7 @@ class PublicCategoryOfficialResultApiTest extends TestCase
             ->create([
                 'position' => 1,
                 'source_entry_id' => 201,
-                'source_player_id' => 301,
+                'source_player_id' => $this->adultPlayerId(),
                 'source_team_id' => null,
                 'entry_type' => 'player',
                 'display_name_snapshot' => 'INTERNO-JUGADOR-UNO',
@@ -207,6 +207,7 @@ class PublicCategoryOfficialResultApiTest extends TestCase
             ->create([
                 'position' => 1,
                 'source_entry_id' => 701,
+                'source_player_id' => $this->adultPlayerId(),
                 'public_display_name' => 'Líder congelado',
             ]);
         $cup = CategoryOfficialResult::factory()->cup()->create([
@@ -217,6 +218,7 @@ class PublicCategoryOfficialResultApiTest extends TestCase
             ->for($cup, 'officialResult')
             ->create([
                 'source_entry_id' => 702,
+                'source_player_id' => $this->adultPlayerId(),
                 'public_display_name' => 'Campeón congelado',
             ]);
 
@@ -249,7 +251,7 @@ class PublicCategoryOfficialResultApiTest extends TestCase
         ]);
         CategoryOfficialCupWinner::factory()
             ->for($currentCup, 'officialResult')
-            ->create(['source_entry_id' => 801, 'public_display_name' => 'Copa vigente']);
+            ->create(['source_entry_id' => 801, 'source_player_id' => $this->adultPlayerId(), 'public_display_name' => 'Copa vigente']);
 
         $this->getJson($this->endpoint($leagueReopenedCategory))
             ->assertOk()
@@ -265,7 +267,7 @@ class PublicCategoryOfficialResultApiTest extends TestCase
         ]);
         CategoryOfficialLeagueRow::factory()
             ->for($currentLeague, 'officialResult')
-            ->create(['position' => 1, 'source_entry_id' => 802, 'public_display_name' => 'Liga vigente']);
+            ->create(['position' => 1, 'source_entry_id' => 802, 'source_player_id' => $this->adultPlayerId(), 'public_display_name' => 'Liga vigente']);
 
         $this->getJson($this->endpoint($cupReopenedCategory))
             ->assertOk()
@@ -304,6 +306,7 @@ class PublicCategoryOfficialResultApiTest extends TestCase
             ->create([
                 'position' => 1,
                 'source_entry_id' => 901,
+                'source_player_id' => $this->adultPlayerId(),
                 'display_name_snapshot' => 'LIGA-V1-INTERNA',
                 'public_display_name' => 'LIGA-V1-PUBLICA',
             ]);
@@ -316,6 +319,7 @@ class PublicCategoryOfficialResultApiTest extends TestCase
             ->create([
                 'position' => 1,
                 'source_entry_id' => 902,
+                'source_player_id' => $this->adultPlayerId(),
                 'public_display_name' => 'LIGA-V2-PUBLICA',
             ]);
 
@@ -328,6 +332,7 @@ class PublicCategoryOfficialResultApiTest extends TestCase
             ->for($cupV1, 'officialResult')
             ->create([
                 'source_entry_id' => 903,
+                'source_player_id' => $this->adultPlayerId(),
                 'display_name_snapshot' => 'COPA-V1-INTERNA',
                 'public_display_name' => 'COPA-V1-PUBLICA',
             ]);
@@ -339,6 +344,7 @@ class PublicCategoryOfficialResultApiTest extends TestCase
             ->for($cupV2, 'officialResult')
             ->create([
                 'source_entry_id' => 904,
+                'source_player_id' => $this->adultPlayerId(),
                 'public_display_name' => 'COPA-V2-PUBLICA',
             ]);
 
@@ -375,6 +381,7 @@ class PublicCategoryOfficialResultApiTest extends TestCase
         $player = Player::factory()->create([
             'user_id' => $user->id,
             'nickname' => 'Alias vivo original',
+            'birth_date' => '1990-01-01',
         ]);
         $entry = CategoryEntry::factory()->playerEntry()->create([
             'category_id' => $category->id,
@@ -472,12 +479,11 @@ class PublicCategoryOfficialResultApiTest extends TestCase
         }
 
         $requestSql = strtolower(implode("\n", $queries));
+        // G0.5b-FIX H01: players, users and authorizations are read only to
+        // decide whether the frozen identity may still be published.
         foreach ([
             'category_entries',
-            'players',
             'teams',
-            'users',
-            'public_identity_authorizations',
         ] as $liveTable) {
             $this->assertStringNotContainsString($liveTable, $requestSql);
         }
@@ -504,6 +510,7 @@ class PublicCategoryOfficialResultApiTest extends TestCase
             ->create([
                 'position' => 1,
                 'source_entry_id' => 1051,
+                'source_player_id' => $this->adultPlayerId(),
                 'public_display_name' => 'Resultado oficial cerrado',
             ]);
 
@@ -605,6 +612,11 @@ class PublicCategoryOfficialResultApiTest extends TestCase
      * @param  array<string, mixed>  $championshipAttributes
      * @param  array<string, mixed>  $categoryAttributes
      */
+    private function adultPlayerId(): int
+    {
+        return Player::factory()->create(['birth_date' => '1990-01-01'])->id;
+    }
+
     private function createPublicCategory(
         array $seasonAttributes = [],
         array $championshipAttributes = [],

@@ -18,8 +18,6 @@ class CategoryOfficialResultController extends Controller
         Category $category,
         PublicCategoryOfficialResultsService $service,
     ): JsonResponse {
-        abort_unless($category->isEffectivelyPublic(), 404);
-
         try {
             $results = $service->get($category);
         } catch (OfficialResultSourceIntegrityException $exception) {

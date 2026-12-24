@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\ScheduleMutationConflictException;
+use App\Models\Championship;
 use App\Services\GenerateCupService;
 use App\Services\GenerateLeagueScheduleService;
 use App\Services\MatchResultService;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\CreatesLeagueProvenanceFixtures;
 use Tests\Support\AdministrativeMatchPrecondition;
@@ -53,33 +55,44 @@ class AncestorGeneratorBoundaryConcurrencyTest extends AncestorRaceTestCase
                 'validated', 10, 0, $f['admin'], AdministrativeMatchPrecondition::for($match));
             $service->updateFromAdmin($match->fresh(), $category->id, CarbonImmutable::parse($match->scheduled_date), $match->venue_id,
                 'scheduled', null, null, $f['admin'], AdministrativeMatchPrecondition::for($match));
+        } elseif ($operation === 'league') {
+            // The permanent evidence still blocks deletion when its manifest
+            // can no longer be verified for generation.
+            DB::table('league_generation_manifests')->where('category_id', $category->id)
+                ->update(['manifest_digest' => str_repeat('c', 64)]);
         } else {
-            // No operational c3 writer exists. These are schema-valid permanent
-            // evidence fixtures, not a claimed production manifest lifecycle.
             $this->manifest($this->genesis($category));
         }
         $this->cover($h['root']);
         $writer = ['operation' => $operation, 'category' => $category->id];
         $delete = ['operation' => 'delete', 'kind' => $kind, 'root' => $h['root']->id, 'admin' => $f['admin']->id, 'http' => $http];
         [$first, $second, $before, $after] = $this->race($writerFirst ? $writer : $delete,
-            $writerFirst ? $delete : $writer, 'categories', 'championships');
+            $writerFirst ? $delete : $writer, 'categories', 'championships', $h['championship']->id);
         [$generation, $deletion] = $writerFirst ? [$first, $second] : [$second, $first];
         $this->assertDelete($deletion, false, $http);
         $this->assertSame($before['league_generation_manifests'], $after['league_generation_manifests']);
         $this->assertSame($before['game_match_result_revisions'], $after['game_match_result_revisions']);
-        if ($evidence === 'revision') {
+        if ($evidence === 'revision' || $operation === 'league') {
+            // Liga protects revisions and rejects an unverifiable manifest.
             $this->assertSame('exception', $generation['status']);
-            $this->assertSame(QueryException::class, $generation['class'], json_encode($generation['chain']));
-            $this->assertSame(1451, $generation['errno']);
+            $this->assertSame(ScheduleMutationConflictException::class, $generation['class'], json_encode($generation['chain']));
+            $this->assertSame(match (true) {
+                $evidence !== 'revision' => ScheduleMutationConflictException::LEAGUE_PROVENANCE,
+                $operation === 'cup-delete' => ScheduleMutationConflictException::PROTECTED_CUP,
+                default => ScheduleMutationConflictException::PROTECTED_CALENDAR,
+            }, $generation['chain'][0]['message']);
+            $this->assertNull($generation['errno']);
+            $this->assertSame([], array_filter($generation['sql'], fn ($statement) => preg_match('/^(delete|insert) /i', $statement['sql'])));
             $this->assertSame(0, $generation['commits']);
             $this->assertSame(1, $generation['rollbacks']);
-            $this->assertSame($before, $after, 'RESTRICT preserves the complete old calendar and history');
+            $this->assertSame($before, $after, 'The complete old calendar and history survive rejection');
         } else {
             $this->assertSame('ok', $generation['status'], json_encode($generation['chain'] ?? []));
             $this->assertSame(1, $generation['commits']);
             $this->assertSame(end($generation['snapshots']), $after);
         }
-        $this->evidence['classification'] = ['proof_type' => $evidence === 'revision' ? 'real Stage 2 revisions / real FK RESTRICT race' : 'real generator / synthetic permanent manifest fixture race',
+        $this->evidence['classification'] = ['proof_type' => $evidence === 'revision' ? 'real Stage 2 revisions / E6 preflight rejection'
+            : ($operation === 'league' ? 'instrumented manifest with discordant digest / provenance rejection' : 'real generator / synthetic permanent manifest fixture race'),
             'operation' => $operation, 'evidence' => $evidence, 'kind' => $kind, 'writer_first' => $writerFirst, 'http' => $http];
     }
 
@@ -97,16 +110,20 @@ class AncestorGeneratorBoundaryConcurrencyTest extends AncestorRaceTestCase
             'route' => $operation === 'league' ? '/admin/championships/'.$h['championship']->id.'/generate-league'
                 : '/admin/categories/'.$f['category']->id.'/generate-cup'];
         $delete = ['operation' => 'delete', 'kind' => $kind, 'root' => $h['root']->id, 'admin' => $f['admin']->id, 'http' => 'api'];
-        [$deletion, $generation, $before, $after] = $this->race($delete, $writer, 'categories', 'championships');
+        [$deletion, $generation, $before, $after] = $this->race(
+            $delete, $writer, 'categories', 'championships', $h['championship']->id,
+        );
         $this->assertDelete($deletion, true, 'api');
-        $this->assertSame(302, $generation['http']);
-        $this->assertArrayHasKey('error', $generation['flash']);
+        $this->assertSame(404, $generation['http']);
+        $this->assertSame(Championship::class, $generation['http_failure']['missing_model']);
+        $this->assertSame([$h['championship']->id], $generation['http_failure']['missing_ids']);
         $this->assertArrayNotHasKey('success', $generation['flash']);
+        $this->assertArrayNotHasKey('error', $generation['flash']);
         $this->assertSame(0, $generation['commits']);
         $this->assertSame(1, $generation['rollbacks']);
         $this->assertSame($before['game_match_result_revisions'], $after['game_match_result_revisions']);
         $this->assertNotContains($f['category']->id, array_column($after['categories'], 'id'));
-        $this->evidence['classification'] = ['proof_type' => 'real Blade generator loses ancestor / inherited generic Championship error',
+        $this->evidence['classification'] = ['proof_type' => 'real Blade '.($operation === 'league' ? 'Liga' : 'Cup').' loses ancestor / certified root absence',
             'kind' => $kind, 'operation' => $operation];
     }
 }

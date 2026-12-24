@@ -94,6 +94,66 @@ export const getMatchStatusLabel = (status) => (
   getKnownLabel(matchStatusLabels, status) ?? getStatusFallback(status)
 );
 
+const cupResolutionLabels = {
+  walkover: 'Resuelto por retirada · No disputado',
+  double_withdrawal: 'Impedido por doble retirada · No disputado',
+};
+
+export const getCupResolutionLabel = (match) => (
+  getKnownLabel(cupResolutionLabels, match?.cup_sporting_state?.outcome)
+);
+
+const getEntryPublicName = (entry) => (
+  typeof entry?.public_display_name === 'string' && entry.public_display_name.trim() !== ''
+    ? entry.public_display_name.trim()
+    : null
+);
+
+// G0.4: the backend decides the League withdrawal state; React only words it.
+export const getLeagueWithdrawalLabel = (match) => {
+  const state = match?.league_withdrawal;
+
+  if (state?.outcome === 'legacy_annulled') {
+    return 'Resultado anulado por retirada';
+  }
+
+  if (state?.outcome !== 'not_played') {
+    return null;
+  }
+
+  if (!state.upcoming) {
+    return 'No disputado por retirada';
+  }
+
+  const withdrawn = ['home', 'away'].includes(state.withdrawn_side)
+    ? getEntryPublicName(match[`${state.withdrawn_side}_entry`])
+    : null;
+
+  return withdrawn ? `No se disputará · Retirada de ${withdrawn}` : 'No se disputará · Retirada';
+};
+
+export const getMatchResolutionLabel = (match) => (
+  getCupResolutionLabel(match) ?? getLeagueWithdrawalLabel(match)
+);
+
+// G0.5b-FIX L01 / G0.5b-FIX2: a resolved Cup fixture is «reservada» only
+// when the backend accredits that it still holds its court. A postponed or
+// cancelled one keeps its date without occupying a court and stays neutral.
+// A League withdrawal cancels the fixture and the backend releases the court.
+export const getMatchDateLabel = (match) => {
+  if (!match?.scheduled_date) {
+    return 'Fecha';
+  }
+
+  if (getCupResolutionLabel(match)) {
+    return match.cup_sporting_state?.venue_reserved === true ? 'Fecha reservada' : 'Fecha';
+  }
+
+  return getLeagueWithdrawalLabel(match) ? 'Fecha prevista' : 'Fecha';
+};
+
+export const WITHDRAWN_ENTRY_LABEL = 'Retirado';
+
 export const getCompetitionDateLabel = (value) => {
   if (!value) {
     return null;

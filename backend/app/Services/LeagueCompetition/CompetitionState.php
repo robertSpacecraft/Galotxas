@@ -22,16 +22,17 @@ final readonly class CompetitionState
         public array $structuralIssues,
         public array $blockingIssues,
         public array $rankingMatches,
+        public bool $accredited = false,
     ) {}
 
     // Persisted fixtures alone cannot prove that no original matches were lost.
     public function provenanceStatus(): string
     {
-        return 'original_cohort_unproven';
+        return $this->accredited ? 'manifest_verified' : 'original_cohort_unproven';
     }
 
     public function hasMinimumEligibleEntries(): bool
     {
-        return count($this->eligibleEntries) >= 3;
+        return count($this->eligibleEntries) >= ($this->accredited ? 2 : 3);
     }
 }

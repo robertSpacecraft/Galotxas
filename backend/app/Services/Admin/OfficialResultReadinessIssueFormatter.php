@@ -29,8 +29,33 @@ class OfficialResultReadinessIssueFormatter
         array $context,
     ): string {
         return match ($code) {
+            'archived_category' => $part === OfficialResultCompetitionPart::CUP
+                ? 'La categoría está archivada. Reactívala antes de oficializar la Copa.'
+                : 'La categoría está archivada. Reactívala antes de oficializar la Liga.',
+            'cup_source_integrity' => 'La evidencia competitiva de Copa es incoherente.',
+            'no_accredited_draw' => 'Genera las semifinales desde la Liga oficial.',
+            'missing_draw_provenance' => 'Falta la procedencia acreditada del cuadro de Copa.',
+            'required_match_pending' => 'Hay un partido de Copa pendiente'.$this->id($context, 'match_id', 'partido').'.',
+            'resolve_pending_report' => 'Valida o rechaza primero el reporte'.$this->id($context, 'match_id', 'partido').'.',
+            'double_withdrawal' => 'Una doble retirada impide la clasificación'.$this->id($context, 'match_id', 'partido').'.',
+            'cup_classification_incomplete' => 'La clasificación de Copa requiere las cuatro posiciones.',
+            'league_manifest_missing' => 'Falta la procedencia acreditada del calendario de Liga.',
+            'league_unproven_withdrawal' => 'Hay retiradas cuya procedencia es insuficiente para oficializar la Liga.',
+            'league_revision_integrity' => 'La cadena de revisiones de Liga está incompleta o es incoherente.',
+            'league_manifest_integrity' => 'La procedencia registrada del calendario de Liga es incoherente.',
+            'league_source_integrity' => 'La evidencia competitiva de Liga es incoherente.',
+            'league_history_integrity' => 'El histórico oficial de Liga es incoherente.',
+            'insufficient_eligible_entries' => sprintf(
+                'Hay %d participantes elegibles. Se necesitan al menos dos para oficializar la Liga.',
+                $this->integer($context, 'eligible_entries'),
+            ),
+            'unresolved_fixture' => 'Hay un partido de Liga pendiente de resolución'.$this->id($context, 'match_id', 'partido').'.',
+            'pending_reschedule' => 'Hay una reprogramación pendiente'.$this->id($context, 'match_id', 'partido').'.',
+            'unresolved_reports' => 'Hay reportes pendientes de resolución'.$this->id($context, 'match_id', 'partido').'.',
+            'inconsistent_incident_resolution' => 'Una resolución de incidencia no coincide con su evidencia'.$this->id($context, 'match_id', 'partido').'.',
+            'ordinary_cancellation_unresolved' => 'Hay una cancelación sin causa deportiva acreditada'.$this->id($context, 'match_id', 'partido').'.',
             'league_already_official' => 'La Liga ya tiene un resultado oficial vigente.',
-            'withdrawals_require_v2' => 'La categoría contiene retiradas o evidencia de retirada. No se puede oficializar la Liga hasta disponer de la oficialización compatible con retiradas (v2).',
+            'withdrawals_require_v2' => 'El formato histórico de Liga v1 no admite evidencia de retirada.',
             'cup_already_official' => 'La Copa ya tiene un resultado oficial vigente.',
             'insufficient_entries' => sprintf(
                 'Hay %d inscripciones aprobadas; se necesitan al menos %d para oficializar la %s.',
@@ -55,6 +80,7 @@ class OfficialResultReadinessIssueFormatter
             'self_pairing' => 'Un partido enfrenta una inscripción consigo misma'.$this->id($context, 'match_id', 'partido').'.',
             'foreign_entry' => 'Un partido contiene una inscripción ajena o no aprobada'.$this->id($context, 'match_id', 'partido').'.',
             'duplicate_pairing' => 'Un emparejamiento de Liga está duplicado'.$this->id($context, 'match_id', 'partido').'.',
+            'accredited_draw_requires_v2' => 'El cuadro acreditado requiere la oficialización de Copa v2.',
             'match_not_validated' => 'El partido todavía no está validado'.$this->id($context, 'match_id', 'partido').'.',
             'missing_score' => 'Falta el marcador del partido'.$this->id($context, 'match_id', 'partido').'.',
             'tied_match' => 'El partido no puede finalizar empatado'.$this->id($context, 'match_id', 'partido').'.',

@@ -195,7 +195,8 @@ Category
 └── CategoryOfficialResult versión N [league | cup]
     ├── filas de Liga
     ├── campeón de Copa
-    └── snapshots de partidos
+    ├── snapshots de partidos
+    └── fuente y participantes históricos (Liga v2)
 ```
 
 El lifecycle sólo admite `official` y `reopened`; no existe estado `draft`.
@@ -207,7 +208,8 @@ independientes, por lo que una categoría puede mantener simultáneamente una
 versión oficial de cada una, pero nunca dos versiones oficiales de la misma
 parte.
 
-Una versión de Liga congela la clasificación completa: posición, referencias
+Una versión de Liga congela la clasificación oficial, que en v2 corresponde
+a los elegibles E. Incluye posición, referencias
 de origen, tipo e identidad de la entrada, partidos jugados, victorias,
 derrotas, puntos, juegos a favor, juegos en contra y diferencia de juegos,
 incluidos valores negativos. Una versión de Copa congela exclusivamente el
@@ -229,8 +231,8 @@ Los identificadores `source_*` aportan trazabilidad probatoria, no una
 dependencia destructiva con los registros vivos. El historial impide borrar su
 categoría —y, transitivamente, sus ancestros—; eliminar una cuenta de actor
 conserva la versión y el nombre snapshot aunque el identificador pase a
-`NULL`. Los hijos sólo usan `CASCADE` respecto de la eliminación técnica de su
-propia versión. No existe una operación normal de borrado de resultados
+`NULL`. Los hijos de 6.F.3B usan `CASCADE` respecto de la eliminación técnica
+de su propia versión. Las FK de la fuente y participantes v2 usan `RESTRICT`. No existe una operación normal de borrado de resultados
 oficiales y 6.F.3B no afirma haber corregido todas las cascadas heredadas del
 dominio competitivo.
 
@@ -242,46 +244,45 @@ administrativos y `Category` no dispone de un estado `finished` implícito.
 
 ### Oficialización y reapertura de Liga
 
-6.F.3D permite oficializar una Liga exclusivamente cuando su fuente supera una
-readiness fail-closed. Deben existir al menos tres entradas aprobadas y
-coherentes con la modalidad —jugador en individuales o equipo válido de dos
-miembros, delantero y zaguero, en dobles—, y un round robin simple completo y
-estructuralmente inequívoco. Cada emparejamiento aparece una sola vez, nadie se
-enfrenta consigo mismo ni repite jornada, y todos los partidos fuente están
-validados con tanteo y ganador coherentes con las reglas deportivas. Los datos
-legacy o escritos directamente en SQL se vuelven a validar; nunca se inventa
-un tanteo ausente o inválido.
+B3 activa `league-source-v2` para toda nueva oficialización ordinaria de
+Liga. La disponibilidad exige una generación acreditada, correspondencia
+entre el calendario original acreditado y los emparejamientos conservados,
+revisiones completas y observaciones causales para las retiradas. El mínimo
+es de dos participantes elegibles. Con cero o uno la Liga sigue sin
+oficializarse. Las cancelaciones causales acreditadas y las anulaciones legacy
+probadas se conservan como evidencia histórica. Un calendario incompleto,
+ambiguo o discordante, un partido pendiente o un empate deportivo residual
+impide emitir. La mera existencia de un manifest no acredita el conjunto.
 
-El ranking oficial usa los mismos criterios deportivos que el ranking vivo,
-pero no sus desempates técnicos de presentación. `name` y `entry_id` sólo
-aportan estabilidad visual al listado vivo: si los criterios deportivos no
-resuelven un empate residual, la oficialización se rechaza con
-`unsupported_ranking_tie` en vez de convertir un fallback técnico en decisión
-oficial.
+La preparación comprueba las mismas reglas deportivas que la emisión. Distingue
+la Liga vigente, la categoría archivada, los impedimentos deportivos, la
+procedencia insuficiente y las incoherencias de integridad. La confirmación
+revalida con los locks de la categoría y exige administrador activo.
 
-Una oficialización correcta congela en una nueva versión la tabla completa y
-los partidos fuente, el actor y un `source_digest` SHA-256 canónico bajo el
-esquema `league-source-v1`. La identidad pública se resuelve exactamente
-`asOf=officialized_at` y queda congelada como una de las proyecciones `alias`,
-`name_initial`, `anonymous` o `team_name`, separada del nombre histórico
-interno mínimo. Cambios posteriores en nombres, perfiles, autorizaciones o
-fuentes vivas no reescriben la evidencia guardada.
+La clasificación oficial comprende los elegibles E. La evidencia conserva el
+conjunto histórico P y los snapshots de todos los resultados genuinos, también
+ante retirados. Un retirado conserva su identidad histórica, sin posición
+oficial. El digest SHA-256 cubre la fuente deportiva canónica. La identidad
+pública, resuelta al emitir, se conserva en las proyecciones persistidas. Las
+versiones históricas `league-source-v1` conservan sus bytes y sus snapshots.
 
-Reabrir exige una versión de Liga vigente, un actor válido y un motivo no vacío
-normalizado. La versión pasa a `reopened`, su `current_slot` generado queda en
-`NULL` y se preservan el digest, los snapshots y todos los metadatos originales
-de oficialización; una oficialización posterior crea la siguiente versión
-contigua mediante `max + 1`. El lifecycle soportado es, por tanto,
-`v1 official → v1 reopened → v2 official`, nunca la sobrescritura de v1.
+Reabrir exige el resultado vigente esperado, administrador activo, categoría
+sin archivar y motivo normalizado. Se verifican los hijos v2 antes y después
+del cambio. La raíz pasa a `reopened`, libera el slot vigente y guarda el
+instante, actor y motivo de reapertura. Se conservan la evidencia y la
+auditoría de emisión. La próxima oficialización crea el ordinal consecutivo
+con fuente v2. También es posible reabrir una versión histórica v1. Cuando la
+procedencia para la siguiente versión es insuficiente, la operación se
+rechaza y el histórico queda intacto.
 
-Una versión vigente de Copa no impide oficializar ni reabrir Liga, porque cada
-parte conserva su propio slot e historia. Sí mantiene bloqueadas tras la
-reapertura las mutaciones vivas de Liga y participantes de las que depende su
-cuadro. 6.F.3D no implementó la oficialización de Copa; 6.F.3E la incorpora
-como lifecycle service-only. 6.F.3F incorpora después la administración Blade
-y la lectura histórica; 6.F.3G añade después el contrato API público y 6.F.4
-su presentación React. La anonimización ejecutable continúa fuera de estos
-bloques.
+La Copa vigente y la Liga mantienen slots e historiales propios. Copa
+conserva los vetos que afectan a sus fuentes deportivas después de reabrir
+Liga. [Contrato B3](36-league-provenance-and-official-evidence.md#b3--activación-operacional).
+
+**B4.1 — Copa desde la Liga oficial.** Una reapertura ordinaria de Liga se
+rechaza mientras exista un cuadro de Copa vivo generado desde su clasificación
+oficial. Las renuncias de Copa previas al sorteo no modifican la Liga y
+sobreviven a su reapertura. [Contrato B4](41-cup-withdrawals.md).
 
 ### Oficialización y reapertura de Copa
 
@@ -365,13 +366,24 @@ está `reopened` devuelve `null`, aunque exista clasificación o cuadro vivo. El
 endpoint no publica histórico, no reconstruye resultados desde partidos y no
 recalcula el ranking.
 
-La Liga expone versión, fecha de oficialización y las filas persistidas en el
-orden de `position`, con tipo, identidad pública congelada y estadísticas del
-snapshot. La Copa expone versión, fecha y únicamente el campeón persistido. La
+La Liga expone el ordinal, fecha de oficialización y filas persistidas de
+clasificación, que corresponden a E en v2. Las ordena por `position` e incluye
+tipo, identidad pública congelada y estadísticas del snapshot. La evidencia
+v2 se verifica íntegra antes de publicarlas. La Copa expone versión, fecha y únicamente el campeón persistido. La
 identidad procede siempre de `public_display_name`; si el snapshot está
 anonimizado o el nombre público es nulo o vacío, la salida es exactamente
-`Participante`, sin recurrir al `display_name_snapshot` interno ni a entidades
-vivas.
+`Participante`, sin recurrir al `display_name_snapshot` interno.
+
+**Identidad histórica y autorización efectiva (G0.5b-FIX).** La identidad
+congelada es la histórica y nunca se reescribe ni se sustituye por otra más
+reciente. Su publicación depende además de la autorización efectiva en el
+momento de la lectura. Un menor solo conserva su identidad congelada mientras
+su autorización vigente produzca exactamente esa identidad. Revocada,
+caducada, sustituida o con el flag desactivado, se publica `Participante`.
+También se publica `Participante` cuando el jugador no existe o no consta su
+fecha de nacimiento. Las entidades vivas solo se leen para esa decisión, nunca
+como fuente del nombre. Se aplica igual a Liga y Copa, v1 y v2.
+[Regla](21-privacy-hardening-and-public-identity.md#identidad-histórica-y-autorización-efectiva-en-resultados-oficiales-g05b-fix).
 
 Los identificadores y metadatos internos, fuentes, digest, actores, reapertura
 y evidencia de partidos quedan fuera del contrato mediante Resources públicos
@@ -561,6 +573,56 @@ contribución individual o de dobles y el multiplicador de nivel ya definidos.
 
 La generación de semifinales de copa consume el orden actual del ranking de categoría. Los cruces ya generados están persistidos y no se vuelven a sembrar automáticamente cuando cambia el cálculo; cualquier regeneración debe ser una decisión operativa explícita.
 
+### Clasificación desde la Liga oficial (G0.3-B4.1)
+
+B4.1 añade una generación de semifinales que parte de la versión oficial
+vigente de Liga con evidencia v2, no de la clasificación viva. Los cuatro
+primeros disponibles por orden oficial juegan 1 contra 4 y 2 contra 3. Una
+renuncia previa al sorteo cede la plaza al siguiente disponible y no altera la
+posición de Liga. Con menos de cuatro disponibles no hay Copa. Esta generación
+aún no está conectada a Blade; la ruta ordinaria conserva el flujo descrito
+arriba hasta activar B4.3. [Contrato B4](41-cup-withdrawals.md).
+
+### Retiradas tras constituir el cuadro de Copa (G0.3-B4.2)
+
+En semifinal pendiente el adversario pasa a la final y el retirado cede el
+tercer puesto. Si la semifinal fue disputada y validada, se conserva su
+resultado y la retirada afecta a la fase posterior pendiente. En final se
+acreditan campeón y subcampeón por retirada, y en tercer puesto se acreditan
+tercero y cuarto. La retirada de un integrante afecta a toda la pareja.
+Las plazas del cuadro constituido conservan sus participantes.
+
+El administrador resuelve primero cualquier reporte pendiente. La segunda
+retirada de un enfrentamiento abierto conserva la resolución inicial y
+acredita un impedimento para oficializar, incluido el tercer puesto.
+Una resolución individual de semifinal se cierra al generar y conservar
+las fases posteriores. En final y tercer puesto la frontera es la
+oficialización. Quien ya terminó su participación conserva lo obtenido.
+
+La posición por retirada queda acreditada en Copa. Los rankings conservan
+los partidos genuinamente disputados y sus reglas de puntuación. Las
+resoluciones no asignan tanteo, juegos, partidos jugados ni puntos por
+partido. La clasificación y la evidencia de Liga conservan sus bytes.
+[Contrato de retiradas de Copa](41-cup-withdrawals.md#5-b42--retiradas-tras-el-sorteo).
+
+### Clasificación oficial de Copa v2 (G0.3-B4.3)
+
+La clasificación exige campeón, subcampeón, tercero y cuarto. La final y el
+tercer puesto se resuelven mediante validación genuina o retirada acreditada.
+Un impedimento en cualquiera de ellos bloquea las cuatro posiciones. La
+evidencia conserva tanto el origen de la posición como la trayectoria desde
+semifinal. La reapertura libera el slot oficial y debe preservar la frontera
+de cierre de las resoluciones, la versión anterior y la fuente de Liga.
+La preparación, la reconstrucción, la emisión persistente, el verificador
+histórico y la reapertura de v2 están activos desde Blade (B4.3c). La versión v2 continúa el ordinal de Copa de la categoría y nunca
+convierte una resolución por retirada en tanteo. Con una versión v2 vigente
+quedan protegidos las dos semifinales, la final y el tercer puesto; en Copa
+v1 el tercer puesto conserva su edición histórica. La reapertura no permite
+retiradas posteriores ni rectifica resoluciones oficializadas. La consulta
+pública muestra las cuatro posiciones de v2. Los cuadros históricos v1
+conservan sus fases posteriores y la consulta de su campeón.
+[Contrato de Copa](41-cup-withdrawals.md#7-b43b--agregado-oficial-de-copa-v2).
+
 ## Elegibilidad competitiva tras retirada (G0.3-B1)
 
 `CompetitiveRankingEligibilityService` excluye una entrada cuando su estado es
@@ -591,12 +653,31 @@ después cualquier retirada en la fuente v1, como se detalla a continuación.
 resultados genuinos, cancelaciones acreditadas e inconsistencias, sin fuente
 oficial v2. B2.c1 documenta su arquitectura propuesta en
 [36-league-provenance-and-official-evidence.md](36-league-provenance-and-official-evidence.md);
-B2.c/B3 conservan implementación y activación pendientes.
+La activación ordinaria se describe en [oficialización y reapertura de Liga](#oficialización-y-reapertura-de-liga).
 B1 no cambia snapshots oficiales, esquema ni generación o
 elegibilidad de Copa; el bloqueo de generación con retiradas de G0.2c continúa.
 No activa ningún flujo de retirada ni define resultados por incomparecencia.
 
+### Procedencia de Liga y cambios de cohorte (G0.3-B2.c3+c4)
+
+El alta operacional de una categoría registra su genesis en la misma
+transacción. Las generaciones guardan por valor la cohorte, las rondas y los
+cruces acreditados. El calendario de una categoría previa puede adquirir
+procedencia desde una nueva generación instrumentada. La historia anterior
+sigue limitada a la evidencia conservada.
+
+El primer resultado validado fija la composición, también si se resetea
+después. Antes de esa frontera, un cambio de cohorte con Liga reemplazable
+regenera el campeonato en la misma transacción. Después se conserva la vía de
+retirada, con observación causal ligada al calendario que pueda acreditarse.
+Las categorías archivadas quedan fuera de la generación y se preservan como
+historia. [Contrato operativo](36-league-provenance-and-official-evidence.md#b2c3c4--implementación-local).
+
 ### Cierre de la vía insegura de oficialización v1 (G0.3-B2.a)
+
+Este apartado registra el recorrido histórico B2.a. B3 usa el
+[evaluador y el writer v2](#oficialización-y-reapertura-de-liga). El guard
+`withdrawals_require_v2` se conserva en el cálculo de compatibilidad v1.
 
 La readiness compartida de Liga añade el código estable
 `withdrawals_require_v2` si cualquier entrada de la categoría tiene estado
@@ -679,8 +760,9 @@ En la propuesta v2, las filas oficiales existentes representarán elegibles y
 los snapshots conservarán todos los resultados genuinos, incluidos los
 excluidos de standings. Una adopción legacy sólo acredita estado observado,
 no necesariamente el calendario histórico original. **E6 APPROVED** por ADR-063
-(2026-11-14), pendiente de implementación; E1–E5 siguen pendientes de aprobación
-explícita de producto.
+(2026-11-14), pendiente de implementación. E1–E5 están aprobadas como
+decisiones de producto desde el 2026-12-14, sin implementación. E1 excluye la
+adopción legacy de este alcance.
 B2.c2 incorpora localmente las tres tablas vacías de procedencia, sin writers,
 bajo autorización expresa; DDL, journal y pruebas en el documento 36.
 B2.c2b conserva la protección necesaria frente a regeneración después de
@@ -904,7 +986,8 @@ inventa ni persiste una acreditación administrativa.
 compatibilidad v1 byte por byte, tipos de procedencia y límites de adopción,
 relación S/A/E/P, evidencia oficial, loader bloqueado y responsabilidades de
 integridad. No acredita retrospectivamente el calendario original ni autoriza
-ninguna fase posterior a B2.c2 local. E1–E5 siguen pendientes; P1/P2 están
+ninguna fase posterior a B2.c2 local. E1–E5 están aprobadas desde el
+2026-12-14; P1/P2 están
 aprobadas en el registro E6-A posterior de `07-decisions.md`. E6
 está aprobada por ADR-063, sin implementación operacional completa. C2 crea
 sólo tres tablas vacías: no hay atestación ni procedencia retroactiva nueva.
@@ -1147,168 +1230,82 @@ borrados de categoría/campeonato/temporada. SQL directo, borrados Eloquent que
 omitan estos servicios y las cascadas de esas otras operaciones conservan sus
 acciones FK previas y quedan fuera de esta garantía.
 
-## Borrado de categoría y ancestros — E6 aprobada, pendiente de implementar
+## Archivo administrativo de categorías (DM-2)
 
-**Actualización local D07–D10-B1 (2026-11-26):** implementados prerrequisitos
-Eloquent específicos, vocabulario tipado de conflictos/ausencias y adaptador
-Blade, sin conectar generadores ni controladores. El preflight prepara el grafo
-real, incluido User y sus traits pasivos, autorizaciones, la relación de retirada
-del ranking y Pivot; rechaza extensiones antes de BEGIN. Los contratos locales
-verifican persistencia, cinco outcomes y 404 sólo por ausencia tipada confirmada.
-**Corrección DP-5 (2026-11-27, allowlist ampliada por autorización expresa):**
-la traducción de ocupación conserva la QueryException original en una
-propiedad tipada y sólo reconoce el índice por SQLSTATE/errno/texto anclado del
-driver; un 1062 de otro índice deja de convertirse en conflicto de pista
-aunque su nombre aparezca en un binding. El adaptador exige además rollback
-confirmado limpio y verificación del esquema instalado, y falla en cerrado.
-La regla deportiva de ocupación no cambia. Fuente y límites:
-[doc39 §30](39-competitive-history-deletion-guards.md#30-e6-d07d10-b1--prerrequisitos-y-respuestas-sin-conexión-operacional)
-y §30.7.
-**D07–D10 siguen sin integrar E6; A-H1 PENDING de implementación B3.**
-Auditoría independiente B1: **GO WITH CONDITIONS para commit LOCAL**. M1
-retira el prefijo no acreditado de la regex y añade contraprueba física;
-comprobación diferencial final pendiente. M2 mantiene la dependencia de
-ER_DUP_ENTRY en inglés (`lc_messages=en_US`), verificada sólo para MariaDB
-11.4.10; no se declara corregida por documentarla. M3 y los LOW permanecen
-con los límites de [doc39 §30.8](39-competitive-history-deletion-guards.md#308-b1--auditoría-independiente-corrección-m1-y-condiciones-de-cierre).
-M3 requiere corrección de fiabilidad separada antes de B4; B2–B5 necesitan
-autorización propia.
-El estado de B0 descrito debajo es histórico. Sin cambio de reglas deportivas,
-procedencia, N-1 A, DE-2, frontend o knowledge. LOCAL ONLY / NOT DEPLOYABLE.
+Archivar y reactivar requieren un administrador activo, previsualización y
+confirmación con motivo. La categoría se conserva con sus participantes,
+identidades, resultados, retiradas, procedencia, clasificación y oficialidad.
+Se aplazan atómicamente los partidos futuros programados cuya modificación
+esté autorizada. Un impedimento, reporte pendiente, conflicto o reprogramación
+abierta impide el archivo. La reactivación conserva las fechas, pistas y
+estados resultantes. La corrección deportiva vuelve a estar disponible con las
+guardas vigentes después de reactivar.
 
-**Actualización local D07–D10-B0 (2026-11-24):** D01–D06 ya están integrados
-con E6 en el baseline `596a5aa`; los párrafos siguientes sobre `a2af5d9`
-conservan el diagnóstico histórico, no el estado ejecutable local. D07–D10
-siguen sin integrar E6. El contrato y sus decisiones **DP-1…DP-8, APROBADAS
-PARA IMPLEMENTACIÓN LOCAL** el 2026-11-24 con las delimitaciones de doc39
-§29.9, se consolidan en
-[doc39 §29](39-competitive-history-deletion-guards.md#29-e6-d07-d10-b0--contrato-documental-y-decisiones-ratificadas).
-En aquel bloque B0 no había autorización de implementación de B1–B5 ni nueva
-ejecución de pruebas; B1 se autorizó y ejecutó posteriormente como se registra
-arriba. A-H1 sigue OPEN hasta implementar y verificar el gate de D07.
+El archivo es independiente de `CategoryStatus` e `is_public`. Las categorías
+visibles siguen consultables como historia. Los recorridos de participación
+activa las excluyen. La historia de archivo impide el borrado ordinario
+aunque se reactive la categoría. D07 genera exclusivamente las categorías no
+archivadas del campeonato. [Contrato y evidencia](40-category-administrative-archive.md).
 
-La decisión aprobada limita a D07 un gate temporal sobre cualquier genesis de Liga
-de sus categorías, usando `preparatory` bajo raíz E6: puede bloquear incluso
-una generación inicial. No convierte genesis en historia permanente ni cambia
-el borrado aprobado de contenedores con sólo genesis. La procedencia actual es
-exclusivamente de Liga; no añade veto a D08–D10 sobre Copa ajena. D08 reemplaza
-toda Copa; D09 elimina ese conjunto sin heredar el veto global de retirada de
-la generación; D10 sustituye sólo Final/tercer puesto y conserva semifinales,
-reportes y revisiones. El lector mantiene además su validación conservadora
-de integridad sobre la categoría completa, incluso fixtures retenidas.
+## Borrado de categoría, ancestros y calendarios (E6)
 
-Están aprobadas también, sin implementar, la precedencia oficial → lectura/evaluación histórica
-→ validaciones existentes → denegación E6 → gate D07 → comprobaciones finales
-→ destrucción autorizada, el 404 tipado, la recuperación acotada del conflicto
-de pista y los diagnósticos Blade según outcome. No se extiende N-1 A fuera
-de D01–D06 ni se importa DE-2 a calendarios. No se modifica ADR-062/063,
-scoring, seeding, rankings, elegibilidad ni reglas actuales de ocupación.
-DM-2 conserva su requisito previo a c3; B0 no lo implementa ni activa c3.
-**LOCAL ONLY / NOT DEPLOYABLE.**
+ADR-063 sustituye la consecuencia de ADR-062 que permitía perder evidencia de
+retirada al borrar categoría, campeonato o temporada. P1/P2 permiten borrar
+configuración preparatoria y calendarios intactos en sus ámbitos aprobados.
+Una genesis aislada es preparatoria. Un manifest append-only, un oficial
+vigente o reabierto, una revisión incluso de sólo estado o historia deportiva
+real protegen la evidencia. La ausencia de procedencia en legacy no demuestra
+ausencia de histórico. Una retirada protege aunque carezca de partidos.
 
-**Estado actualizado E6-A (2026-11-21): P1/P2 APPROVED; E6 PROPOSED / NOT
-IMPLEMENTED.** [Registro canónico](07-decisions.md#g03-e6--p1p2-aprobadas-y-condiciones-de-diseño-e6-a)
-y [diseño corregido](39-competitive-history-deletion-guards.md). Una categoría
-preparatoria con registros/equipos/entradas y un calendario generado sin uso
-pueden eliminarse cuando no se destruye evidencia protegida. No se aplica el
-antiguo veto a todo calendario no acreditado. Las revisiones sólo de estado
-también son historia protegida; la reprogramación submitted, DE-1 y DE-2 aún
-requieren decisión. DM-2 es condición dura de activación de manifests c3 y su
-contenido final sigue pendiente; DM-3 no es un endpoint existente ni aprobado.
+- Categoría, campeonato y temporada se evalúan bajo locks. La historia de
+  cualquier categoría descendiente impide borrar el conjunto y limpiar media.
+  DE-1, DR-1 y DE-2 se contienen temporalmente mediante rechazo controlado
+  cuando el evaluador devuelve `DEFER_PRODUCT`, según la opción A aprobada.
+- Copa preserva los partidos y evidencias fuera del conjunto sustituido.
+  D08 sustituye toda Copa. D09 sólo elimina la Copa intacta y conserva la
+  posibilidad de un no-op con categoría existente. D10 sustituye final y
+  tercer puesto y conserva semifinales, reportes y revisiones. La integridad
+  interna se comprueba para toda la categoría. La procedencia de Liga ajena
+  queda fuera del veto de Copa.
+- Liga se genera por campeonato y debe preservar toda evidencia afectada.
+  DP-1 añade para D07 una contención temporal por cualquier genesis de sus
+  categorías, incluida la generación inicial. La genesis sola sigue siendo
+  eliminable con su contenedor si se cumplen P1/P2.
 
-**Autoridad:** ADR-063, 2026-11-14, **E6 APPROVED** por delegación expresa del
-usuario. Sustituye únicamente la consecuencia de ADR-062 que admite eliminar
-evidencia de retirada al borrar categoría, campeonato o temporada. No modifica
-las demás reglas deportivas ni reescribe el comportamiento histórico.
+D01–D10 usan E6 y tienen validación local; D07 incluye el gate DP-1. E6
+global sigue pendiente de aceptación integrada. El
+[contrato y estado por operación](39-competitive-history-deletion-guards.md#estado-por-operación)
+recogen precedencias, errores, transacciones y pruebas.
 
-**Baseline ejecutable `develop @ a2af5d9`:** los seis controladores Blade/API
-de categoría, campeonato y temporada usan `OfficialResultProtectedDeletionService`.
-El servicio rechaza oficiales vigentes y cualquier versión histórica, también
-`reopened`, y toma locks de competición; no rechaza resultados no oficiales,
-reportes, reprogramaciones ni retiradas por sí mismos. Las cascadas eliminan
-rondas, entradas, `category_registrations`, partidos y su evidencia. Los equipos
-quedan con categoría nula; jugadores y usuarios sobreviven. Borrar campeonato
-elimina también sus solicitudes de inscripción; borrar sólo categoría deja nula su referencia
-sugerida. G0.1 no cubre estas bajas de contenedores.
+### Composición, regeneración y Liga v2 (decisiones aprobadas)
 
-**Contrato futuro obligatorio:**
+Aprobadas el 2026-12-14 como decisiones de producto, todavía sin
+implementación ([registro](07-decisions.md#g03--continuidad-de-liga-v2-dp-1-dm-2-y-e1e5)):
 
-- Categoría vacía con o sin genesis eliminable; genesis aislada no protege.
-- Cualquier manifest append-only de calendario generado o adoptado protege
-  la categoría, incluso sin partidos jugados. No se borran generaciones previas.
-- La historia deportiva protege también sin procedencia: resultados validados,
-  reportes relevantes, retiradas y evidencia, revisiones, oficiales y demás
-  historia de competición, incluidas reprogramaciones y autoría de resultados.
-  Una retirada sin partidos también protege; la falta de manifest, observación
-  o fixtures no prueba ausencia histórica en legacy ni autoriza backfill.
-- Campeonato/temporada se rechazan atómicamente si cualquier categoría
-  descendiente está protegida: no se borran hermanas ni dependencias y no se
-  limpia media. Estado administrativo y visibilidad no eluden esa protección.
-- La regeneración legítima conserva sus propias reglas y toda la procedencia.
-  Copa rechaza cualquier operación que elimine/reemplace un partido con
-  revisiones append-only, incluso si hoy está `scheduled`; no bloquea fixtures
-  ajenos y mantiene la generación legítima de finales que retiene semifinales.
-  Esta preservación deriva de E6, sin aprobar E3 ni decidir elegibilidad de
-  retirados, seeding o la política deportiva B4.
-- La atribución histórica debe sobrevivir como evidencia sin retener
-  innecesariamente cuentas administrativas. Su representación y vínculo vivo
-  se revisan por bloque; no basta perder el actor mediante `SET NULL` ni se
-  cambian ahora los guards/FK de actores de ADR-062 o la decisión pendiente E5.
-- No hay borrado ordinario de historia protegida, force-delete ni bypass.
-  Purgas auditadas excepcionales y anulación administrativa de la competición
-  quedan fuera de alcance y **NO AUTORIZADAS**.
-
-**Diseño de guards:** P1/P2 cierran los permisos preparatorios anteriores. Se
-mantiene la comprobación de toda evidencia histórica y la regla de genesis
-aislada eliminable. Scheduled con revisión admin_status_changed no es el mismo
-caso que scheduled sin evidencia; la FK RESTRICT impide borrar el primero.
-Los estados legacy postponed/cancelled sin evidencia adicional (DE-1), requests
-submitted (DR-1) y la regla de pagos (DE-2) siguen sin política final aprobada.
-La **opción A de E6-A N-1 está APPROVED**: contención temporal con rechazo sin
-borrar ni modificar registros, HTTP 409 administrativo JSON y error visible
-Blade, sin clasificación permanente de historia protegida. E6-B mantiene
-DEFER_PRODUCT interno; E6-C1 debe implementar y verificar A antes de activarse,
-bajo autorización separada. No se reconstruye historia para conceder permiso.
-
-El servicio común deberá aplicar guards E6 en Blade/API, preservar la
-precedencia oficial y devolver `409`/flash controlado. Debe releer bajo locks
-en el orden canónico de ancestros/categoría, comprobar todos los descendientes,
-historia legacy sin procedencia y referencias incoherentes que amplíen cascadas,
-sin perseguir categorías con locks inversos. No se borra evidencia para superar
-el precheck. B2.c2b implementará estos guards básicos para historia legacy y
-revisiones antes de activar c3, independientemente de aprobar E3 para el núcleo
-legacy. C3 ampliará protección y pruebas de concurrencia al operar manifests y
-observaciones; c5 integrará evidencia oficial v2 en la protección existente.
-
-DB y aplicación se complementan: la evidencia protegida no puede desaparecer
-por borrado de sus padres ni por otra ruta de cascada; genesis sola no debe
-impedir un borrado permitido. Se conserva `RESTRICT` del agregado oficial y
-su historial reabierto. Una FK no impide borrar directamente evidencia hija ni
-prueba semántica dentro del JSON. Los guards siguen siendo necesarios para
-historia legacy y rechazos comprensibles. El DDL revisado de c2 se implementa
-y verifica localmente en MariaDB 11.4, sin ALTER histórico. Las FK de las fases
-posteriores conservan sus propias revisiones y autorizaciones.
-
-**E6 operacional no implementada:** c2 sólo añade localmente tres tablas
-vacías bajo autorización propia; implementación y evidencia en el documento 36.
-E1–E5 siguen pendientes; P1/P2 están aprobadas documentalmente, sin guards nuevos;
-c2b implementa revisiones y guards básicos, c3 protección de sus writers y c5
-integración oficial v2, todos con autorización propia. Existe una brecha entre
-la aprobación de ADR-063 y su implementación en código desplegado. Ningún
-despliegue productivo es conforme con E6 hasta implementar y verificar toda
-la protección necesaria para la evidencia que efectivamente escribe, en todos
-los puntos de borrado operacional, incluidos Blade/API de categoría/ancestros.
-Aceptación: [contrato de procedencia](36-league-provenance-and-official-evidence.md#b2c2--aceptación-de-la-implementación-local)
-y [expectativas de pruebas E6](05-testing.md#e6--expectativas-de-borrado-aprobadas-implementación-pendiente).
+- **Frontera de composición (E4):** el primer resultado validado de la
+  categoría. Antes, se pueden incorporar y quitar participantes y (re)generar
+  Liga sin destruir evidencia ni dejar cohorte y calendario incoherentes.
+  Después, no hay altas ordinarias ni bajas destructivas: se usa la retirada.
+  Un reset posterior no elimina la frontera. Igual para individuales y
+  parejas.
+- **Regeneración (E3):** se veta si los fixtures afectados tienen revisiones
+  o evidencia protegida, aunque hayan vuelto a `scheduled`. Las correcciones
+  auditadas siguen disponibles.
+- **Liga v2:** mínimo de dos participantes elegibles para oficializar, también
+  tras retiradas. Con cero o uno no hay oficialización automática. Los
+  retirados no tienen posición oficial (E5). Copa conserva sus requisitos
+  hasta B4.
+- **Archivo de categoría (DM-2):** salida administrativa no destructiva y
+  reversible. Diseño en el [documento 40](40-category-administrative-archive.md).
 
 ## Retirada competitiva de participantes: persistencia (G0.2a)
 
 Contrato completo: ADR-062. G0.2a está implementado y verificado localmente,
-sin desplegar. G0.2b añade el servicio interno descrito más abajo, sin ruta,
-comando, controlador, job ni llamador operacional. G0.2c protege los writers
-existentes, pendiente de revisión independiente; G0.3 (rankings y
-oficialización) y G0.4 (administración, corrección legacy y presentación) son
-obligatorios antes de activar la funcionalidad.
+sin desplegar. G0.2b aporta el servicio interno sin llamador operacional y
+G0.2c protege los writers existentes. Ambos tienen validación local histórica.
+Los [rankings vivos](#elegibilidad-competitiva-tras-retirada-g03-b1) ya aplican
+la retirada. Quedan pendientes la integración competitiva restante, la
+gestión administrativa, la presentación y la validación del recorrido completo.
 
 Reglas aprobadas:
 
@@ -1350,11 +1347,9 @@ previo no puede borrarse por inscripción, equipo, jugador ni entrada, aunque no
 tenga partidos; tampoco un jugador citado como miembro afectado ni un usuario
 que figure como actor de la retirada o como `submitted_by`/`validated_by`
 preservado. El rechazo es el `409`/flash controlado de G0.1 y precede a las
-claves `RESTRICT`. La excepción del equipo huérfano sin categoría ni entradas no
-cambia. En el baseline ejecutable, los borrados de categoría, campeonato y
-temporada conservan su cascada y eliminan también esta evidencia. Esa consecuencia
-original de ADR-062 queda sustituida normativamente por ADR-063/E6; su protección
-de contenedores está pendiente de implementación y no se presume por aprobarla.
+claves `RESTRICT`. La excepción del equipo huérfano sin categoría ni entradas sigue vigente.
+E6 protege las bajas de categoría, campeonato y temporada también frente a
+la pérdida de esta evidencia por cascada.
 
 ### Recuperación de una migración G0.2a interrumpida
 
@@ -1481,7 +1476,11 @@ jugadores; revalida el administrador, la elegibilidad y la huella. Escribe una
 tipada con todos sus valores previos. Cambia a `cancelled` tanto los
 `not_played` como los `legacy_annulled`, con tanteos, ganador y actores vivos
 nulos. Finalmente marca la entrada `withdrawn`; cualquier fallo revierte todo.
-No toca reportes, reprogramaciones, inscripciones, equipos ni miembros.
+No toca reportes, reprogramaciones, inscripciones, equipos ni miembros. Stage 2 añade en la misma transacción
+una revisión append-only `withdrawal_not_played` o
+`withdrawal_legacy_annulled` por partido realmente modificado. Una retirada
+histórica sin revisiones conserva esa condición. Véase el
+[contrato de revisiones](38-result-revision-writers.md).
 
 Una cancelación preexistente coherente se conserva sin evidencia nueva,
 incluida una anulación legacy documentada por una retirada anterior, con sus
@@ -1690,9 +1689,8 @@ no puede tomar primero locks de partido/evidencia y pedir después categoría.
 
 Las solicitudes pendientes y reportes huérfanos siguen bloqueando retirada;
 no se borran ni se cierran implícitamente. G0.4 debe aportar su resolución
-administrativa auditada. G0.3 debe adaptar rankings y oficialización y resolver
-la generación de Copa con retiradas; temporada/histórico deben conservar los
-resultados genuinos. Ambas dependencias son obligatorias antes de activar el
+administrativa auditada. G0.3 ya adapta los rankings vivos. Quedan la oficialización compatible
+y la política de Copa con retiradas. Ambas dependencias son obligatorias antes de activar el
 flujo. Pruebas y límites de concurrencia: `05-testing.md`, G0.2c.
 
 Hallazgos LOW de la auditoría independiente de G0.2c, tras remediar M1:
@@ -1714,10 +1712,11 @@ LOW de Claude. M2/N1 y el límite de reconnect se documentan
 separadamente, sin borrar el rastro de L1–L7. No se rediseñan bajas ni datos
 legacy para cerrar estas correcciones.
 
-### Flujo futuro y presentación (G0.4)
+### Flujo y presentación (G0.4)
 
+Implementado localmente en G0.4 ([contrato](42-league-incidents-and-withdrawal-administration.md)).
 El administrador elige «Registrar
-abandono» sobre un jugador o una pareja; la previsualización propone cerrar
+retirada» sobre un jugador o una pareja; la previsualización propone cerrar
 como «no disputado por retirada» los partidos no resueltos y sin reportar y se
 confirma una sola vez el conjunto completo. Un partido sin resultado no es
 necesariamente no jugado: `submitted`, `under_review`, incoherentes o ambiguos
@@ -1727,6 +1726,41 @@ partidos futuros como «No se disputará · Retirada de [participante/equipo]»,
 las cancelaciones registradas como «No disputado por retirada», sin tanteos
 artificiales, y las entradas retiradas siguen visibles en listas históricas y
 calendarios pese a los filtros `approved`.
+
+**Incidencias sin resultado (G0.4).** Una solicitud de reprogramación pendiente
+o los reportes huérfanos de un partido sin resultado bloquean la retirada y la
+oficialización. El administrador puede cerrarlos con una resolución auditada.
+La resolución es irrevocable, se registra en una tabla append-only y conserva
+la evidencia original, la autoría, el motivo y el ancla causal. Cerrar una
+incidencia no crea un resultado ni acredita que el partido no se disputara.
+Tampoco impide registrar un resultado genuino por la vía administrativa. Los
+reportes `submitted` y `under_review` siguen la resolución ordinaria de
+conflictos.
+
+**Remediación G0.5b-FIX.**
+
+- Una cancelación ordinaria, sin causa de retirada, de un partido de la
+  entrada bloquea la retirada (`ordinary_cancellation`). La retirada la
+  congelaría irresoluble. Se recupera devolviendo el partido al calendario por
+  la edición administrativa auditada.
+- Una resolución solo cierra su incidencia si su ancla causal es coherente
+  con el diario de revisiones de su partido: existe, coincide en categoría y
+  digest, contiene el reporte cerrado y precede a la retirada que consumió el
+  partido. El writer la captura como cabeza bajo el bloqueo del partido. Desde
+  G0.5b-FIX2 la aceptación no depende del reloj.
+- Los flujos del participante no ofrecen acciones sobre evidencia cerrada ni
+  republican reportes de partidos resueltos por retirada.
+- Un partido de Liga no disputado por retirada queda `cancelled` y libera su
+  pista. Su fecha se presenta como «Fecha prevista», no como reservada. La
+  Copa conserva su política de ocupación.
+- G0.5b-FIX2: un partido de Copa resuelto por retirada solo se presenta con
+  «Fecha reservada» mientras ocupa realmente su pista según
+  `VenueOccupancyPolicy` (programado, con pista y fecha). Resuelto en estado
+  aplazado o cancelado conserva la fecha, pero no ocupa pista y se presenta
+  con la etiqueta neutra «Fecha». La política de ocupación, las reglas
+  deportivas y las resoluciones no cambian.
+
+[Contrato](42-league-incidents-and-withdrawal-administration.md#7-remediación-g05b-fix).
 
 ---
 

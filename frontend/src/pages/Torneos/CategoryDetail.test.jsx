@@ -68,6 +68,26 @@ describe('CategoryDetail', () => {
     expect(championshipsService.getCategorySchedule).not.toHaveBeenCalled();
   });
 
+  it('labels an archived category and preserves its historical navigation', async () => {
+    championshipsService.getCategory.mockResolvedValue({
+      id: 12,
+      name: 'Individual histórica',
+      status: 'active',
+      archived_at: '2026-12-15T08:00:00.000000Z',
+    });
+
+    renderWithProviders(<CategoryDetail />, {
+      route: '/categories/12',
+      routePath: '/categories/:categoryId',
+    });
+
+    expect(await screen.findByText('Archivada')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Calendario y resultados' }))
+      .toHaveAttribute('href', '/categories/12/schedule');
+    expect(screen.getByRole('link', { name: 'Clasificación' }))
+      .toHaveAttribute('href', '/categories/12/standings');
+  });
+
   it('renders only the category own cover in its primary header', async () => {
     championshipsService.getCategory.mockResolvedValue({
       id: 12,

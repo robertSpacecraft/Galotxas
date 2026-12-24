@@ -3,6 +3,7 @@
 namespace App\Services\LeagueCompetition;
 
 use App\Enums\ChampionshipType;
+use App\Services\LeagueIncident\LeagueIncidentEvidence;
 use App\Services\LeagueOfficializationIssue;
 use App\Services\MatchScoreRulesService;
 use App\Services\Ranking\CompetitiveRankingEligibilityService;
@@ -18,7 +19,7 @@ final class ClassifyLeagueCompetitionService
         private readonly CompetitiveRankingEligibilityService $eligibility,
     ) {}
 
-    public function classify(CompetitionSnapshot $s): CompetitionState
+    public function classify(CompetitionSnapshot $s, bool $accredited = false, array $beforeFirstGeneration = []): CompetitionState
     {
         $issues = [];
         $structural = [];
@@ -36,7 +37,7 @@ final class ClassifyLeagueCompetitionService
         $entries = collect($s->entries)->keyBy('id');
         // Review ALL category metadata before excluding recognized Cup rounds.
         // Ambiguous/foreign rounds stay in scope and block even when empty.
-        $leagueRounds = array_values(array_filter($s->rounds, fn (array $r): bool => ! $this->recognizedCupRound($s, $r)));
+        $leagueRounds = array_values(array_filter($s->rounds, fn (array $r): bool => ! $this->recognizedCupRound($s->categoryId, $r)));
         $rounds = collect($leagueRounds)->keyBy('id');
         $withdrawals = collect($s->withdrawals)->groupBy('category_entry_id');
         $eligible = [];
@@ -136,7 +137,7 @@ final class ClassifyLeagueCompetitionService
                 if (in_array($e['id'], $eligible, true)) {
                     $add('eligible_entry_absent_from_calendar', ['entry_id' => $e['id']], true);
                 }
-                if ($e['status'] === 'withdrawn' || $withdrawals->has($e['id'])) {
+                if (($e['status'] === 'withdrawn' || $withdrawals->has($e['id'])) && ! in_array($e['id'], $beforeFirstGeneration, true)) {
                     $add('withdrawn_entry_without_fixtures', ['entry_id' => $e['id']]);
                 }
             }
@@ -190,7 +191,7 @@ final class ClassifyLeagueCompetitionService
                 }
             }
         }
-        foreach (['withdrawalMatches', 'reports', 'requests'] as $source) {
+        foreach (['withdrawalMatches', 'reports', 'requests', 'incidentResolutions'] as $source) {
             foreach ($s->$source as $row) {
                 if (! collect($s->matches)->contains('id', $row['game_match_id'])) {
                     $add('foreign_fixture_evidence', ['source' => $source, 'evidence_id' => $row['id'], 'match_id' => $row['game_match_id']]);
@@ -211,12 +212,14 @@ final class ClassifyLeagueCompetitionService
                 $ranking[] = $m;
             }
         }
-        $add('original_cohort_unproven', ['scheduled_entry_ids' => $cohort]);
-        if (count($eligible) < 3) {
+        if (! $accredited) {
+            $add('original_cohort_unproven', ['scheduled_entry_ids' => $cohort]);
+        }
+        if (count($eligible) < ($accredited ? 2 : 3)) {
             $add('insufficient_eligible_entries', ['eligible_entries' => count($eligible)]);
         }
 
-        return new CompetitionState($cohort, $eligible, $fixtures, $structural === [], $structural, $issues, $ranking);
+        return new CompetitionState($cohort, $eligible, $fixtures, $structural === [], $structural, $issues, $ranking, $accredited);
     }
 
     private function classifyFixture(CompetitionSnapshot $s, array $m, array $eligible): array
@@ -262,12 +265,19 @@ final class ClassifyLeagueCompetitionService
                 $add('unknown_withdrawal_action');
             }
         }
-        $requests = collect($s->requests)->where('game_match_id', $m['id']);
+        // G0.4: an intact resolution covers exactly its own row by value; a
+        // foreign, duplicated or discordant one is inconsistent evidence.
+        $coverage = LeagueIncidentEvidence::coverage($s->categoryId, $m['id'], $s->reports, $s->requests, $s->incidentResolutions);
+        if ($coverage['inconsistent']) {
+            $add('inconsistent_incident_resolution');
+        }
+        $allRequests = collect($s->requests)->where('game_match_id', $m['id']);
+        $requests = $allRequests->reject(fn (array $r): bool => in_array($r['id'], $coverage['request_ids'], true));
         if ($requests->contains(fn (array $r): bool => $r['status'] !== 'validated')) {
             $add('pending_reschedule', false);
         }
         $allRequestsValidated = $requests->every(fn (array $r): bool => $r['status'] === 'validated');
-        if ($requests->contains(fn (array $r): bool => ! in_array($r['status'], ['submitted', 'validated'], true)
+        if ($allRequests->contains(fn (array $r): bool => ! in_array($r['status'], ['submitted', 'validated'], true)
             || ! $this->validAuthor($s, $m, $r))
             || ($requests->isNotEmpty() && $allRequestsValidated && ($requests->count() !== 2
                 || $requests->pluck('side')->sort()->values()->all() !== ['away', 'home']
@@ -281,7 +291,8 @@ final class ClassifyLeagueCompetitionService
             $add('inconsistent_reports');
         }
         if ($reports->isNotEmpty() && $m['status'] !== 'validated'
-            && ! ($m['status'] === 'cancelled' && ($witness['action'] ?? null) === 'legacy_annulled')) {
+            && ! ($m['status'] === 'cancelled' && ($witness['action'] ?? null) === 'legacy_annulled')
+            && $reports->pluck('id')->diff($coverage['report_ids'])->isNotEmpty()) {
             $add('unresolved_reports', false);
         }
         if ($m['status'] === 'validated') {
@@ -302,8 +313,12 @@ final class ClassifyLeagueCompetitionService
             if (in_array($m['status'], ['scheduled', 'postponed'], true) && ! $this->emptyResult($m)) {
                 $add('pending_result_present');
             }
+            // The first participant report records its author while leaving the official score empty.
+            $submittedReport = $m['status'] === 'submitted' && $m['home_score'] === null && $m['away_score'] === null
+                && $m['winner_entry_id'] === null && $m['validated_by'] === null && $m['submitted_by'] !== null
+                && $reports->contains('user_id', $m['submitted_by']);
             if (in_array($m['status'], ['submitted', 'under_review'], true)
-                && ! $this->emptyResult($m) && ! $this->validResult($s, $m)) {
+                && ! $this->emptyResult($m) && ! $submittedReport && ! $this->validResult($s, $m)) {
                 $add('inconsistent_pending_result');
             }
             $add('unresolved_fixture', false);
@@ -343,9 +358,9 @@ final class ClassifyLeagueCompetitionService
         return true;
     }
 
-    private function recognizedCupRound(CompetitionSnapshot $s, array $r): bool
+    public function recognizedCupRound(int $categoryId, array $r): bool
     {
-        return $r['category_id'] === $s->categoryId && $r['type'] === 'cup'
+        return $r['category_id'] === $categoryId && $r['type'] === 'cup'
             && $r['phase'] === 'cup' && in_array($r['stage'], ['semifinal', 'final', 'third_place'], true);
     }
 

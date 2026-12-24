@@ -13,7 +13,8 @@ $app->make(Kernel::class)->bootstrap();
 try {
     $payload = json_decode($_SERVER['argv'][1], true, flags: JSON_THROW_ON_ERROR);
     // Deliberately establish a caller-owned RR snapshot before the other commit.
-    if ($payload['operation'] !== 'admin') {
+    // Administrative results and Liga (D07) own their root and reject an ambient one.
+    if (! in_array($payload['operation'], ['admin', 'league'], true)) {
         DB::beginTransaction();
     }
     DB::table('category_entries')->get();

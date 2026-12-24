@@ -5,3 +5,7 @@ export const getPublicCompetitionDisplayName = (entry) => {
 
   return displayName || 'Participante';
 };
+
+export const getCompetitionEntryLabel = (name, entry) => (
+  entry?.withdrawn === true ? `${name} · Retirado` : name
+);

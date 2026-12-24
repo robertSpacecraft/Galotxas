@@ -2,6 +2,7 @@
 
 namespace App\Services\Ranking;
 
+use Closure;
 use Illuminate\Support\Collection;
 
 class BuildCategoryLeagueTableService
@@ -18,6 +19,16 @@ class BuildCategoryLeagueTableService
     public function build(
         Collection $entries,
         Collection $matches,
+        array $technicalNames = [],
+    ): CategoryLeagueTableResult {
+        return $this->buildVersionOne($entries, $matches, $this->basePointsService->resolve(...), $technicalNames);
+    }
+
+    /** Fixed head-to-head and global criteria for issued league-ranking-v1 versions. */
+    public function buildVersionOne(
+        Collection $entries,
+        Collection $matches,
+        Closure $resolvePoints,
         array $technicalNames = [],
     ): CategoryLeagueTableResult {
         $table = collect();
@@ -56,7 +67,7 @@ class BuildCategoryLeagueTableService
             $away['games_for'] += $awayScore;
             $away['games_against'] += $homeScore;
 
-            $basePoints = $this->basePointsService->resolve($homeScore, $awayScore);
+            $basePoints = $resolvePoints($homeScore, $awayScore);
             $home['points'] += $basePoints['home_points'];
             $away['points'] += $basePoints['away_points'];
 

@@ -6,13 +6,24 @@ Este documento define la separación obligatoria entre desarrollo, tests backend
 
 La identidad de un entorno no depende de `APP_ENV` por sí sola. Queda determinada conjuntamente por el proyecto Compose, el archivo Compose, la red, el almacenamiento y la base.
 
+El [procedimiento de recuperación local](#recuperación-del-entorno-local)
+aplica al primer caso funcional de Copa y a las regresiones posteriores.
+Los apartados 24–26 registran la implementación y la cualificación histórica
+del gate compartido. El [resumen del perfil B2](#custodia-histórica-del-perfil-b2-del-host)
+delimita sus resultados.
+
 ## 2. Entornos
+
+El runner ordinario es el punto de partida. Un worktree puede separar archivos,
+pero ambos directorios pueden seguir usando el mismo daemon, proyecto, redes,
+volúmenes y rutas montadas.
 
 | Entorno | Proyecto Compose | Archivo | Contenedores generados | Red | Almacenamiento de base | Base | Limpieza |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Desarrollo | `galotxas` | `backend/docker/docker-compose.yml` | `galotxas-app-1`, `galotxas-web-1`, `galotxas-db-1` | `galotxas_galotxas_net` | volumen lógico `galotxas_db_data`, físico `galotxas_galotxas_db_data` | `galotxas` | exclusivamente manual, con proyecto y archivo explícitos; nunca desde runners de test |
 | Tests backend | `galotxas-test` | `backend/docker/docker-compose.test.yml` | `galotxas-test-test-db-1` y runner efímero prefijado | `galotxas-test_test` | `tmpfs`, sin volumen Docker | `galotxas_testing` | automática mediante `safe-compose-down.sh` |
 | E2E | `galotxas-e2e` | `backend/docker/docker-compose.e2e.yml` | `galotxas-e2e-app-1`, `galotxas-e2e-web-1`, `galotxas-e2e-db-1` y runner efímero prefijado | `galotxas-e2e_e2e` | `tmpfs`, sin volumen Docker | `galotxas_e2e` | automática mediante `safe-compose-down.sh` |
+| Aceptación G0.5c | `galotxas-g05c` | `backend/docker/docker-compose.acceptance.yml` | `galotxas-g05c-db-1` | `galotxas-g05c_data`, interna | volumen `galotxas-g05c_db_data` | `galotxas` | manual, con `acceptance-db.py real destroy` |
 
 Los nombres físicos reflejan el comportamiento actual de Compose. La propiedad `name:` de cada archivo y los runners con `--project-name` fijan la misma identidad de forma redundante.
 
@@ -31,7 +42,12 @@ backend/scripts/run-tests.sh
 backend/scripts/run-tests.sh --filter=School
 ```
 
-El runner valida el entorno, limpia sólo residuos previos de su propio proyecto, ejecuta PHPUnit y desmonta sus recursos incluso si la suite falla.
+`GALOTXAS_TEST_DB_PATCH=11.4.12` ejecuta esas pruebas con un parche exacto de
+MariaDB. Sin la variable se usa la etiqueta `11.4`. El aislamiento no cambia.
+
+El runner admite un proyecto vacío. Etiqueta los contenedores y la red con
+la sesión del gate, comprueba el destino antes de PHPUnit y retira por ID
+los recursos acreditados de esa sesión, incluso si la suite falla.
 
 ## 5. Proyecto E2E
 
@@ -65,7 +81,9 @@ Sólo desarrollo declara un volumen Docker persistente de base de datos,
 y no admiten volúmenes de DB persistentes. E2E sí dispone del volumen propio
 `e2e-media` para fixtures multimedia, retirado por su cleanup; no almacena
 MariaDB ni sirve como journal de migración. El journal E2E usa su tmpfs
-independiente en app.
+independiente en app. PHPUnit monta en solo lectura el código y vendor, y
+escribe en tmpfs privados de su contenedor. Su MariaDB y su red llevan la
+etiqueta de sesión del gate.
 
 La guarda rechaza tanto el nombre lógico de desarrollo como el nombre físico histórico `docker_galotxas_db_data`. La limpieza de pruebas puede solicitar `--volumes`, pero en esos proyectos no existe un volumen de base persistente que compartir.
 
@@ -149,7 +167,11 @@ Tampoco se permite ejecutar `down`, `rm -v`, migraciones destructivas o seeders 
 - ausencia de nombres fijos de contenedor;
 - prefijo correcto de cualquier contenedor, red o volumen ya etiquetado para el proyecto.
 
-`safe-compose-down.sh` exige entorno, proyecto y archivo como tres argumentos obligatorios, vuelve a ejecutar la guarda y sólo entonces llama a `down --volumes --remove-orphans`.
+`safe-compose-down.sh` exige entorno, proyecto y archivo como tres argumentos
+obligatorios. En PHPUnit vuelve a validar el Compose y comprueba la etiqueta
+de sesión y la pertenencia de cada recurso antes de retirar contenedores y
+red por ID. Los residuos de otra sesión, los volúmenes o una atribución
+incierta bloquean la limpieza. E2E conserva su `down --volumes --remove-orphans`.
 
 `test-compose-isolation-guard.sh` acredita configuraciones seguras y fallos ante proyecto de desarrollo, volumen local, base incorrecta, entorno incorrecto, nombres fijos, archivo inesperado y cleanup sin proyecto.
 
@@ -168,11 +190,15 @@ Tampoco se permite ejecutar `down`, `rm -v`, migraciones destructivas o seeders 
 ## 14. Flujo de tests backend
 
 1. Resolver `docker-compose.test.yml` y `galotxas-test`.
-2. Validar configuración y recursos.
-3. Limpiar residuos del mismo proyecto.
-4. Iniciar `test-db` sobre `tmpfs`.
-5. Ejecutar `php artisan test` con los argumentos recibidos.
-6. Validar de nuevo y desmontar sólo `galotxas-test`.
+2. Comprobar el socket Unix local, entrar en el gate y validar el Compose
+   resuelto. Exigir proyecto vacío y mantener E2E fuera de ejecución.
+3. Iniciar `test-db` sobre `tmpfs`. Comprobar salud, red efectiva, pertenencia
+   de la instancia, ausencia de puertos y filesystem de datos.
+4. En el mismo contenedor que ejecutará PHPUnit, comprobar rutas y montajes,
+   vendor frente al lock y la identidad de Laravel y del PDO de Copa sobre
+   el esquema vacío. Sólo entonces ejecutar `php artisan test`.
+5. Validar de nuevo y retirar únicamente los IDs de la sesión. El gate
+   conserva el resultado del runner y el de la limpieza por separado.
 
 ## 15. Limpieza segura
 
@@ -183,7 +209,8 @@ backend/docker/safe-compose-down.sh e2e galotxas-e2e backend/docker/docker-compo
 backend/docker/safe-compose-down.sh test galotxas-test backend/docker/docker-compose.test.yml
 ```
 
-El helper resuelve la ruta real antes de actuar. Un archivo alternativo, un proyecto modificado o una guarda fallida impiden el `down`.
+El helper resuelve la ruta real antes de actuar. Un archivo alternativo, un
+proyecto modificado o una guarda fallida impiden la limpieza.
 
 ## 16. Verificación previa
 
@@ -282,7 +309,9 @@ el alcance sintético. A0-RG-F incorpora sus cuatro notas documentales, sin
 cambios funcionales ni nuevas pruebas. No hay cualificación operacional:
 Docker real y PHPUnit siguen NOT_RUN para este bloque. A0-R sigue detenido,
 A0-RG-Q y el contrato A0-R2 pendientes; HIGH-1 abierto y P2-2, W2–W6 y
-B2–B5 bloqueados.
+D07–D10/B3–B5 bloqueados. D07–D10/B2 conserva el bloqueo de ejecución;
+su implementación estática posterior y pendiente de checkpoint es NOT VALIDATED
+([doc39 §32](39-competitive-history-deletion-guards.md#32-e6-d07d10-b2--integración-copa-estática--not-validated)), sin modificar este cierre histórico ni sus restricciones.
 
 El protocolo añade exclusión a los puntos de entrada de §4 y §15. Antes de
 registrar traps destructivos o llamar Compose, run-tests.sh entra en
@@ -623,7 +652,9 @@ de IDs, no exclusión de Windows, otras WSL/API o cambios en datos ajenos.
 Una frontera externa no verificable, un recurso desconocido nuevo o cualquier
 cambio de censo obliga a parar; si se necesita exclusividad del daemon debe
 usarse uno separado. A0-R permanece detenido, HIGH-1 abierto, y no se autorizan
-A0-R2, A0-RG-Q, P2-1a, P2-2–P2-4, W2–W6 ni B2–B5.
+A0-R2, A0-RG-Q, P2-1a, P2-2–P2-4, W2–W6 ni D07–D10/B3–B5.
+La excepción posterior de D07–D10/B2 es exclusivamente de implementación estática
+([doc39 §32](39-competitive-history-deletion-guards.md#32-e6-d07d10-b2--integración-copa-estática--not-validated)); sigue NOT VALIDATED y no habilita ejecución ni despliegue.
 
 ## 26. A0-RG-O1-S1-C — Recuperación condicionada de la sesión propia
 
@@ -798,3 +829,456 @@ fases bloqueadas. S1-DOC se limitó a actualizar documentación para revisión
 independiente; durante su ejecución y auditoría no se crearon commits ni se
 alteraron fuentes o estado operacional.
 **LOCAL ONLY / NOT DEPLOYABLE.**
+
+## Recuperación del entorno local
+
+Usar Docker Desktop con integración WSL y el cliente Linux conectado al
+socket local. El puente interno usa el modo de gateway `isolated`, disponible
+desde [Docker Engine 28](https://docs.docker.com/engine/release-notes/28/).
+Los apartados 24–26 y el doble de Docker de `test-test-stack-gate.py`
+describen el recorrido histórico con limpieza inicial. El 14 de diciembre
+de 2026 el caso focal terminó con siete aserciones, sin advertencias de
+PHPUnit y con `result=0 cleanup=0 gate=0`. Se verificó la identidad de
+Laravel y del PDO instrumental en MariaDB 11.4.10. El alcance acreditado y
+las comprobaciones de Copa figuran en el [registro de pruebas](05-testing.md#retiradas-estado-de-validación).
+
+1. **Destino desechable y limpieza acotada (HIGH-1).** Identificar daemon,
+   proyecto, archivos Compose resueltos, red, servicio, conexión efectiva de
+   Laravel/PDO, base, usuario y almacenamiento. El destino backend esperado
+   es `galotxas-test`, `test-db:3306`, `galotxas_testing` y `/var/lib/mysql`
+   en tmpfs. Comprobar ausencia de redirección por URL, socket, cache o
+   credenciales heredadas. Verificar los recursos y etiquetas que la guarda
+   y la limpieza admitirán antes de permitir cualquier acción destructiva.
+   El runner exige un proyecto vacío, comprueba que E2E esté inactivo
+   durante la admisión y la comprobación de MariaDB, e impide la conexión
+   si el contenedor ve rutas ajenas a la subred de pruebas. Mantener E2E
+   fuera de ejecución durante toda la prueba.
+2. **Código, dependencias y secretos.** El runner monta rutas seleccionadas
+   del backend en solo lectura. El único archivo de entorno permitido es
+   `.env.testing`, un montaje en solo lectura del archivo vacío
+   `backend/docker/phpunit.env`. Compose y PHPUnit suministran las
+   variables. El `.env`, las cachés y los datos de desarrollo quedan fuera
+   del contenedor. Laravel usa tmpfs privados para almacenamiento, cachés y
+   journals. El preflight coteja vendor con `composer.lock` y requiere las
+   dependencias de desarrollo.
+3. **Salida privada y resultado verificable.** Limitar acceso a logs y
+   temporales, impedir volcado de secretos y registrar de forma mínima
+   selección, caso realmente ejecutado, aserciones y código de salida.
+   Conservar por separado el resultado de aplicación y la disposición de
+   recursos. Ante interrupción o identidad dudosa, detenerse y verificar
+   propiedad y estado. Aplicar [W2/P-2 o equivalente](39-competitive-history-deletion-guards.md#316-gate-w2-y-riesgos-residuales)
+   antes de incluir las carreras que emiten evidencia sensible.
+4. **Alternativa y copias reales.** Si el entorno habitual no permite
+   acreditar una garantía concreta, evaluar el ajuste mínimo o una VM con
+   daemon, código y recursos segregados. Toda restauración de producción
+   requiere un destino propio, privado y separado de los stacks desechables
+   de PHPUnit y E2E. El Compose y el preflight de contenedor conservados
+   pueden servir como referencia de controles, con el perfil host retirado.
+
+Tras [recuperar vendor](../backend/README.md#recuperar-una-instalación-local-existente),
+ejecutar desde la raíz con E2E inactivo. El archivo temporal conserva la
+salida original con acceso del operador. El resumen de cierre del gate
+registra `result`, `cleanup` y `gate` como valores independientes.
+Pasa `--without-tty` primero para que Collision conserve las opciones
+de PHPUnit. `--fail-on-warning` se aplica a las advertencias contabilizadas
+por PHPUnit. Collision puede mostrar también advertencias PHP que el
+código emisor suprime con `@`, como la lectura del entorno ausente.
+
+```bash
+(
+  umask 077
+  log="$(mktemp /tmp/galotxas-copa.XXXXXX)" || exit
+  result=0
+  backend/scripts/run-tests.sh --without-tty --fail-on-warning --fail-on-empty-test-suite --fail-on-skipped \
+    --filter='CupProtectedMutationTest::test_pure_cup_builder_deletes_have_exact_physical_counts$' \
+    >"${log}" 2>&1 || result=$?
+  printf 'Salida privada en %s\n' "${log}"
+  rg -o 'test-stack-gate: result=[0-9]+ cleanup=[0-9]+ gate=[0-9]+' "${log}" || :
+  exit "${result}"
+)
+```
+
+Si se necesita reproducir el resultado, comprobar en la salida privada un
+caso superado, siete aserciones y ausencia de advertencias de PHPUnit. El gate
+comprueba el inventario final de testing. Si informa recursos pendientes,
+verificar su titularidad antes de cualquier intervención.
+
+### Aislamiento y custodia de las carreras de Copa
+
+El caso focal D08→D10 de diciembre de 2026 usó el runner ordinario,
+Docker Engine 29.10.1 y MariaDB 11.4.10. La guarda hizo la admisión bajo la
+sesión del gate, comprobó el proyecto vacío y E2E inactivo, y verificó la
+red interna aislada, la pertenencia por etiquetas, la ausencia de puertos
+publicados y el tmpfs de MariaDB. El preflight verificó el driver, esquema,
+usuario, hostname, ruta de red, montajes, entorno y dependencias antes de
+las migraciones. Los workers identificaron sus propios PDO y el observador
+abrió una conexión independiente al mismo servidor.
+
+El runner se invocó con `umask 077`, archivo nuevo por intento y
+`stdout`/`stderr` redirigidos. La custodia local de los originales usa
+directorios 0700 y archivos 0600. Los temporales de los workers viven en el
+tmpfs privado del contenedor y el driver de logs de Docker es `none`. Las
+capturas heredadas pueden contener vínculos SQL, datos sintéticos o tokens
+de sesión de pruebas. Los informes sólo incluyen recuentos, resultados y
+propiedades verificadas del bloqueo. El equivalente de W2/P-2 se delimita
+en el [registro de validación](05-testing.md#validación-concurrente-de-copa).
+
+La matriz de Copa, la de Liga D07 y sus regresiones acreditaron HIGH-1 para
+sus ejecuciones locales con este runner. El cierre del gate y el inventario independiente
+dejaron cero contenedores, redes y volúmenes de testing. Los tres
+contenedores activos de desarrollo conservaron sus IDs, tiempo de arranque
+y contador de reinicios. E2E estaba inactivo en la admisión y al cierre.
+La cualificación histórica del gate compartido mantiene su alcance propio.
+
+c5+c6 reutiliza estos controles y el observador de ancestros para probar el
+límite de persistencia del loader c4 en MariaDB 11.4.10. La ejecución con
+Docker Engine 29.10.2 conservó los inventarios de desarrollo y custodió
+los originales en archivos privados. La correspondencia con W2/P-2 y el
+resultado HIGH-1 figuran en el
+[registro c5+c6](05-testing.md#g03-b2c5c6--evidencia-oficial-y-reconstrucción-de-liga-v2).
+
+## Entorno de aceptación de G0.5c
+
+Destino propio para restaurar la copia autorizada de producción, bajo la
+[excepción puntual](07-decisions.md#g05c--excepción-puntual-a-la-anonimización)
+de G0.5c. Se maneja solo con `backend/scripts/acceptance-db.py`, que pasa
+siempre proyecto y archivo Compose explícitos e ignora `DOCKER_*`,
+`COMPOSE_*` y los `.env` habituales.
+
+| Orden | Efecto |
+| --- | --- |
+| `prepare` | Crea MariaDB sin datos y acredita el aislamiento. |
+| `restore` | Importa, registra la referencia 1, neutraliza, registra la 2 y verifica. |
+| `check` | Repite guardas y verificación sin escribir. |
+| `validate` | Valida el estado inicial (G0.5c.2c) sin escribir. |
+| `grant` | Da al usuario de aplicación acceso a la base ya verificada. |
+| `destroy` | Elimina por nombre y etiqueta solo los recursos del proyecto. |
+| `migrate-preflight` | Acredita el estado previo, el ejecutor y los digests v1, sin escribir datos. |
+| `migrate` | Repite el preflight y aplica las migraciones pendientes. |
+| `migrate-compare` | Compara con la referencia 2 en solo lectura. |
+| `migrate-validate` | Comparación, esquema, integridad, E1/E2 y digests v1. Registra la referencia 3. |
+| `app-start` | Acredita la referencia 3, concede permisos y arranca Laravel y Nginx. |
+| `app-admin` | Crea el administrador local. |
+| `app-open` | Abre los puertos locales mientras la orden siga en marcha. |
+| `app-compare` | Busca cambios en las filas históricas y filas nuevas unidas a ellas, sin escribir. |
+| `app-scenario` | Crea una vez la competición sintética de la aceptación v2. |
+| `app-http` | Acredita D02, D04 y D06 por la API. Solo muestra códigos. |
+| `app-evidence` | Comprueba el avance de la aceptación, sin escribir. |
+| `app-stop` | Detiene la aplicación y retira sus permisos. Conserva base y referencias. |
+
+### Arquitectura
+
+- Por defecto el Compose solo arranca MariaDB 11.4. Laravel se ejecuta en un
+  contenedor de un solo uso durante las órdenes `migrate-*` y como servicio en
+  la [aplicación de G0.5c.4](#aplicación-de-g05c4). No hay workers ni
+  scheduler.
+- Red interna con puerta de enlace aislada, sin IPv6, DNS externo ni puertos
+  publicados. Logs de Docker y de consultas desactivados.
+- c2, c2b y c5 solo admiten `APP_ENV=local`, `db:3306` y base y usuario
+  `galotxas`. Los nombres internos coinciden por eso con los de desarrollo y
+  nunca bastan para identificar el destino.
+- El dump crea su propia base. El usuario `galotxas` no tiene permisos hasta
+  `grant`.
+- Secretos aleatorios, estado y referencias viven en `~/.cache/galotxas-g05c`,
+  con permisos `0700`. El backup de WSL ya excluye `~/.cache`.
+- `backend/docker/acceptance.env.example` fija la configuración de Laravel, con
+  `APP_DEBUG=false`, claves propias y efectos externos desactivados. La usan
+  el ejecutor de migraciones y la aplicación.
+
+### Guardas
+
+Antes de cada operación sobre la base se cotejan proyecto, etiquetas, archivo
+Compose, IDs, imagen, montajes, red, volumen, ausencia de puertos y nombre de
+host del servidor. Cualquier diferencia detiene la orden. Además:
+
+- el modo `real` solo admite la ruta y el SHA-256 de la copia autorizada, y
+  exige una terminal y una frase de confirmación para escribir;
+- `prepare` y `restore` comprueban que las rutas privadas figuran entre las
+  exclusiones del backup de WSL;
+- sondas de red, con control positivo, comprueban que no hay salida externa ni
+  acceso a la base de desarrollo;
+- cada orden compara la huella del stack de desarrollo al empezar y al acabar;
+- un fallo conserva el entorno e impide reintentar sobre él;
+- los errores de MariaDB se reducen a código y línea, porque su texto puede
+  contener datos.
+
+### Neutralización
+
+Se aplica en una sola transacción y solo sobre esta lista cerrada:
+
+| Destino | Acción |
+| --- | --- |
+| `sessions`, `personal_access_tokens`, `password_reset_tokens`, `jobs`, `job_batches`, `failed_jobs`, `cache`, `cache_locks` | Vaciar |
+| `users.password` | Hash bcrypt válido en formato, sin contraseña conocida |
+| `users.remember_token` | `NULL` |
+| `public_identity_authorizations.confirmation_token_hash` | `NULL` |
+
+Poner a `NULL` el hash de confirmación es compatible con el dominio: la
+columna es anulable, no tiene `CHECK`, el servicio la anula al consumir o
+caducar el enlace y el reenvío genera otra. Estado, fechas y eventos no
+cambian. Única diferencia: una solicitud pendiente no pasará a `expired` al
+abrir su enlace antiguo, porque este ya no se reconoce.
+
+`contact_requests`, sus eventos y `school_enrollments` se conservan. Una
+`APP_KEY` nueva no invalida datos: no hay columnas cifradas y solo se usa en
+HMAC de límites de peticiones y en `contact_requests.ip_hash`, que dejará de
+ser comparable con peticiones nuevas.
+
+### Referencias de integridad
+
+Dos archivos privados guardan, por tabla, filas y huellas HMAC del esquema y
+de cada columna: `reference-1-imported.json`, antes de neutralizar, y
+`reference-2-neutralized.json`, antes de migrar. La diferencia entre ambos
+debe limitarse a la lista autorizada. La segunda fue la base de comparación
+de G0.5c.3.
+
+`reference-3-migrated.json` fija el estado posterior a las migraciones y
+anterior a cualquier modificación de la aceptación funcional. **Es una
+referencia de integridad, no una copia restaurable:** permite detectar
+cambios, pero no deshacerlos. Para volver a ese estado hay que reconstruir
+desde el original.
+
+`destroy` borra la clave de las huellas y deja las tres referencias sin uso.
+
+### Migraciones pendientes
+
+Pendientes en producción y staging. En la copia aislada están
+[aplicadas y validadas](05-testing.md#g05c3--migración-real-en-el-entorno-aislado).
+
+Respecto a las 54 de producción faltan diez. Todas son forward-only y ninguna
+transforma ni rellena datos. En conjunto añaden 18 tablas vacías, 47 claves
+foráneas, 74 `CHECK`, 22 triggers y una columna.
+
+| Migración | Crea | Depende de | Ante un fallo parcial |
+| --- | --- | --- | --- |
+| `2026_11_08_000000` retiradas de Liga | `category_entry_withdrawals`, `category_entry_withdrawal_matches` | Tablas históricas. Se niega si hay entradas `withdrawn`. | Elimina solo las tablas con su marca. |
+| `2026_11_14_000000` procedencia (c2) | `league_category_geneses`, `league_generation_manifests`, `category_entry_withdrawal_observations` | La anterior | Journal. Compensa solo ante rechazos conocidos; si duda, se detiene. |
+| `2026_11_15_000000` revisiones (c2b) | `game_match_result_revisions` | Las dos anteriores | Journal, sin compensación. |
+| `2026_12_15_000000` archivo (DM-2) | `category_archive_events`, `category_archive_event_matches`, cuatro triggers y **`categories.archived_at`** | `categories`, `game_matches` | Journal, sin compensación. La columna es el último paso. |
+| `2026_12_16_000000` versión de confirmación | `category_entry_withdrawal_confirmation_versions` | La primera | Una sola sentencia atómica, sin journal. |
+| `2026_12_18_000000` Liga oficial v2 (c5) | `category_official_result_sources`, `category_official_result_participants`, cuatro triggers | `category_official_results` | Journal, sin compensación. |
+| `2026_12_19_000000` cuadro de Copa | `cup_renunciations`, `cup_draw_sources`, cuatro triggers | La anterior | Igual |
+| `2026_12_19_000001` retiradas de Copa | `cup_withdrawals`, `cup_withdrawal_resolutions`, cuatro triggers | La anterior | Igual |
+| `2026_12_19_000002` Copa oficial v2 | `cup_official_sources`, `cup_official_participants`, cuatro triggers | La anterior | Igual |
+| `2026_12_20_000000` incidencias de Liga | `league_incident_resolutions`, dos triggers | La anterior | Igual |
+
+Cambios admitidos frente a la referencia 2, y ningún otro:
+
+- las 18 tablas nuevas, sin filas y con definición y triggers fijados por
+  huella;
+- `categories.archived_at`, con su línea exacta del DDL y `NULL` en todas las
+  filas; el resto de `categories` se compara completo;
+- diez filas nuevas en `migrations`, en orden y en un solo lote; las 54
+  anteriores se comparan completas.
+
+Por tanto, no puede aparecer ninguna retirada, incidencia, resolución,
+revisión ni procedencia, ni cambiar un 10–0 antiguo (E1 y E2).
+
+### Ejecutor de migraciones
+
+- Contenedor PHP de un solo uso sobre la red interna, sin raíz, privilegios,
+  puertos ni escritura salvo el journal. Se inspecciona antes de arrancarlo.
+- El código se monta en solo lectura por rutas concretas. No se monta
+  `backend/.env`, y el arranque se aborta si existe.
+- Una sonda acredita el límite efectivo de 256 MB, el entorno `local`, la
+  depuración desactivada, el servidor conectado y la falta de salida externa.
+- El usuario `galotxas` recibe permisos solo durante la ejecución y se
+  comprueba su retirada. Para migrar tiene lectura, `INSERT` únicamente en
+  `migrations`, `ALTER` en `categories` y DDL en las 18 tablas nuevas.
+  **Sin `UPDATE` ni `DELETE`, MariaDB impide modificar filas históricas.**
+- Ctrl-C no interrumpe un DDL en curso.
+- En el modo `real`, las órdenes que conceden permisos exigen terminal y frase
+  de confirmación, y el backend debe estar consolidado en Git.
+
+### Digests oficiales v1
+
+Los digests almacenados nunca se recalculan ni se sustituyen: se reproducen y
+se comparan. El de Copa incluye el cuadro y las parejas, que no se guardan, y
+por eso requiere el evaluador canónico. El código actual consulta tablas que
+no existen en el esquema anterior. La alternativa es usar el código exacto de
+producción, `origin/main@2d18293`, extraído de Git:
+
+| Momento | Código | Exigencia |
+| --- | --- | --- |
+| Antes de migrar | Producción | Cada digest y sus filas guardadas se reproducen. |
+| Después | Producción | Igual resultado y los mismos rankings. |
+| Después | Actual | Igual resultado y rankings; los verificadores vigentes reconocen cada raíz como v1. |
+
+La sonda `backend/scripts/acceptance-probe.php` solo tiene permiso `SELECT` y
+omite la comprobación «ya oficial» del evaluador, sin cambiar su algoritmo.
+
+### Recuperación ante fallos
+
+`migrate:rollback` no es una vía de recuperación: las diez migraciones lo
+rechazan y el DDL de MariaDB no es transaccional. La herramienta no revierte,
+reintenta ni elimina nada.
+
+| Situación | Estado | Procedimiento |
+| --- | --- | --- |
+| Fallo del preflight | `verified`, sin cambios | Resolver la causa y repetir. |
+| Fallo durante una migración o DDL parcial | `migrating`; no admite reintento | Conservar entorno, journal y log. Diagnosticar. Reconstruir con autorización. |
+| Cierre de la terminal o del equipo | `migrating` | Comprobar si sigue vivo `galotxas-g05c-migrate-1` y esperar a que termine. Tratar después como el caso anterior. |
+| Migración completa con discrepancias | `migrated` | No usar la base. Diagnosticar con `migrate-compare` y reconstruir con autorización. |
+
+Reconstruir es `destroy`, `prepare`, `restore` y `migrate`, cada orden con su
+confirmación. `destroy` conserva los directorios `migration-*` del proyecto
+real con journal y logs, pero borra la clave de las referencias: solo debe
+ejecutarse cuando el diagnóstico haya terminado.
+
+**No hace falta otro checkpoint.** El original verificado, la importación y la
+neutralización son repetibles y tardan segundos. Una copia intermedia
+duplicaría datos reales sin aportar recuperación. Esto vale solo aquí:
+producción exige su propio backup previo
+([runbook](27-production-readiness-and-deployment-runbook.md)).
+
+### Ensayo sintético
+
+`backend/docker/test-acceptance-db.py` prueba el conjunto con proyectos
+`galotxas-g05c-synthetic*` y bases de origen `galotxas-g05c-fixture*`,
+construidas con las migraciones de producción. Admite nueve partes
+independientes: `base`, `rechazos`, `fallo`, `migracion`, `discrepancias`,
+`habilitacion`, `aplicacion`, `parada` y `escenario`.
+No usa datos reales y elimina sus recursos al terminar.
+Resultados de [G0.5c.2b](05-testing.md#g05c2b--preparación-y-ensayo-sintético-del-entorno-aislado),
+[G0.5c.3a](05-testing.md#g05c3a--preparación-y-ensayo-sintético-de-las-migraciones),
+[G0.5c.4a](05-testing.md#g05c4a--habilitación-de-la-aplicación-y-ensayo-sintético)
+y [G0.5c.4c](05-testing.md#g05c4c--aceptación-funcional-v2).
+
+### Aplicación de G0.5c.4
+
+```text
+navegador ─ 127.0.0.1:8091 / :5184 ─ relé (app-open) ─ sockets Unix privados
+                                                          │
+                      red interna sin salida:   web (Nginx) ─ app (Laravel) ─ db
+```
+
+**Sin segunda red.** Docker Desktop no publica puertos de una red interna. Una
+segunda red de publicación, aun sin NAT, daba al contenedor acceso a Internet y a
+la MariaDB de desarrollo. Nginx escucha por eso en dos sockets de
+`~/.cache/galotxas-g05c/app/run` y `app-open` los une con `127.0.0.1`.
+Cerrar esa terminal cierra el acceso.
+
+**Dos orígenes, como en producción.** API y panel usan
+`http://127.0.0.1:8091`; React, `http://127.0.0.1:5184`. La sesión SPA exige
+`Origin`, que el navegador no envía en los `GET` del mismo origen.
+
+**Contenedores.** Usuario sin privilegios, raíz y código en solo lectura, sin
+puertos, reinicio ni logs de Docker. Solo escriben en
+`~/.cache/galotxas-g05c/app` (logs, media vacía y sockets), con permisos `0700`
+y excluido del backup. PHP-FPM es lo único que se arranca: no hay
+migraciones, seeders ni colas.
+
+**Frontend.** `app-start` lo compila en un contenedor sin red y sin montar los
+`.env` locales. Rechaza el resultado si cita un destino no revisado.
+
+**Habilitación.** `app-start` se detiene ante la primera condición incumplida:
+
+1. Fase `migration_verified`, o `acceptance` si ya se había habilitado.
+2. Exclusión del backup y, en el modo `real`, frase de confirmación en una
+   terminal y `backend/` y `frontend/` consolidados en Git.
+3. Identidad de proyecto, servidor, contenedor, red y volumen, y aislamiento.
+4. Primera vez: esquema y datos iguales a la referencia 3. Después: esquema y
+   `migrations` iguales, porque las pruebas ya habrán cambiado los datos. En
+   ambos casos, triggers de inmutabilidad conformes.
+5. Permisos, arranque e inspección de los contenedores y sondas de red desde
+   ambos. Si algo falla, retira contenedores y permisos.
+
+Si la base está detenida, por ejemplo tras apagar el equipo, la arranca antes
+de acreditarla.
+
+**Permisos.** `SELECT` en la base e `INSERT`, `UPDATE` y `DELETE` en cada tabla
+salvo `migrations`. Sin DDL. En las tablas nuevas con triggers añade `TRIGGER`:
+MariaDB lo exige a su definidor, que es esta cuenta, y sin él rechaza toda
+escritura. Con él, la cuenta podría eliminar un trigger; `app-start` y
+`app-compare` cotejan su definición por huella y lo detectan.
+
+**Navegador.** Nginx envía una política que impide cargar o enviar nada fuera
+de los dos orígenes. No cubre los enlaces externos que se pulsan, como los de
+redes sociales. Para bloquearlos se usa un perfil propio con un proxy
+inexistente, sin tocar el navegador habitual ni el sistema. En PowerShell:
+
+```powershell
+& "C:\Program Files\Google\Chrome\Application\chrome.exe" --user-data-dir="$env:TEMP\galotxas-g05c" --no-first-run --disable-sync --disable-extensions --proxy-server="http://127.0.0.1:9" --host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE 127.0.0.1" http://127.0.0.1:5184 http://127.0.0.1:8091/admin
+```
+
+No iniciar sesión en Google ni guardar contraseñas. Al terminar, cerrar esa
+ventana y borrar `%TEMP%\galotxas-g05c`, porque su caché puede contener datos.
+
+**Uso** (Roberto, desde la raíz del repositorio):
+
+```bash
+python3 -I -B backend/scripts/acceptance-db.py real app-start
+python3 -I -B backend/scripts/acceptance-db.py real app-admin   # una sola vez
+python3 -I -B backend/scripts/acceptance-db.py real app-open    # Ctrl-C para cerrar
+python3 -I -B backend/scripts/acceptance-db.py real app-compare
+python3 -I -B backend/scripts/acceptance-db.py real app-stop
+```
+
+`app-admin` reutiliza `admin:create` con la cuenta fija
+`administrador@g05c.example.test`, de dominio reservado. Pide la contraseña sin
+mostrarla. No reactiva ni modifica cuentas de producción.
+
+**Privacidad.** La salida de las órdenes es agregada y puede compartirse. El
+contenido de `app/logs`, las páginas y las capturas, no.
+
+**Aceptación v2.** `app-scenario`, `app-http` y `app-evidence` se usan con la
+aplicación arrancada y según la [guía](05-testing.md#guía-de-ejecución). El
+guion PHP entra por la entrada estándar del contenedor y no se instala en él.
+`app/scenario.json` guarda solo identificadores y huellas sintéticos. El guion
+rechaza producción; su [uso en staging](27-production-readiness-and-deployment-runbook.md#datos-sintéticos-de-staging)
+se rige por el runbook.
+
+### Estado
+
+Desde el 2026-12-23 el proyecto `galotxas-g05c` contiene la copia real
+neutralizada, con las diez migraciones aplicadas y en fase `acceptance`: la
+aplicación se habilitó con `app-start` en
+[G0.5c.4b](05-testing.md#g05c4b--aplicación-real-aislada-y-convivencia-con-el-histórico).
+`grant` solo admite la fase `verified` y no se usa. Contiene el escenario
+sintético v2 de [G0.5c.4c](05-testing.md#ejecución-manual-real).
+
+**G0.5c cerrado el 2026-12-24.** El entorno, su volumen y las tres referencias se
+conservan con la aplicación detenida, sin ejecutar `destroy`, hasta decidir su
+destino y el de la copia original. Con el cierre termina también la
+[excepción a la anonimización](07-decisions.md#g05c--excepción-puntual-a-la-anonimización):
+volver a usar la copia exige una decisión nueva.
+
+Registros de la [restauración](05-testing.md#g05c2--restauración-real-y-validación-del-estado-inicial)
+y de la [migración](05-testing.md#g05c3--migración-real-en-el-entorno-aislado).
+
+## Custodia histórica del perfil B2 del host
+
+El perfil pretendía ejecutar un caso focal de Copa sin tocar desarrollo:
+admisión de recursos, aislamiento del contenedor, salida privada, ejecución y
+retirada por propiedad. La preparación P1/P2 corrigió estáticamente el manejo
+de interrupciones, los estados de aplicación y retirada y la conservación del
+diagnóstico ante fallos secundarios. Los dictámenes estáticos tuvieron ese
+alcance. Se retiró el perfil tras comprobar el coste de reproducir estados
+históricos del host y las limitaciones de WSL, incluidas diferencias de
+`binfmt_misc`. El caso deportivo se puede validar con un entorno actual seguro.
+
+| Episodio histórico | Resultado acreditado y límite |
+| --- | --- |
+| S1-R | Recuento comunicado de 38 de 41 métodos sintéticos satisfactorios, con tres fallos del fixture Bash/PATH. Los originales de esa ejecución ya faltaban al consolidar. |
+| S1-R2 | **NO-GO / NOT_RUN**, cero métodos ejecutados. |
+| Generación del filtro BPF | **PASS de generación**. La carga y la cualificación del filtro quedaron sin acreditar en ese episodio. |
+| Readiness manual R1–R5 | Sondas interiores **PASS**. Resultado exterior **NO-GO** por colisión del archivo de resultados. La corrección FIX1 quedó preparada y **NOT_RUN**. |
+| CONTEXT-FIX2, primer intento | **NO-GO** de admisión por un directorio histórico vacío. Constructor sin invocar. |
+| CONTEXT-FIX2, segundo intento | **PREPARED STATIC**, comprobación P1 **PASS**, RUN y OS **NO-GO** (exit 80 por diferencia de `binfmt_misc`). Operador y R1–R5 **NOT_RUN** en ese intento. |
+| Sonda PROC-P0 | **NO-GO**, exit 2. Diagnóstico de atribución de procesos, sin validación del stack funcional. |
+| Gate compartido, histórico distinto | Sintéticos en namespace privado **80/80 PASS**. Host: **73 PASS, 5 errores, 2 fallos**, exit 1. Smoke real `exclusion/docker`: **PASS limitado**. Recuperación, señales e interrupciones y el runner con Laravel/MariaDB/PHPUnit quedaron sin cualificar por ese smoke. |
+
+**READINESS NO-GO / S1-R2 NOT_RUN / Copa B2 NOT_VALIDATED / E6 global
+NOT_VALIDATED.** La separación por worktrees y la cualificación de un arnés
+sintético tienen alcances propios. La validación funcional requiere acreditar
+el destino real y ejecutar el caso en Laravel, MariaDB y PHPUnit. La
+reproducción forense de estados WSL, los selectores del host y los IDs de
+intentos consumidos quedan fuera del plan.
+
+Se cotejaron los SHA-256 del archivo comprimido y su índice y los 1.050
+archivos del paquete con los originales disponibles. Permanecen en su lugar
+porque el sandbox montó el directorio auxiliar en solo lectura. Tras retirar
+los originales, los resultados históricos quedarán respaldados en el proyecto
+por este resumen y los registros documentales. Su revisión retrospectiva
+perderá el acceso a los logs, manifests y trazas retirados. La validación
+funcional futura usa evidencia de su propia ejecución.

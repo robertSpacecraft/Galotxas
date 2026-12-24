@@ -83,7 +83,7 @@ const saveAdminMatch = async (page, categoryId, roundName, {
   await expect(page.locator('.alert-success')).toContainText('Partido actualizado correctamente.');
 };
 
-const getCupFixture = async (request, origin) => {
+const getCupFixture = async (request, origin, name = 'Copa E2E') => {
   const session = await createSessionApiClient(request, {
     apiBaseURL: `${backendBaseURL}/api/v1`,
     origin,
@@ -96,7 +96,7 @@ const getCupFixture = async (request, origin) => {
   });
   expect(championshipsResponse.ok()).toBe(true);
   const championships = (await championshipsResponse.json()).data;
-  const championship = championships.find(({ name }) => name === 'Campeonato Copa E2E');
+  const championship = championships.find((item) => item.name === (name === 'Copa E2E' ? 'Campeonato Copa E2E' : name));
   expect(championship).toBeTruthy();
 
   const categoriesResponse = await request.get(`${backendBaseURL}/api/v1/admin/categories`, {
@@ -104,7 +104,7 @@ const getCupFixture = async (request, origin) => {
   });
   expect(categoriesResponse.ok()).toBe(true);
   const category = (await categoriesResponse.json()).data
-    .find(({ name }) => name === 'Copa E2E');
+    .find((item) => item.name === name);
   expect(category).toBeTruthy();
 
   return { championship, category, session };
@@ -179,7 +179,7 @@ const fillResult = async (page, homeName, awayName, homeScore, awayScore) => {
   await page.getByRole('spinbutton', { name: awayName }).fill(String(awayScore));
 };
 
-test('completa Liga, semifinales, conflicto, finales y campeón público de Copa', async ({ page, request, baseURL }) => {
+test('conserva el cuadro histórico de Copa v1 y publica su campeón', async ({ page, request, baseURL }) => {
   test.setTimeout(180_000);
 
   const fixture = await getCupFixture(request, new URL(baseURL).origin);
@@ -198,11 +198,6 @@ test('completa Liga, semifinales, conflicto, finales y campeón público de Copa
         awayScore: 0,
       });
     }
-
-    await page.goto(categoryAdminURL);
-    page.once('dialog', (dialog) => dialog.accept());
-    await page.getByRole('button', { name: 'Generar copa' }).click();
-    await expect(page.locator('.alert-success')).toContainText('Semifinales de copa generadas correctamente.');
 
     let schedule = await getSchedule(request, category.id);
     let semifinalRound = schedule.find(({ stage }) => stage === 'semifinal');
@@ -394,3 +389,89 @@ test('completa Liga, semifinales, conflicto, finales y campeón público de Copa
     await setCupVisibility(request, fixture, false);
   }
 });
+
+for (const withdrawal of [false, true]) {
+  const name = withdrawal ? 'Copa v2 retirada E2E' : 'Copa v2 disputada E2E';
+  test(name, async ({ page, request, baseURL }) => {
+    test.setTimeout(180_000);
+    const fixture = await getCupFixture(request, new URL(baseURL).origin, name);
+    const { category } = fixture;
+    const adminUrl = `${backendBaseURL}/admin/categories/${category.id}`;
+    await setCupVisibility(request, fixture, true);
+    await loginAdmin(page);
+
+    const league = (await getSchedule(request, category.id)).filter((round) => round.type === 'league');
+    expect(league).toHaveLength(3);
+    for (const round of league) {
+      for (let rowIndex = 0; rowIndex < round.matches.length; rowIndex += 1) {
+        const match = round.matches[rowIndex];
+        const orderedNames = Object.values(names);
+        const homeWins = orderedNames.indexOf(match.home_entry.public_display_name)
+          < orderedNames.indexOf(match.away_entry.public_display_name);
+        await saveAdminMatch(page, category.id, round.name, {
+          rowIndex, status: 'validated', homeScore: homeWins ? 10 : 4, awayScore: homeWins ? 4 : 10,
+        });
+      }
+    }
+
+    await page.goto(adminUrl);
+    const officializeLeague = page.getByRole('button', { name: 'Oficializar Liga', exact: true });
+    await expect(officializeLeague).toBeEnabled();
+    page.once('dialog', (dialog) => dialog.accept());
+    await officializeLeague.click();
+    await expect(page.locator('.alert-success')).toContainText('Liga oficializada');
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.getByRole('button', { name: 'Generar copa', exact: true }).click();
+    await expect(page.locator('.alert-success')).toContainText('Semifinales de copa generadas');
+
+    const [first] = (await getSchedule(request, category.id)).find(({ stage }) => stage === 'semifinal').matches;
+    if (withdrawal) {
+      const missingCsrf = await page.request.post(`${adminUrl}/cup-participation/preview`, { form: { operation: 'withdrawal' } });
+      expect(missingCsrf.status()).toBe(419);
+      await page.getByRole('link', { name: 'Participación en Copa' }).click();
+      const participant = page.getByRole('heading', { name: first.home_entry.public_display_name, exact: true }).locator('..');
+      await participant.getByLabel('Motivo').fill('Motivo privado E2E');
+      await participant.getByRole('button', { name: 'Previsualizar retirada' }).click();
+      await expect(page.getByText('Resolución por retirada', { exact: false }).first()).toBeVisible();
+      await page.getByRole('button', { name: 'Confirmar retirada' }).click();
+      await expect(page.getByRole('status').filter({ hasText: 'Retirada registrada.' })).toBeVisible();
+    } else {
+      await saveAdminMatch(page, category.id, 'Semifinales', { status: 'validated', homeScore: 10, awayScore: 5 });
+    }
+    await saveAdminMatch(page, category.id, 'Semifinales', { rowIndex: 1, status: 'validated', homeScore: 10, awayScore: 6 });
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.getByRole('button', { name: 'Generar finales', exact: true }).click();
+    await expect(page.locator('.alert-success')).toContainText('Final y 3º/4º generados');
+    await saveAdminMatch(page, category.id, 'Final', { status: 'validated', homeScore: 10, awayScore: 4 });
+    if (!withdrawal) {
+      await saveAdminMatch(page, category.id, '3º y 4º', { status: 'validated', homeScore: 10, awayScore: 7 });
+    }
+    page.once('dialog', (dialog) => dialog.accept());
+    await cupOfficialResultPanel(page).getByRole('button', { name: 'Oficializar Copa', exact: true }).click();
+    await expect(page.locator('.alert-success')).toContainText('Copa oficializada correctamente como v1.');
+
+    const { cup } = await getOfficialResults(request, category.id);
+    expect(cup.source_schema).toBe('cup-source-v2');
+    expect(cup.positions.map(({ position }) => position)).toEqual([1, 2, 3, 4]);
+    await page.goto(`/categories/${category.id}/cup`);
+    const champion = page.getByRole('region', { name: 'Campeón de Copa' });
+    await expect(champion.getByText('Resultado oficial')).toBeVisible();
+    await expect(champion.getByText(cup.champion.public_display_name, { exact: true })).toBeVisible();
+    const positions = champion.getByRole('region', { name: 'Clasificación oficial de Copa' });
+    await expect(positions.getByRole('listitem')).toHaveCount(4);
+    await expect(positions.getByText('Cuarto')).toBeVisible();
+    if (withdrawal) {
+      const semi = page.getByRole('article', { name: 'Semifinal 1', exact: true });
+      await expect(semi.getByText('Resuelto por retirada · No disputado')).toBeVisible();
+      await expect(semi.getByLabel(/Tanteo de/)).toHaveCount(0);
+      await expect(page.getByText('Motivo privado E2E')).toHaveCount(0);
+      const opponent = Object.keys(names).find((key) => names[key] === first.away_entry.public_display_name);
+      expect(opponent).toBeTruthy();
+      await loginPlayer(page, users[opponent]);
+      await page.goto(`/matches/${first.id}`);
+      await expect(page.getByText('La resolución de Copa impide enviar o confirmar un resultado.')).toBeVisible();
+      await expect(page.getByRole('button', { name: /Enviar resultado|Confirmar este resultado/ })).toHaveCount(0);
+    }
+    await setCupVisibility(request, fixture, false);
+  });
+}

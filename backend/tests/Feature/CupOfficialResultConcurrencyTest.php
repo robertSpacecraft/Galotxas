@@ -11,7 +11,6 @@ use App\Exceptions\OfficialResultMutationBlockedException;
 use App\Models\CategoryOfficialResult;
 use App\Services\MatchResultService;
 use App\Services\OfficializeCupResultService;
-use App\Services\OfficializeLeagueResultService;
 use App\Services\OfficialResultMutationGuard;
 use App\Services\ReopenCupResultService;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
@@ -133,7 +132,7 @@ class CupOfficialResultConcurrencyTest extends TestCase
     {
         $fixture = $this->createReadySinglesCup();
         $actor = $this->createActiveAdmin();
-        app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
+        $this->seedHistoricalLeagueResult($fixture['category'], $actor);
         app(OfficializeCupResultService::class)->officialize($fixture['category'], $actor);
 
         [$reopen, $writer] = $this->race(
@@ -155,7 +154,7 @@ class CupOfficialResultConcurrencyTest extends TestCase
     {
         $fixture = $this->createReadySinglesCup();
         $actor = $this->createActiveAdmin();
-        app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
+        $this->seedHistoricalLeagueResult($fixture['category'], $actor);
         app(OfficializeCupResultService::class)->officialize($fixture['category'], $actor);
 
         [$reopen, $cupWriter] = $this->race(
@@ -182,7 +181,7 @@ class CupOfficialResultConcurrencyTest extends TestCase
     {
         $fixture = $this->createReadySinglesCup();
         $actor = $this->createActiveAdmin();
-        app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
+        $this->seedHistoricalLeagueResult($fixture['category'], $actor);
         app(OfficializeCupResultService::class)->officialize($fixture['category'], $actor);
         app(ReopenCupResultService::class)->reopen(
             $fixture['category'],

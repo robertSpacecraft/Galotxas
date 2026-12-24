@@ -101,6 +101,7 @@ class ExecutionJournal
             || ! fflush($this->stream) || ! fsync($this->stream)) {
             throw new ExecutionJournalException('Falló la escritura/sincronización del journal; detener e inspeccionar, sin replay.');
         }
+        RemoteMigrationWindow::evidence($line);
     }
 
     public function __destruct()

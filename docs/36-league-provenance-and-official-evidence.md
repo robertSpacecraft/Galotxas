@@ -2,17 +2,14 @@
 
 ## Estado, autoridad y alcance
 
-**B2.c1 revisado independientemente y commiteado en `a2af5d9`. B2.c2
-implementado y verificado localmente sobre `develop @ 3a36693`; pendiente
-de revisión independiente de la implementación.** La autorización expresa del usuario se limita al esquema de tres
-tablas vacías, seguridad de migración, harness, pruebas MariaDB 11.4 aisladas
-y documentación. No autoriza despliegues, writers ni fases posteriores.
-**E6 APPROVED** por ADR-063; crear el esquema vacío no acredita cumplimiento
-operacional E6. **E1–E5 permanecen pendientes; P1/P2 están APPROVED** por el
-registro posterior [E6-A](07-decisions.md#g03-e6--p1p2-aprobadas-y-condiciones-de-diseño-e6-a).
-Su diseño de implementación continúa PROPOSED / NOT IMPLEMENTED. El DDL revisado de c2
-es el indicado en el apartado siguiente; las propuestas de c1 para c2b/c3–c6
-siguen sin implementar.
+B2.c1 establece el contrato. B2.c2 implementa y valida localmente el esquema
+vacío de tres tablas. B2.c2b implementa localmente la tabla de revisiones,
+writers y precondiciones. Los writers de procedencia, loader y agregado
+oficial v2 de c3–c6 siguen pendientes. E1–E5 quedaron aprobadas como
+decisiones de producto el 2026-12-14, sin implementación. E6 está aprobada por ADR-063, con avances y validación por operación
+en el [documento 39](39-competitive-history-deletion-guards.md#estado-por-operación).
+P1/P2 fueron aprobadas por el [registro E6-A](07-decisions.md#g03-e6--p1p2-aprobadas-y-condiciones-de-diseño-e6-a).
+Las secciones de diseño y autorizaciones históricas se leen en su contexto.
 
 Fuentes: [decisiones](07-decisions.md), ADR-063 (E6, supersesión limitada de
 la consecuencia de borrado de ADR-062), ADR-062 (resto de retirada), ADR-041
@@ -140,19 +137,19 @@ siempre rechaza rollback; no existe API de adopción ni recuperación automátic
 
 ### Bloqueo remoto vigente
 
-**B2.c2 no puede ejecutarse actualmente en Railway staging ni producción.**
-Un `php artisan migrate --force` normal se detiene al llegar a esta migración;
-las migraciones pendientes posteriores también quedan bloqueadas. Hace falta
-un procedimiento remoto independientemente revisado y específicamente
-autorizado antes de cambiar esa situación. No hay bypass automático, fallback
-remoto ni permiso derivado de la aprobación de implementación local/E2E.
+**B2.c2 sigue sin autorizarse en staging y producción.** Un
+`php artisan migrate --force` ordinario se detiene al llegar a esta migración.
+No lo evitan las variables de entorno, el journal ni las credenciales.
 
-La restricción está impuesta por código, incluso con journal configurado y
-credenciales aparentemente válidas. Se prueba el corte del Laravel Migrator
-con etiquetas staging/production sobre la única conexión PHPUnit desechable,
-sin conectar a esos entornos, y se verifica que una migración posterior de
-prueba no se ejecuta. El arranque sigue sin migraciones automáticas. La lectura
-`migrate:status` no ejecuta el DDL y no levanta este bloqueo.
+Desde G0.5d.2, la guarda admite el destino remoto exacto solo mientras el proceso
+[`withdrawals:migrate`](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate)
+mantiene abierta su ventana en memoria. Implementarlo no autoriza a ejecutarlo.
+La [compatibilidad con MariaDB 11.4.12](05-testing.md#g05d3--compatibilidad-del-procedimiento-remoto)
+está ensayada en local.
+
+El corte **no impide todo DDL**: `2026_11_08` es anterior, no tiene guarda y se
+aplica. El estado parcial resultante [está probado](05-testing.md#estados-parciales-e-interrupciones).
+El arranque sigue sin migraciones automáticas.
 
 ### Alcance exacto de las seis inyecciones de conexión
 
@@ -230,7 +227,10 @@ necesario reconstruir esta intervención; no hay purga automática. Antes de una
 operación remota futura deben fijarse responsable, ubicación y retención de
 archivo según ADR-041. Un filesystem efímero Railway no es válido: requeriría
 volumen persistente o evidencia exportada y conservada fuera del contenedor.
-No se ha implementado ni ejecutado ese procedimiento remoto.
+G0.5d.2 implementa la segunda opción:
+`withdrawals:migrate` usa directorios del contenedor y copia cada evento a la
+terminal después del fsync. El operador debe conservar ese registro. No se ha
+ejecutado en remoto.
 
 Las pruebas usan directorios temporales por proceso y por escenario, creados
 por `tests/bootstrap.php` y eliminados como fixtures, sin reutilizar el journal
@@ -303,28 +303,51 @@ conservan los flujos administrativos ejecutables del baseline.
   `category_official_result_match_snapshots` exige tanteos no nulos. Sirve para
   resultados genuinos, no para cancelaciones con scores inventados.
 
-El mínimo de tres de la readiness vigente y la comprobación descriptiva de
+El mínimo de tres de la readiness v1 vigente y la comprobación descriptiva de
 elegibles en B2.b no son E1–E6. Tampoco lo es la compatibilidad con autoría
 legacy anulable. c1 no cambia esos contratos ni las fórmulas deportivas.
+**Liga v2, aprobado el 2026-12-14:** el mínimo deportivo pasa a **dos
+elegibles**, también cuando se llega a dos tras retiradas. Con cero o uno no
+se oficializa automáticamente. v1 conserva su mínimo para sus versiones
+históricas y nunca actúa como fallback de una fuente v2 ausente, incoherente
+o dañada. Copa no cambia hasta B4.
 
-## E1–E5 pendientes; E6 APPROVED
+## E1–E6: decisiones aprobadas
 
-E1–E5 conservan numeración, significado y recomendaciones de c1, **sin aprobación**.
-E6 se aprobó posteriormente por delegación expresa del usuario en ADR-063;
-sólo esa decisión sustituye la consecuencia conflictiva de borrado de ADR-062.
+E1–E5 conservan su numeración de c1 y quedaron **APPROVED como decisiones de
+producto el 2026-12-14** ([registro](07-decisions.md#g03--continuidad-de-liga-v2-dp-1-dm-2-y-e1e5)).
+La aprobación no acredita implementación ni aceptación. E6 se aprobó antes por
+delegación expresa del usuario en ADR-063; sólo esa decisión sustituye la
+consecuencia conflictiva de borrado de ADR-062.
 
-| ID | Decisión de producto | Recomendación o política aprobada | Estado y gate futuro |
-| --- | --- | --- | --- |
-| E1 — Oficialización de calendarios legacy adoptados | Si v2 puede oficializar un calendario sustentado en adopción auditada, en lugar de generación instrumentada. | Sólo después de que G0.4 defina y apruebe un procedimiento auditable de adopción. | Producto aprueba E1 y el procedimiento G0.4; B3 no acepta adopción por mera existencia de un manifest. |
-| E2 — Retiradas anteriores al calendario en categorías legacy | Si una retirada observada sin fixtures, pero sin procedencia fiable, puede admitir v2. | Fallar cerrado hasta disponer de evidencia suficiente. | Aprobación de producto; ausencia de fixtures, fechas o adopción posterior no suplen evidencia perdida. |
-| E3 — Regeneración después de revisiones de resultado | Si puede regenerarse un campeonato cuando algún partido afectado tiene historia de revisiones, incluso un validado devuelto a programado. | Prohibir regeneración por defecto, conservando las correcciones administrativas auditadas. | Aprobación de producto y protección B2.c2b antes de aceptar como seguro el writer instrumentado. Corregir no permite borrar. |
-| E4 — Altas después de generar el calendario | Si se permiten nuevas entradas aprobadas después de generar. | Mantener por ahora el comportamiento de inscripción; bloquear oficialización si un elegible falta en la cohorte acreditada. | Aprobación de producto; c1 no cierra inscripciones ni modifica sus writers. |
-| E5 — Identidad histórica de retirados | Cómo representar a los retirados en evidencia oficial y presentación pública. | Preservar identidad histórica mínima y reglas existentes de anonimización, sin inventar posiciones clasificatorias. | Aprobación de producto; B3/G0.4 delimitan consumo oficial y presentación. Sin acción nueva de anonimización. |
-| E6 — Borrado de categorías, campeonatos y temporadas con manifests o revisiones de resultado | Alternativa B aprobada: genesis aislada no protege; procedencia registrada e historia deportiva sí. | Categoría vacía, incluso con sólo genesis, eliminable; cualquier manifest generado/adoptado o historia real, también legacy, bloquea el borrado ordinario directo y ancestral. | **APPROVED — ADR-063**. C2 implementa sólo el esquema local; guards y conformidad operacional pendientes. DDL y evidencia: apartado de implementación c2. |
+| ID | Política aprobada | Consecuencia para c3–c6, B3 y G0.4 |
+| --- | --- | --- |
+| E1 — Perímetro de Liga v2 | El único campeonato real finalizado se conserva sin regularización retroactiva. Los campeonatos futuros usan procedencia instrumentada y v2. | No se desarrolla adopción legacy en este alcance. B3 no acepta adopción por mera existencia de un manifest. Antes de desplegar, confirmar que Liga y Copa de ese campeonato están cerradas. |
+| E2 — Evidencia legacy insuficiente | Sin reconstrucción por inferencia ni conversión automática de resultados asignados anteriormente. | Una retirada legacy sin evidencia suficiente no es admisible para v2. Ausencia de fixtures, fechas o adopción posterior no suplen evidencia. Los resultados históricos no se modifican. |
+| E3 — Regeneración | Veto de la regeneración destructiva con revisiones o evidencia protegida de los fixtures afectados. | Correcciones auditadas disponibles. E6 se conserva aunque el partido vuelva a `scheduled`. Corregir no permite borrar. |
+| E4 — Composición | Frontera: primer resultado validado de la categoría. Un reset posterior no la elimina. | Antes de ella: altas, bajas y (re)generación si respetan E3, E6, restricciones oficiales e integridad. Después: sin altas ordinarias ni bajas destructivas; se usa la retirada. Ver [recorrido instrumentado](#e4--recorrido-instrumentado-de-composición). |
+| E5 — Identidad histórica | Identidad interna minimizada y separada de la proyección pública. | Los retirados no tienen posición oficial. Se preservan las autorizaciones de identidad pública y la privacidad de menores. Presentación en G0.4. |
+| E6 — Borrado con manifests o revisiones | Alternativa B: genesis aislada no protege; procedencia registrada e historia deportiva sí. | **APPROVED — ADR-063**. Categoría vacía, incluso con sólo genesis, eliminable. Manifest o historia real bloquean el borrado ordinario directo y ancestral. |
 
-Hasta resolver cada gate no hay fallback permisivo. Guardar evidencia no la
-convierte en admisible para oficializar. C1 no aprobó E1–E6; la aprobación
-posterior de E6 no aprueba E1–E5 ni autoriza c2.
+Hasta implementar cada política no hay fallback permisivo. Guardar evidencia
+no la convierte en admisible para oficializar.
+
+### E4 — Recorrido instrumentado de composición
+
+Requisito para c3 y c4, sin diseño cerrado:
+
+- La frontera se detecta por el estado vivo `validated` o por cualquier
+  revisión que lo haya registrado. Sin revisiones, un validado legacy
+  reseteado no se infiere (E2).
+- Antes de la frontera, un cambio de cohorte y la regeneración de Liga del
+  campeonato forman una sola unidad transaccional que conserva genesis y
+  manifests anteriores y registra una nueva generación (c3). Quitar una
+  entrada con fixtures no puede depender de borrar antes la Liga con
+  pérdida de procedencia.
+- Mientras la cohorte acreditada no coincida con los elegibles, la categoría
+  no es oficializable. El recorrido debe permitir resolverlo regenerando o
+  revirtiendo el cambio, sin bloqueos administrativos sin salida.
+- Individual y dobles siguen las mismas reglas, con la pareja como unidad.
 
 ### E6 APPROVED — contrato normativo de borrado
 
@@ -333,9 +356,11 @@ presencia de inscripciones, equipos, entradas o fixtures generados sin uso no
 es por sí sola evidencia protegida. Esos permisos no destruyen manifests,
 revisiones (incluidas las de sólo estado), reportes, oficiales ni retiradas.
 ADR-063 mantiene su protección. El diseño corregido sigue
-[PROPOSED / NOT IMPLEMENTED](39-competitive-history-deletion-guards.md).
-Las recomendaciones DE-1, DR-1 (requests submitted), DE-2, DM-2 y DM-3 siguen
-PENDING y no se presentan como políticas aprobadas.
+[especificado y con implementación parcial](39-competitive-history-deletion-guards.md#estado-por-operación).
+Las recomendaciones DE-1, DR-1 (requests submitted), DE-2 y DM-3 siguen
+PENDING y no se presentan como políticas aprobadas. Las decisiones finales y
+el alcance de la implementación DM-2 constan en el
+[documento 40](40-category-administrative-archive.md).
 E6-B puede implementar independientemente el evaluador interno triestado, sin
 definir respuesta operacional a DEFER_PRODUCT. **E6-A N-1: opción A APPROVED**
 por el usuario: rechazo temporal de DE-1/DR-1/DE-2 sin borrar ni modificar
@@ -344,7 +369,17 @@ permanente como historia protegida. E6-C1 D01–D06 sólo podrá activarse tras
 implementar y verificar el contrato aprobado, aún pendiente y sin autorización
 de implementación en este bloque. DEFER_PRODUCT no es HTTP ni permiso de borrado.
 Gate/T51 en documento 39 §12.2; P1/P2 APPROVED y ADR-063 conservada. Las políticas
-finales DE-1/DR-1/DE-2/DM-2/DM-3 siguen PENDING.
+finales DE-1/DR-1/DE-2/DM-3 siguen PENDING.
+
+**D07 y DP-1.** La generación y regeneración de Liga aplica un gate temporal
+exclusivo de D07: cualquier genesis en una categoría afectada rechaza el
+reemplazo, incluso en la primera generación. No cambia la regla de borrado:
+una categoría con genesis aislada sigue siendo eliminable. **Relevo aprobado
+el 2026-12-14:** el propio generador evoluciona hacia la generación
+instrumentada de c3. DP-1 se retira sólo cuando ese recorrido acredite y
+confirme calendario, genesis y manifests en la misma unidad transaccional.
+Los writers de genesis no se activan antes. Implementación y
+pruebas en el [documento 39 §33](39-competitive-history-deletion-guards.md#33-e6-d07--integración-del-generador-de-liga-y-dp-1).
 
 Autoridad: ADR-063, 2026-11-14, alternativa B aprobada por delegación expresa del
 usuario. Sustituye **sólo** la consecuencia de ADR-062 que permite destruir
@@ -400,20 +435,18 @@ legítimo cuando se retienen las semifinales existentes, aunque tengan revisione
 Esta preservación de fixtures con historia sigue E6 y no constituye aprobación
 de la decisión más amplia E3. No decide elegibilidad de retirados, seeding ni B4.
 
-**Guards requeridos, aún no implementados:** extender el servicio común de
+**Diseño de los guards, anterior a la integración:** extender el servicio común de
 borrado para Blade/API, conservando la precedencia del guard oficial, con
 lecturas actuales bajo locks y orden canónico de ancestros/categorías. Examinar
 dominio y evidencia, no sólo existencia de manifests; incluir retiradas legacy
 sin observación y referencias incoherentes entre categorías que amplíen la
 cascada, rechazándolas sin adquirir locks en orden inverso. Mantener rechazo
 controlado `409`/flash y rollback íntegro antes de cualquier limpieza de media.
-No borrar evidencia para desbloquear, ni añadir force-delete. B2.c2b implementa
-estos guards administrativos básicos para historia legacy y revisiones, además
-del writer de revisiones y protección de regeneración. Los guards de historia
-legacy no dependen de aprobar E3; su diseño cierra M-1 antes de implementarlos.
-La responsabilidad incluye todos los puntos operacionales de borrado, en
-particular categoría/campeonato/temporada por Blade y API. No pertenece al
-esquema vacío de c2 ni queda autorizada por aprobar E6.
+La cobertura incluye los puntos operacionales de borrado, en particular
+categoría/campeonato/temporada por Blade y API. Stage 2 implementó el writer
+de revisiones. E6 se integró por separado y su alcance ejecutable figura en
+el [inventario por operación](39-competitive-history-deletion-guards.md#estado-por-operación).
+Los guards básicos de historia legacy son independientes de E3.
 
 **Responsabilidad y gates de despliegue (M-2), sin renumerar etapas:**
 
@@ -433,11 +466,11 @@ Cada bloque debe acreditar la protección de sus fuentes antes de activar esos
 writers, con rechazo atómico de ancestros y cero limpieza parcial de media.
 
 **HARD PREREQUISITE c3/manifests (H-1):** antes de activar operacionalmente los
-writers de manifests debe estar cerrado DM-2 por aprobación expresa y disponer
-del lifecycle no destructivo implementado y verificado bajo autorización propia.
-Mientras no exista, no activar esos writers ni usar un manifest como simple
-metadata sin consecuencias de retención. DM-2 sigue siendo una decisión pendiente,
-no una autorización de archivo/anulación; ADR-063 y los SQL protegidos no cambian.
+writers de manifests, el archivo DM-2 debe estar implementado y verificado.
+El contrato efectivo y su evidencia se enlazan desde el
+[documento 40](40-category-administrative-archive.md). La activación de los
+writers conserva los requisitos de cobertura y relevo DP-1. La anulación
+sigue fuera del alcance y se mantiene ADR-063.
 
 **Integridad DB esperada, sin FK definitivas:** genesis aislada no debe impedir
 el borrado permitido. Las relaciones de manifests, observaciones y revisiones
@@ -554,7 +587,7 @@ retirada y evidencia de partidos.
 
 | `generation_context` propuesto | Relación persistida | Validación de aplicación |
 | --- | --- | --- |
-| `before_first_generation` | Genesis y ningún manifest asociado. | Genesis `empty_instrumented`, cobertura desde creación y ninguna generación acreditada bajo lock. La generación posterior conserva fuera de su cohorte esa retirada previa. |
+| `before_first_generation` | Genesis y ningún manifest asociado. | Genesis `empty_instrumented`, cobertura desde creación y ninguna generación acreditada bajo lock. Ninguna generación posterior, primera o regeneración, incluye la entrada en su cohorte. |
 | `manifested_generation` | Genesis y manifest específico vigente al confirmar. | Misma categoría y cohorte; conserva el tipo del manifest. Una adopción no prueba el pasado anterior a su observación. |
 | `legacy_unproven` | Genesis legacy, sin asociación cronológica afirmada. | Falta prueba suficiente del momento respecto del calendario; permanece no acreditada, sujeta a E2. |
 
@@ -978,3 +1011,546 @@ se aplican también a las migraciones **propias** de c2b/c5, sin incluir sus tab
 en c2 ni anticipar su aprobación. C5 exige primero formato y decisiones
 relevantes explícitamente aprobados; c6 verifica después reconstrucción,
 integridad histórica y compatibilidad de lo persistido.
+
+## B2.c3+c4 — Implementación local
+
+El alta Blade y el POST administrativo API pasan el administrador a
+`CategoryMutationService`. El servicio bloquea el campeonato e inserta la
+categoría y su genesis `empty_instrumented` en la transacción existente de
+mutación de portada. La llamada de servicio sin usuario identifica al writer
+por su clave de sistema. El inventario de alta no encontró comandos, jobs ni
+importaciones operacionales de categorías. `DatabaseSeeder` siembra datos de
+demostración y `E2ESmokeSeeder` siembra fixtures con SQL acotado al entorno E2E.
+Esos datos sintéticos y las factories no acreditan un alta operacional.
+
+D07 conserva el algoritmo y la raíz exclusivos por campeonato. Las
+categorías archivadas quedan excluidas de la sustitución. El writer contrasta
+el calendario vivo con el manifest acreditado cuando existe y establece
+`legacy_boundary` para el alcance contemporáneo observado cuando procede.
+La lista del lote se verifica por categoría y por run tras insertar todos los
+manifests. El relevo de DP-1 se limita a este recorrido. La genesis aislada
+sigue sujeta al borrado ordinario del contenedor autorizado por E6. El
+manifest permanece protegido bajo borrado directo y ancestral. Una retirada
+precalendario acreditada puede quedar fuera de la cohorte de la primera
+generación y sigue presente en la historia.
+
+La composición E4 usa el mutex de categoría para el recorrido ordinario y
+el camino existente de D07 para cambiar una cohorte con Liga. El primer
+validado se reconoce en vivo o en los estados anteriores o posteriores de
+una revisión. El reemplazo por campeonato y el cambio de inscripción,
+entrada o pareja comparten transacción cuando hay calendario. Una categoría
+hermana que impida regenerar bloquea también el cambio de cohorte. El
+borrado global de un jugador con una entrada en una categoría con Liga
+requiere quitar esa entrada primero por el recorrido de composición
+autorizado. La retirada, las correcciones y la reprogramación siguen sus
+writers propios.
+
+Genesis, manifests y observaciones usan JSON UTF-8 sin espacios ni escape
+de Unicode o barras, claves de objeto en orden lexicográfico, listas en
+orden explícito y escalares enteros, texto, booleanos y nulos. El digest
+SHA-256 hexadecimal en minúsculas corresponde a los bytes del payload. El
+manifest `league-generation-v1` identifica el generador `round-robin-v1`,
+genesis, lote UUID v4, secuencia, categorías y coordenadas deportivas por
+valor. Fecha y pista siguen en el calendario vivo y en la evidencia que
+corresponda a los cambios administrativos. Las revisiones sólo enlazan
+manifest cuando se acredita ID, ronda, lados y digest del fixture. Las
+revisiones históricas mantienen sus bytes y el archivo conserva la causa
+`archive_event_id`.
+
+La huella de retirada v3 incluye la versión explícita, proyecciones SQL
+declaradas y tipadas, contexto de frontera y manifest y los conjuntos de la
+decisión. Una categoría legacy sin frontera requiere una preparación
+autorizada que observa su estado actual bajo bloqueo antes de previsualizar.
+El recorrido de retirada continúa siendo interno. La confirmación v3 registra
+observación y versión dentro de la misma unidad que estado, retirada y
+revisiones. `category_entry_withdrawal_confirmation_versions` añade una
+marca independiente y restrictiva por retirada v3. La marca permite
+distinguir una observación v3 ausente de un registro antiguo v2, incluso
+sin partidos. Se crea con un único DDL forward-only. El esquema c2 y las
+tablas de ADR-062 se conservan. No hay backfill y los reintentos históricos
+siguen contrastando su digest y hora originales. Si un reintento omite la
+versión, el writer usa la registrada para esa retirada. Una confirmación
+nueva usa la huella v3.
+
+`LoadLeagueCompetitionSource` utiliza la raíz y el lector de alcance
+existentes. `withLockedSource` entrega la fuente al consumidor dentro de
+la misma unidad física. Contrasta los manifiestos con el calendario,
+las revisiones y la causalidad, incluye todas las rondas en la clasificación
+y devuelve S/A/E/P, referencias oficiales y diagnósticos de impedimento
+deportivo, procedencia insuficiente o incoherencia técnica. La Liga v2
+usa el umbral aprobado de dos elegibles. La activación y la persistencia
+oficial quedan en c5+c6/B3. Las versiones v1 mantienen sus fuentes,
+serializadores y digests.
+
+## B2.c5+c6 — Contrato de evidencia oficial Liga v2
+
+Base comunicada `9784fce`. c4 acredita que una revisión del fixture
+instrumentado pertenece al manifest vigente, que la cadena arranca en el
+estado generado y que las diferencias deportivas tienen cobertura. La
+corrección focal de c4 se aceptó con 21 pruebas y 112 aserciones.
+
+### DDL de c5
+
+El SQL literal de [fuentes](../backend/database/schema/league-official-v2/category_official_result_sources.sql),
+[participantes](../backend/database/schema/league-official-v2/category_official_result_participants.sql)
+y [triggers](../backend/database/schema/league-official-v2/immutability.sql)
+fija las dos tablas y los cuatro triggers de esta migración CREATE-only.
+`TOKEN` se sustituye únicamente por el identificador de ejecución del
+journal. La FK de cada tabla a la raíz usa RESTRICT en ambas direcciones.
+El SHA-256 de los bytes de fuente se comprueba en SQL. La correspondencia
+con el digest de la raíz y con las proyecciones se comprueba al persistir
+y reconstruir. Los CHECK fijan las tres combinaciones de cohorte, elegibilidad
+y retirada, la exclusividad individual/pareja y la forma básica de miembros.
+La aplicación comprueba el orden, la canonicalización y la pertenencia deportiva.
+
+La admisión usa MariaDB 11.4, la conexión dedicada admitida por c2b,
+un mutex por destino, preflight y el journal fsync de ADR-041. Las tablas
+llevan el token de propiedad. Cada CREATE tiene intención durable, ACK
+y verificación antes del recibo final. Un journal inconcluso o una
+colisión exige inspección y recuperación manual autorizada. El
+procedimiento remoto queda pendiente y `down()` se rechaza.
+
+Para recuperar una ejecución incierta, conservar el journal y contrastar el
+token, los CREATE reconocidos, `SHOW CREATE TABLE`, los triggers asociados,
+las dependencias, las filas y el registro en `migrations` con el destino
+admitido. Sólo una intervención autorizada puede reconciliar objetos de
+propiedad confirmada o resolver el journal. Un esquema parcial, con datos o
+de propiedad dudosa requiere mantener la ejecución bloqueada. El estado
+`schema_verified_awaiting_laravel_record` acredita el esquema vacío y termina
+la fase DDL. El registro de Laravel se comprueba por separado.
+
+### Contrato canónico
+
+Se usa `ResultRevisionCanonicalJson`, JSON UTF-8 sin espacios ni escape
+de Unicode o barras, claves de objeto en orden lexicográfico y nulos
+explícitos. Los objetos son cerrados, las listas pueden estar vacías y
+conservan su orden. IDs y secuencias son enteros positivos, estadísticas
+y tanteos enteros, flags booleanos. SHA-256 hexadecimal minúsculo sobre
+los bytes exactos. El objeto raíz contiene estas claves obligatorias.
+
+| Clave | Forma |
+| --- | --- |
+| `schema`, `competition_part` | Literales `league-source-v2`, `league`. |
+| `category` | `id, championship_id, season_id, modality`. |
+| `rules` | `version, match_target_score, points_total, close_loss_minimum, winner_points_close, loser_points_close, winner_points_otherwise, loser_points_otherwise, two_participant_tie, multi_participant_tie, minimum_eligible`. |
+| `provenance` | `genesis, manifests`. Genesis contiene `id, digest, document`. Cada manifest contiene `id, digest, previous_sequence, previous_digest, document`. |
+| `sets` | `S, A, E, P`, listas de IDs en orden ascendente. |
+| `participants` | Lista por ID con `id, entry_type, player_id, team_id, members, cohort_member, eligible, withdrawal`. Los miembros contienen `player_id, role` en orden por jugador. La retirada nula o `id, observation_id, affected_player_id, context, manifest_id, confirmation_version`. |
+| `fixtures` | Lista por ID con `id, round_id, home_entry_id, away_entry_id, outcome, state, revisions, withdrawal_cause`. |
+| `classification` | Lista por posición con `position, entry_id, played, wins, losses, points, games_for, games_against, games_diff`. |
+
+Genesis conserva el documento exacto `schema, category_id, championship_id,
+modality, boundary_kind, boundary_origin, observed`. `observed` vale
+`[]` en `empty_instrumented`; en `legacy_boundary` es un objeto
+`scope, round_ids, fixture_ids`. El manifest contiene `schema,
+category_id, championship_id, modality, genesis_id, genesis_digest,
+generation_sequence, generation_run_id, provenance_type, generator_version,
+affected_categories, cohort, rounds, fixtures`. En el manifest,
+`cohort` usa `id, entry_type, player_id, team_id, members`,
+`rounds` usa `id, order, type, phase, stage` y `fixtures` usa
+`id, round_id, home_entry_id, away_entry_id`. Se cotejan los digests
+originales al recodificar cada documento con el mismo canonicalizador.
+
+El estado deportivo contiene `status, home_score, away_score,
+winner_entry_id, reports`. Cada reporte contiene `id, side, player_id,
+home_score, away_score, status`. Una revisión contiene `id, sequence,
+manifest_id, event, before, after, withdrawal_id, archive_event_id,
+report_id` y conserva así incluso una atribución con proyección deportiva
+idéntica. La causa de cancelación es nula o contiene `id, withdrawal_id,
+observation_id, action, previous` con el estado deportivo anterior.
+
+El digest relativo a este documento excluye nombres, autorizaciones,
+actores, programación, motivos, los hashes completos c2b, el digest
+de confirmación y el hash de la observación operacional. c4 valida bajo
+bloqueo las cadenas operacionales, sus digests originales, las
+observaciones y los vínculos causales con retirada y archivo. E5 resuelve
+la identidad y su autorización pública al emitir. c6 verifica la
+continuidad deportiva, los vínculos por valor y la cadena de la categoría.
+El manifiesto conserva la composición declarada del lote. La comprobación
+de sus filas hermanas, los actores y la cronología operacional corresponde
+a c4 durante la emisión.
+
+El ruleset `league-ranking-v1` congela individuales a 10, dobles a 12,
+reparto 2–1 con ocho juegos de la parte perdedora y 3–0 en los demás casos,
+mínimo de dos elegibles y orden primario por puntos. El empate de dos se
+resuelve por victorias y diferencia en sus enfrentamientos directos. El de
+más de dos usa diferencia y juegos a favor globales. Un empate deportivo
+residual bloquea la versión.
+Sólo cuentan los `genuine_eligible`. Los resultados genuinos frente a
+retirados conservan snapshot y las cancelaciones conservan su causa y el
+estado previo por valor.
+
+### Emisión, identidad y reconstrucción
+
+`PersistLeagueOfficialResultV2::persist` abre el recorrido por
+`LoadLeagueCompetitionSource::withLockedSource`. La proyección deportiva,
+la resolución de identidad de P y el actor, la raíz, la fuente, los
+participantes, las filas de E y los snapshots comparten la conexión
+física fijada por c4. Las identidades se resuelven con los permisos
+vigentes al único `officialized_at`, mediante los servicios existentes.
+El snapshot interno incluye a retirados. La etiqueta pública de un
+jugador conserva las restricciones de menores y la de dobles sigue
+el contrato vigente del nombre de equipo. La composición deportiva se
+conserva por IDs y roles. La identidad pública de retirados se reserva
+para la presentación posterior de G0.4. `public_anonymized_at` nace nulo.
+
+Antes del COMMIT el writer vuelve a leer los cinco conjuntos persistidos
+y verifica bytes, digest, claves, valores deportivos, clasificación,
+lados, ganador, identidad emitida e instante de auditoría. El verificador
+histórico usa este mismo contrato de igualdad con lecturas de las tablas
+oficiales. Puede verificar una versión reabierta. La comparación de
+identidad histórica comprueba la forma y la concordancia de proyecciones.
+La autorización histórica queda acreditada en la emisión, separada del
+digest deportivo.
+
+El lector recibe el esquema esperado. Para v2 exige fuente, P, E y los
+snapshots esperados. Para v1 contrasta el digest con la fuente v1 suministrada
+por su llamador y verifica las proyecciones con el serializer existente.
+La composición v1 histórica no se puede recuperar por valor sólo desde
+sus filas antiguas. La ausencia de todos los hijos v2 tras SQL privilegiado
+arbitrario puede parecerse a una versión antigua sin discriminante.
+Las FK, triggers y guardas ordinarias protegen esa evidencia. B3 conserva
+la activación operacional, el recorrido de preparación y sus gates.
+La prueba de incertidumbre DDL interrumpe el retorno al migrador después
+de un CREATE real. Es una inyección controlada del ACK, con journal
+pendiente y rechazo de replay.
+
+### Estructura del calendario verificada por c6
+
+c6 aplica a cada manifest conservado, no sólo al vigente, las mismas
+invariantes estructurales que c4 exige al calendario vivo. Para una
+cohorte de tamaño N, con N mayor o igual que 2:
+
+- N par exige N-1 rondas y N impar exige N rondas.
+- Los órdenes de ronda son exactamente los consecutivos de 1 a R.
+- Cada ronda contiene exactamente floor(N/2) encuentros.
+- Cada pareja de la cohorte aparece una sola vez y ningún participante
+  repite en una ronda.
+
+Las rondas mantienen tipo `league`, fase `league` y etapa `matchday`, y
+los fixtures sólo referencian rondas y miembros del propio manifest. El
+cálculo usa únicamente el documento decodificado. No consulta tablas
+deportivas vivas ni servicios reglamentarios mutables. Con todas las
+parejas y sin repeticiones por ronda, el número de rondas y el reparto
+por ronda se implican mutuamente. Un reparto irregular con el número
+reglamentario de rondas requiere por tanto un conjunto de parejas
+incompleto. c6 verifica las tres invariantes de forma explícita y
+nombra cada causa de rechazo por separado.
+
+### Vectores congelados
+
+Los archivos en `backend/tests/Fixtures/official-results/` contienen los
+bytes canónicos exactos. IDs, modalidad, horarios y UUID sintéticos se
+fijan con fixtures reproducibles. Cada prueba genera el calendario con
+D07, pasa la fuente por c4, emite con el writer y reconstruye desde c6.
+El caso manifestado conserva tanto un genuino contra un retirado como
+cancelaciones causales. El caso precalendario usa el genesis vacío real.
+
+| Vector | SHA-256 |
+| --- | --- |
+| `league-source-v2-singles.json` | `422e56da0e691ff9d4b3c47a3148d00878f3960570d549592b5ff3ae8c478b3f` |
+| `league-source-v2-manifested.json` | `7850c0ceef4b572186b664fd911d3aabe83277ed0352f8876d091f2f10a33658` |
+| `league-source-v2-doubles.json` | `c9f15000793a52b9791ebe033b127c5d32c1f93fa5441a6445ffbd11fa439f02` |
+| `league-source-v2-precalendar.json` | `42c53781d582eb1be66893bf2bf49e6c8833fdd64f226e482fd779e21e17ea5e` |
+
+La representación efectiva de MariaDB 11.4.10 se fija en los artefactos
+[fuentes](../backend/database/schema/league-official-v2/category_official_result_sources.effective.sql)
+y [participantes](../backend/database/schema/league-official-v2/category_official_result_participants.effective.sql).
+El migrador contrasta `SHOW CREATE TABLE` completo con esos artefactos y
+verifica los triggers, FK y la ausencia de filas iniciales.
+
+## B3 — Activación operacional
+
+La rama de implementación parte de `c988421bdc054f7acec79278d9aafbf27b16af06`.
+El POST de Liga en Blade y el servicio ordinario usan el writer v2. Copa
+conserva su política, semillas, requisitos y lifecycle. E1–E6, DP-1, DM-2 y E4
+conservan su alcance.
+
+### Preparación y autoridad de emisión
+
+El evaluador administrativo lee c4 bajo la raíz protegida. Devuelve disponibilidad
+o un rechazo distinguible por oficial vigente, archivo, impedimento deportivo,
+procedencia insuficiente o integridad. Usa el proyector de emisión y las reglas
+congeladas para detectar un empate deportivo residual. Los diagnósticos usan
+códigos y contextos controlados. La lectura no escribe genesis, manifests,
+observaciones, revisiones ni versiones oficiales.
+
+La confirmación invoca `PersistLeagueOfficialResultV2` dentro de
+`LoadLeagueCompetitionSource::withLockedSource`. La raíz de competición fija
+READ COMMITTED antes de BEGIN en el PDO que conserva hasta el final. Dentro
+del mutex de categoría se obtiene una fuente nueva, se validan sus referencias
+y se conserva el orden c4/E6. La última fase bloquea autorizaciones, jugadores
+y usuarios, valida al administrador activo y toma los snapshots de identidad.
+Liga v2 identifica las autorizaciones y bloquea cada registro por la clave
+primaria en orden de jugador e ID. Una búsqueda bloqueante por el índice
+secundario puede retener una entrada que necesita una revocación mientras
+espera la fila primaria. Tras bloquear los jugadores se comprueba que la
+pertenencia de las autorizaciones siga siendo la misma. Si un alta o enlace
+se adelantó a esos locks se aborta la unidad con conflicto de concurrencia.
+Se exige historia contigua, se genera el ordinal consecutivo y se comprueba
+el agregado persistido antes del commit. El slot vigente sigue bajo unicidad
+de MariaDB.
+
+Emisión y reapertura de Liga exigen raíz propia. Rechazan una transacción
+ambiental, tanto READ COMMITTED como REPEATABLE READ, antes de tocar el trabajo
+del llamador. El controlador Blade invoca ambos servicios directamente.
+Las invocaciones anidadas anteriores pertenecían a harnesses de prueba. Los
+harnesses B3 retienen las barreras dentro del recorrido real o prueban el
+rechazo previo y la preservación de la transacción externa.
+
+Emisión conserva `LeagueAlreadyOfficialException`,
+`LeagueOfficializationNotReadyException`, `CategoryArchivedException`,
+`InvalidOfficialResultActorException` y la ausencia tipada de categoría.
+La incoherencia deportiva determinista que impide clasificar usa el grupo de
+empate de las reglas v2. Los errores SQL 1213/1205 y 1062 de las dos
+restricciones de raíz conocidas se traducen a conflicto recuperable sólo con
+atribución a la conexión protegida y rollback confirmado sin fallo de
+limpieza. Los demás errores conservan su causa y el outcome del coordinador.
+Un commit incierto queda propagado sin replay.
+
+### Lifecycle y consumidores
+
+El discriminante es la evidencia hija de c5. Una fuente presente exige fuente,
+P, E y snapshots v2 coherentes y verificados por c6. Participantes sin fuente
+son un fallo de integridad. Una operación que espera v2 exige ese esquema
+aunque falte la fuente. Una raíz histórica admitida sin hijos v2 lee las
+proyecciones v1. El caso explícito de verificación criptográfica v1 sólo
+dispone de esa garantía si el llamador suministra la fuente original.
+La desaparición privilegiada de toda la evidencia hija v2 puede hacer que
+una raíz sea indistinguible de una antigua v1.
+
+La reapertura verifica v2 antes de escribir, cambia sólo el lifecycle
+permitido y vuelve a exigir v2, cotejando la fuente, proyecciones e identidad
+por valor. La versión histórica conserva su origen. Una oficialización
+posterior requiere procedencia suficiente y usa v2 con el siguiente ordinal.
+El mínimo es dos elegibles. Una raíz de ordinal 1 puede usar formato v2.
+
+La card Blade prepara disponibilidad y verifica la evidencia histórica v2.
+El detalle muestra el ordinal y el formato de fuente y lee proyecciones
+persistidas. El lector público usa un lock compartido de categoría durante
+la selección de raíces, la carga, la visibilidad efectiva y la verificación
+del agregado. Serializa exclusivamente las filas E de v2 bajo el contrato
+JSON anterior. El lector histórico v1 y el de Copa conservan sus
+proyecciones. Los snapshots v2 de partidos genuinos pueden referenciar
+participantes de P sin fila en E. El detalle Blade muestra referencias de
+partido directamente y E6 protege P y las referencias de fixtures por su
+propia evidencia. React, rankings vivos, exportación y conocimiento
+canónico mantienen sus fuentes y sus contratos.
+
+### Preparación de un despliegue posterior
+
+Antes de activar remotamente hay que acreditar la cobertura de todos los
+writers de categoría, calendario, composición, resultados, retirada,
+archivo, borrado y oficialización, incluidos procesos en segundo plano y
+herramientas administrativas. Retirar o cercar binarios incompatibles y
+aplicar freeze de escrituras cuando lo requiera el cambio de versión o la
+ejecución del DDL ya autorizado para ese entorno. Confirmar el cierre del
+campeonato previo según E1 y excluir procedimientos de adopción retroactiva.
+Un rollback operativo debe conservar tablas, triggers, manifests, revisiones
+y evidencia oficial. Un binario que desconozca esa evidencia no puede
+reanudar escrituras. La aceptación integrada de E6 y la auditoría global
+preceden a integrar o desplegar.
+
+### Entradas y dependencias revisadas
+
+| Superficie | Recorrido |
+| --- | --- |
+| Emisión y preparación | Controller y card Blade, servicio ordinario, readiness, loader c4, proyector, reglas, writer y verificadores c5+c6. Las rutas POST de Liga y Copa son independientes. No hay jobs, comandos ni ruta API de escritura de resultados oficiales. |
+| Reapertura y guardas | Servicios de reapertura, mutex `OfficialResultLockService`, guardas de resultados y composición, writers de revisiones, retirada, D07–D10, archivo/reactivación y borrados directos o ancestrales. |
+| Lectura | Card, detalle y formulario Blade, servicio público, controlador API y Resources de Liga/Copa. Los recursos v2 de Liga publican las filas persistidas E y excluyen P, las fuentes y referencias privadas. |
+| Consumidores | La API de campeonato en React alimenta el resumen de categoría, clasificación y Copa. Los rankings, el PDF y el histórico vivo utilizan sus propios datos deportivos. E6 y el detalle Blade leen snapshots mediante sus referencias directas. Ninguna de estas superficies necesita una fila de clasificación para cada lado de un snapshot v2. |
+| Transacciones de los llamadores | Blade invoca emisión y reapertura de Liga fuera de transacciones. `OfficialResultRaceWorker` y los workers de retirada tenían casos con transacción ambiental. Se adaptan a las raíces reales y se mantiene cobertura de su rechazo seguro. Los fixtures de migración, Copa y compatibilidad histórica siembran versiones v1 explícitamente. |
+
+## B4.1 — Consumo por la Copa
+
+La Copa B4 consume la carga verificada `league-source-v2` de la versión
+oficial vigente: clasificación, participantes elegibles y coordenadas de la
+categoría. No escribe en las tablas v2 ni altera su digest. La reapertura
+ordinaria de Liga queda bloqueada mientras exista un cuadro vivo vinculado a
+esa versión (`league_reopen_cup_draw`). Las versiones v1 no alimentan la Copa
+B4. [Contrato B4](41-cup-withdrawals.md).
+
+## B4.2 — Lectura del cuadro y resolución de Copa
+
+La confirmación de retiradas de Copa y la generación de las fases posteriores
+revalidan la clasificación oficial vinculada al cuadro. Las operaciones
+conservan las inscripciones, partidos, revisiones, manifests, genesis, versiones
+y snapshots de Liga. Una retirada compromete el cuadro vigente y D09 deja de
+poder retirarlo, por lo que la guarda de reapertura de Liga sigue vigente.
+[Contrato B4.2](41-cup-withdrawals.md#5-b42--retiradas-tras-el-sorteo).
+
+## B4.3 — Fuente histórica de Copa v2
+
+El candidato de Copa referencia por ID, ordinal, esquema y digest la versión
+oficial de Liga acreditada en el cuadro. La reconstrucción aplica
+`VerifyLeagueOfficialResult` a esa versión y compara clasificación e
+identidades de procedencia con `cup-draw-v1`. Las renuncias se comprueban
+contra la versión de Liga que justificó cada una, aunque una posterior haya
+determinado el cuadro. La preparación y la reconstrucción son lecturas.
+[Contrato B4.3](41-cup-withdrawals.md#6-b43--evidencia-cup-source-v2).
+
+La emisión persistente de Copa v2 (B4.3b) no modifica filas de Liga: una
+versión de Copa nunca escribe `category_official_league_rows` ni las tablas
+`category_official_result_sources/participants`, y la reapertura de Copa v2
+conserva intacta la versión de Liga que acredita el cuadro. La reapertura de
+Liga sigue bloqueada por el cuadro acreditado (`league_reopen_cup_draw`),
+también alrededor de una reapertura concurrente de Copa v2.
+`VerifyLeagueOfficialResult::assertRoot` admite ahora la parte de competición
+como parámetro y conserva `league` por defecto.
+[Contrato B4.3b](41-cup-withdrawals.md#7-b43b--agregado-oficial-de-copa-v2).
+
+B4.3c activa la dependencia desde Blade. La generación ordinaria consulta
+Liga v2 vigente y verificable. Una renuncia vigente cambia la selección de
+Copa. La emisión y reapertura de Copa conservan la evidencia de Liga y
+mantienen la protección de su reapertura mientras exista el cuadro vinculado.
+
+## G0.4 — Resoluciones de incidencia en league-source-v2
+
+G0.4 amplía `league-source-v2` sin cambiar su esquema ni los bytes de los
+vectores anteriores. Las decisiones están en [07](07-decisions.md#g04--resolución-auditada-de-incidencias-de-liga)
+y la persistencia en [42](42-league-incidents-and-withdrawal-administration.md).
+
+- **Proyección.** Si el partido tiene resoluciones, el fixture incorpora la
+  clave opcional `incident_resolutions`. Cada entrada contiene `id`,
+  `revision_sequence`, `evidence_digest` y la copia canónica `evidence`. La
+  clave no aparece cuando el partido no tiene resoluciones, y nunca aparece
+  vacía. No se proyectan el motivo, el administrador, la fecha, la operación ni
+  el comentario del jugador.
+- **Snapshot.** `LoadLeagueCompetitionSource` lee las resoluciones del partido o
+  de sus reportes y solicitudes, bajo el mismo bloqueo, en
+  `CompetitionSnapshot::$incidentResolutions`.
+- **Clasificación.** Una cobertura inconsistente produce
+  `inconsistent_incident_resolution`. Las solicitudes cerradas dejan de producir
+  `pending_reschedule`, aunque siguen sujetas a la coherencia de estado y autor
+  (`inconsistent_reschedule`). Los reportes cerrados en su totalidad dejan de
+  producir `unresolved_reports`. Una resolución nunca convierte un partido en
+  validado.
+- **Verificación.** `VerifyLeagueOfficialSportV2` comprueba:
+  - orden y unicidad global de las resoluciones;
+  - el payload, y que su huella coincide;
+  - que pertenecen al fixture, sin duplicados por tipo;
+  - que el ancla es como máximo el número de revisiones;
+  - que el jugador corresponde al lado;
+  - para un reporte, que existe en el estado final con los mismos valores y que
+    lo introdujo una revisión anterior al ancla;
+  - para una solicitud, el estado `submitted`.
+
+  El evento `withdrawal_not_played` acepta reportes previos solo si todos están
+  cerrados con un ancla anterior a la revisión de la retirada.
+- **Vector.** El décimo vector es `league-source-v2-incidents.json`
+  (`c4a4221388988f359be22690ca718b6dddc5778e2e849e4987b98d2fc46003af`). Contiene
+  un reporte huérfano cerrado en un partido `not_played` y una solicitud cerrada
+  en un partido validado. Los nueve vectores anteriores no cambian ni contienen
+  la clave.
+
+### Comprobación causal antes de emitir (G0.5b-FIX M01)
+
+La copia canónica de una resolución contiene `revision_sequence`, pero no
+`revision_digest`. G0.5b-FIX no cambia el formato ni los vectores: la
+comprobación completa del ancla se hace donde el diario vivo está disponible.
+
+- **Antes de emitir.** `LoadLeagueCompetitionSource`, bajo el bloqueo de la
+  categoría y tras verificar la cadena de revisiones, aplica
+  `LeagueIncidentEvidence::anchored` a cada resolución. Comprueba la
+  pertenencia a la categoría y al partido, la existencia de la secuencia, el
+  digest, que el reporte figure en el prefijo anclado y que el ancla preceda a
+  la retirada que consumió el partido. No compara relojes (G0.5b-FIX2).
+  [Regla](42-league-incidents-and-withdrawal-administration.md#ancla-causal-verificada-m01).
+  Una discordancia añade `inconsistent_incident_resolution`, readiness la trata
+  como fallo técnico (`league_source_integrity`) y la emisión se rechaza sin
+  escribir. Las discrepancias entre `recorded_at` y `resolved_at` son solo un
+  aviso técnico en el log.
+- **Límite de la evidencia persistida.** El diario no prueba a posteriori la
+  cabeza exacta de cada cierre. Un ancla anterior real y causalmente
+  compatible es indistinguible de una legítima. La garantía de cabeza reside
+  en el writer, que la captura bajo el bloqueo del partido.
+- **Límite del verificador histórico.** `VerifyLeagueOfficialSportV2` solo
+  puede comprobar lo que el documento congela: que la secuencia no supera el
+  número de revisiones y que el reporte se introdujo antes del ancla. No puede
+  recomprobar el digest ni el prefijo anclado de un agregado ya emitido. Un
+  agregado emitido antes de G0.5b-FIX con un ancla discordante seguiría
+  verificando byte a byte. Solo una nueva clasificación en vivo, tras una
+  reapertura, lo detectaría.
+- Los diez vectores conservan sus bytes y sus digests.
+
+## G0.5b-CLOCK — Integridad histórica ante discontinuidades del reloj
+
+Los instantes persistidos (`recorded_at`, `observed_at`, `resolved_at`,
+`withdrawn_at`, `officialized_at`, `reopened_at`) declaran cuándo escribió
+cada writer según el reloj de la aplicación (UTC, sin cambio horario). No
+acreditan por sí solos el orden entre escrituras independientes: un ajuste del
+reloj puede retrasar una escritura posterior. El orden causal se acredita con
+lo que los writers capturan bajo bloqueo y con las referencias persistidas.
+Las discrepancias cronológicas que no deciden nada se tratan como diagnóstico,
+con el mismo criterio que
+[M01](42-league-incidents-and-withdrawal-administration.md#ancla-causal-verificada-m01).
+
+### Observación de retirada
+
+`LeagueWithdrawalObservation::read()` conserva las comprobaciones de
+identidad, pertenencia, contexto, génesis, versión, digest, composición,
+calendario y causas. Cambian dos reglas:
+
+- **`manifested_generation`.** Ya no exige `observed_at >=
+  manifest.recorded_at`. La observación nombra el manifiesto por id, digest,
+  secuencia, run y tipo, y la retirada lo leyó bajo el bloqueo de la
+  categoría. Esa referencia prueba que el manifiesto la precedía. La carga de
+  Liga sigue exigiendo que sea el manifiesto vigente
+  (`withdrawal_from_noncurrent_manifest`). La regeneración se niega mientras
+  exista una observación `manifested_generation`.
+- **`before_first_generation`.** Ya no exige `observed_at <=
+  first.recorded_at`. El writer captura el contexto bajo bloqueo sin ningún
+  manifiesto, y la generación solo inscribe entradas aprobadas. Por eso la
+  regla causal es más estricta que la anterior: ningún manifiesto de la
+  cadena, primero o posterior, puede contener la entrada retirada. Antes solo
+  se comprobaba el primero.
+
+`LeagueWithdrawalObservation::temporalDiagnostics` devuelve
+`observation_recorded_before_manifest`,
+`observation_recorded_after_first_manifest` o `unreadable_timestamps`.
+`LoadLeagueCompetitionSource` las registra con `Log::warning`, con categoría,
+retirada y códigos, sin datos personales. No bloquean.
+
+### Ciclo de vida de la raíz oficial
+
+`VerifyLeagueOfficialResult::assertRoot`, compartido por Liga v1/v2 y Copa v2,
+ya no exige `reopened_at >= officialized_at`. Solo los writers de reapertura
+pasan una raíz de `official` a `reopened`, bajo bloqueo, y esa transición
+acredita el orden. Se conservan el estado, la plaza vigente, el autor, el
+motivo y la presencia de `reopened_at`.
+`VerifyLeagueOfficialResult::lifecycleDiagnostics` devuelve
+`reopened_before_officialized` o `unreadable_timestamps`, y la preparación de
+Liga lo registra como aviso.
+
+### Comparaciones examinadas
+
+Revisión acotada de procedencia, observaciones, revisiones, retirada,
+resoluciones, oficialización y reapertura de Liga y Copa.
+
+| Comparación | Clasificación | Decisión |
+| --- | --- | --- |
+| Observación `manifested_generation`: `observed_at >= manifest.recorded_at` | Dependencia temporal capaz de invalidar permanentemente evidencia legítima. Con el reloj retrasado, el reintento falla (`withdrawal_manifest_identity`), la carga pasa a `technical_failure` y la oficialización se rechaza. | Corregida. Orden causal por referencia al manifiesto. Diagnóstico. |
+| Observación `before_first_generation`: `observed_at <= first.recorded_at` | Dependencia permanente. El reintento falla (`withdrawal_before_first_generation`), la regeneración se rechaza (`league_provenance`) y la oficialización también. | Corregida. Ningún cohort puede contener la entrada. Diagnóstico. |
+| Raíz oficial: `reopened_at >= officialized_at` | Permanente en la reapertura v1, que no reverifica: persiste y readiness queda en `league_history_integrity`. Transitoria en Liga v2 y Copa v2, que reverifican antes de confirmar. | Corregida. Orden por la máquina de estados. Diagnóstico. |
+| Copa: `resolved_at >= withdrawn_at` de la causa (`CupSportingProgress::assertResolutions`) | Rechazo transitorio recuperable. La retirada y la generación de fases posteriores releen la Copa bajo bloqueo antes de confirmar. Una discordancia revierte la transacción sin persistir nada y se supera cuando el reloj alcanza el instante de la causa. | Conservada. La causa ya se acredita también por la FK de la resolución. |
+| Copa: `resolved_at` no decreciente entre walkover y doble retirada | Rechazo transitorio recuperable, por la misma relectura bajo bloqueo. El orden se acredita también por el id de la misma tabla. | Conservada. |
+| Resoluciones de incidencias: `recorded_at` frente a `resolved_at` | Ya era diagnóstico desde G0.5b-FIX2. | Sin cambios. |
+| Diario de revisiones, génesis y manifiestos | El orden se acredita por secuencia, digest y encadenamiento. Ninguna comparación de instantes. | Sin cambios. |
+| Atestación especial: fecha del partido frente a `withdrawn_at` (`special_verification_match_ids`) y clasificación pasada/futura | Regla temporal funcional. Se recalcula con el instante de decisión persistido, también en los reintentos. | Conservada. |
+| Reapertura: `reopened_at` igual al instante escrito, en la misma transacción | Comprobación de escritura, no de causalidad entre escrituras. | Conservada. |
+| Archivo de categoría, caducidad y edad de autorizaciones, publicación y retenciones | Reglas temporales funcionales. | Conservadas. |
+
+### Límites de las garantías retrospectivas
+
+- Los instantes persistidos no prueban a posteriori el orden de dos
+  escrituras independientes. La garantía causal reside en los writers, que
+  capturan el contexto bajo bloqueo y en la misma transacción.
+- Una observación `manifested_generation` que nombre un manifiesto anterior
+  real y coherente solo se detecta porque la carga exige el manifiesto
+  vigente. El verificador histórico no puede recomprobarlo en un agregado ya
+  emitido.
+- Los rechazos transitorios de Copa bloquean, durante como mucho la amplitud
+  del retroceso, la generación de fases posteriores o una segunda retirada del
+  mismo partido. No se pierde evidencia.
+- No se añaden migraciones, formatos canónicos ni mecanismos de ordenación
+  persistida. Los diez vectores conservan sus bytes.

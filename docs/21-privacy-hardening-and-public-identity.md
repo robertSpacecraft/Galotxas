@@ -302,3 +302,66 @@ estatutos, Knowledge y `frontend/dist` permanecen intactos. Tras 7D.2C1,
 Tras 7D.2C2B, la capacidad técnica de Contacto y 7D.2 quedan cerradas. 7D.3 se
 implementa después y sus 61 escenarios E2E cierran 7D. Fase 7, despliegue y MVP
 continúan pendientes.
+
+## Publicación de posiciones oficiales de Copa v2
+
+La API verifica el agregado histórico y prepara una proyección independiente.
+La identidad congelada de un menor se publica cuando coincide con la que
+permite su autorización efectiva actual. Ante una identidad no publicable,
+el resultado usa la etiqueta neutra `Participante`. La versión oficial
+histórica conserva sus datos acreditados. El contrato minimizado publica
+posición, tipo, nombre público y origen deportivo.
+
+## Identidad histórica y autorización efectiva en resultados oficiales (G0.5b-FIX)
+
+Desde G0.5b-FIX, la regla anterior se aplica a todos los lectores públicos de
+`GET /api/v1/categories/{category}/official-results`: clasificación oficial de
+Liga v1 y v2, campeón de Copa v1 y posiciones de Copa v2. Antes, la
+clasificación de Liga y el campeón v1 publicaban la identidad congelada aunque
+la autorización se hubiera revocado.
+
+- **Identidad histórica.** `public_display_name` congelado en
+  `category_official_league_rows`, `category_official_cup_winners` y las
+  fuentes canónicas. Nunca se reescribe. Los snapshots, las fuentes, los
+  digests y los verificadores no cambian.
+- **Autorización efectiva.** La decide en cada lectura
+  `OfficialResultPublicIdentityPolicy`, que delega en
+  `PublicPlayerIdentityService` y `PublicIdentityAuthorizationService` sin
+  duplicar sus reglas.
+
+| Caso | Nombre publicado |
+| --- | --- |
+| Pareja (`team`) | Identidad congelada |
+| Jugador adulto | Identidad congelada, aunque hoy tenga otro alias |
+| Menor cuya autorización efectiva produce hoy exactamente la identidad congelada | Identidad congelada |
+| Menor revocado, caducado, con el flag desactivado o con otra autorización que produce otra identidad | `Participante` |
+| Jugador inexistente o sin fecha de nacimiento | `Participante` |
+| Identidad congelada anonimizada o vacía | `Participante` |
+
+Nunca se publica la identidad actual en lugar de la histórica: la proyección
+solo puede conservar o neutralizar. La forma JSON y los campos deportivos no
+cambian. Si un menor cambia de alias después de la oficialización, su alias
+histórico deja de publicarse, porque la autorización vigente ya no lo produce.
+Se publica `Participante`, no el alias nuevo.
+[Contrato API](03-api-contract.md#identidad-en-resultados-oficiales-g05b-fix).
+
+## Enlace de confirmación de identidad pública (G0.5b-FIX2)
+
+El token del enlace `#token=...` solo vive en la memoria de la página de
+confirmación y en el cuerpo de los POST. No se escribe en almacenamiento web,
+cookies, parámetros de consulta ni logs. La página retira el fragmento después
+de confirmar su montaje y antes del lookup. Un render descartado por React ya
+no consume el enlace ni lo inutiliza, y el historial no lo conserva una vez
+montada la página. Las respuestas obsoletas se ignoran y la cancelación aborta
+el lookup.
+[Captura segura](23-verifiable-minor-public-identity.md#10-tokens).
+
+## Retiradas de Liga e incidencias (G0.4)
+
+`league_withdrawal` y `withdrawn` solo publican el estado deportivo y el lado
+retirado. El nombre del retirado sigue la identidad pública resuelta (E5), con
+protección de menores. El motivo, el administrador, los reportes, sus
+comentarios, las resoluciones de incidencia y las huellas no salen de Blade.
+Las pruebas de G0.4 comprueban que el calendario, el partido, el flujo del
+participante y los resultados oficiales no los contienen.
+[Contrato](42-league-incidents-and-withdrawal-administration.md#3-api-y-react).

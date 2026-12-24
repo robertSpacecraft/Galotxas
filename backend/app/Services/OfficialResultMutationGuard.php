@@ -2,11 +2,14 @@
 
 namespace App\Services;
 
+use App\Enums\OfficialResultCompetitionPart;
 use App\Enums\OfficialResultMutationImpact;
+use App\Exceptions\CategoryArchivedException;
 use App\Exceptions\OfficialResultMutationBlockedException;
 use App\Models\Category;
 use App\Models\GameMatch;
 use App\Models\Round;
+use App\Services\CupCompetition\CupOfficialSchemaResolver;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +18,7 @@ class OfficialResultMutationGuard
 {
     public function __construct(
         private readonly OfficialResultLockService $locks,
+        private readonly CupOfficialSchemaResolver $cupSchemas,
     ) {}
 
     public function lockAndGuard(
@@ -60,6 +64,8 @@ class OfficialResultMutationGuard
             (int) $coordinates->category_id
         );
 
+        CategoryArchivedException::assertActive($categoryLock->category);
+
         /** @var Round $lockedRound */
         $lockedRound = Round::query()
             ->whereKey((int) $coordinates->round_id)
@@ -74,7 +80,7 @@ class OfficialResultMutationGuard
             ->lockForUpdate()
             ->firstOrFail();
 
-        $impact = $this->classifyMatchImpact($lockedRound);
+        $impact = $this->classifyMatchImpact($lockedRound, $categoryLock);
 
         // Preliminary reschedule proposals historically do not mutate official
         // results. They still need the same category-first serialization.
@@ -92,6 +98,15 @@ class OfficialResultMutationGuard
         OfficialResultLock $lock,
         OfficialResultMutationImpact $impact,
     ): void {
+        if ($impact !== OfficialResultMutationImpact::CATEGORY_DELETE) {
+            CategoryArchivedException::assertActive($lock->category);
+        }
+
+        $this->assertOfficialAllows($lock, $impact);
+    }
+
+    public function assertOfficialAllows(OfficialResultLock $lock, OfficialResultMutationImpact $impact): void
+    {
         $blockingParts = $impact->blockingParts();
 
         $blocked = $lock->currentOfficialResults->contains(
@@ -103,7 +118,11 @@ class OfficialResultMutationGuard
         }
     }
 
-    private function classifyMatchImpact(Round $round): ?OfficialResultMutationImpact
+    /**
+     * Cup v1 never protected the third-place match as official evidence. A current
+     * Cup v2 version freezes all four positions, so its third place is decisive.
+     */
+    public function classifyMatchImpact(Round $round, ?OfficialResultLock $lock = null): ?OfficialResultMutationImpact
     {
         if ($round->type === 'league') {
             return OfficialResultMutationImpact::LEAGUE_RESULT;
@@ -115,10 +134,18 @@ class OfficialResultMutationGuard
             }
 
             if ($round->stage === 'third_place') {
-                return null;
+                return $lock !== null && $this->currentCupIsV2($lock) ? OfficialResultMutationImpact::CUP_DECISIVE : null;
             }
         }
 
         return OfficialResultMutationImpact::AMBIGUOUS_MATCH;
+    }
+
+    private function currentCupIsV2(OfficialResultLock $lock): bool
+    {
+        $cup = $lock->currentOfficialResults->first(fn ($result): bool => $result->competition_part === OfficialResultCompetitionPart::CUP);
+
+        // An ambiguous root fails closed inside the resolver.
+        return $cup !== null && $this->cupSchemas->resolve((int) $cup->id) === CupOfficialSchemaResolver::V2;
     }
 }

@@ -46,6 +46,11 @@ class CompetitiveHistoryDeletionGuard
             || DB::table('category_entry_withdrawals')->whereIn('category_entry_id', $ids)
                 ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()
             || DB::table('category_entry_withdrawal_matches')->whereIn('previous_winner_entry_id', $ids)
+                ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()
+            // B4.1: an irrevocable Cup renunciation is immutable history of its entry.
+            || DB::table('cup_renunciations')->whereIn('category_entry_id', $ids)
+                ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()
+            || DB::table('cup_withdrawals')->whereIn('category_entry_id', $ids)
                 ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) {
             throw new CompetitiveHistoryDeletionBlockedException;
         }
@@ -102,6 +107,21 @@ class CompetitiveHistoryDeletionGuard
         $this->assertEntriesCanBeDeleted($entryIds);
         $this->assertNoOfficialIdentityReferences('source_player_id', [$player->id]);
         $this->assertNoOfficialIdentityReferences('source_team_id', $teamIds->all());
+        if (DB::table('category_official_result_participants')
+            ->whereJsonContains('members_payload', ['player_id' => (int) $player->id])->exists()
+            || DB::table('cup_official_participants')
+                ->whereJsonContains('members_payload', ['player_id' => (int) $player->id])->exists()) {
+            throw new CompetitiveHistoryDeletionBlockedException;
+        }
+        // The global Player cascade cannot stand in for the category's
+        // authorized championship-wide replacement operation.
+        if (CategoryEntry::query()->whereKey($entryIds)->whereHas('category.rounds',
+            fn ($rounds) => $rounds->where('type', 'league'))->exists()) {
+            throw new CompetitiveHistoryDeletionBlockedException;
+        }
+        foreach ($this->playerCategoryIds($player->id) as $categoryId) {
+            app(CategoryEntryService::class)->assertBeforeFirstValidation($categoryId);
+        }
 
         // Authorship has its own cascading FK, even without current membership.
         foreach (['match_result_reports', 'match_reschedule_requests'] as $table) {
@@ -167,7 +187,7 @@ class CompetitiveHistoryDeletionGuard
     /** @param list<int> $ids */
     private function assertNoOfficialIdentityReferences(string $column, array $ids): void
     {
-        foreach (['category_official_league_rows', 'category_official_cup_winners'] as $table) {
+        foreach (['category_official_league_rows', 'category_official_cup_winners', 'category_official_result_participants', 'cup_official_participants'] as $table) {
             if (DB::table($table)->whereIn($column, $ids)->exists()) {
                 throw new CompetitiveHistoryDeletionBlockedException;
             }

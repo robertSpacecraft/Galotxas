@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Services\CupCompetition\CupOfficialSchemaResolver;
+
 use App\Enums\ChampionshipType;
 use App\Enums\GameMatchStatus;
 use App\Enums\OfficialResultCompetitionPart;
@@ -23,36 +25,39 @@ class EvaluateCupOfficializationReadinessService
     public function __construct(
         private readonly BuildCategoryLeagueTableService $tableService,
         private readonly MatchScoreRulesService $scoreRules,
+        private readonly CupOfficialSchemaResolver $cupSchemas,
     ) {}
 
     public function evaluate(Category|int $category): CupOfficializationReadiness
     {
         $categoryId = $category instanceof Category ? $category->getKey() : $category;
-        $loadedCategory = Category::query()->with('championship')->findOrFail($categoryId);
-        $rounds = Round::query()->where('category_id', $categoryId)->orderBy('id')->get();
-        $matches = GameMatch::query()
-            ->whereIn('round_id', $rounds->modelKeys())
-            ->orderBy('round_id')
-            ->orderBy('id')
-            ->get();
-        $entries = CategoryEntry::query()->where('category_id', $categoryId)->orderBy('id')->get();
-        $teams = Team::query()->where('category_id', $categoryId)->orderBy('id')->get();
-        $teamMembers = $this->teamMembers($teams->modelKeys());
-        $currentResults = CategoryOfficialResult::query()
-            ->where('category_id', $categoryId)
-            ->where('status', OfficialResultStatus::OFFICIAL->value)
-            ->orderBy('id')
-            ->get();
+        return DB::transaction(function () use ($categoryId): CupOfficializationReadiness {
+            $loadedCategory = Category::query()->with('championship')->lockForUpdate()->findOrFail($categoryId);
+            $rounds = Round::query()->where('category_id', $categoryId)->orderBy('id')->get();
+            $matches = GameMatch::query()
+                ->whereIn('round_id', $rounds->modelKeys())
+                ->orderBy('round_id')
+                ->orderBy('id')
+                ->get();
+            $entries = CategoryEntry::query()->where('category_id', $categoryId)->orderBy('id')->get();
+            $teams = Team::query()->where('category_id', $categoryId)->orderBy('id')->get();
+            $teamMembers = $this->teamMembers($teams->modelKeys());
+            $currentResults = CategoryOfficialResult::query()
+                ->where('category_id', $categoryId)
+                ->where('status', OfficialResultStatus::OFFICIAL->value)
+                ->orderBy('id')
+                ->get();
 
-        return $this->evaluateState(
-            $loadedCategory,
-            $currentResults,
-            $rounds,
-            $matches,
-            $entries,
-            $teams,
-            $teamMembers,
-        );
+            return $this->evaluateState(
+                $loadedCategory,
+                $currentResults,
+                $rounds,
+                $matches,
+                $entries,
+                $teams,
+                $teamMembers,
+            );
+        });
     }
 
     /**
@@ -94,6 +99,10 @@ class EvaluateCupOfficializationReadinessService
         EloquentCollection $teams,
         Collection $teamMembers,
     ): CupOfficializationReadiness {
+        if ($this->cupSchemas->forLockedCategory($category->id) === CupOfficialSchemaResolver::V2) {
+            return new CupOfficializationReadiness([new CupOfficializationIssue('accredited_draw_requires_v2')]);
+        }
+
         $issues = [];
         $add = static function (string $code, array $context = []) use (&$issues): void {
             $issues[] = new CupOfficializationIssue($code, $context);
