@@ -10,6 +10,7 @@ use App\Services\MatchWritePrecondition;
 use App\Services\CupCompetition\VerifyCupOfficialResult;
 use App\Services\PublicIdentityAuthorizationService;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
+use Illuminate\Support\Facades\DB;
 use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesAccreditedCupFixture;
 use Tests\Concerns\CreatesOfficialLeagueFixture;
@@ -56,7 +57,8 @@ final class CupOperationalHttpTest extends TestCase
         $api = "/api/v1/categories/{$category->id}/official-results";
         $this->getJson($api)->assertOk()->assertJsonPath('data.cup.version', 1)
             ->assertJsonPath('data.cup.source_schema', 'cup-source-v2')->assertJsonCount(4, 'data.cup.positions')
-            ->assertJsonPath('data.cup.champion.public_display_name', 'Alias menor de Copa');
+            ->assertJsonPath('data.cup.champion.public_display_name', 'Alias menor de Copa')
+            ->assertJsonPath('data.cup.positions.0.public_display_name', 'Alias menor de Copa');
         app(PublicIdentityAuthorizationService::class)->revoke($authorization, $admin);
         $this->getJson($api)->assertOk()->assertJsonPath('data.cup.champion.public_display_name', 'Participante')
             ->assertDontSee('Alias menor de Copa');
@@ -159,10 +161,16 @@ final class CupOperationalHttpTest extends TestCase
         $this->assertSame($final->venue_id, $final->fresh()->venue_id);
         $this->assertNull($final->fresh()->home_score);
         $this->assertNull($final->fresh()->away_score);
+        $rows = fn (): string => DB::table('game_matches')->orderBy('id')->get()->toJson().DB::table('rounds')->orderBy('id')->get()->toJson();
+        $before = $rows();
+        $this->post(route('admin.categories.generate-finals', $category))->assertSessionMissing('success')
+            ->assertSessionHas('error', 'La retirada de Copa protege este partido y su historial.');
+        $this->assertSame($before, $rows());
         $this->post(route('admin.categories.official-results.cup.officialize', $category))->assertSessionHas('success');
 
         $this->makePublic($category);
         $this->getJson("/api/v1/categories/{$category->id}/official-results")->assertOk()
+            ->assertJsonPath('data.cup.champion.public_display_name', $final->awayEntry->player->nickname)
             ->assertJsonPath('data.cup.positions.0.source', 'walkover')
             ->assertJsonPath('data.cup.positions.1.source', 'walkover')
             ->assertJsonPath('data.cup.positions.2.source', 'played');

@@ -1230,7 +1230,8 @@ neutralizada, con las diez migraciones aplicadas y en fase `acceptance`: la
 aplicación se habilitó con `app-start` en
 [G0.5c.4b](05-testing.md#g05c4b--aplicación-real-aislada-y-convivencia-con-el-histórico).
 Debe conservarse hasta cerrar G0.5c. `grant` solo admite la fase `verified` y
-no se usa. El escenario v2 todavía no se ha creado en ella.
+no se usa. Contiene el escenario sintético v2 de
+[G0.5c.4c](05-testing.md#ejecución-manual-real).
 Registros de la [restauración](05-testing.md#g05c2--restauración-real-y-validación-del-estado-inicial)
 y de la [migración](05-testing.md#g05c3--migración-real-en-el-entorno-aislado).
 

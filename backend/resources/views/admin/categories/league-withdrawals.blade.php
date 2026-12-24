@@ -67,7 +67,7 @@
                                 <label for="league-reason-{{ $id }}" class="form-label">Motivo</label>
                                 <textarea id="league-reason-{{ $id }}" name="reason" class="form-control" rows="2" maxlength="2000" required>{{ old('entry_id') == $id ? old('reason') : '' }}</textarea>
                             </div>
-                            <button type="submit" class="btn btn-primary">Registrar retirada</button>
+                            <button type="submit" class="btn btn-primary">Previsualizar retirada</button>
                         </form>
                     @endif
                 </section>

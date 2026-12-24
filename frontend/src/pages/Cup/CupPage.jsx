@@ -95,19 +95,7 @@ export default function CupPage() {
 
       <CategoryNavigation categoryId={categoryId} currentView="cup" />
 
-      {officialCup?.source_schema === 'cup-source-v2' ? (
-        <section className={styles.officialChampion} aria-labelledby="official-cup-positions-title">
-          <h2 id="official-cup-positions-title">Clasificación oficial de Copa</h2>
-          <ol className={styles.officialPositions}>
-            {officialCup.positions.map(({ position, public_display_name, source }) => (
-              <li key={position} value={position}>
-                <strong>{positionLabels[position]}</strong> · {public_display_name}
-                {source === 'walkover' && ' · Por retirada'}
-              </li>
-            ))}
-          </ol>
-        </section>
-      ) : officialCup ? (
+      {officialCup ? (
         <section
           className={styles.officialChampion}
           aria-labelledby="official-cup-champion-title"
@@ -117,6 +105,19 @@ export default function CupPage() {
           <p className={styles.officialChampionName}>
             {officialCup.champion.public_display_name}
           </p>
+          {officialCup.source_schema === 'cup-source-v2' ? (
+            <section aria-labelledby="official-cup-positions-title">
+              <h3 id="official-cup-positions-title">Clasificación oficial de Copa</h3>
+              <ol className={styles.officialPositions}>
+                {officialCup.positions.map(({ position, public_display_name, source }) => (
+                  <li key={position} value={position}>
+                    <strong>{positionLabels[position]}</strong> · {public_display_name}
+                    {source === 'walkover' && ' · Por retirada'}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ) : null}
         </section>
       ) : null}
       {officialResultsError && (status === 'content' || status === 'empty') ? (

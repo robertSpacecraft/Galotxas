@@ -8,6 +8,7 @@ use App\Exceptions\CompetitiveHistoryDeletionBlockedException;
 use App\Models\CategoryEntry;
 use App\Models\CategoryEntryWithdrawal;
 use App\Models\GameMatch;
+use App\Models\Player;
 use App\Models\Round;
 use App\Models\Venue;
 use App\Services\CategoryArchiveService;
@@ -302,6 +303,40 @@ class LeagueProvenanceOperationalTest extends TestCase
         $this->assertSame($before, DB::table('league_generation_manifests')->orderBy('id')->get()->toJson());
         $this->assertDatabaseMissing('category_entries', ['player_id' => $new->id]);
         $this->assertDatabaseCount('game_matches', 12);
+    }
+
+    public function test_late_registration_is_rejected_with_the_closed_composition_message(): void
+    {
+        $f = $this->writerFixture(withMatch: false);
+        $category = $f['category'];
+        $this->courts();
+        app(GenerateLeagueScheduleService::class)->generate($category->championship);
+        $match = $this->firstGeneratedMatch($category->id);
+        $service = app(MatchResultService::class);
+        $service->updateFromAdmin($match, $category->id, CarbonImmutable::parse($match->scheduled_date), $match->venue_id,
+            'validated', $service->getTargetScore($match), 0, $f['admin'], AdministrativeMatchPrecondition::for($match));
+        $late = Player::factory()->create();
+        $this->withApprovedChampionshipRequest($category, $late);
+        $before = DB::table('game_matches')->orderBy('id')->get()->toJson();
+
+        $this->actingAs($f['admin'])->post(route('admin.categories.registrations.store', $category), ['player_id' => $late->id])
+            ->assertRedirect()->assertSessionMissing('success')
+            ->assertSessionHas('error', GenerateLeagueScheduleService::COMPOSITION_CLOSED);
+        $this->assertDatabaseMissing('category_registrations', ['player_id' => $late->id]);
+        $this->assertDatabaseMissing('category_entries', ['player_id' => $late->id]);
+        $this->assertSame($before, DB::table('game_matches')->orderBy('id')->get()->toJson());
+        // The command that does regenerate the League keeps its own wording.
+        $this->post(route('admin.championships.generate-league', $category->championship))
+            ->assertSessionHas('error', GenerateLeagueScheduleService::PROTECTED_RESULTS);
+
+        $withdrawals = app(CategoryEntryWithdrawalService::class);
+        $entry = collect([$match->home_entry_id, $match->away_entry_id])->first();
+        $preview = $withdrawals->preview($category->id, $entry);
+        $withdrawals->confirm($category->id, $entry, $f['admin'], 'Prueba', $preview['digest'], true,
+            array_column($preview['proposed_not_played'], 'id'));
+        $this->post(route('admin.categories.registrations.store', $category), ['player_id' => $late->id])
+            ->assertRedirect()->assertSessionHas('error', GenerateLeagueScheduleService::COMPOSITION_CLOSED);
+        $this->assertDatabaseMissing('category_registrations', ['player_id' => $late->id]);
     }
 
     public function test_two_eligible_entries_make_a_complete_source_after_validation(): void

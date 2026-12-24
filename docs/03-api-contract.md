@@ -466,7 +466,7 @@ jugadores, usuarios y autorizaciones, pero no lee entradas ni parejas.
 [Regla](21-privacy-hardening-and-public-identity.md#identidad-histórica-y-autorización-efectiva-en-resultados-oficiales-g05b-fix).
 
 Desde 6.F.4, React usa `league.ranking` como única clasificación oficial y
-`cup.champion` como único campeón oficial. El resumen puede proyectar el Top 3
+`cup.champion` como único campeón oficial, en v1 y v2. El resumen puede proyectar el Top 3
 de las filas recibidas, pero no las ordena ni recalcula; la tabla de
 Clasificación conserva el snapshot completo. Aunque el contrato incluya
 `version` y `officialized_at`, la interfaz pública no presenta esos campos ni

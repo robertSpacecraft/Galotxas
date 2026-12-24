@@ -80,12 +80,23 @@ function walkthrough(array $input): array
     $step('4 Copa con dos parejas rechazada', false, $post('admin.categories.generate-cup', $doubles));
     $step('4 Liga individual v1', true, $officialize($singles, 'league'));
 
-    $step('5 renuncia de Copa', true, $cup('renunciation', $ids['entries'][1]));
+    // El recorrido corregido omite la renuncia y la registra tras la tercera generación.
+    $corrected = $input['corrected'] ?? false;
+    if (! $corrected) {
+        $step('5 renuncia de Copa', true, $cup('renunciation', $ids['entries'][1]));
+    }
     $step('5 Copa generada', true, $post('admin.categories.generate-cup', $singles));
     $step('5 Copa regenerada (D08)', true, $post('admin.categories.generate-cup', $singles));
     $step('5 Copa eliminada (D09)', true, $delete('admin.categories.delete-cup', $singles));
     $step('5 Copa generada de nuevo', true, $post('admin.categories.generate-cup', $singles));
     $step('5 reabrir Liga con Copa rechazado', false, $reopen($singles, 'league'));
+    if ($corrected) {
+        $step('5 renuncia con cuadro rechazada', false, $post('admin.categories.cup-participation.confirm', $singles,
+            ['operation' => 'renunciation', 'entry_id' => $ids['entries'][1], 'reason' => 'Prueba', 'digest' => str_repeat('0', 64)]));
+        $step('5 cuadro sin renuncia eliminado', true, $delete('admin.categories.delete-cup', $singles));
+        $step('5 renuncia de Copa', true, $cup('renunciation', $ids['entries'][1]));
+        $step('5 Copa generada por cuarta vez', true, $post('admin.categories.generate-cup', $singles));
+    }
     foreach ($stage('semifinal') as $match) {
         $step('5 semifinal jugada', true, $cupGame($match));
     }
@@ -97,6 +108,7 @@ function walkthrough(array $input): array
     $step('5 final jugada', true, $cupGame($stage('final')[0]));
     $step('5 regenerar finales con historia rechazado (D10)', false, $post('admin.categories.generate-finals', $singles));
     $step('5 retirada de Copa en el tercer puesto', true, $cup('withdrawal', $stage('third_place')[0]->home_entry_id));
+    $step('5 regenerar finales protegidas por la retirada rechazado (D10)', false, $post('admin.categories.generate-finals', $singles));
     $step('5 Copa v1', true, $officialize($singles, 'cup'));
     $step('5 reapertura de Copa', true, $reopen($singles, 'cup'));
     $step('5 Copa v2', true, $officialize($singles, 'cup'));
@@ -116,4 +128,31 @@ function walkthrough(array $input): array
     $step('7 borrar temporada vacia (D05)', true, $delete('admin.seasons.destroy', $ids['empty_season']));
 
     return $steps;
+}
+
+/** Historias de cuadros que la evidencia debe rechazar, derivadas de una admitida. */
+function drawCases(array $input): array
+{
+    $draws = drawPayloads($input['scenario']['categories']['singles']);
+    $with = end($draws);
+    $without = ['renunciations' => []] + $with;
+    $sequence = fn (array $payloads): array => array_map(fn (array $payload, int $index): array => ['draw_sequence' => $index + 1] + $payload,
+        $payloads, array_keys($payloads));
+    $other = $with;
+    $other['renunciations'][0]['entry_id'] = $with['classification'][1]['entry_id'];
+    $selected = $with;
+    $selected['selection'][0]['entry_id'] = $with['renunciations'][0]['entry_id'];
+    $position = $with;
+    $position['renunciations'][0]['league_position'] = 2;
+    $gap = $sequence([$with, $with, $with]);
+    $gap[2]['draw_sequence'] = 4;
+    $cases = ['sin cuadros' => [], 'dos cuadros' => $sequence([$with, $with]), 'tres sin renuncia' => $sequence([$without, $without, $without]),
+        'tres con renuncia tardia' => $sequence([$without, $without, $with]), 'cuatro con renuncia' => $sequence([$with, $with, $with, $with]),
+        'cuatro sin renuncia' => $sequence([$without, $without, $without, $without]), 'renuncia desde el tercero' => $sequence([$without, $without, $with, $with]),
+        'cinco cuadros' => $sequence([$without, $without, $without, $without, $with]), 'secuencia con salto' => $gap,
+        'renuncia de otra clasificada' => $sequence([$without, $without, $without, $other]), 'posicion distinta' => $sequence([$without, $without, $without, $position]),
+        'renunciante seleccionada' => $sequence([$without, $without, $without, $selected])];
+
+    return ['admitidas' => array_map(acceptedDraws(...), ['prevista' => $sequence([$with, $with, $with]), 'corregida' => $sequence([$without, $without, $without, $with]), 'real' => $draws]),
+        'rechazadas' => array_map(acceptedDraws(...), $cases)];
 }

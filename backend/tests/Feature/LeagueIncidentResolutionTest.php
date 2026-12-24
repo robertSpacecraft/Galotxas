@@ -57,7 +57,7 @@ final class LeagueIncidentResolutionTest extends TestCase
         $broadBefore = $broad();
         $this->actingAs($admin);
 
-        $this->get(route('admin.categories.league-withdrawals.index', $category))->assertOk()->assertSee('Registrar retirada');
+        $this->get(route('admin.categories.league-withdrawals.index', $category))->assertOk()->assertSee('Previsualizar retirada')->assertDontSee('Registrar retirada');
         $blocked = $this->withdrawalPreview($category, $retired->id);
         $this->assertFalse($blocked['eligible']);
         $this->assertSame([$orphan->id => 'unresolved_reports', $requested->id => 'pending_reschedule'],

@@ -86,7 +86,7 @@ el límite de memoria, el gate ni las comprobaciones del runtime
 | [G0.5c.3](#g05c3--migración-real-en-el-entorno-aislado) | **Completado** el 2026-12-23. Diez migraciones aplicadas a la copia real aislada; 49 tablas previas preservadas, 121 claves foráneas y 99 `CHECK` conformes, 18 digests v1 y diez rankings intactos. | Solo migración local, sin aceptación funcional ni ejecución remota. E6 integrada **NOT_VALIDATED**. |
 | [G0.5c.4a, ensayo](#g05c4a--habilitación-de-la-aplicación-y-ensayo-sintético) | Laravel, Nginx y React en el entorno aislado, con datos sintéticos: **125 comprobaciones nuevas** y 200 previas PASS. | Sin habilitar sobre la copia real. G0.5c.4 abierto. E6 integrada **NOT_VALIDATED**. |
 | [G0.5c.4b, real](#g05c4b--aplicación-real-aislada-y-convivencia-con-el-histórico) | Aplicación sobre la copia real y revisión visual del histórico por Roberto: **GO**. | Sin recorridos v2. |
-| [G0.5c.4c, preparación](#g05c4c--aceptación-funcional-v2) | Escenario v2, guion HTTP y guía ensayados con datos sintéticos: **41 comprobaciones** PASS. | Pendiente de ejecución real. E6 sigue NOT_VALIDATED. |
+| [G0.5c.4c](#g05c4c--aceptación-funcional-v2) | Recorridos v2 completados por Roberto en la copia real. Correcciones de presentación verificadas con datos sintéticos. | Falta la comprobación final con el código corregido. E6 sigue NOT_VALIDATED. |
 
 #### Niveles de validación de retiradas
 
@@ -11143,7 +11143,8 @@ datos ni capturas.
 
 ## G0.5c.4c — Aceptación funcional v2
 
-**Preparada y ensayada con datos sintéticos. Pendiente de ejecución real.**
+**Recorridos manuales completados. Pendiente la
+[comprobación final](#pasos-restantes-para-cerrar-g05c4).**
 Roberto ejecuta los recorridos. La evidencia son la salida de las órdenes, que
 es agregada, y un resultado por paso, sin nombres ni capturas.
 
@@ -11170,7 +11171,7 @@ numerada de la 2 a la 5, se crea; las existentes no se modifican.
 
 | Parte de `test-acceptance-db.py` | PASS | Cobertura |
 | --- | --- | --- |
-| `escenario` | 41 | Preparación, rechazos previos, guion HTTP antes y después, los 48 pasos de la guía por las rutas del panel, evidencias, acceso de una jugadora y detección de una fila nueva unida al histórico y de una cuenta sin identificar. |
+| `escenario` | 49 | Preparación, rechazos previos, guion HTTP antes y después, los pasos de la guía por las rutas del panel en el recorrido previsto y en el corregido, evidencias, Mi Panel, acceso de una jugadora y detección de una fila nueva unida al histórico y de una cuenta sin identificar. |
 | `aplicacion` | 59 | Regresión, porque `app-compare` cambia. |
 
 El ensayo no sustituye a la revisión visual de Roberto.
@@ -11196,8 +11197,8 @@ direcciones de cada categoría. El navegador se abre con el
 
 | Paso | Qué hacer | Resultado esperado |
 | --- | --- | --- |
-| **1. Composición cerrada (A)** | En Individual, inscribir a la Jugadora 7. Después, «Regenerar calendario de liga» en su campeonato. | Ambos se rechazan: «No se puede regenerar la liga: hay resultados…». La 7 no aparece en la categoría. |
-| **2. Incidencias (C)** | En Individual, comprobar «Oficializar Liga». Abrir «Retiradas de Liga» y «Registrar retirada» de la Jugadora 1. Resolver con motivo «Resolver la solicitud pendiente» y «Cerrar los reportes como incidencia». | «Oficializar Liga» está desactivado. La previsualización no permite confirmar. Tras cada resolución: «Incidencia cerrada y registrada». |
+| **1. Composición cerrada (A)** | En Individual, inscribir a la Jugadora 7. Después, «Regenerar calendario de liga» en su campeonato. | Ambos se rechazan: «La composición está cerrada…» y «No se puede regenerar la liga: hay resultados…». La 7 no aparece en la categoría. |
+| **2. Incidencias (C)** | En Individual, comprobar «Oficializar Liga». Abrir «Retiradas de Liga» y «Previsualizar retirada» de la Jugadora 1. Resolver con motivo «Resolver la solicitud pendiente» y «Cerrar los reportes como incidencia». | «Oficializar Liga» está desactivado. La previsualización no permite confirmar. Tras cada resolución: «Incidencia cerrada y registrada». |
 | **3a. Retirada individual (B)** | Volver a previsualizar la retirada de la Jugadora 1, aceptar los cuatro partidos y confirmar. | «Retirada registrada». Conserva su victoria; los otros cuatro figuran no disputados y sin tanteo. |
 | **3b. Retirada de pareja (B)** | En Dobles, previsualizar la retirada de la Pareja 1 indicando a la Jugadora 1. Sin cerrar esa pestaña, aplazar en otra su partido pendiente (`postponed`, Guardar). Confirmar en la primera. Previsualizar de nuevo y confirmar. | La primera confirmación se rechaza: «La previsualización ha caducado». La segunda retira a la pareja completa. |
 | **4. Liga oficial (D)** | En Dobles: «Generar copa»; «Oficializar Liga»; «Reabrir» sin motivo y con motivo; «Oficializar Liga»; «Generar copa». En Individual: «Oficializar Liga». | Copa rechazada antes de oficializar y también después, por haber menos de cuatro participantes. Dobles queda en v2 y conserva v1 como reabierta. Individual queda en v1. Copa no cambia de estado. |
@@ -11245,21 +11246,87 @@ fabricada para una categoría histórica se detecta.
 los coteja con los de la migración. El ranking general y los listados sí pueden
 incluir a las participantes sintéticas; ese cambio es esperado.
 
-### Observaciones de producto, sin corregir
+### Ejecución manual real
 
-- Regenerar las finales cuando una retirada ya protege el partido se rechaza
-  correctamente, pero el panel muestra «Requiere revisión técnica». El mensaje
-  de dominio falta en la lista de `ScheduleMutationResponse`. La guía prueba D10
-  antes de esa retirada.
-- El alta tardía se rechaza con un mensaje sobre regenerar la Liga, en lugar
-  del que explica que la composición está cerrada.
+**Recorridos completados por Roberto** en la copia real aislada, el 2026-12-24:
+retiradas de Liga y Copa, incidencias, oficializaciones, reaperturas, archivo
+DM-2, guardas de eliminación y presentación en React y Mi Panel. Sin datos ni
+capturas compartidos. Falta registrar la salida final de las órdenes del paso 9.
+
+**Desviación en el paso 5a.** Se generó Copa las tres veces previstas sin haber
+registrado antes la renuncia de la primera clasificada. Con cuadro constituido la
+renuncia se bloquea, y regenerar no deja hueco para registrarla. Sin ningún
+resultado de Copa introducido, la secuencia correctiva fue: eliminar la Copa
+intacta (D09), registrar la renuncia y generar por cuarta vez. D09 conserva la
+evidencia de los sorteos anteriores, así que no se perdió ninguna.
+
+`app-evidence` exigía tres cuadros por el orden de la guía, no por una regla del
+producto. Ahora lee cada cuadro con el lector del producto y admite solo dos
+historias exactas:
+
+| Recorrido | Cuadros | Renuncias recogidas |
+| --- | --- | --- |
+| Previsto | 3 | 1, 1, 1 |
+| Corregido, el ejecutado | 4 | 0, 0, 0, 1 |
+
+Exige además secuencias consecutivas y que la renuncia sea de la primera
+clasificada y la excluya de la selección. Es más estricto que el recuento
+anterior: cualquier otra combinación queda pendiente.
+
+### Observaciones de producto y correcciones
+
+| Observación | Causa | Corrección |
+| --- | --- | --- |
+| Una Copa v2 oficial no mostraba el destacado «Campeón de Copa». | La API ya publicaba `cup.champion`. `CupPage` lo sustituía en v2 por la lista de posiciones. | El destacado es común a v1 y v2 y usa `cup.champion`. En v2 incluye las cuatro posiciones. Sin resultado oficial vigente no aparece. |
+| «Registrar retirada» solo abría la previsualización. | Rótulo del botón. | «Previsualizar retirada». La definitiva sigue siendo «Confirmar retirada». |
+| Regenerar finales protegidas por una retirada de Copa mostraba «Requiere revisión técnica». | El mensaje faltaba en la lista de `ScheduleMutationResponse`. | «La retirada de Copa protege este partido y su historial.» |
+| El alta tardía hablaba de regenerar la Liga. | Se mostraba el rechazo interno del calendario. | «La composición está cerrada…», con la vía de la retirada competitiva. |
+| El alta tardía posterior a una retirada devolvía un error 500. Detectado al probar la corrección anterior. | El rechazo de la guarda no se traducía. No había efectos. | El mismo mensaje de composición cerrada. |
+
+Reglas, guardas y efectos no cambian.
+
+**Mi Panel y rankings, conformes al dominio:**
+
+- J3–J4 es el único partido de «Hermana». Sigue programado porque la segunda
+  regeneración solo sustituyó su calendario y nunca se archivó.
+- J1 figura con cero partidos y cero puntos en «Para archivar»: allí está
+  inscrita y no se ha retirado. No aparece en las clasificaciones de
+  las categorías que abandonó ni en el ranking de sus campeonatos.
+- Sus resultados genuinos siguen en los rankings de temporada e histórico, que no
+  aplican la [exclusión por retirada](01-domain.md#elegibilidad-competitiva-tras-retirada-g03-b1).
+
+### Verificación focalizada de las correcciones
+
+Solo con datos sintéticos:
+
+| Comprobación | Resultado |
+| --- | --- |
+| PHPUnit, doce clases afectadas | 283 / 2.285 PASS |
+| Vitest de Copa, categoría y componentes de competición: v1, v2, retirada y reapertura | 46 PASS |
+| Playwright, `cup` y `league-withdrawal` | 4 PASS |
+| ESLint y build | Correctos |
+| `test-acceptance-db.py escenario`: ambos recorridos (49 y 52 pasos), doce historias de cuadros rechazadas y Mi Panel | 49 PASS |
+
+### Pasos restantes para cerrar G0.5c.4
+
+1. Consolidar las correcciones en Git.
+2. En la copia real, `app-start`: recompila el frontend y reinicia Laravel con el
+   código consolidado. No modifica datos.
+3. Con `app-open`, comprobar el destacado en la Copa de Individual y en una Copa
+   histórica, y el rótulo «Previsualizar retirada» en «Hermana», sin pulsarlo.
+   **No reabrir la Copa:** crearía otra versión y `app-evidence` exige dos.
+4. `app-evidence`, `app-http` y `app-compare` en GO, y registrar sus salidas.
+
+La retirada del destacado al reabrir y los mensajes de rechazo se acreditan solo en
+sintético: en la copia real, los resultados oficiales vigentes se anteponen con
+su propio mensaje.
 
 ### Condiciones de E6
 
 **Condiciones de E6 acreditables en G0.5c.4:** D01, D03, D05 y D07–D10 desde
 Blade sobre relaciones reales de base, convivencia con el histórico v1 y
 archivo DM-2. Los borrados por API (D02, D04 y D06) no tienen pantalla y se
-acreditan con `app-http`. Todas siguen pendientes de la ejecución real.
+acreditan con `app-http`. Falta registrar la comprobación final en la copia real.
 
 **Quedan para después:**
 

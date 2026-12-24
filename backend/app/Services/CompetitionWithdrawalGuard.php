@@ -9,6 +9,10 @@ use InvalidArgumentException;
 /** Current reads only: caller-owned REPEATABLE READ snapshots may predate a withdrawal. */
 class CompetitionWithdrawalGuard
 {
+    public const PROTECTED_MATCH = 'La evidencia de retirada del partido debe conservarse sin cambios.';
+
+    public const PROTECTED_CUP_MATCH = 'La retirada de Copa protege este partido y su historial.';
+
     public function __construct(
         private readonly OfficialResultMutationGuard $officialGuard,
         private readonly OfficialResultLockService $locks,
@@ -53,11 +57,11 @@ class CompetitionWithdrawalGuard
         $ids = collect($matchIds)->all();
         if (DB::table('category_entry_withdrawal_matches')->whereIn('game_match_id', $ids)
             ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) {
-            throw new InvalidArgumentException('La evidencia de retirada del partido debe conservarse sin cambios.');
+            throw new InvalidArgumentException(self::PROTECTED_MATCH);
         }
         if ($cup && (DB::table('cup_withdrawals')->whereIn('source_game_match_id', $ids)->orderBy('id')->lockForUpdate()->first(['id']) !== null
             || DB::table('cup_withdrawal_resolutions')->whereIn('game_match_id', $ids)->orderBy('id')->lockForUpdate()->first(['id']) !== null)) {
-            throw new InvalidArgumentException('La retirada de Copa protege este partido y su historial.');
+            throw new InvalidArgumentException(self::PROTECTED_CUP_MATCH);
         }
     }
 

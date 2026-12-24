@@ -105,7 +105,7 @@ test('registra una retirada de Liga desde Blade y React la presenta sin datos in
   await page.getByRole('link', { name: 'Retiradas de Liga' }).click();
   const participant = page.getByRole('heading', { name: retiredName, exact: true }).locator('..');
   await participant.getByLabel('Motivo').fill(privateReason);
-  await participant.getByRole('button', { name: 'Registrar retirada' }).click();
+  await participant.getByRole('button', { name: 'Previsualizar retirada' }).click();
 
   await expect(page.getByRole('heading', { name: /Partidos propuestos como no disputados por retirada \(2\)/ })).toBeVisible();
   await expect(page.getByRole('checkbox', { name: /· Se conserva$/ })).not.toBeChecked();

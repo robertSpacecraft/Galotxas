@@ -18,6 +18,7 @@ use App\Models\GameMatch;
 use App\Models\Season;
 use App\Models\User;
 use App\Services\ChampionshipRegistrationRequestService;
+use App\Services\CupCompetition\CupDrawReader;
 use App\Services\CupCompetition\VerifyCupOfficialResult;
 use App\Services\LeagueCompetition\LeagueOfficialSourceV2;
 use App\Services\LeagueCompetition\VerifyLeagueOfficialResult;
@@ -206,6 +207,38 @@ function rankingHash(iterable $rows): string
     return hash('sha256', json_encode($result, JSON_THROW_ON_ERROR));
 }
 
+/**
+ * Solo dos historias exactas: la prevista y la corregida, en la que la renuncia
+ * se registró tras tres cuadros. Cada renuncia es la de la primera clasificada
+ * y la excluye de la selección del cuadro que la recoge.
+ */
+function acceptedDraws(array $payloads): bool
+{
+    $renunciations = array_map(fn (array $payload): int => count($payload['renunciations']), $payloads);
+    if (! in_array($renunciations, [[1, 1, 1], [0, 0, 0, 1]], true)
+        || array_column($payloads, 'draw_sequence') !== range(1, count($payloads))) {
+        return false;
+    }
+    foreach ($payloads as $payload) {
+        foreach ($payload['renunciations'] as $renunciation) {
+            if ($renunciation['entry_id'] !== $payload['classification'][0]['entry_id'] || $renunciation['league_position'] !== 1
+                || in_array($renunciation['entry_id'], array_column($payload['selection'], 'entry_id'), true)) {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+/** Documentos de los cuadros, con huella, secuencia y semifinales verificadas por el lector del producto. */
+function drawPayloads(int $category): array
+{
+    $draws = DB::transaction(fn (): array => app(CupDrawReader::class)->read($category));
+
+    return array_column([...$draws['historical'], ...array_filter([$draws['current']])], 'payload');
+}
+
 /** @return list<array{string, string, bool}> tipo (invariante o paso), texto y resultado */
 function evidence(array $input): array
 {
@@ -258,7 +291,7 @@ function evidence(array $input): array
         && DB::table('cup_withdrawals')->whereIn('category_entry_id', $ids['entries'])->count() === 1];
     $cup = $official('singles', 'cup');
     $checks[] = ['paso', 'D. Copa: version 1 reabierta y version 2 oficial, ambas verificadas', $verified($cup, 'cup') && array_column($cup, 'status') === ['reopened', 'official']];
-    $checks[] = ['paso', 'F. D08 y D09: tres cuadros acreditados sucesivos', $count('cup_draw_sources', ['category_id' => $categories['singles']]) === 3];
+    $checks[] = ['paso', 'F. D08 y D09: cuadros sucesivos del recorrido previsto (1,1,1) o del corregido (0,0,0,1)', acceptedDraws(drawPayloads($categories['singles']))];
     $events = DB::table('category_archive_events')->where('category_id', $categories['archive'])->orderBy('id')->pluck('action')->all();
     $checks[] = ['paso', 'F. DM-2: archivada, reactivada y con su partido aplazado', $events === ['archived', 'reactivated']
         && leagueMatches($categories['archive'])->every(fn (GameMatch $m): bool => $m->status->value === 'postponed')];
@@ -304,7 +337,9 @@ try {
     $result = match ($input['action']) {
         'prepare' => prepare($input),
         'evidence' => evidence($input),
-        'walkthrough' => walkthrough($input), // Solo existe en el ensayo sintético.
+        // Las dos siguientes solo existen en el ensayo sintético.
+        'walkthrough' => walkthrough($input),
+        'draws' => drawCases($input),
     };
     echo json_encode($result, JSON_THROW_ON_ERROR), "\n";
 } catch (Throwable $failure) {

@@ -669,6 +669,7 @@ class ScheduleMutationResponseTest extends TestCase
             'No hay pistas permitidas libres para Final (pistas 2, 3) en el viernes reservado de Copa. Revisa la ocupación y los números de pista.',
             'No hay pistas permitidas libres para semifinales en el viernes reservado de Copa. Revisa la ocupación y los números de pista.',
             'No hay pistas permitidas libres para 3º y 4º puesto en el viernes reservado de Copa. Revisa la ocupación y los números de pista.',
+            'La retirada de Copa protege este partido y su historial.',
             'Jornada 3: No hay suficientes huecos libres para programar todas las categorías.',
         ]);
     }

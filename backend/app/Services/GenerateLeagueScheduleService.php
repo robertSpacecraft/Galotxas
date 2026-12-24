@@ -31,11 +31,16 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use Throwable;
 
 /** D07: one exclusive E6 root per Championship; see doc39 §§29, 33. */
 class GenerateLeagueScheduleService
 {
+    public const PROTECTED_RESULTS = 'No se puede regenerar la liga: hay resultados o cambios de estado con historia que debe conservarse.';
+
+    public const COMPOSITION_CLOSED = 'La composición está cerrada: la Liga del campeonato ya tiene resultados o cambios de estado que deben conservarse. No se admiten altas ni bajas de inscripción. Para una baja, usa la retirada competitiva.';
+
     // One-use receipt, issued only for the SAME exception escaping a clean E6
     // root from the exact Championship lookup. Never a type/ID-only inference.
     private ?ModelNotFoundException $confirmedRootAbsence = null;
@@ -101,7 +106,14 @@ class GenerateLeagueScheduleService
 
         try {
             return $this->runGeneration($category->championship_id, $actor, $category->id, $change, $registration, $newPlayerIds);
-        } catch (ScheduleGenerationException|ScheduleMutationConflictException $failure) {
+        } catch (ScheduleGenerationException|ScheduleMutationConflictException|InvalidArgumentException $failure) {
+            // Same rejection, worded for the operation the administrator requested.
+            if (in_array($failure->getMessage(), [self::PROTECTED_RESULTS, CompetitionWithdrawalGuard::PROTECTED_MATCH], true)) {
+                throw new CategoryEntryIntegrityException(self::COMPOSITION_CLOSED);
+            }
+            if ($failure instanceof InvalidArgumentException) {
+                throw $failure;
+            }
             throw new CategoryEntryIntegrityException($failure->getMessage());
         }
     }
@@ -431,7 +443,7 @@ class GenerateLeagueScheduleService
             if ($match->status->value !== 'scheduled'
                 || $match->home_score !== null || $match->away_score !== null
                 || $match->winner_entry_id !== null || $match->submitted_by !== null || $match->validated_by !== null) {
-                throw new ScheduleGenerationException('No se puede regenerar la liga: hay resultados o cambios de estado con historia que debe conservarse.');
+                throw new ScheduleGenerationException(self::PROTECTED_RESULTS);
             }
         }
         $matchIds = $structure['matches']->modelKeys();

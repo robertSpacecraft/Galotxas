@@ -690,28 +690,59 @@ def scenario_cycle(directory):
     ok(code == 0 and text.count('HTTP 409') == 3 and text.count('HTTP 204') == 3 and text.count('HTTP 401') == 3 and 'FALLO' not in text, 'guion HTTP D02, D04 y D06', text)
 
     source = (BACKEND / 'docker/acceptance/walkthrough.php').read_text().replace('<?php', '', 1)
-    failed = []
-    for label, done, message in tool.run_scenario(ENV, {'action': 'walkthrough', 'scenario': tool.scenario(ENV)}, source):
-        print(('    ' if done else '    FALLO ') + f'{label}: {message}')
-        if not done:
-            failed.append(label)
-    ok(not failed, 'guia manual completa', failed)
+
+    def guide(name, corrected):
+        failed = []
+        for label, done, message in tool.run_scenario(ENV, {'action': 'walkthrough', 'corrected': corrected, 'scenario': tool.scenario(ENV)}, source):
+            print(('    ' if done else '    FALLO ') + f'{label}: {message}')
+            if not done:
+                failed.append(label)
+        ok(not failed, name, failed)
+
+    guide('guia manual completa', False)
     text = go('app-evidence')
     ok('Todos los pasos' in text, 'evidencias finales completas', text)
     code, text = terminal('app-http', [('Contrasena de', ADMIN_PASSWORD)])
     ok(code == 0, 'guion HTTP repetible al final', text)
-    player = tool.Api(ENV)
-    player.call('GET', '/auth/csrf')
-    login, _ = player.call('POST', '/auth/session/login', {'email': f'jugadora1.r1@{tool.DOMAIN}', 'password': PLAYER_PASSWORD})
+
+    def enter(number):
+        api = tool.Api(ENV)
+        api.call('GET', '/auth/csrf')
+        code, _ = api.call('POST', '/auth/session/login', {'email': f'jugadora{number}.r1@{tool.DOMAIN}', 'password': PLAYER_PASSWORD})
+        return api, code
+
+    ids = tool.scenario(ENV)
+    player, login = enter(1)
+    rows = player.call('GET', '/me/rankings')[1]['data']
+    ok([(r['category']['id'], r['played'], r['points']) for r in rows] == [(ids['categories']['archive'], 0, 0)],
+       'Mi Panel de la retirada: solo la categoria reactivada, con cero partidos y puntos', rows)
+    third, _ = enter(3)
+    ranked = {r['category']['id'] for r in third.call('GET', '/me/rankings')[1]['data']}
+    ok(ranked == {ids['categories'][k] for k in ('singles', 'doubles', 'sister')}, 'Mi Panel de una activa: sus tres categorias', ranked)
+    sister = query("SELECT m.id, m.status, h.player_id, a.player_id FROM game_matches m JOIN rounds r ON r.id=m.round_id JOIN category_entries h ON h.id=m.home_entry_id "
+                   f"JOIN category_entries a ON a.id=m.away_entry_id WHERE r.category_id={ids['categories']['sister']};")
+    ok(len(sister) == 1 and sister[0][1] == 'scheduled' and set(sister[0][2:]) == {str(ids['players'][n]) for n in '34'}
+       and f'"id":{sister[0][0]},' in json.dumps(third.call('GET', '/me/matches')[1], separators=(',', ':')), 'partido pendiente J3-J4 de la Hermana en Mi Panel', sister)
     ok((login, player.call('GET', '/me/player-profile')[0]) == (200, 200), 'jugadora sintetica retirada accede a su perfil')
     ok(player.call('DELETE', '/admin/seasons/1')[0] == 403, 'jugadora sin permisos de administracion')
+
+    # Segundo escenario: renuncia omitida y registrada tras el tercer cuadro.
+    (ENV.files / 'scenario.json').unlink()
+    code, text = terminal('app-scenario', [('Contrasena para', PLAYER_PASSWORD), ('Repite', PLAYER_PASSWORD)])
+    ok(code == 0 and '[G05C-2]' in text, 'escenario del recorrido corregido', text)
+    guide('recorrido corregido con cuatro cuadros', True)
+    text = go('app-evidence')
+    ok('Todos los pasos' in text, 'evidencias completas del recorrido corregido', text)
+    cases = tool.run_scenario(ENV, {'action': 'draws', 'scenario': tool.scenario(ENV)}, source)
+    ok(all(cases['admitidas'].values()) and len(cases['rechazadas']) == 12 and not any(cases['rechazadas'].values()),
+       'solo se admiten las dos historias de cuadros', cases)
     text = go('app-compare')
     ok('ninguna fila nueva depende' in text and 'identificadas como sinteticas' in text, 'comparacion final', text)
 
     # Alteraciones que la comparación debe detectar.
     query("INSERT INTO rounds (category_id,name) VALUES (1,'x'); SELECT 1;")
     stops('fila nueva unida a una categoria historica', 'rounds.category_id=1', 'app-compare')
-    query("DELETE FROM rounds WHERE category_id=1 AND name='x'; UPDATE users SET email='ajeno@example.test' WHERE email LIKE 'jugadora7%'; SELECT 1;")
+    query("DELETE FROM rounds WHERE category_id=1 AND name='x'; UPDATE users SET email='ajeno@example.test' WHERE email LIKE 'jugadora7.r1@%'; SELECT 1;")
     stops('cuenta nueva sin identificar', 'identificadas como sinteticas', 'app-compare')
     go('app-stop')
     go('destroy')

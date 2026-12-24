@@ -95,7 +95,7 @@ inactivo es expulsado y redirigido al login):
 
 | Ruta | Uso |
 |---|---|
-| `GET admin/categories/{category}/league-withdrawals` | Inscripciones con «Retirado», el historial administrativo (actor, fecha, integrante, motivo interno) y la acción «Registrar retirada». |
+| `GET admin/categories/{category}/league-withdrawals` | Inscripciones con «Retirado», el historial administrativo (actor, fecha, integrante, motivo interno) y la acción «Previsualizar retirada». |
 | `POST …/league-withdrawals/preview` | Previsualización de solo lectura. |
 | `POST …/league-withdrawals/confirm` | Confirmación íntegra. |
 | `POST …/league-incidents/preview` | Previsualización de la resolución de una incidencia. |

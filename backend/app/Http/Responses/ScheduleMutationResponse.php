@@ -11,6 +11,7 @@ use App\Exceptions\ScheduleMutationConflictException;
 use App\Exceptions\VenueOccupancyConflictException;
 use App\Models\Category;
 use App\Models\Championship;
+use App\Services\CompetitionWithdrawalGuard;
 use App\Services\GenerateCupService;
 use App\Services\GenerateLeagueScheduleService;
 use App\Services\MatchScheduleTimePolicy;
@@ -59,7 +60,8 @@ final class ScheduleMutationResponse
         'No hay suficientes huecos libres para programar todas las categorías.',
         'No existe una asignación completa con las pistas libres y las restricciones de las categorías. Revisa la ocupación y la configuración de pistas.',
         'La retirada de un participante protege este partido y su historial.',
-        'La evidencia de retirada del partido debe conservarse sin cambios.',
+        CompetitionWithdrawalGuard::PROTECTED_MATCH,
+        CompetitionWithdrawalGuard::PROTECTED_CUP_MATCH,
         'La pista seleccionada no existe.',
         MatchScheduleTimePolicy::NON_CANONICAL_MESSAGE,
     ];

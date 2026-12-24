@@ -454,7 +454,10 @@ for (const withdrawal of [false, true]) {
     expect(cup.source_schema).toBe('cup-source-v2');
     expect(cup.positions.map(({ position }) => position)).toEqual([1, 2, 3, 4]);
     await page.goto(`/categories/${category.id}/cup`);
-    const positions = page.getByRole('region', { name: 'Clasificación oficial de Copa' });
+    const champion = page.getByRole('region', { name: 'Campeón de Copa' });
+    await expect(champion.getByText('Resultado oficial')).toBeVisible();
+    await expect(champion.getByText(cup.champion.public_display_name, { exact: true })).toBeVisible();
+    const positions = champion.getByRole('region', { name: 'Clasificación oficial de Copa' });
     await expect(positions.getByRole('listitem')).toHaveCount(4);
     await expect(positions.getByText('Cuarto')).toBeVisible();
     if (withdrawal) {
