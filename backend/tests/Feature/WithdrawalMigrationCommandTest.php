@@ -3,9 +3,11 @@
 namespace Tests\Feature;
 
 use App\Console\Commands\MigrateWithdrawals;
+use App\Support\Migrations\WithdrawalMigrationInspector;
 use App\Support\Migrations\WithdrawalMigrationPlan as Plan;
 use Closure;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Database\Events\MigrationsStarted;
 use Illuminate\Database\Events\MigrationStarted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -28,7 +30,12 @@ class WithdrawalMigrationCommandTest extends TestCase
 
     private const DATABASE = 'galotxas_remote_rehearsal';
 
+    /** As Railway declares it: an unescaped _ would match other databases. */
+    private const SCOPE = '`galotxas\_remote\_rehearsal`';
+
     private const PHRASE = 'MIGRAR staging '.self::DATABASE.'@test-db';
+
+    private const RESUME = 'REANUDAR staging '.self::DATABASE.'@test-db';
 
     private const FIRST = '2026_11_08_000000_create_category_entry_withdrawals_tables';
 
@@ -36,7 +43,8 @@ class WithdrawalMigrationCommandTest extends TestCase
 
     private const THIRD = '2026_11_15_000000_create_game_match_result_revisions_table';
 
-    private PDO $root;
+    /** Any other client blocks the command, so this one is closed before each run. */
+    private ?PDO $root = null;
 
     private string $storage;
 
@@ -44,11 +52,14 @@ class WithdrawalMigrationCommandTest extends TestCase
     {
         parent::setUp();
         $this->assertSame('test-db', config('database.connections.mariadb.host'));
-        $this->root = new PDO('mysql:host=test-db', 'root', 'root_test', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-        $this->root->exec('DROP DATABASE IF EXISTS '.self::DATABASE);
-        $this->root->exec('CREATE DATABASE '.self::DATABASE.' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-        $this->root->exec('GRANT ALL PRIVILEGES ON '.self::DATABASE.".* TO 'galotxas_test'@'%'");
-        $this->root->exec("GRANT PROCESS ON *.* TO 'galotxas_test'@'%'");
+        // Earlier test classes may leave a session open, and any session blocks the command.
+        foreach ($this->root()->query("SELECT ID FROM information_schema.PROCESSLIST WHERE ID <> CONNECTION_ID() AND USER IN ('root', 'galotxas_test')")->fetchAll(PDO::FETCH_COLUMN) as $id) {
+            $this->root()->exec('KILL '.(int) $id);
+        }
+        $this->root()->exec('DROP DATABASE IF EXISTS '.self::DATABASE);
+        $this->root()->exec('CREATE DATABASE '.self::DATABASE.' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+        $this->root()->exec('GRANT ALL PRIVILEGES ON '.self::SCOPE.".* TO 'galotxas_test'@'%'");
+        $this->root()->exec("GRANT PROCESS ON *.* TO 'galotxas_test'@'%'");
 
         $this->configureValidStaging();
         config(['database.connections.mariadb.password' => 'galotxas_test', 'database.connections.mariadb.database' => self::DATABASE,
@@ -71,12 +82,23 @@ class WithdrawalMigrationCommandTest extends TestCase
     protected function tearDown(): void
     {
         DB::purge('mariadb');
-        $this->root->exec('UNLOCK TABLES');
-        $this->root->exec('DROP DATABASE IF EXISTS '.self::DATABASE);
-        $this->root->exec("REVOKE PROCESS ON *.* FROM 'galotxas_test'@'%'");
-        $this->root->exec('REVOKE ALL PRIVILEGES ON '.self::DATABASE.".* FROM 'galotxas_test'@'%'");
+        $this->root()->exec('UNLOCK TABLES');
+        $this->root()->exec('DROP DATABASE IF EXISTS '.self::DATABASE);
+        $this->root()->exec("REVOKE PROCESS ON *.* FROM 'galotxas_test'@'%'");
+        $this->root()->exec('REVOKE ALL PRIVILEGES ON '.self::SCOPE.".* FROM 'galotxas_test'@'%'");
+        $this->root = null;
         File::deleteDirectory($this->storage);
         parent::tearDown();
+    }
+
+    private function root(): PDO
+    {
+        return $this->root ??= $this->client('root', 'root_test');
+    }
+
+    private function client(string $user, string $password): PDO
+    {
+        return new PDO('mysql:host=test-db', $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     }
 
     private function kernel(): Kernel
@@ -87,6 +109,7 @@ class WithdrawalMigrationCommandTest extends TestCase
     /** @return array{int, string} */
     private function command(array $options = [], string|Closure|null $answer = self::PHRASE, bool $terminal = true): array
     {
+        $this->root = null;
         $this->withoutMockingConsoleOutput();
         $this->kernel()->registerCommand(new class($answer, $terminal) extends MigrateWithdrawals
         {
@@ -108,6 +131,16 @@ class WithdrawalMigrationCommandTest extends TestCase
         $status = $this->kernel()->call('withdrawals:migrate', $options + ['--backup-sha256' => str_repeat('a', 64)]);
 
         return [$status, $this->kernel()->output()];
+    }
+
+    /** What the operator keeps from --check, before the first migration. */
+    private function reference(array $options = []): string
+    {
+        [$status, $output] = $this->command(['--check' => true] + $options);
+        $this->assertSame(0, $status, $output);
+        $this->assertSame(1, preg_match('/^Referencia histórica .*: ([0-9a-f]{64})$/m', $output, $match));
+
+        return $match[1];
     }
 
     private function applied(): array
@@ -164,7 +197,7 @@ class WithdrawalMigrationCommandTest extends TestCase
         $this->assertSame(0, $status, $output);
         $this->assertStringNotContainsString('JOURNAL', $output);
         DB::table('category_archive_events')->getConnection()->statement('SET SESSION check_constraint_checks = 0');
-        $this->root->exec('DROP TRIGGER '.self::DATABASE.'.'.DB::table('information_schema.TRIGGERS')->whereRaw('TRIGGER_SCHEMA = DATABASE()')->value('TRIGGER_NAME'));
+        $this->root()->exec('DROP TRIGGER '.self::DATABASE.'.'.DB::table('information_schema.TRIGGERS')->whereRaw('TRIGGER_SCHEMA = DATABASE()')->value('TRIGGER_NAME'));
         [$status, $output] = $this->command(['--check' => true]);
         $this->assertSame(1, $status);
         $this->assertStringContainsString('definición, triggers o propietario no conformes', $output);
@@ -174,6 +207,7 @@ class WithdrawalMigrationCommandTest extends TestCase
     public function test_any_unmet_condition_stops_before_the_first_ddl(string $state, string $message): void
     {
         $options = [];
+        $held = null;
         match ($state) {
             'open' => $this->kernel()->call('up'),
             'file maintenance' => config(['app.maintenance.driver' => 'file']),
@@ -185,16 +219,31 @@ class WithdrawalMigrationCommandTest extends TestCase
             'orphan column' => DB::statement('ALTER TABLE categories ADD archived_at DATETIME(6) NULL'),
             'constraint' => DB::statement('CREATE TABLE other (id INT, CONSTRAINT ck_cewo_actor CHECK (id > 0))'),
             'trigger' => DB::statement('CREATE TRIGGER other BEFORE DELETE ON seasons FOR EACH ROW SET @x = 1'),
-            'process' => $this->root->exec("REVOKE PROCESS ON *.* FROM 'galotxas_test'@'%'"),
-            'session' => $this->root->exec('USE '.self::DATABASE),
+            'process' => $this->root()->exec("REVOKE PROCESS ON *.* FROM 'galotxas_test'@'%'"),
+            'session' => ($held = $this->client('root', 'root_test'))->exec('USE '.self::DATABASE),
+            'session without database' => $held = $this->client('root', 'root_test'),
+            'other account' => $held = $this->otherAccount(),
+            'wildcard scope' => $this->root()->exec('REVOKE ALL PRIVILEGES ON '.self::SCOPE.".* FROM 'galotxas_test'@'%'")
+                + $this->root()->exec('GRANT ALL PRIVILEGES ON `'.self::DATABASE."`.* TO 'galotxas_test'@'%'"),
+            'changed history' => $options = ['--history-sha256' => str_repeat('0', 64)],
             'resume' => $options = ['--resume' => true],
             'backup' => $options = ['--backup-sha256' => 'x'],
         };
         // Global grants apply to new sessions. Same Connection: no second session.
         DB::reconnect('mariadb');
         [$status, $output] = $this->command($options);
+        $held = null;
+        $this->root()->exec("GRANT PROCESS ON *.* TO 'galotxas_test'@'%'");
         if ($state === 'process') {
-            $this->root->exec("GRANT PROCESS ON *.* TO 'galotxas_test'@'%'");
+            // Never reported as quiet: other accounts were simply invisible.
+            $this->assertStringContainsString('BLOQUEO Sin otras conexiones ni transacciones: no concluyente', $output);
+        }
+        if ($state === 'other account') {
+            $this->root()->exec("DROP USER 'other_rehearsal'@'%'");
+        }
+        if ($state === 'wildcard scope') {
+            $this->root()->exec('REVOKE ALL PRIVILEGES ON `'.self::DATABASE."`.* FROM 'galotxas_test'@'%'");
+            $this->root()->exec('GRANT ALL PRIVILEGES ON '.self::SCOPE.".* TO 'galotxas_test'@'%'");
         }
         $this->assertSame(1, $status, $output);
         $this->assertTrue(str_contains($output, $message), $output);
@@ -206,12 +255,34 @@ class WithdrawalMigrationCommandTest extends TestCase
     {
         return array_map(null, ...[[
             'open', 'file maintenance', 'production url', 'missing', 'unknown', 'gap', 'orphan table', 'orphan column',
-            'constraint', 'trigger', 'process', 'session', 'resume', 'backup',
+            'constraint', 'trigger', 'process', 'session', 'session without database', 'other account', 'wildcard scope', 'changed history', 'resume', 'backup',
         ], [
             'la aplicación está abierta', 'APP_MAINTENANCE_DRIVER=cache', 'las URL no corresponden', 'el registro anterior', 'el registro anterior',
             'no son un tramo inicial', 'sin registrar, pero existen cup_renunciations', 'archived_at no corresponde',
-            'nombres ya utilizados', 'triggers ajenos', 'faltan: PROCESS', 'conexiones: 1', 'ninguna ejecución parcial', '--backup-sha256',
+            'nombres ya utilizados', 'triggers ajenos', 'faltan: PROCESS', 'conexiones: 1', 'conexiones: 1', 'conexiones: 1', 'faltan: SELECT', 'el histórico ha cambiado', 'ninguna ejecución parcial', '--backup-sha256',
         ]]);
+    }
+
+    private function otherAccount(): PDO
+    {
+        $this->root()->exec("CREATE USER 'other_rehearsal'@'%' IDENTIFIED BY 'other'");
+
+        return $this->client('other_rehearsal', 'other');
+    }
+
+    #[DataProvider('grantedScopes')]
+    public function test_a_grant_scope_names_a_database_only_when_it_is_literal(string $scope, ?string $database): void
+    {
+        $this->assertSame($database, WithdrawalMigrationInspector::grantedDatabase($scope));
+    }
+
+    public static function grantedScopes(): array
+    {
+        return [
+            'staging' => ['`galotxas\\_staging`', 'galotxas_staging'], 'production' => ['`galotxas`', 'galotxas'],
+            'wildcard _' => ['`galotxas_staging`', null], 'wildcard %' => ['`galotxas%`', null], 'all' => ['`%`', null],
+            'mixed' => ['`galotxas\\_stagin_`', null], 'literal %' => ['`a\\%b`', 'a%b'], 'backtick' => ['`a``b`', 'a`b'], 'dangling' => ['`a\\`', null],
+        ];
     }
 
     public function test_a_person_must_confirm_the_exact_destination(): void
@@ -236,7 +307,7 @@ class WithdrawalMigrationCommandTest extends TestCase
 
     public function test_plain_migrate_outside_the_procedure_applies_the_first_migration_and_stops(): void
     {
-        $this->withoutMockingConsoleOutput();
+        $history = $this->reference();
         try {
             $this->kernel()->call('migrate', ['--force' => true]);
             $this->fail('El segundo paso debía rechazarse.');
@@ -251,8 +322,11 @@ class WithdrawalMigrationCommandTest extends TestCase
         $this->assertSame(1, $status);
         $this->assertStringContainsString('1 ya aplicadas: exige diagnóstico y --resume', $output);
         [$status, $output] = $this->command(['--resume' => true]);
-        $this->assertSame(1, $status, 'La frase de reanudación es distinta');
-        [$status, $output] = $this->command(['--resume' => true], str_replace('MIGRAR', 'REANUDAR', self::PHRASE));
+        $this->assertSame(1, $status);
+        $this->assertStringContainsString('registrada antes de la primera migración', $output);
+        $resume = ['--resume' => true, '--history-sha256' => $history];
+        $this->assertSame(1, $this->command($resume)[0], 'La frase de reanudación es distinta');
+        [$status, $output] = $this->command($resume, self::RESUME);
         $this->assertSame(0, $status, $output);
         $this->assertSame(array_keys(Plan::MIGRATIONS), $this->applied());
     }
@@ -262,7 +336,7 @@ class WithdrawalMigrationCommandTest extends TestCase
         $count = 0;
         Event::listen(MigrationStarted::class, function () use (&$count): void {
             if (++$count === 3) {
-                $this->root->exec('CREATE TABLE '.self::DATABASE.'.game_match_result_revisions (id INT)');
+                $this->root()->exec('CREATE TABLE '.self::DATABASE.'.game_match_result_revisions (id INT)');
             }
         });
         [$status, $output] = $this->command();
@@ -271,12 +345,120 @@ class WithdrawalMigrationCommandTest extends TestCase
         $this->assertStringContainsString('"state":"stopped"', $output);
         $this->assertSame([self::FIRST, self::SECOND], $this->applied());
         foreach ([[], ['--resume' => true]] as $options) {
-            [$status, $output] = $this->command($options, str_replace('MIGRAR', $options ? 'REANUDAR' : 'MIGRAR', self::PHRASE));
+            [$status, $output] = $this->command($options, $options ? self::RESUME : self::PHRASE);
             $this->assertSame(1, $status);
             $this->assertStringContainsString(self::THIRD.': sin registrar, pero existen', $output);
             $this->assertStringContainsString('Ejecución anterior: stopped', $output);
         }
         $this->assertSame([self::FIRST, self::SECOND], $this->applied());
+    }
+
+    /** Two migrations registered, nothing else created: the only state that can continue. */
+    private function interruptBetweenMigrations(): string
+    {
+        $history = $this->reference();
+        $count = 0;
+        Event::listen(MigrationStarted::class, function () use (&$count): void {
+            if (++$count === 3) {
+                throw new \RuntimeException('Interrupción sintética');
+            }
+        });
+        $this->assertSame(1, $this->command()[0]);
+        $this->assertSame([self::FIRST, self::SECOND], $this->applied());
+        $this->assertCount(5, $this->newTables());
+
+        return $history;
+    }
+
+    public function test_an_exact_initial_section_resumes_against_the_original_reference(): void
+    {
+        $history = $this->interruptBetweenMigrations();
+        // The reference does not move with the applied migrations.
+        $this->assertSame($history, $this->reference(['--resume' => true, '--history-sha256' => $history]));
+        [$status, $output] = $this->command(['--resume' => true, '--history-sha256' => $history], self::RESUME);
+        $this->assertSame(0, $status, $output);
+        $this->assertSame(array_keys(Plan::MIGRATIONS), $this->applied());
+        $this->assertStringContainsString('"history_sha256":"'.$history.'"', $output);
+        $this->assertStringContainsString('"backup_sha256_declared"', $output);
+        $this->assertStringContainsString('OK      Referencia histórica original', $output);
+        // After losing the terminal, the postflight still compares with it.
+        $this->assertSame(0, $this->command(['--check' => true, '--history-sha256' => $history])[0]);
+        DB::table('seasons')->update(['name' => 'Alterada']);
+        [$status, $output] = $this->command(['--check' => true, '--history-sha256' => $history]);
+        $this->assertSame(1, $status);
+        $this->assertStringContainsString('BLOQUEO Referencia histórica original', $output);
+    }
+
+    #[DataProvider('ambiguousStates')]
+    public function test_an_ambiguous_state_never_resumes(string $state, string $message): void
+    {
+        $history = $this->interruptBetweenMigrations();
+        $journals = $this->storage.'/app/withdrawal-migration-journal';
+        $execution = glob($journals.'/execution/*.jsonl')[0];
+        match ($state) {
+            'history changed after the failure' => DB::table('seasons')->update(['name' => 'Alterada']),
+            'other reference' => $history = str_repeat('0', 64),
+            'truncated journal' => file_put_contents($execution, substr(file_get_contents($execution), 0, -20)),
+            'empty journal' => file_put_contents($journals.'/provenance/x.jsonl', ''),
+            'registered table missing' => DB::statement('DROP TABLE category_entry_withdrawal_matches'),
+            'registered table altered' => DB::statement('ALTER TABLE league_category_geneses ADD extra INT NULL'),
+            'index missing' => DB::statement('ALTER TABLE category_entry_withdrawals DROP CONSTRAINT category_entry_withdrawals_reason_check'),
+            'row in a new table' => DB::table('category_entry_withdrawals')->insert($this->withdrawal()),
+            'unregistered table' => DB::statement('CREATE TABLE game_match_result_revisions (id INT)'),
+            'registered without its tables' => DB::table('migrations')->insert(['migration' => self::THIRD, 'batch' => 99]),
+        };
+        [$status, $output] = $this->command(['--resume' => true, '--history-sha256' => $history], self::RESUME);
+        $this->assertSame(1, $status, $output);
+        $this->assertTrue(str_contains($output, $message), $output);
+        $this->assertStringNotContainsString('JOURNAL', $output);
+    }
+
+    public static function ambiguousStates(): array
+    {
+        return [
+            ['history changed after the failure', 'el histórico ha cambiado'], ['other reference', 'no coincide con la del journal'],
+            ['truncated journal', 'Journal incompleto'], ['empty journal', 'Journal vacío'],
+            ['registered table missing', 'registrada, pero falta'], ['registered table altered', 'no conformes: league_category_geneses'],
+            ['index missing', 'no conformes: category_entry_withdrawals'], ['row in a new table', 'tablas nuevas con filas'],
+            ['unregistered table', 'sin registrar, pero existen'], ['registered without its tables', 'registrada, pero falta'],
+        ];
+    }
+
+    private function withdrawal(): array
+    {
+        $category = DB::table('categories')->value('id');
+        $user = DB::table('users')->insertGetId(['name' => 'S', 'email' => 's@example.test', 'password' => 'x']);
+        $player = DB::table('players')->insertGetId(['user_id' => $user, 'slug' => 's', 'nickname' => 's', 'birth_date' => '1990-01-01', 'gender' => 'male']);
+        $entry = DB::table('category_entries')->insertGetId(['category_id' => $category, 'entry_type' => 'player', 'player_id' => $player]);
+
+        return ['category_entry_id' => $entry, 'affected_player_id' => $player, 'actor_user_id' => $user, 'reason' => 'x',
+            'confirmed_digest' => str_repeat('a', 64), 'withdrawn_at' => now()];
+    }
+
+    public function test_interruption_before_the_first_ddl_leaves_nothing_and_can_start_again(): void
+    {
+        DB::disconnect('mariadb');
+        $process = $this->process();
+        $process->setInput(new InputStream)->start();
+        $this->waitFor($process, 'Escribe exactamente');
+        $process->signal(9);
+        $process->wait();
+        $this->assertUntouched();
+        $this->assertDirectoryDoesNotExist($this->storage.'/app');
+
+        $interrupt = true;
+        Event::listen(MigrationsStarted::class, function () use (&$interrupt): void {
+            if ($interrupt) {
+                throw new \RuntimeException('Interrupción sintética');
+            }
+        });
+        [$status, $output] = $this->command();
+        $this->assertSame(1, $status);
+        $this->assertStringContainsString('Detenido antes de la primera migración', $output);
+        $this->assertUntouched();
+        $interrupt = false;
+        [$status, $output] = $this->command();
+        $this->assertSame(0, $status, $output);
     }
 
     /**
@@ -287,7 +469,9 @@ class WithdrawalMigrationCommandTest extends TestCase
     #[DataProvider('interruptions')]
     public function test_interrupted_process_leaves_a_detectable_state(int $signal, bool $release, bool $later): void
     {
+        $history = $this->reference();
         DB::disconnect('mariadb');
+        $this->root = null;
         $process = $this->process();
         $input = new InputStream;
         $process->setInput($input)->start();
@@ -297,18 +481,18 @@ class WithdrawalMigrationCommandTest extends TestCase
         if ($later) {
             $this->waitForServerState("COMMAND = 'Sleep' AND TIME >= 1", 2);
         } else {
-            $this->root->exec('LOCK TABLES '.self::DATABASE.'.categories WRITE');
+            $this->root()->exec('LOCK TABLES '.self::DATABASE.'.categories WRITE');
             $this->waitForServerState("STATE = 'Waiting for table metadata lock'", 1, $process);
         }
         $process->signal($signal);
         if ($release) {
-            $this->root->exec('UNLOCK TABLES');
+            $this->root()->exec('UNLOCK TABLES');
         }
         $process->wait();
         $this->assertFalse($process->isSuccessful());
         // What the operator's terminal already received survives the container.
         $this->assertStringContainsString('"state":"migration_started"', $process->getOutput());
-        $this->root->exec('UNLOCK TABLES');
+        $this->root()->exec('UNLOCK TABLES');
         $this->waitForServer();
 
         $applied = $this->applied();
@@ -316,7 +500,7 @@ class WithdrawalMigrationCommandTest extends TestCase
         $current = $plan[count($applied)];
         $this->assertSame(array_slice($plan, 0, count($applied)), $applied);
         $this->assertSame($later, $applied !== []);
-        $resume = $later ? ['--resume' => true] : [];
+        $resume = $later ? ['--resume' => true, '--history-sha256' => $history] : [];
         $tables = array_values(array_intersect(Plan::MIGRATIONS[$current], $this->newTables()));
         [$status, $check] = $this->command(['--check' => true] + $resume);
         $this->assertStringContainsString('Ejecución anterior: migration_started '.$current, $check);
@@ -351,7 +535,7 @@ class WithdrawalMigrationCommandTest extends TestCase
     {
         for ($attempt = 0; $attempt < 1000; $attempt++) {
             $process?->getOutput();
-            if ((int) $this->root->query("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE DB = '".self::DATABASE."' AND {$condition}")->fetchColumn() === $sessions) {
+            if ((int) $this->root()->query("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE DB = '".self::DATABASE."' AND {$condition}")->fetchColumn() === $sessions) {
                 return;
             }
             usleep(5_000);
@@ -361,6 +545,7 @@ class WithdrawalMigrationCommandTest extends TestCase
 
     private function process(): Process
     {
+        $this->root = null;
         $process = new Process([PHP_BINARY, 'artisan', 'withdrawals:migrate', '--backup-sha256='.str_repeat('a', 64)], base_path(), [
             'APP_ENV' => 'staging', 'APP_DEBUG' => 'false', 'APP_KEY' => config('app.key'), 'APP_URL' => config('app.url'),
             'FRONTEND_URL' => config('app.frontend_url'), 'CORS_ALLOWED_ORIGINS' => config('app.frontend_url'), 'TRUSTED_PROXIES' => '*',
@@ -392,7 +577,7 @@ class WithdrawalMigrationCommandTest extends TestCase
     private function waitForServer(): void
     {
         for ($attempt = 0; $attempt < 100; $attempt++) {
-            if ((int) $this->root->query("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE USER = 'galotxas_test' AND DB = '".self::DATABASE."' AND ID <> "
+            if ((int) $this->root()->query("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE USER = 'galotxas_test' AND DB = '".self::DATABASE."' AND ID <> "
                 .(int) DB::scalar('SELECT CONNECTION_ID()'))->fetchColumn() === 0) {
                 return;
             }

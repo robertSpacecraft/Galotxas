@@ -1033,8 +1033,8 @@ para los siguientes cambios.
 ### Migraciones de retiradas: `withdrawals:migrate`
 
 Procedimiento específico de las diez migraciones `2026_11_08`–`2026_12_20`.
-**Implementado y ensayado solo en local.** Su uso remoto exige G0.5d.3, G0.5d.4 y
-una autorización expresa por entorno.
+**Implementado y ensayado solo en local.** Su uso remoto exige G0.5d.4 y una
+autorización expresa por entorno.
 
 **No usar `migrate --force` para ellas.** La primera migración no tiene guarda:
 fuera del procedimiento se aplica y el proceso se detiene en la segunda, con un
@@ -1042,19 +1042,18 @@ estado parcial. Las guardas no impiden todo DDL.
 
 | Orden | Efecto |
 | --- | --- |
-| `php artisan withdrawals:migrate --check` | Comprueba el destino, el mantenimiento, la lista, los objetos, los permisos y las conexiones. No escribe. Con todo aplicado, repite el postflight. |
-| `php artisan withdrawals:migrate --backup-sha256=<sha>` | Repite las comprobaciones, pide la frase exacta y aplica las diez. |
-| `… --resume` | Continúa un tramo inicial diagnosticado. Exige una frase distinta. |
+| `php artisan withdrawals:migrate --check` | Comprueba el destino, el mantenimiento, la lista, los objetos, los permisos y las conexiones. No escribe. Muestra la **referencia histórica**. Con todo aplicado, repite el postflight. |
+| `php artisan withdrawals:migrate --backup-sha256=<sha> --history-sha256=<ref>` | Repite las comprobaciones, contrasta la referencia, pide la frase exacta y aplica las diez. |
+| `… --resume` | Continúa un tramo inicial diagnosticado. Exige la referencia original y una frase distinta. |
 
 **Requisitos previos**
 
 - `APP_MAINTENANCE_DRIVER=cache` y `APP_MAINTENANCE_STORE=database` desplegados
   antes de la ventana.
-- Permisos sobre la base: `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `CREATE`,
-  `ALTER`, `INDEX`, `DROP`, `REFERENCES`, `LOCK TABLES` y `TRIGGER`; además,
-  `PROCESS` global para ver las demás sesiones. Si falta alguno, se concede solo
-  durante la ventana. Los triggers pertenecen a la cuenta que migra: **debe
-  conservar `TRIGGER` y no eliminarse**.
+  Producción ya los tiene; staging usa `file`, según lo comunicado por Roberto.
+- `ALL PRIVILEGES` sobre la base, que la cuenta de Laravel ya tiene, y
+  [`PROCESS` temporal](#permiso-process-temporal). Los triggers pertenecen a la
+  cuenta que migra: **debe conservar `TRIGGER` y no eliminarse**.
 - Parche de MariaDB incluido en `WithdrawalMigrationPlan::REVIEWED_VERSIONS`. Uno
   nuevo se añade después de ensayarlo.
 
@@ -1073,10 +1072,21 @@ estado parcial. Las guardas no impiden todo DDL.
    eliminar un snapshot si otro posterior es del mismo día UTC.
 5. Integrar y desplegar el candidato. El healthcheck debe pasar con la
    aplicación cerrada. **Repetir la comprobación de 503 con la versión nueva.**
-6. Ejecutar `--check`. Después, la migración con el SHA-256 de la copia.
-7. Con el postflight en GO, ejecutar `php artisan up` y el smoke.
+6. Conceder `PROCESS`. Ejecutar `--check` y guardar la referencia histórica fuera
+   del contenedor. Después, la migración con el SHA-256 de la copia y esa
+   referencia.
+7. Revocar `PROCESS`, también si la migración falla, una vez hecho el diagnóstico.
+8. Con el postflight en GO, ejecutar `php artisan up` y el smoke.
 
-**Prohibido hasta el paso 7:** `cache:clear` y `optimize:clear`, porque el
+**Vigilancia del cierre.** Durante todo el despliegue y la migración, consultar
+de forma continua `/` y una ruta de la API. Se admiten 503 y cortes mientras
+cambia el contenedor. **Cualquier 200 obliga a parar.**
+
+**SHA-256 de la copia.** El comando solo registra el valor declarado. No comprueba
+el archivo, su destino externo ni que se pueda restaurar. Eso se acredita aparte,
+con la verificación del paso 4 y el [restore drill](#restore-drill-obligatorio-en-staging).
+
+**Prohibido hasta el paso 8:** `cache:clear` y `optimize:clear`, porque el
 mantenimiento vive en la tabla `cache`; también `migrate`, `migrate:rollback`,
 otro despliegue y cualquier escritura.
 
@@ -1088,6 +1098,31 @@ otro despliegue y cualquier escritura.
 - Las líneas `JOURNAL` son la evidencia. No contienen credenciales ni datos
   personales.
 
+#### Permiso `PROCESS` temporal
+
+Sin él, las sesiones de otras cuentas son invisibles: el comando se bloquea y no
+afirma que no existan.
+
+1. Identificar la cuenta efectiva. `--check` la muestra en la línea `Sesión`,
+   tomada de `CURRENT_USER()`. No deducirla de la variable de entorno: `usuario@%`
+   y `usuario@host` son cuentas distintas.
+2. Desde la cuenta administrativa, con ese valor exacto:
+
+   ```sql
+   SHOW GRANTS FOR 'cuenta'@'host';
+   GRANT PROCESS ON *.* TO 'cuenta'@'host';
+   ```
+
+3. **Cerrar la sesión administrativa.** El comando bloquea ante cualquier otro
+   cliente conectado, también el del backup.
+4. Al terminar, `REVOKE PROCESS ON *.* FROM 'cuenta'@'host';` y repetir
+   `SHOW GRANTS`: debe coincidir con el inicial.
+
+No guardar en las evidencias la salida literal de `SHOW GRANTS`, que puede
+incluir el hash de autenticación, ni las consultas de otras sesiones.
+
+#### Interrupciones y recuperación
+
 **Si se interrumpe**
 
 1. Mantener el mantenimiento y conservar el registro. No repetir la orden.
@@ -1098,12 +1133,25 @@ otro despliegue y cualquier escritura.
 | Diagnóstico | Actuación |
 | --- | --- |
 | Ninguna aplicada, sin objetos nuevos y con todo conforme | Puede iniciarse de nuevo, con otra confirmación. |
-| Tramo inicial exacto y sin objetos sin registrar | `--resume --check` y, con aprobación, `--resume`. |
+| Tramo inicial exacto y sin objetos sin registrar | `--resume --check` y, con aprobación, `--resume`, ambos con la referencia original. Si se ha perdido, **parar**. |
 | Objetos sin registrar, definición distinta o journal sin resolver | **Parar.** Decisión humana específica: corrección hacia delante o restauración de la copia previa. |
 
-**Vuelta atrás.** Con las tablas nuevas vacías, el código anterior debería seguir
-siendo compatible, pendiente de ensayo. Cuando existan datos v2, ese código no
-debe volver a escribir.
+**Vuelta al código anterior.** Con las tablas nuevas vacías, `2d18293`
+[lee correctamente](05-testing.md#código-anterior-sobre-el-esquema-migrado) el
+esquema migrado. No tiene modo de solo lectura: tras `php artisan up` puede
+crear ligas sin procedencia. Desplegarlo solo como contención, con el
+mantenimiento activo o evitando toda escritura competitiva. Con datos v2 no está
+ensayado y no debe usarse.
+
+**Restauración de la copia previa.** Exige decisión humana.
+
+- Importar siempre en una **base vacía**. Importar encima conserva las tablas y los
+  triggers nuevos.
+- Importar con la cuenta propietaria de los triggers. Con otra hace falta
+  `SET USER`.
+- Si el dump es posterior a la migración, la cuenta propietaria debe existir y
+  tener `TRIGGER` antes de reabrir. Si no, fallan las escrituras protegidas.
+- Comprobar después con `--check` y la referencia original.
 
 #### Datos sintéticos de staging
 

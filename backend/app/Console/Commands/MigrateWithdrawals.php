@@ -21,7 +21,8 @@ class MigrateWithdrawals extends Command
     protected $signature = 'withdrawals:migrate
         {--check : Sólo comprueba; no escribe ni abre la admisión para ejecutar}
         {--resume : Continúa un tramo inicial ya diagnosticado}
-        {--backup-sha256= : SHA-256 del dump tomado tras congelar las escrituras}';
+        {--backup-sha256= : SHA-256 declarado del dump tomado tras congelar las escrituras; aquí no se verifica}
+        {--history-sha256= : Referencia histórica registrada antes de la primera migración}';
 
     protected $description = 'Aplica de forma supervisada las diez migraciones de retiradas en staging o producción';
 
@@ -39,19 +40,27 @@ class MigrateWithdrawals extends Command
             $this->components->twoColumnDetail($name, $value);
         }
 
+        $reference = $this->option('history-sha256');
+        if ($reference !== null && preg_match('/^[0-9a-f]{64}$/D', $reference) !== 1) {
+            $this->error('--history-sha256 no es una huella válida.');
+
+            return self::FAILURE;
+        }
+
         if ($inspector->pending() === []) {
-            return $this->report('Postflight', $inspector->postflight(null));
+            return $this->report('Postflight', $inspector->postflight(null, $reference));
         }
 
         $journals = $this->journalDirectories();
         $this->previousExecutions($journals['execution']);
-        if ($this->report('Preflight', $inspector->preflight($resume, array_values($journals))) !== self::SUCCESS) {
+        if ($this->report('Preflight', $inspector->preflight($resume, $journals, $reference)) !== self::SUCCESS) {
             $this->error('Bloqueado. No se ha ejecutado ningún DDL.');
 
             return self::FAILURE;
         }
         $pending = $inspector->pending();
         $this->line('Pendientes, en orden: '.implode(', ', $pending));
+        $this->line('Referencia histórica (guárdala fuera del contenedor): '.$inspector->history());
         if ($this->option('check')) {
             return self::SUCCESS;
         }
@@ -81,11 +90,11 @@ class MigrateWithdrawals extends Command
             }
         }
 
-        return $this->apply($inspector, $journals, $pending, $config, $backup, $resume);
+        return $this->apply($inspector, $journals, $pending, $config, $backup, $reference, $resume);
     }
 
     /** @param list<string> $pending */
-    private function apply(WithdrawalMigrationInspector $inspector, array $journals, array $pending, array $config, string $backup, bool $resume): int
+    private function apply(WithdrawalMigrationInspector $inspector, array $journals, array $pending, array $config, string $backup, ?string $reference, bool $resume): int
     {
         // A closed terminal must not stop PHP between two statements. Signals
         // are not handled here: see the documented limits in docs/27.
@@ -103,14 +112,15 @@ class MigrateWithdrawals extends Command
             // The two migrations without their own journal run on this session.
             DB::statement('SET SESSION lock_wait_timeout = 5');
             // The answer may have taken minutes: nothing is taken for granted.
-            if ($this->report('Preflight repetido tras la confirmación', $inspector->preflight($resume, array_values($journals)), true) !== self::SUCCESS
+            if ($this->report('Preflight repetido tras la confirmación', $inspector->preflight($resume, $journals, $reference), true) !== self::SUCCESS
                 || $inspector->pending() !== $pending) {
                 $this->error('El estado ha cambiado. No se ha ejecutado ningún DDL.');
 
                 return self::FAILURE;
             }
             $before = $inspector->fingerprint();
-            $history = hash('sha256', json_encode($before, JSON_THROW_ON_ERROR));
+            // Never replaced on a resumption: the preflight has just compared it.
+            $history = $reference ??= $inspector->history();
             config([
                 'league_provenance_migration.journal_directory' => $journals['provenance'],
                 'result_revision_migration.journal_directory' => $journals['revisions'],
@@ -124,7 +134,7 @@ class MigrateWithdrawals extends Command
                 $journal->prepare([
                     'migration' => self::EXECUTION, 'execution_token' => bin2hex(random_bytes(16)),
                     'target' => ['environment' => $environment, 'database' => $config['database']],
-                    'commit' => (string) getenv('RAILWAY_GIT_COMMIT_SHA'), 'backup_sha256' => $backup, 'history_sha256' => $history, 'resume' => $resume, 'pending' => $pending,
+                    'commit' => (string) getenv('RAILWAY_GIT_COMMIT_SHA'), 'backup_sha256_declared' => $backup, 'history_sha256' => $history, 'resume' => $resume, 'pending' => $pending,
                 ]);
                 $running = null;
                 Event::listen(MigrationStarted::class, function (MigrationStarted $event) use ($journal, $pending, &$running, &$started): void {
@@ -162,7 +172,7 @@ class MigrateWithdrawals extends Command
             }
         }
 
-        $result = $this->report('Postflight', $inspector->postflight($before));
+        $result = $this->report('Postflight', $inspector->postflight($before, $reference));
         $result === self::SUCCESS
             ? $this->info('Migraciones aplicadas. El mantenimiento sigue activo.')
             : $this->error('Postflight no superado. Mantén el mantenimiento y conserva esta salida.');

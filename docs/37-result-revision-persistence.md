@@ -193,7 +193,10 @@ El procedimiento remoto necesitará además revisión independiente, límites e
 intervención documentados, backup verificado y autorización específica. Esta
 remediación no ejecuta esa matriz ni prepara un bypass remoto.
 
-**Sigue pendiente, asignada a G0.5d.3.** El comando de G0.5d.2 no la sustituye.
+**Completada en local el 2026-12-24** sobre MariaDB 11.4.10 y 11.4.12, con las
+cinco tablas padre. [Resultados](05-testing.md#metadata-locks-de-c2b). Solo el
+bloqueo global de lectura detiene el `CREATE`, que se rechaza con 1205 en el
+límite previsto, sin replay ni DROP. No autoriza la ejecución remota.
 
 ## Inventario de archivos de esta etapa
 

@@ -965,8 +965,8 @@ E3 mantiene la protección de revisiones escritas frente al reemplazo destructiv
    G0.5d tiene tres subbloques:
 
    - **G0.5d.2, implementado localmente:** [admisión, comando y generador](05-testing.md#g05d2--procedimiento-de-migración-remota);
-   - **G0.5d.3, pendiente de autorización:** metadata locks de c2b, parche de
-     MariaDB, permisos, propietario de triggers y backup con triggers;
+   - **G0.5d.3, completado localmente:** [compatibilidad](05-testing.md#g05d3--compatibilidad-del-procedimiento-remoto)
+     con MariaDB 11.4.12, permisos, backup con triggers y recuperación;
    - **G0.5d.4, pendiente:** runbook definitivo, una única regresión integral y
      candidato.
 
@@ -975,6 +975,11 @@ E3 mantiene la protección de revisiones escritas frente al reemplazo destructiv
    - histórico oficial v1 sintético en staging, creado **antes** de migrar. Su
      creación remota se autoriza en G0.5e. No se copian datos de producción;
    - backup verificado, plan de rollback, permisos y control de writers;
+   - en staging, antes de G0.5e: `APP_MAINTENANCE_DRIVER=cache` y
+     `APP_MAINTENANCE_STORE=database`. Hoy usa `file`, que no sobrevive a un
+     redespliegue;
+   - una cuenta administrativa que pueda conceder y revocar `PROCESS`;
+   - en staging, comprobar qué ocurre con el comando al desconectar la consola;
    - integración autorizada en `develop`, precedida de la regresión que se
      decida: la última integral es anterior a las correcciones de `5dd886d`.
 

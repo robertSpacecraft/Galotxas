@@ -88,6 +88,7 @@ el límite de memoria, el gate ni las comprobaciones del runtime
 | [G0.5c.4b, real](#g05c4b--aplicación-real-aislada-y-convivencia-con-el-histórico) | Aplicación sobre la copia real y revisión visual del histórico por Roberto: **GO**. | Sin recorridos v2. |
 | [G0.5c.4c](#g05c4c--aceptación-funcional-v2) | **GO** el 2026-12-24. Recorridos v2, guion HTTP y comparación final en la copia real, con las correcciones de presentación consolidadas. | Solo local. |
 | [G0.5d.2](#g05d2--procedimiento-de-migración-remota) | Admisión, comando supervisado, interrupciones, redespliegue en mantenimiento y generador de staging, con datos sintéticos: **285 pruebas** focalizadas y ensayos **PASS**. | Solo local. Sin regresión integral. Pendientes en G0.5d.3 y G0.5d.4. |
+| [G0.5d.3](#g05d3--compatibilidad-del-procedimiento-remoto) | MariaDB 11.4.12, metadata locks de c2b, permisos, backup y restauración con triggers, reanudación y código anterior: **330 pruebas** por parche y ensayo de 37 comprobaciones **PASS**. | Solo local. Sin regresión integral. |
 | [G0.5c, cierre](#g05c--cierre) | **Completado.** Aceptación funcional local de nivel 2 acreditada. | No se extrapola a staging ni producción. E6 integrada **NOT_VALIDATED**. |
 
 #### Niveles de validación de retiradas
@@ -11450,7 +11451,110 @@ El guion de este ensayo fue desechable y no se conserva en el repositorio.
 
 - No reproduce la consola de Railway: si al cortarla el proceso recibe una señal
   o continúa, se comprobará en staging.
-- Solo está ensayado MariaDB 11.4.10. El comando rechaza cualquier otro parche.
-- Pendientes de G0.5d.3: matriz de metadata locks de c2b, parche remoto,
-  permisos, propietario de los triggers y capacidad del backup para incluirlos.
+- MariaDB 11.4.12, permisos, backup y metadata locks se completan en
+  [G0.5d.3](#g05d3--compatibilidad-del-procedimiento-remoto).
+- Pendientes de G0.5d.4: regresión integral única y consolidación del candidato.
+
+## G0.5d.3 — Compatibilidad del procedimiento remoto
+
+**GO local el 2026-12-24, solo con datos sintéticos.** No se ha accedido a
+Railway. E6 integrada sigue **NOT_VALIDATED**.
+
+### Configuración remota comunicada
+
+Son datos **comunicados por Roberto** a partir de sus consultas de solo lectura.
+Este bloque no los ha comprobado en remoto.
+
+| Aspecto | Staging | Producción |
+| --- | --- | --- |
+| Servidor | `11.4.12-MariaDB-ubu2404` | Igual |
+| Migraciones | 54, hasta `2026_11_05_000000`; lote 15 | Las mismas; lote 12 |
+| Log binario y `log_bin_trust_function_creators` | 0 y 0 | 0 y 0 |
+| Cuenta de Laravel | `USAGE` global y `ALL PRIVILEGES` sobre su base; sin roles | Igual |
+| Mantenimiento | Driver `file`, no persistente | Driver `cache` con almacén `database` |
+
+La cuenta de backup de producción tiene `SELECT`, `SHOW VIEW`,
+`SHOW CREATE ROUTINE`, `EVENT` y `TRIGGER` sobre la base. **No necesita permisos
+adicionales por los triggers.**
+
+### Pruebas focalizadas
+
+Con el límite oficial de 256 MB. `GALOTXAS_TEST_DB_PATCH=11.4.12` selecciona el
+parche exacto del arnés; la versión efectiva se lee del servidor.
+
+| Selección | 11.4.12 | 11.4.10 |
+| --- | --- | --- |
+| `MigrationTest`, `WithdrawalMigrationCommandTest`, `RemoteMigrationWindowTest`, `ConnectionGateTest` y `ProductionReadinessTest` | **330 pruebas, 2.484 aserciones PASS** | **330 pruebas, 2.484 aserciones PASS** |
+
+El DDL resultante de las 18 tablas y los 22 triggers coincide en ambos parches
+con las huellas revisadas. Por eso el comando admite ahora 11.4.12.
+
+### Metadata locks de c2b
+
+El `CREATE` real, frente a cada una de las cinco tablas padre. Los tiempos son
+los extremos de las dos ejecuciones.
+
+| Bloqueo mantenido | Resultado | Duración |
+| --- | --- | --- |
+| Transacción con lectura | Se crea sin esperar | 2 ms |
+| Transacción con escritura | Se crea sin esperar | 2–3 ms |
+| `LOCK TABLES … WRITE` | Se crea sin esperar | 2 ms |
+| `FLUSH TABLES WITH READ LOCK` | Espera el bloqueo de backup y se rechaza con 1205 | 5,0–6,4 s |
+
+En los rechazos hay un único `CREATE`, no queda tabla, el journal termina en
+`execution_failed` y otra ejecución se detiene sin emitir DDL. Mientras espera,
+otro cliente puede leer la tabla padre. El histórico no cambia en ningún caso.
+
+### Ensayo con permisos, backup y restauración
+
+Imágenes de producción anterior (`2d18293`) y nueva, MariaDB 11.4.12, cuentas
+con los permisos comunicados y el `backup.sh` real, con Restic y rclone
+sustituidos. **37 comprobaciones PASS.**
+
+| Punto | Resultado |
+| --- | --- |
+| Sin `PROCESS` | El comando se bloquea y declara **no concluyente** la ausencia de sesiones. |
+| Con `PROCESS` temporal | Detecta la sesión de otra cuenta sin mostrar su consulta. |
+| Tras revocarlo | Postflight conforme, recorrido v2 completo de 49 pasos y triggers activos. |
+| Triggers | Los 22 pertenecen a la cuenta migradora y rechazan con su propio error 1644. |
+| Backup | Los 22 triggers salen en el dump con su `DEFINER`. |
+| Restauración en otra instancia | Esquema, restricciones y triggers iguales. Un segundo dump es **idéntico byte a byte**. |
+| Lectores nuevos sobre datos v1 | 38 lecturas correctas. La única diferencia es el campo nuevo `archived_at`. |
+
+`CHECKSUM TABLE` no sirve para comparar: cambia al reconstruir una tabla con
+el mismo contenido.
+
+**Requisitos del propietario al restaurar**
+
+| Situación | Efecto |
+| --- | --- |
+| Importa la cuenta propietaria | Correcto, sin privilegios globales. |
+| Importa otra cuenta sin `SET USER` | Falla con 1227 y deja la base a medias. |
+| Importa root sin que exista el propietario | Importa, pero las escrituras protegidas fallan con 1449. |
+| El propietario no tiene `TRIGGER` | Las escrituras protegidas fallan con 1142. |
+| Se importa el dump previo encima de la base migrada | **No retira las tablas ni los triggers nuevos.** El comando lo detecta. |
+
+### Reanudación
+
+Diez estados ambiguos rechazan `--resume`: histórico cambiado, otra referencia,
+journal truncado o vacío, tabla registrada ausente o alterada, restricción
+ausente, fila en una tabla nueva, tabla sin registrar y migración registrada sin
+sus tablas. Un tramo inicial exacto continúa contra la referencia original. Una
+interrupción anterior al primer DDL no deja nada y permite empezar de nuevo.
+
+### Código anterior sobre el esquema migrado
+
+Con las tablas nuevas vacías, `2d18293` responde igual en 38 lecturas, conserva
+digests v1 y rankings, y supera `deploy:check`.
+
+**También puede escribir, y ese es el riesgo:** las ligas que crea no tienen
+procedencia instrumentada, y el código nuevo ya no puede acreditarlas. No se
+ha ensayado sobre una base con evidencia v2.
+
+### Límites
+
+- El guion del ensayo fue desechable y no se conserva en el repositorio.
+- Restic, Drive y la copia de media no forman parte del ensayo.
+- La continuidad del comando al desconectarse la consola de Railway sigue
+  pendiente de staging.
 - Pendientes de G0.5d.4: regresión integral única y consolidación del candidato.

@@ -476,6 +476,121 @@ class GameMatchResultRevisionMigrationTest extends TestCase
         }
     }
 
+    /** Mandatory gate of docs/37: the real CREATE against traffic on each parent. */
+    #[DataProvider('metadataLockScenarios')]
+    public function test_real_metadata_locks_on_each_parent_are_bounded_and_never_replayed(string $parent, string $mode): void
+    {
+        $this->removeSchema();
+        $schemas = $this->historicalSchemas();
+        $rows = DB::table('migrations')->orderBy('id')->get()->toJson();
+        $open = fn (): PDO => new PDO('mysql:host=test-db;dbname=galotxas_testing', 'root', 'root_test', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $observer = $open();
+        if (! (int) $observer->query("SELECT COUNT(*) FROM information_schema.PLUGINS WHERE PLUGIN_NAME='METADATA_LOCK_INFO'")->fetchColumn()) {
+            $observer->exec("INSTALL SONAME 'metadata_lock_info'");
+        }
+        $blocker = $open();
+        $process = new Process([PHP_BINARY, base_path('tests/Support/LeagueProvenanceMetadataWorker.php'), $this->journalDirectory, Migration::TABLES[0]], base_path());
+        $process->setTimeout(20)->start();
+        try {
+            $this->until(fn (): bool => is_file($this->journalDirectory.'/ready'), $process);
+            match ($mode) {
+                'transaction_read' => $blocker->beginTransaction() && $blocker->query("SELECT id FROM `{$parent}` LIMIT 1")->fetchAll(),
+                'transaction_write' => $blocker->beginTransaction() && $blocker->exec("UPDATE `{$parent}` SET id=id WHERE id=0"),
+                'table_write_lock' => $blocker->exec("LOCK TABLES `{$parent}` WRITE"),
+                'global_read_lock' => $blocker->exec('FLUSH TABLES WITH READ LOCK'),
+            };
+            $held = $observer->query("SELECT LOCK_MODE, LOCK_TYPE FROM information_schema.METADATA_LOCK_INFO
+                WHERE THREAD_ID = {$this->connectionId($blocker)} ORDER BY LOCK_TYPE, LOCK_MODE")->fetchAll(PDO::FETCH_ASSOC);
+            $this->assertNotEmpty($held);
+            file_put_contents($this->journalDirectory.'/proceed', '1');
+
+            $waiting = [];
+            $this->until(function () use ($observer, $process, &$waiting): bool {
+                $waiting = $observer->query("SELECT ID, STATE FROM information_schema.PROCESSLIST
+                    WHERE STATE LIKE 'Waiting for%lock' AND INFO LIKE 'CREATE TABLE%'")->fetchAll(PDO::FETCH_ASSOC);
+
+                return $waiting !== [] || ! $process->isRunning();
+            });
+            // Impact on another client while the CREATE waits, bounded on its own.
+            $reader = 'sin espera';
+            if ($waiting !== []) {
+                $other = $open();
+                $other->exec('SET SESSION lock_wait_timeout=1');
+                try {
+                    $other->query("SELECT id FROM `{$parent}` LIMIT 1")->fetchAll();
+                    $reader = 'lee';
+                } catch (PDOException $failure) {
+                    $this->assertSame(1205, $failure->errorInfo[1]);
+                    $reader = '1205';
+                }
+            }
+            // The blocker is still held: the CREATE decides on its own timeout.
+            $process->wait();
+        } finally {
+            if ($blocker->inTransaction()) {
+                $blocker->rollBack();
+            }
+            $blocker->exec('UNLOCK TABLES');
+            $process->stop(1);
+        }
+        $result = json_decode(file_get_contents($this->journalDirectory.'/result.json'), true, flags: JSON_THROW_ON_ERROR);
+        fwrite(STDERR, 'B2.c2b MDL '.json_encode(compact('parent', 'mode', 'held', 'waiting', 'reader', 'result'), JSON_THROW_ON_ERROR)."\n");
+
+        $this->assertSame(1, $result['create_calls'], 'Un único CREATE, sin replay');
+        $this->assertSame($rows, DB::table('migrations')->orderBy('id')->get()->toJson());
+        $events = $this->events();
+        if ($result['outcome'] === 'created') {
+            $this->assertLessThan(4.5, $result['elapsed']);
+            $this->assertCompleteResultRevisionSchema();
+            $this->assertSame('schema_verified_awaiting_laravel_record', end($events)['state']);
+        } else {
+            $this->assertNotEmpty($waiting);
+            $this->assertSame(1205, $result['code'], $result['message']);
+            $this->assertGreaterThanOrEqual(4.5, $result['elapsed']);
+            $this->assertLessThan(8.0, $result['elapsed']);
+            $this->assertFalse(Schema::hasTable(Migration::TABLES[0]));
+            $this->assertSame('execution_failed', end($events)['state']);
+            $runner = $this->runner();
+            try {
+                $runner->up();
+                $this->fail('No reintentar');
+            } catch (ExecutionJournalException $failure) {
+                $this->assertStringContainsString('sin resolver', $failure->getMessage());
+            }
+            $this->assertSame(0, $runner->createCalls);
+        }
+        $this->assertSame($mode === 'global_read_lock' ? 'failed' : 'created', $result['outcome']);
+        $this->assertSame($schemas, $this->historicalSchemas());
+    }
+
+    public static function metadataLockScenarios(): array
+    {
+        $cases = [];
+        foreach (['categories', 'game_matches', 'league_generation_manifests', 'category_entry_withdrawals', 'category_entry_withdrawal_matches'] as $parent) {
+            foreach (['transaction_read', 'transaction_write', 'table_write_lock', 'global_read_lock'] as $mode) {
+                $cases[$parent.' '.$mode] = [$parent, $mode];
+            }
+        }
+
+        return $cases;
+    }
+
+    private function connectionId(PDO $session): int
+    {
+        return (int) $session->query('SELECT CONNECTION_ID()')->fetchColumn();
+    }
+
+    private function until(\Closure $condition, ?Process $process = null): void
+    {
+        $deadline = microtime(true) + 10;
+        while (! $condition()) {
+            if (microtime(true) > $deadline || ($process !== null && ! $process->isRunning())) {
+                $this->fail('No se alcanzó la barrera MDL: '.$process?->getErrorOutput());
+            }
+            usleep(5_000);
+        }
+    }
+
     private function historicalSchemas(): array
     {
         $schemas = [];

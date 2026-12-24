@@ -42,6 +42,9 @@ backend/scripts/run-tests.sh
 backend/scripts/run-tests.sh --filter=School
 ```
 
+`GALOTXAS_TEST_DB_PATCH=11.4.12` ejecuta esas pruebas con un parche exacto de
+MariaDB. Sin la variable se usa la etiqueta `11.4`. El aislamiento no cambia.
+
 El runner admite un proyecto vacío. Etiqueta los contenedores y la red con
 la sesión del gate, comprueba el destino antes de PHPUnit y retira por ID
 los recursos acreditados de esa sesión, incluso si la suite falla.

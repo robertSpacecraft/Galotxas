@@ -3490,6 +3490,16 @@ Aprobada por el usuario el 2026-12-24.
   Sustituye a la copia anonimizada en el nivel 3. Los datos de producción siguen
   prohibidos en staging.
 
+- **`PROCESS` temporal, sin cuenta migradora.** Se concede a la cuenta de Laravel
+  durante la ventana y se revoca al terminar. Migrar con otra cuenta la haría
+  propietaria de los triggers y obligaría a conservarla.
+- **Ámbitos exactos.** Un permiso cuenta solo si nombra literalmente la base:
+  `galotxas\_staging` vale; `galotxas_staging`, donde `_` es comodín, no.
+- **Referencia histórica original.** `--resume` exige la huella guardada antes de
+  la primera migración. Nunca se sustituye por otra tomada tras un fallo.
+- **Código anterior, solo como contención.** Lee bien el esquema migrado vacío,
+  pero no debe volver a escribir.
+
 Una barrera permanente de arranque queda como posible mejora futura.
 
 ### G0.5c — Excepción puntual a la anonimización

@@ -144,6 +144,8 @@ No lo evitan las variables de entorno, el journal ni las credenciales.
 Desde G0.5d.2, la guarda admite el destino remoto exacto solo mientras el proceso
 [`withdrawals:migrate`](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate)
 mantiene abierta su ventana en memoria. Implementarlo no autoriza a ejecutarlo.
+La [compatibilidad con MariaDB 11.4.12](05-testing.md#g05d3--compatibilidad-del-procedimiento-remoto)
+está ensayada en local.
 
 El corte **no impide todo DDL**: `2026_11_08` es anterior, no tiene guarda y se
 aplica. El estado parcial resultante [está probado](05-testing.md#estados-parciales-e-interrupciones).

@@ -9,7 +9,7 @@ final class WithdrawalMigrationPlan
     public const BASELINE = '2026_11_05_000000_normalize_league_round_metadata';
 
     /** Server patches whose SHOW CREATE TABLE has been rehearsed. A new one is added only with its evidence. */
-    public const REVIEWED_VERSIONS = ['11.4.10'];
+    public const REVIEWED_VERSIONS = ['11.4.10', '11.4.12'];
 
     /** Migration => tables it creates, in execution order. */
     public const MIGRATIONS = [

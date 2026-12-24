@@ -60,10 +60,11 @@ class WithdrawalMigrationInspector
     /**
      * Everything that must hold before the first DDL of the whole plan.
      *
-     * @param  list<string>  $journals
+     * @param  array{execution: string, provenance: string, revisions: string}  $journals
+     * @param  string|null  $reference  history() recorded before the first migration
      * @return list<array{string, bool, string}>
      */
-    public function preflight(bool $resume, array $journals): array
+    public function preflight(bool $resume, array $journals, ?string $reference): array
     {
         $checks = [];
         $check = function (string $name, Closure $probe) use (&$checks): void {
@@ -83,7 +84,8 @@ class WithdrawalMigrationInspector
         $check('Lista de migraciones', fn (): ?string => $this->plan($resume));
         $check('Objetos de cada migración', $this->objects(...));
         $check('DDL revisado y nombres libres', $this->artifacts(...));
-        $check('Journals sin ejecuciones pendientes de resolver', fn (): ?string => $this->journals($journals));
+        $check('Journals sin ejecuciones pendientes de resolver', fn (): ?string => $this->journals(array_values($journals)));
+        $check('Referencia histórica original', fn (): ?string => $this->reference($resume, $journals['execution'], $reference));
         $check('Servidor MariaDB', $this->server(...));
         $check('Privilegios de la cuenta', $this->privileges(...));
         $check('Datos incompatibles', fn (): ?string => DB::table('category_entries')->where('status', 'withdrawn')->exists()
@@ -98,7 +100,7 @@ class WithdrawalMigrationInspector
      * @param  array<string, string>|null  $before
      * @return list<array{string, bool, string}>
      */
-    public function postflight(?array $before): array
+    public function postflight(?array $before, ?string $reference): array
     {
         $applied = $this->applied();
         $plan = array_keys(WithdrawalMigrationPlan::MIGRATIONS);
@@ -107,12 +109,16 @@ class WithdrawalMigrationInspector
         $checks = [
             ['Diez migraciones registradas en orden', array_slice($applied, -count($plan)) === $plan, count($applied).' en total'],
             ['Dieciocho tablas, 22 triggers y archived_at conformes', $problems === [], $problems === [] ? 'conforme' : implode('; ', $problems)],
-            ['Tablas nuevas sin filas', $filled === [], $filled === [] ? 'el código anterior sigue siendo compatible' : 'con datos: '.implode(', ', $filled)],
+            ['Tablas nuevas sin filas', $filled === [], $filled === [] ? 'el código anterior puede leer; no debe volver a escribir' : 'con datos: '.implode(', ', $filled)],
         ];
         if ($before !== null) {
             $after = $this->fingerprint();
             $changed = array_keys(array_diff_assoc($before, $after) + array_diff_assoc($after, $before));
             $checks[] = ['Histórico idéntico', $changed === [], $changed === [] ? count($before).' tablas' : 'cambios en: '.implode(', ', $changed)];
+        }
+        if ($reference !== null) {
+            $same = $this->history() === $reference;
+            $checks[] = ['Referencia histórica original', $same, $same ? 'conforme' : 'el histórico no coincide con la referencia indicada'];
         }
         $readiness = $this->readinessFailures(false);
         $checks[] = ['deploy:check', $readiness === [], $readiness === [] ? 'conforme' : implode(', ', $readiness)];
@@ -124,6 +130,12 @@ class WithdrawalMigrationInspector
     public function filled(): array
     {
         return array_values(array_filter($this->existing(), fn (string $table): bool => DB::table($table)->exists()));
+    }
+
+    /** One value to keep outside the container: it does not depend on how many migrations are applied. */
+    public function history(): string
+    {
+        return hash('sha256', json_encode($this->fingerprint(), JSON_THROW_ON_ERROR));
     }
 
     /**
@@ -317,6 +329,22 @@ class WithdrawalMigrationInspector
         return null;
     }
 
+    /** A reference taken after a failure would certify whatever the failure left. */
+    private function reference(bool $resume, string $directory, ?string $reference): ?string
+    {
+        if ($reference === null) {
+            return $resume ? 'indica con --history-sha256 la registrada antes de la primera migración' : null;
+        }
+        foreach (glob($directory.'/*.jsonl') ?: [] as $file) {
+            $recorded = json_decode((string) strtok((string) file_get_contents($file), "\n"), true)['history_sha256'] ?? null;
+            if ($recorded !== $reference) {
+                return 'no coincide con la del journal de una ejecución anterior';
+            }
+        }
+
+        return $this->history() === $reference ? null : 'el histórico ha cambiado desde que se registró';
+    }
+
     private function server(): ?string
     {
         $state = $this->row('SELECT VERSION() AS version, @@SESSION.sql_mode AS mode, @@SESSION.foreign_key_checks AS fk,
@@ -334,20 +362,18 @@ class WithdrawalMigrationInspector
         $granted = ['*' => [], 'db' => []];
         $database = DB::connection()->getDatabaseName();
         foreach (DB::select('SHOW GRANTS') as $row) {
-            if (! preg_match('/^GRANT (.+?) ON (\S+)\.\* TO /', (string) array_values((array) $row)[0], $match)) {
+            if (! preg_match('/^GRANT (.+?) ON (\*|`(?:[^`]|``)+`)\.\* TO /', (string) array_values((array) $row)[0], $match)) {
                 continue;
             }
-            $scope = str_replace(['`', '\\'], '', $match[2]);
-            if (in_array($scope, ['*', $database], true)) {
-                $key = $scope === '*' ? '*' : 'db';
+            if ($match[2] === '*' || self::grantedDatabase($match[2]) === $database) {
+                $key = $match[2] === '*' ? '*' : 'db';
                 $granted[$key] = [...$granted[$key], ...explode(', ', $match[1])];
             }
         }
         $root = in_array('ALL PRIVILEGES', $granted['*'], true);
         $missing = $root || in_array('ALL PRIVILEGES', $granted['db'], true) ? []
             : array_values(array_diff(self::PRIVILEGES, $granted['*'], $granted['db']));
-        // Without PROCESS other sessions are invisible and "none" would be false.
-        if (! $root && ! in_array('PROCESS', $granted['*'], true)) {
+        if (! $this->seesOtherSessions()) {
             $missing[] = 'PROCESS';
         }
         $log = $this->row('SELECT @@log_bin AS enabled, @@log_bin_trust_function_creators AS trusted');
@@ -358,12 +384,28 @@ class WithdrawalMigrationInspector
         return $missing === [] ? null : 'faltan: '.implode(', ', $missing);
     }
 
+    /**
+     * A database scope is a pattern: \_ and \% are literal, _ and % match
+     * other databases. Returns the only database it can name, or null.
+     */
+    public static function grantedDatabase(string $scope): ?string
+    {
+        $pattern = str_replace('``', '`', substr($scope, 1, -1));
+
+        return preg_match('/^(?:[^\\\\_%]|\\\\[_%])+$/D', $pattern) === 1 ? preg_replace('/\\\\([_%])/', '$1', $pattern) : null;
+    }
+
     private function quiet(): ?string
     {
+        if (! $this->seesOtherSessions()) {
+            return 'no concluyente: sin PROCESS las sesiones de otras cuentas son invisibles';
+        }
         // Requests answered with 503 open short connections: tolerate those, not a session.
         for ($attempt = 1; ; $attempt++) {
-            $state = $this->row('SELECT (SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID <> CONNECTION_ID() AND DB = DATABASE()) AS connections,
-                (SELECT COUNT(*) FROM information_schema.INNODB_TRX WHERE trx_mysql_thread_id <> CONNECTION_ID()) AS transactions');
+            // Any client counts: one without a database can also hold locks.
+            $state = $this->row("SELECT (SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID <> CONNECTION_ID()
+                    AND USER NOT IN ('system user', 'event_scheduler') AND COMMAND <> 'Daemon') AS connections,
+                (SELECT COUNT(*) FROM information_schema.INNODB_TRX WHERE trx_mysql_thread_id <> CONNECTION_ID()) AS transactions");
             if ((int) $state['connections'] === 0 && (int) $state['transactions'] === 0) {
                 return null;
             }
@@ -372,6 +414,18 @@ class WithdrawalMigrationInspector
             }
             usleep(200_000);
         }
+    }
+
+    private function seesOtherSessions(): bool
+    {
+        foreach (DB::select('SHOW GRANTS') as $row) {
+            if (preg_match('/^GRANT (.+?) ON \*\.\* TO /', (string) array_values((array) $row)[0], $match)
+                && array_intersect(['PROCESS', 'ALL PRIVILEGES'], explode(', ', $match[1])) !== []) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @return list<string> */

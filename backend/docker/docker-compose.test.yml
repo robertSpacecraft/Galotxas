@@ -29,7 +29,8 @@ x-no-proxy: &no-proxy
 services:
   test-db:
     <<: *isolated-service
-    image: mariadb:11.4
+    # GALOTXAS_TEST_DB_PATCH=11.4.12 ensaya un parche exacto. Datos solo en tmpfs.
+    image: mariadb:${GALOTXAS_TEST_DB_PATCH:-11.4}
     environment:
       <<: *no-proxy
       MARIADB_DATABASE: galotxas_testing
