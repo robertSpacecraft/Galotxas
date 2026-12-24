@@ -121,6 +121,12 @@ cambios funcionales posteriores tienen [verificación focalizada](05-testing.md#
 - **G0.5c completo. Aceptación local de nivel 2 acreditada**, incluidos D01–D10
   y DM-2 en ese ámbito. [Cierre](05-testing.md#g05c--cierre).
 
+- **G0.5d.2 implementado localmente el 2026-12-24, pendiente de revisión:**
+  admisión remota limitada al proceso, comando `withdrawals:migrate` y generador
+  de datos sintéticos para staging. Sin acceso remoto ni regresión integral.
+  [Registro](05-testing.md#g05d2--procedimiento-de-migración-remota) y
+  [runbook](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate).
+
 **Decisiones de producto del 2026-12-14:** relevo DP-1 hacia la generación
 instrumentada, dirección DM-2 de archivo preservador, E1–E5, mínimo de dos
 elegibles en Liga v2, simplificación futura de reportes y niveles de
@@ -136,7 +142,8 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**G0.5d, pendiente de autorización.** Sin iniciar.
+**G0.5d.3, pendiente de autorización:** metadata locks de c2b, parche de MariaDB
+remoto, permisos y backup con triggers. Después, G0.5d.4.
 [Dependencias](06-roadmap.md#dependencias-de-g05d). E6 integrada permanece
 **NOT_VALIDATED** hasta completar la validación por entorno.
 

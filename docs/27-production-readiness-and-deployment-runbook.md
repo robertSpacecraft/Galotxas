@@ -1030,6 +1030,103 @@ Una DB completamente vacía puede registrar “sin datos que preservar”, pero 
 permite saltarse el restore drill previo al Go ni la activación de la política
 para los siguientes cambios.
 
+### Migraciones de retiradas: `withdrawals:migrate`
+
+Procedimiento específico de las diez migraciones `2026_11_08`–`2026_12_20`.
+**Implementado y ensayado solo en local.** Su uso remoto exige G0.5d.3, G0.5d.4 y
+una autorización expresa por entorno.
+
+**No usar `migrate --force` para ellas.** La primera migración no tiene guarda:
+fuera del procedimiento se aplica y el proceso se detiene en la segunda, con un
+estado parcial. Las guardas no impiden todo DDL.
+
+| Orden | Efecto |
+| --- | --- |
+| `php artisan withdrawals:migrate --check` | Comprueba el destino, el mantenimiento, la lista, los objetos, los permisos y las conexiones. No escribe. Con todo aplicado, repite el postflight. |
+| `php artisan withdrawals:migrate --backup-sha256=<sha>` | Repite las comprobaciones, pide la frase exacta y aplica las diez. |
+| `… --resume` | Continúa un tramo inicial diagnosticado. Exige una frase distinta. |
+
+**Requisitos previos**
+
+- `APP_MAINTENANCE_DRIVER=cache` y `APP_MAINTENANCE_STORE=database` desplegados
+  antes de la ventana.
+- Permisos sobre la base: `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `CREATE`,
+  `ALTER`, `INDEX`, `DROP`, `REFERENCES`, `LOCK TABLES` y `TRIGGER`; además,
+  `PROCESS` global para ver las demás sesiones. Si falta alguno, se concede solo
+  durante la ventana. Los triggers pertenecen a la cuenta que migra: **debe
+  conservar `TRIGGER` y no eliminarse**.
+- Parche de MariaDB incluido en `WithdrawalMigrationPlan::REVIEWED_VERSIONS`. Uno
+  nuevo se añade después de ensayarlo.
+
+**Secuencia**
+
+1. Empezar a grabar la sesión en el equipo del operador, por ejemplo con
+   `script -f registro.log`, antes de abrir la consola remota.
+2. En producción, reconfirmar E1. Ejecutar `php artisan down` y comprobar 503 en
+   las rutas y 200 en `/up`. **Esta comprobación va antes de detener PHP-FPM.**
+3. Detener PHP-FPM con SIGQUIT. Desde aquí se responde 502, que no acredita el
+   mantenimiento. Comprobar que no quedan escrituras ni transacciones.
+4. Tomar la **copia previa después de congelar las escrituras**, con el
+   procedimiento manual acreditado: cifrada, identificada, verificada en su
+   destino externo y con su SHA-256. Protegerla de la retención automática
+   durante todo el periodo de recuperación. La política `keep-daily` puede
+   eliminar un snapshot si otro posterior es del mismo día UTC.
+5. Integrar y desplegar el candidato. El healthcheck debe pasar con la
+   aplicación cerrada. **Repetir la comprobación de 503 con la versión nueva.**
+6. Ejecutar `--check`. Después, la migración con el SHA-256 de la copia.
+7. Con el postflight en GO, ejecutar `php artisan up` y el smoke.
+
+**Prohibido hasta el paso 7:** `cache:clear` y `optimize:clear`, porque el
+mantenimiento vive en la tabla `cache`; también `migrate`, `migrate:rollback`,
+otro despliegue y cualquier escritura.
+
+**Durante la ejecución**
+
+- No cerrar ni congelar la terminal. `Ctrl+S` puede detener el proceso entre dos
+  sentencias. Cerrar la consola o pulsar `Ctrl+C` lo termina, y `trap` no
+  garantiza lo contrario.
+- Las líneas `JOURNAL` son la evidencia. No contienen credenciales ni datos
+  personales.
+
+**Si se interrumpe**
+
+1. Mantener el mantenimiento y conservar el registro. No repetir la orden.
+2. Esperar a que terminen las sesiones: MariaDB puede completar un `CREATE`
+   después de que el proceso haya muerto.
+3. Ejecutar `--check` y contrastarlo con el último evento registrado.
+
+| Diagnóstico | Actuación |
+| --- | --- |
+| Ninguna aplicada, sin objetos nuevos y con todo conforme | Puede iniciarse de nuevo, con otra confirmación. |
+| Tramo inicial exacto y sin objetos sin registrar | `--resume --check` y, con aprobación, `--resume`. |
+| Objetos sin registrar, definición distinta o journal sin resolver | **Parar.** Decisión humana específica: corrección hacia delante o restauración de la copia previa. |
+
+**Vuelta atrás.** Con las tablas nuevas vacías, el código anterior debería seguir
+siendo compatible, pendiente de ensayo. Cuando existan datos v2, ese código no
+debe volver a escribir.
+
+#### Datos sintéticos de staging
+
+`scripts/acceptance-scenario.php` admite solo la aceptación local y staging.
+Rechaza siempre producción. En staging exige el destino escrito en `target`:
+
+```bash
+SCENARIO='{"action":"prepare","admin":"<cuenta>","target":"staging <base>@<host>"}' \
+  php scripts/acceptance-scenario.php
+```
+
+| Acción | Momento |
+| --- | --- |
+| `official-v1` | **Antes de migrar.** La versión desplegada no incluye el guion: se envía por la entrada estándar con `php --`. Crea Liga y Copa oficiales v1 de Individual y Dobles, con una versión reabierta. |
+| `prepare` | Después de abrir la versión nueva. Escenario v2. |
+| `deletions` | D02, D04 y D06 en las rutas de la API. |
+| `evidence` | Lectura. Recibe el resultado de `prepare` y los rankings de la sonda. |
+
+`scripts/acceptance-probe.php`, de solo lectura, se ejecuta antes y después de
+migrar para comparar los digests v1 y los rankings. Guardar las salidas fuera
+del contenedor. Las cuentas se crean con una contraseña aleatoria que no se
+muestra. Su ejecución remota requiere la autorización de G0.5e.
+
 ## Restore drill obligatorio en staging
 
 Se comparan dos ensayos, siempre sin E2E seeders, `migrate:fresh`, `db:wipe` o

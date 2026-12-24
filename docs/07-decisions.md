@@ -3467,8 +3467,30 @@ una Liga o Copa.
 **Validación y despliegue.** Se distinguen cuatro niveles: PHPUnit y
 concurrencia sobre MariaDB desechable con datos sintéticos; aceptación local
 sobre copia anonimizada de producción y escenarios sintéticos; aceptación de
-staging sobre copia equivalente; despliegue controlado de producción. Reglas
+staging sobre datos sintéticos persistentes, según la
+[revisión de G0.5d](#g05d--procedimiento-remoto-y-datos-de-staging); despliegue
+controlado de producción. Reglas
 en el [registro de pruebas](05-testing.md#niveles-de-validación-de-retiradas).
+
+### G0.5d — Procedimiento remoto y datos de staging
+
+Aprobada por el usuario el 2026-12-24.
+
+- **Migración explícita y supervisada.** Las diez migraciones se aplican con
+  `withdrawals:migrate` desde la consola del backend, nunca al arrancar. No hay
+  servicio migrador, anonimizador ni barrera de arranque.
+- **Admisión mínima.** Las dos guardas admiten el destino exacto solo mientras
+  ese proceso ejecuta la operación. Ninguna variable de entorno la abre.
+- **Sin recuperación automática.** Una migración pendiente puede haber ejecutado
+  DDL. `--resume` solo continúa un tramo inicial con esquema exacto, sin objetos
+  sin registrar y con una nueva confirmación. Lo ambiguo se detiene.
+- **Evidencia fuera del contenedor.** Cada evento se copia a la terminal tras
+  sincronizarse. No se añade un volumen.
+- **Staging usa datos sintéticos persistentes**, con histórico oficial v1 previo.
+  Sustituye a la copia anonimizada en el nivel 3. Los datos de producción siguen
+  prohibidos en staging.
+
+Una barrera permanente de arranque queda como posible mejora futura.
 
 ### G0.5c — Excepción puntual a la anonimización
 

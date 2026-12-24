@@ -137,19 +137,17 @@ siempre rechaza rollback; no existe API de adopción ni recuperación automátic
 
 ### Bloqueo remoto vigente
 
-**B2.c2 no puede ejecutarse actualmente en Railway staging ni producción.**
-Un `php artisan migrate --force` normal se detiene al llegar a esta migración;
-las migraciones pendientes posteriores también quedan bloqueadas. Hace falta
-un procedimiento remoto independientemente revisado y específicamente
-autorizado antes de cambiar esa situación. No hay bypass automático, fallback
-remoto ni permiso derivado de la aprobación de implementación local/E2E.
+**B2.c2 sigue sin autorizarse en staging y producción.** Un
+`php artisan migrate --force` ordinario se detiene al llegar a esta migración.
+No lo evitan las variables de entorno, el journal ni las credenciales.
 
-La restricción está impuesta por código, incluso con journal configurado y
-credenciales aparentemente válidas. Se prueba el corte del Laravel Migrator
-con etiquetas staging/production sobre la única conexión PHPUnit desechable,
-sin conectar a esos entornos, y se verifica que una migración posterior de
-prueba no se ejecuta. El arranque sigue sin migraciones automáticas. La lectura
-`migrate:status` no ejecuta el DDL y no levanta este bloqueo.
+Desde G0.5d.2, la guarda admite el destino remoto exacto solo mientras el proceso
+[`withdrawals:migrate`](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate)
+mantiene abierta su ventana en memoria. Implementarlo no autoriza a ejecutarlo.
+
+El corte **no impide todo DDL**: `2026_11_08` es anterior, no tiene guarda y se
+aplica. El estado parcial resultante [está probado](05-testing.md#estados-parciales-e-interrupciones).
+El arranque sigue sin migraciones automáticas.
 
 ### Alcance exacto de las seis inyecciones de conexión
 
@@ -227,7 +225,10 @@ necesario reconstruir esta intervención; no hay purga automática. Antes de una
 operación remota futura deben fijarse responsable, ubicación y retención de
 archivo según ADR-041. Un filesystem efímero Railway no es válido: requeriría
 volumen persistente o evidencia exportada y conservada fuera del contenedor.
-No se ha implementado ni ejecutado ese procedimiento remoto.
+G0.5d.2 implementa la segunda opción:
+`withdrawals:migrate` usa directorios del contenedor y copia cada evento a la
+terminal después del fsync. El operador debe conservar ese registro. No se ha
+ejecutado en remoto.
 
 Las pruebas usan directorios temporales por proceso y por escenario, creados
 por `tests/bootstrap.php` y eliminados como fixtures, sin reutilizar el journal

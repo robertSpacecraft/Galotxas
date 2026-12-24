@@ -59,8 +59,9 @@ nullable con `ALGORITHM=INSTANT`. Usa un PDO dedicado, lock asesor por esquema,
 límite de espera de metadata y el journal durable de revisiones con identidad
 DM-2 propia. Un DDL parcial o un esquema presente sin registro de Laravel
 requiere inspección y recuperación manual forward-only conforme a ADR-041.
-No se reejecuta ni se compensa automáticamente. El procedimiento remoto
-queda pendiente junto al de c2/c2b. La activación debe cubrir todos los
+No se reejecuta ni se compensa automáticamente. El [procedimiento
+remoto](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate)
+es común al de c2/c2b y está pendiente de autorización. La activación debe cubrir todos los
 writers: un binario anterior ignora el archivo y no reconoce las revisiones
 con causa de archivo. El rollout debe impedir escrituras mixtas y preservar
 el esquema y la evidencia si hay que volver temporalmente a un binario previo.

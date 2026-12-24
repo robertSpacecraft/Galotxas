@@ -157,6 +157,7 @@ try {
     ksort($issues);
     echo json_encode($report + compact('official', 'issues', 'rankings') + ['peak_mb' => intdiv(memory_get_peak_usage(true), 1 << 20)], JSON_THROW_ON_ERROR), "\n";
 } catch (Throwable $failure) {
-    fwrite(STDERR, $failure::class.' '.$failure->getMessage()."\n".$failure->getTraceAsString()."\n");
+    // STDERR no existe cuando PHP lee el guion por la entrada estándar.
+    file_put_contents('php://stderr', $failure::class.' '.$failure->getMessage()."\n".$failure->getTraceAsString()."\n");
     exit(1);
 }

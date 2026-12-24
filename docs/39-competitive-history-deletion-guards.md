@@ -1227,7 +1227,9 @@ El gate remoto de c2/c2b sigue intacto: un migrate --force remoto ordinario no
 está autorizado ni se rodea su allowlist. **Los entornos remotos actuales aún no
 tienen las migraciones B2.c2 ni B2.c2b Stage 1.** E6 sólo podrá activarse allí
 después del despliegue previo y validado de ambas dependencias de esquema,
-mediante procedimiento remoto revisado y expresamente autorizado. La existencia
+mediante procedimiento remoto revisado y expresamente autorizado. G0.5d.2
+[lo implementa en local](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate),
+sin autorizar su ejecución. La existencia
 local de las tablas o de los guards no satisface ese prerrequisito.
 
 Los datos remotos pueden contener postponed/cancelled legacy sin revisión;

@@ -87,6 +87,7 @@ el límite de memoria, el gate ni las comprobaciones del runtime
 | [G0.5c.4a, ensayo](#g05c4a--habilitación-de-la-aplicación-y-ensayo-sintético) | Laravel, Nginx y React en el entorno aislado, con datos sintéticos: **125 comprobaciones nuevas** y 200 previas PASS. | Sin habilitar sobre la copia real. G0.5c.4 abierto. E6 integrada **NOT_VALIDATED**. |
 | [G0.5c.4b, real](#g05c4b--aplicación-real-aislada-y-convivencia-con-el-histórico) | Aplicación sobre la copia real y revisión visual del histórico por Roberto: **GO**. | Sin recorridos v2. |
 | [G0.5c.4c](#g05c4c--aceptación-funcional-v2) | **GO** el 2026-12-24. Recorridos v2, guion HTTP y comparación final en la copia real, con las correcciones de presentación consolidadas. | Solo local. |
+| [G0.5d.2](#g05d2--procedimiento-de-migración-remota) | Admisión, comando supervisado, interrupciones, redespliegue en mantenimiento y generador de staging, con datos sintéticos: **285 pruebas** focalizadas y ensayos **PASS**. | Solo local. Sin regresión integral. Pendientes en G0.5d.3 y G0.5d.4. |
 | [G0.5c, cierre](#g05c--cierre) | **Completado.** Aceptación funcional local de nivel 2 acreditada. | No se extrapola a staging ni producción. E6 integrada **NOT_VALIDATED**. |
 
 #### Niveles de validación de retiradas
@@ -98,7 +99,7 @@ ninguno sustituye al anterior.
 | --- | --- | --- |
 | 1. PHPUnit y concurrencia | MariaDB desechable y datos sintéticos. Nunca datos reales. | Contratos de servicio, HTTP, rollback y carreras. |
 | 2. Aceptación funcional local | Copia anonimizada de producción y escenarios sintéticos complementarios. | Recorridos administrativos y de jugador sobre relaciones reales. |
-| 3. Aceptación de staging | Copia equivalente anonimizada y escenarios sintéticos. | Migraciones, permisos, recorridos y rollback operativo. |
+| 3. Aceptación de staging | Datos sintéticos persistentes, con histórico oficial v1 anterior a la migración y escenarios v2 creados por los recorridos reales. Sin datos de producción. | Migraciones, permisos, recorridos y rollback operativo. La compatibilidad con datos reales se acredita en el nivel 2. |
 | 4. Producción | Despliegue controlado. | Tras los niveles anteriores y la auditoría global. |
 
 Reglas de las copias de producción:
@@ -11386,9 +11387,70 @@ los fallos inyectados pertenecen al nivel 1 y ya estaban acreditados.
 **Pendiente. E6 integrada sigue NOT_VALIDATED:**
 
 - nivel 3, staging: procedimiento remoto de migraciones, permisos, recorridos y
-  rollback operativo, con una copia anonimizada;
+  rollback operativo, con datos sintéticos persistentes desde la
+  [revisión del criterio](07-decisions.md#g05d--procedimiento-remoto-y-datos-de-staging);
 - nivel 4, producción: reconfirmación de E1, integración autorizada y
   despliegue controlado.
 
 Las decisiones de producto DE-1, DR-1, DE-2, DM-1 y DM-3 siguen pendientes.
 [Estado por operación](39-competitive-history-deletion-guards.md#estado-por-operación).
+
+## G0.5d.2 — Procedimiento de migración remota
+
+**GO local el 2026-12-24, solo con datos sintéticos.** No se ha accedido a
+staging ni a producción. El [runbook](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate)
+describe el uso.
+
+### Pruebas focalizadas
+
+MariaDB 11.4.10 desechable y límite oficial de 256 MB:
+
+| Selección | Resultado |
+| --- | --- |
+| `*MigrationTest`, guardas de conexión, ventana, comando y `ProductionReadinessTest` | **285 pruebas, 2.057 aserciones PASS** |
+| `test-acceptance-db.py escenario`, tras adaptar el generador | **49 comprobaciones PASS** |
+| Ensayo de redespliegue con las imágenes de producción anterior y nueva | **25 comprobaciones PASS** |
+
+`WithdrawalMigrationCommandTest` parte de una base propia con las 54
+migraciones de staging y producción. Acredita:
+
+- `--check` no escribe, y el recorrido completo registra diez migraciones en un
+  lote, con el histórico idéntico y el mantenimiento activo;
+- 14 condiciones incumplidas detienen el proceso antes del primer DDL;
+- la copia de la terminal coincide línea a línea con los journals;
+- la confirmación exige una terminal y la frase exacta, y el estado se vuelve a
+  comprobar después de escribirla.
+
+### Estados parciales e interrupciones
+
+| Situación | Resultado observado |
+| --- | --- |
+| `migrate --force` fuera del procedimiento | **Aplica `2026_11_08` y se detiene en `2026_11_14`.** Quedan dos tablas nuevas y nueve migraciones pendientes. |
+| Fallo de la tercera migración | Dos registradas, estado `stopped`. `--check` y `--resume` se bloquean. |
+| SIGKILL, SIGHUP o SIGINT con un `CREATE` en espera | El proceso termina, pero **MariaDB completa el `CREATE` después**. La tabla queda sin registrar y se detecta. |
+| SIGKILL o SIGHUP con la terminal detenida | El proceso se para al llenarse la terminal. Después de interrumpirlo, el journal sin resolver bloquea. |
+| Pérdida del contenedor y de sus journals | Decide el esquema: bloquea si hay algún objeto sin registrar. |
+
+### Redespliegue en mantenimiento
+
+Con la imagen de `2d18293` y la del árbol de trabajo:
+
+- antes de detener PHP-FPM, las rutas responden 503 y `/up` 200;
+- con PHP-FPM detenido, todo responde 502, incluido `/up`. Ese 502 no acredita el
+  mantenimiento;
+- la imagen nueva supera el healthcheck cerrada, no migra al arrancar y sigue
+  cerrada tras migrar y tras reiniciarse;
+- los cuatro resultados oficiales v1 creados con el código anterior conservan
+  digests, filas y rankings con el código nuevo;
+- el generador rechaza producción, otros destinos y las acciones solo locales.
+
+El guion de este ensayo fue desechable y no se conserva en el repositorio.
+
+### Límites
+
+- No reproduce la consola de Railway: si al cortarla el proceso recibe una señal
+  o continúa, se comprobará en staging.
+- Solo está ensayado MariaDB 11.4.10. El comando rechaza cualquier otro parche.
+- Pendientes de G0.5d.3: matriz de metadata locks de c2b, parche remoto,
+  permisos, propietario de los triggers y capacidad del backup para incluirlos.
+- Pendientes de G0.5d.4: regresión integral única y consolidación del candidato.

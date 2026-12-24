@@ -53,7 +53,9 @@ class GameMatchResultRevisionMigration
             'local' => [['db', '3306', 'galotxas', 'galotxas'], ['127.0.0.1', '3307', 'galotxas', 'galotxas'], ['localhost', '3307', 'galotxas', 'galotxas']],
             'testing' => [['test-db', '3306', 'galotxas_testing', 'galotxas_test']],
             'e2e' => [['db', '3306', 'galotxas_e2e', 'galotxas_e2e']],
-            default => throw new RuntimeException('B2.c2b bloqueado: entorno no autorizado; staging/production requieren un procedimiento remoto revisado y autorizado. Sin bypass.'),
+            // Only the explicit withdrawals:migrate process opens this window.
+            default => RemoteMigrationWindow::targets($environment)
+                ?? throw new RuntimeException('B2.c2b bloqueado: entorno no autorizado; staging/production requieren un procedimiento remoto revisado y autorizado. Sin bypass.'),
         };
         $target = [$config['host'] ?? null, (string) ($config['port'] ?? ''), $config['database'] ?? null, $config['username'] ?? null];
         if (($config['driver'] ?? null) !== 'mariadb' || ($config['prefix'] ?? '') !== ''

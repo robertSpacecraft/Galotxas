@@ -135,9 +135,10 @@ Recuperación exclusivamente manual y con autorización separada:
 No existe comando/API de recuperación. La eliminación de fixtures intencionales
 por tests no es una capacidad del ejecutor ni una autorización operacional.
 
-**Railway staging y producción siguen bloqueados.** C2 impide además ejecutar
-normalmente las migraciones pendientes posteriores. C2b rechaza por sí mismo
-etiquetas remotas. No se cambia arranque, despliegue ni el procedimiento remoto.
+**Railway staging y producción siguen sin autorizarse.** C2 y c2b rechazan las
+etiquetas remotas por separado. Desde G0.5d.2 solo las admiten durante la ventana
+en memoria de [`withdrawals:migrate`](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate).
+Las seis migraciones posteriores con guarda usan la de c2b.
 
 ## Harness histórico
 
@@ -191,6 +192,8 @@ inciertas mantienen parada sin replay ni DROP automático.
 El procedimiento remoto necesitará además revisión independiente, límites e
 intervención documentados, backup verificado y autorización específica. Esta
 remediación no ejecuta esa matriz ni prepara un bypass remoto.
+
+**Sigue pendiente, asignada a G0.5d.3.** El comando de G0.5d.2 no la sustituye.
 
 ## Inventario de archivos de esta etapa
 

@@ -962,13 +962,18 @@ E3 mantiene la protección de revisiones escritas frente al reemplazo destructiv
    calendarios y rankings después de cada operación.
    ###### Dependencias de G0.5d
 
-   Siguiente bloque, **pendiente de autorización**. Su alcance exacto se fija al
-   autorizarlo. De la secuencia aprobada se deriva que necesita:
+   G0.5d tiene tres subbloques:
 
-   - procedimiento remoto de las migraciones bloqueadas por código, con sus
-     controles de identidad, journal, DDL y recuperación;
-   - copia equivalente **anonimizada** para staging, cuyo procedimiento no está
-     documentado: la excepción de G0.5c no se extiende a staging;
+   - **G0.5d.2, implementado localmente:** [admisión, comando y generador](05-testing.md#g05d2--procedimiento-de-migración-remota);
+   - **G0.5d.3, pendiente de autorización:** metadata locks de c2b, parche de
+     MariaDB, permisos, propietario de triggers y backup con triggers;
+   - **G0.5d.4, pendiente:** runbook definitivo, una única regresión integral y
+     candidato.
+
+   Dependencias comunes:
+
+   - histórico oficial v1 sintético en staging, creado **antes** de migrar. Su
+     creación remota se autoriza en G0.5e. No se copian datos de producción;
    - backup verificado, plan de rollback, permisos y control de writers;
    - integración autorizada en `develop`, precedida de la regresión que se
      decida: la última integral es anterior a las correcciones de `5dd886d`.

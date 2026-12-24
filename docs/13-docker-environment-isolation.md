@@ -1221,7 +1221,9 @@ contenido de `app/logs`, las páginas y las capturas, no.
 **Aceptación v2.** `app-scenario`, `app-http` y `app-evidence` se usan con la
 aplicación arrancada y según la [guía](05-testing.md#guía-de-ejecución). El
 guion PHP entra por la entrada estándar del contenedor y no se instala en él.
-`app/scenario.json` guarda solo identificadores y huellas sintéticos.
+`app/scenario.json` guarda solo identificadores y huellas sintéticos. El guion
+rechaza producción; su [uso en staging](27-production-readiness-and-deployment-runbook.md#datos-sintéticos-de-staging)
+se rige por el runbook.
 
 ### Estado
 
