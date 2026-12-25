@@ -6,7 +6,7 @@
 | --- | --- |
 | Producto | Dirección aprobada el 2026-12-14. D1, D2 y D3 aprobadas el 2026-12-15 ([registro](07-decisions.md#dm-2--decisiones-finales-de-archivo-administrativo)). |
 | Implementación | Archivo y reactivación operacionales en local. |
-| Aceptación | **PASS local de DM-2 y Gate H-1.** [Evidencia](05-testing.md#dm-2--archivo-administrativo-de-categorías). La aceptación integrada de E6 y el procedimiento remoto conservan sus propios gates. |
+| Aceptación | **PASS local de DM-2 y Gate H-1.** [Evidencia](05-testing.md#dm-2--archivo-administrativo-de-categorías). Aceptado también en staging, [nivel 3](05-testing.md#g05e--migración-y-aceptación-en-staging). Producción y la aceptación integrada de E6 siguen pendientes. |
 
 Contrato de partida: [documento 39 §8](39-competitive-history-deletion-guards.md#8-reconciliación-de-adr-063-y-manifests),
 caso B4 y comparación de mecanismos, y su tabla de decisiones de §12.
@@ -61,7 +61,8 @@ DM-2 propia. Un DDL parcial o un esquema presente sin registro de Laravel
 requiere inspección y recuperación manual forward-only conforme a ADR-041.
 No se reejecuta ni se compensa automáticamente. El [procedimiento
 remoto](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate)
-es común al de c2/c2b y está pendiente de autorización. La activación debe cubrir todos los
+es común al de c2/c2b. Está aplicado en staging y pendiente de autorización en
+producción. La activación debe cubrir todos los
 writers: un binario anterior ignora el archivo y no reconoce las revisiones
 con causa de archivo. El rollout debe impedir escrituras mixtas y preservar
 el esquema y la evidencia si hay que volver temporalmente a un binario previo.

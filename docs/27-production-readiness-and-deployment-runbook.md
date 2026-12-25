@@ -1036,9 +1036,10 @@ para los siguientes cambios.
 su despliegue. Sustituye para esta release al
 [gate genérico](#gate-predeploy-con-cambios-de-esquema) y a su `migrate --force`.
 
-**Ensayado solo en local**, con datos sintéticos
-([registro](05-testing.md#g05d4--validación-definitiva-y-candidato)).
-Staging requiere la autorización de G0.5e y producción la de G0.5f. Que esté
+**Ejecutado en staging el 2026-12-24, con aceptación GO el 25**
+([registro](05-testing.md#g05e--migración-y-aceptación-en-staging) y
+[lecciones para producción](#resultado-en-staging-y-lecciones-para-producción)).
+**Producción requiere la autorización de G0.5f**, todavía no concedida. Que esté
 escrito no autoriza a ejecutarlo.
 
 **No usar `migrate --force` para ellas.** La primera migración no tiene guarda:
@@ -1067,6 +1068,10 @@ y en `main`. La fusión crea otro commit, pero no cambia los árboles.
 | `frontend` | `c63a3173e00a8874b96c36aa13a5b125e6d37e4d` |
 | `knowledge` | `5f445a5414dabb210a850caf48d541b6978b9e5b` |
 | `legal` | `563f98810650b9b6d45c5d29d864c437d6dea17b` |
+
+Candidato validado: `14a0926a81b7529c18c3381562a848769656911a`. Merge en `develop`,
+desplegado y aceptado en staging: `af744ce43a9b1f4ad1027bfb0c1a45a2f4b006d4`.
+Los commits posteriores que solo cambian `docs/` conservan los árboles.
 
 ```bash
 # [PC] REF es origin/develop en staging y origin/main en producción
@@ -1191,6 +1196,11 @@ eliminarse**, tampoco al rotar credenciales.
 
 #### Staging: preparación
 
+**Completada el 2026-12-24, salvo el segundo ensayo de P8**, que Roberto decidió no
+hacer. Las dos tablas de staging se conservan como
+procedimiento: no se repiten allí, donde ya hay 64 migraciones, y producción las
+reutiliza con sus diferencias.
+
 Antes de integrar nada en `develop`, con la versión actual desplegada.
 
 | N.º | Acción | GO |
@@ -1203,7 +1213,7 @@ Antes de integrar nada en `develop`, con la versión actual desplegada.
 | P6 | **[API]** `php artisan migrate:status` | 54 aplicadas, la última `2026_11_05_000000`, ninguna pendiente. |
 | P7 | **[BD]** Confirmar que la cuenta administrativa puede conceder: `SHOW GRANTS` propio con `GRANT OPTION` global. Cerrar. | Puede conceder y revocar `PROCESS`. |
 | P8 | [Ensayo de la consola](#ensayo-de-la-consola-de-railway). | Comportamiento anotado. |
-| P9 | [Histórico oficial v1](#datos-sintéticos-de-staging). | Cinco versiones: cuatro oficiales y una reabierta. |
+| P9 | [Histórico oficial v1](#datos-sintéticos-de-staging). | El generador añade cinco versiones: cuatro oficiales y una reabierta. Anotar el recuento total. |
 | P10 | **[API]** Pegar la sonda y ejecutar `php /tmp/acceptance-probe.php`. Guardar como `sonda-antes.json`. | `total`, `digest` y `rows` iguales en Liga y en Copa, e `issues` vacío. |
 
 **CONFIRMAR** el inicio de la ventana con P1–P10 en GO.
@@ -1254,7 +1264,9 @@ suspender el equipo.
 `--backup-sha256` solo registra el valor declarado. **No demuestra** la integridad
 del archivo, su destino ni que se pueda restaurar. Eso se acredita aquí.
 
-**Staging.** No tiene job de backup. Los datos son sintéticos.
+**Staging.** No tiene job de backup. Los datos son sintéticos. El 2026-12-24 el dump
+se transfirió por Railway SSH, sin publicar un proxy TCP; los comandos siguientes
+son la alternativa por TCP.
 
 ```bash
 # [PC] host y puerto del acceso TCP de la base de staging; la contraseña no se ve ni se graba
@@ -1274,7 +1286,8 @@ docker exec galotxas-restauracion mariadb galotxas_staging -Ne \
 docker rm -f galotxas-restauracion
 ```
 
-GO: salida 0, importado, 54 migraciones y cinco resultados oficiales o reabiertos.
+GO: salida 0, importado, 54 migraciones y el mismo recuento de resultados oficiales y
+reabiertos que en el origen.
 
 **Producción.** La toma el job acreditado `backup-production`, cifrada y con la
 media.
@@ -1316,8 +1329,12 @@ Mismo procedimiento que staging, con estas diferencias.
 
 **Antes de la ventana**
 
-- **Staging en GO**, con su aceptación firmada, y los mismos árboles en el
+- **Autorización expresa de Roberto para G0.5f.**
+- **Staging en GO**, acreditado el 2026-12-25, y los mismos árboles en el
   candidato.
+- Carpeta de evidencias propia, `~/galotxas-ventanas/production`. Las de staging no
+  se tocan.
+- Leer las [lecciones de staging](#resultado-en-staging-y-lecciones-para-producción).
 - **[Panel]** `Galotxas Production`, `backend-production`, una sola réplica, rama
   `main`. Railway y Vercel despliegan `main` automáticamente.
 - **[API]** P2, P4 y P6 con `production`. La persistencia ya está configurada,
@@ -1340,6 +1357,17 @@ resultados reales. La sonda es de solo lectura y sí se usa.
 | 14 | La frase empieza por `MIGRAR production`. |
 | 19 | Solo smoke de lectura, revisión del histórico v1 en la web y `media:probe` si procede. No se crean retiradas de prueba. |
 
+**Orden de la ventana de producción**
+
+1. Verificación previa: P1, P2, P4, P6 y P7 con los valores de producción.
+2. Congelación de escrituras: pasos 1 a 4.
+3. E1 y sonda histórica previa.
+4. Copia protegida de la retención y acreditación de la recuperación.
+5. Merge controlado en `main` y comprobación de árboles y despliegues: pasos 6 a 10.
+6. `withdrawals:migrate`: pasos 11 a 14.
+7. Postflight, revocación de `PROCESS` y comprobación histórica: pasos 15 a 17.
+8. Reapertura y smoke de lectura: pasos 18 y 19.
+
 **Consulta de E1**
 
 ```bash
@@ -1353,13 +1381,36 @@ php artisan tinker --execute='foreach (DB::select("SELECT c.id AS categoria, h.s
   `finished`. Ese estado es administrativo y **no** acredita la oficialización.
   Se anula la ventana y Roberto decide; no se corrige nada durante ella.
 
+#### Resultado en staging y lecciones para producción
+
+La migración, el postflight y la revocación de `PROCESS` terminaron correctamente.
+[Registro completo](05-testing.md#g05e--migración-y-aceptación-en-staging).
+
+| Observado en staging | Qué hacer en producción |
+| --- | --- |
+| Al cortar la consola, el proceso no llegó al final. No hubo segundo ensayo. | Contar con que un corte puede terminar el proceso cliente, **sin que eso cancele necesariamente el DDL ya iniciado en MariaDB**. Equipo enchufado, sin suspensión y con red estable. Si ocurre, el [estado es incierto](#interrupciones-y-recuperación). |
+| Antes del merge, 502 pasó a 503 sin causa conocida. | Si reaparece, PHP-FPM vuelve a responder, aunque el 503 mantiene el cierre. Averiguar si cambió el contenedor y repetir la consulta de sesiones **antes de la copia y antes del merge**. Un 200 sigue siendo NO-GO. |
+| Ningún 200 en el muestreo. | No es una garantía absoluta. La conservación la acreditan la referencia histórica y las sondas. |
+| Había siete resultados oficiales o reabiertos, no los cinco del generador. | Comparar siempre con el recuento del origen, no con una cifra fija. |
+| `develop` local tenía 34 commits sin publicar. | Antes de la ventana, comparar `main` y `develop` locales con `origin` y confirmar que no hay divergencia. |
+
 #### Interrupciones y recuperación
 
 **Siempre primero:** mantener el mantenimiento, conservar `ventana.log`, no
-repetir la orden y esperar a que terminen las sesiones. MariaDB puede completar un
-`CREATE` después de que el proceso haya muerto. Después, **[API]**
+repetir la orden y esperar a que terminen las sesiones. Después, **[API]**
 `php artisan withdrawals:migrate --check` y contrastarlo con la última línea
 `JOURNAL`.
+
+**Perder la consola no equivale a cancelar la migración.** Son dos cosas distintas:
+
+- **El proceso cliente** (`php artisan`) puede terminar al desconectarse la consola, o
+  seguir trabajando.
+- **El DDL ya iniciado en MariaDB** puede continuar y completarse aunque ese proceso
+  haya terminado.
+
+Por eso el estado es **incierto** hasta diagnosticarlo. Es obligatorio mantener el
+mantenimiento, preservar las evidencias y aplicar el caso que corresponda **antes de
+cualquier reanudación**.
 
 **1. Fallo antes del primer DDL.** `--check` sale en `OK` y sin migraciones
 aplicadas. Corregir la causa y repetir desde el paso 13, con otra confirmación.
@@ -1430,6 +1481,10 @@ escrito después: solo ante un daño irreparable y con aprobación expresa.
 Inocuo: no usa la base ni la aplicación. Se ejecuta **solo en staging, en P8**.
 Nunca se provoca una desconexión durante la migración.
 
+**Resultado del 2026-12-24.** En el primer ensayo el proceso terminó sin completar
+las 60 iteraciones. El segundo no se hizo, por decisión de Roberto. La continuidad
+tras un corte **no está acreditada**.
+
 ```bash
 # [API] un minuto; escribe en la pantalla y en /tmp
 php -r '$f="/tmp/consola.log"; for ($i = 1; $i <= 60; $i++) { file_put_contents($f, gmdate("H:i:s")." $i\n", FILE_APPEND); echo "tic $i\n"; sleep(1); } file_put_contents($f, "fin\n", FILE_APPEND);'
@@ -1443,7 +1498,7 @@ después `/tmp/consola.log`.
 | Resultado | Significado |
 | --- | --- |
 | Termina en `fin` | El proceso siguió. Tras un corte real, **esperar y diagnosticar**; puede seguir trabajando. |
-| Se detiene en torno al segundo 15 | El corte lo mata. Tras un corte real, diagnosticar con el caso 3. |
+| Se detiene en torno al segundo 15 | El corte termina el proceso cliente, no necesariamente un DDL en curso. Tras un corte real, diagnosticar con el caso 3. |
 | Sigue vivo sin avanzar | Quedó bloqueado escribiendo. Parar y consultar antes de terminarlo. |
 
 Ningún resultado permite reanudar sin `--check`. En Docker local el proceso
@@ -1452,7 +1507,8 @@ siguió hasta el final; eso no predice el comportamiento de Railway.
 #### Datos sintéticos de staging
 
 `scripts/acceptance-scenario.php` rechaza siempre producción. En staging exige el
-destino escrito en `target`. Solo se usa con la autorización de G0.5e.
+destino escrito en `target`. Se usó con la autorización de G0.5e, ya cerrado;
+volver a usarlo exige otra.
 
 **Histórico oficial v1, antes de migrar.** Se crea con la versión desplegada, sin
 adelantar el candidato: el guion se [pega en la consola](#comandos-comunes) y envía
@@ -1482,6 +1538,9 @@ en Mi Panel, se cambia antes desde el panel administrativo.
 
 #### Aceptación de nivel 3 en staging
 
+**GO el 2026-12-25**, con D01–D10 y DM-2 acreditados
+([registro](05-testing.md#aceptación-funcional-del-2026-12-25)).
+
 Con datos sintéticos **persistentes**: se conservan después de aceptar. No se usa
 una copia de producción, anonimizada o no. Los recorridos son los de la
 [guía de G0.5c.4](05-testing.md#guía-de-ejecución), pasos 1 a 8.
@@ -1502,7 +1561,7 @@ una copia de producción, anonimizada o no. Los recorridos son los de la
 | Permisos y recuperación | `SHOW GRANTS` final, copia restaurada y ensayo de la consola. |
 
 **GO:** `evidence` sin pasos pendientes, `deletions` completo, smoke correcto y
-aceptación escrita de Roberto. Solo entonces puede solicitarse G0.5f.
+aceptación escrita de Roberto. Cumplido: ya puede solicitarse G0.5f.
 
 ## Restore drill obligatorio en staging
 

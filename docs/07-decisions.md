@@ -3502,6 +3502,22 @@ Aprobada por el usuario el 2026-12-24.
 
 Una barrera permanente de arranque queda como posible mejora futura.
 
+### G0.5e — Cierre de staging
+
+Decisiones de Roberto del 2026-12-24 y del 2026-12-25.
+[Registro](05-testing.md#g05e--migración-y-aceptación-en-staging).
+
+- **Aceptación de nivel 3 en GO.** No se extrapola a producción: E6 integrada sigue
+  **NOT_VALIDATED**.
+- **Sin segundo ensayo de desconexión.** La continuidad del proceso tras un corte de
+  la consola queda sin acreditar.
+- **Dump de staging por Railway SSH**, sin publicar un proxy TCP.
+- **UX-1 y UX-2, para un bloque posterior** ([alcance](06-roadmap.md#mejoras-de-administración-detectadas-en-staging)).
+
+**Pendientes, sin aprobación implícita:** la autorización de G0.5f; la restauración de
+una nueva copia real; la consolidación del entorno local habitual; la retirada de las
+copias temporales; y DE-1, DR-1, DE-2, DM-1 y DM-3, sin cambios.
+
 ### G0.5c — Excepción puntual a la anonimización
 
 Aprobada por el usuario el 2026-12-23. La regla general de copias

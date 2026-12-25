@@ -15,7 +15,8 @@ Las decisiones de producto se registran en
 | **B4.3a y B4.3b** — evidencia, emisión y reapertura | Contrato canónico verificado y agregado oficial persistente. [Secciones 6](#6-b43--evidencia-cup-source-v2) y [7](#7-b43b--agregado-oficial-de-copa-v2). |
 | **B4.3c** — activación operacional | Recorridos de Blade, API y React conectados. La aceptación local se registra en [validación](05-testing.md#g03-b43c--activación-operacional-de-copa-v2). |
 
-E6 integrada sigue **NOT_VALIDATED**.
+Aceptada en staging, [nivel 3](05-testing.md#g05e--migración-y-aceptación-en-staging), el
+2026-12-25. E6 integrada sigue **NOT_VALIDATED** hasta completar producción.
 
 ## 1. Principios
 

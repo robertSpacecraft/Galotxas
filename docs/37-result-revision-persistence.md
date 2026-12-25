@@ -135,7 +135,9 @@ Recuperación exclusivamente manual y con autorización separada:
 No existe comando/API de recuperación. La eliminación de fixtures intencionales
 por tests no es una capacidad del ejecutor ni una autorización operacional.
 
-**Railway staging y producción siguen sin autorizarse.** C2 y c2b rechazan las
+**Aplicadas en staging el 2026-12-24
+([G0.5e](05-testing.md#g05e--migración-y-aceptación-en-staging)). Producción sigue sin
+autorizarse.** C2 y c2b rechazan las
 etiquetas remotas por separado. Desde G0.5d.2 solo las admiten durante la ventana
 en memoria de [`withdrawals:migrate`](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate).
 Las seis migraciones posteriores con guarda usan la de c2b.

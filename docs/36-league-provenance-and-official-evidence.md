@@ -137,7 +137,9 @@ siempre rechaza rollback; no existe API de adopción ni recuperación automátic
 
 ### Bloqueo remoto vigente
 
-**B2.c2 sigue sin autorizarse en staging y producción.** Un
+**B2.c2 está aplicada en staging desde el 2026-12-24
+([G0.5e](05-testing.md#g05e--migración-y-aceptación-en-staging)) y sigue sin
+autorizarse en producción.** Un
 `php artisan migrate --force` ordinario se detiene al llegar a esta migración.
 No lo evitan las variables de entorno, el journal ni las credenciales.
 

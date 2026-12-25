@@ -3,10 +3,10 @@
 ## Retiradas de jugadores
 
 **Objetivo vigente: gestionar retiradas desde la aplicación sin perder historia
-deportiva.** El checkpoint validado de `feature/withdrawals` es
-`5dd886dda50147a4659f08a7ee18c85a812a59b7`, con aceptación local de nivel 2.
-La última regresión integral es la de G0.5b-FINAL, sobre `4d6f048`; los
-cambios funcionales posteriores tienen [verificación focalizada](05-testing.md#verificación-focalizada-de-las-correcciones).
+deportiva.** El candidato `14a0926` está integrado en `develop` (`af744ce`),
+desplegado en staging y **aceptado en el nivel 3 el 2026-12-25**. Producción sigue
+sin migrar. La última regresión integral es la de
+[G0.5d.4](05-testing.md#g05d4--validación-definitiva-y-candidato).
 
 - **Cerrado localmente:** G0.1 protege el histórico de participantes. G0.2
   aporta persistencia, previsualización, confirmación y guardas de escritura.
@@ -130,12 +130,15 @@ cambios funcionales posteriores tienen [verificación focalizada](05-testing.md#
   MariaDB 11.4.12, metadata locks de c2b, permisos, backup y restauración con
   triggers, reanudación y código anterior.
   [Registro](05-testing.md#g05d3--compatibilidad-del-procedimiento-remoto).
-- **G0.5d.4, GO técnico local el 2026-12-24, pendiente de revisión. Cierra
-  G0.5d:** regresión integral en MariaDB 11.4.12 con 5.549 pruebas y 110.574 aserciones en
+- **G0.5d.4 consolidado en `14a0926`. Cierra G0.5d:** regresión integral en MariaDB 11.4.12 con 5.549 pruebas y 110.574 aserciones en
   backend y 850 pruebas en frontend, y
   [runbook canónico](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate).
   [Registro](05-testing.md#g05d4--validación-definitiva-y-candidato) e
   [identidad del candidato](27-production-readiness-and-deployment-runbook.md#identidad-del-candidato).
+- **G0.5e cerrado el 2026-12-25, GO de nivel 3:** diez migraciones aplicadas en
+  staging el 24, con el histórico conservado, y aceptación funcional confirmada por
+  Roberto. D01–D10 y DM-2 acreditados en ese nivel.
+  [Registro y límites](05-testing.md#g05e--migración-y-aceptación-en-staging).
 
 **Decisiones de producto del 2026-12-14:** relevo DP-1 hacia la generación
 instrumentada, dirección DM-2 de archivo preservador, E1–E5, mínimo de dos
@@ -152,15 +155,21 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**G0.5e, pendiente de autorización:** preparación, migración y aceptación en
-staging con el runbook. Después, G0.5f en producción. No cambiar `backend/` ni
-`frontend/`: sería otro candidato.
-[Dependencias](06-roadmap.md#dependencias-de-g05d). E6 integrada permanece
-**NOT_VALIDATED** hasta completar la validación por entorno.
+**G0.5f, producción: pendiente de la autorización expresa de Roberto.** Seguir la
+[secuencia de producción](27-production-readiness-and-deployment-runbook.md#producción)
+y las [lecciones de staging](27-production-readiness-and-deployment-runbook.md#resultado-en-staging-y-lecciones-para-producción).
+No cambiar `backend/`, `frontend/`, `knowledge/` ni `legal/`: sería otro candidato.
+[Condiciones](06-roadmap.md#condiciones-de-g05f). E6 integrada permanece
+**NOT_VALIDATED** hasta completar producción.
 
-**Decisiones pendientes tras cerrar G0.5c:** conservación o eliminación de la
-copia original y del entorno `galotxas-g05c`, y consolidación futura de un único
-entorno local habitual. Mientras tanto, el entorno
+**Antes de la ventana, decidir** cómo se acredita que la nueva copia de producción
+se puede restaurar.
+
+**Mejoras no bloqueantes:** [UX-1 y UX-2](06-roadmap.md#mejoras-de-administración-detectadas-en-staging).
+
+**Otras decisiones pendientes:** conservación o eliminación de la copia original,
+del entorno `galotxas-g05c` y de las copias temporales, sin borrados automáticos,
+y consolidación futura de un único entorno local habitual. Mientras tanto, el entorno
 [se conserva](13-docker-environment-isolation.md#estado) con la aplicación detenida.
 No ejecutar `destroy`.
 
@@ -174,5 +183,4 @@ No ejecutar `destroy`.
   [34](34-responsive-backfill-apply-design.md) y
   [35](35-responsive-backfill-reconciliation.md).
 
-El usuario y ChatGPT gestionan Git y publican los checkpoints en la rama
-feature. Las reglas de trabajo, traspaso y Git viven en [AGENTS.md](../AGENTS.md).
+El usuario y ChatGPT gestionan Git y publican los checkpoints. Las reglas de trabajo, traspaso y Git viven en [AGENTS.md](../AGENTS.md).

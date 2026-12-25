@@ -25,8 +25,10 @@ vincula los resultados con sus versiones históricas. G0.5a ejecutó la regresi�
 final del conjunto D01–D10 sobre `12f7937` y la
 [matriz integrada](#g05a--matriz-integrada-e6-sobre-el-checkpoint-g04).
 La auditoría global se cerró en G0.5b y la aceptación local de nivel 2, con
-relaciones reales de producción, en [G0.5c](05-testing.md#g05c--cierre). El cierre
-pendiente es común a D01–D10: validación por entorno en staging y producción.
+relaciones reales de producción, en [G0.5c](05-testing.md#g05c--cierre). El nivel 3,
+staging, está acreditado para D01–D10 desde el 2026-12-25
+([G0.5e](#g05e--aceptación-de-nivel-3-en-staging)). El cierre pendiente es común a
+todas: producción.
 E6 integrada sigue **NOT_VALIDATED** hasta completarla. §29 contiene DP-1…DP-8, §32 el alcance de Copa y §33 el
 de Liga.
 Los diagnósticos de los primeros apartados describen sus baselines históricos.
@@ -5758,3 +5760,16 @@ aislada, con entidades sintéticas y sin alterar el histórico.
 [Registro](05-testing.md#comprobación-definitiva). La matriz de G0.5a no cambia.
 El resultado es local: E6 integrada sigue **NOT_VALIDATED** hasta la validación
 en staging y producción.
+
+## G0.5e — Aceptación de nivel 3 en staging
+
+**GO el 2026-12-25**, con datos sintéticos persistentes.
+[Registro](05-testing.md#g05e--migración-y-aceptación-en-staging).
+
+| Operaciones | Cómo se acreditaron |
+| --- | --- |
+| D01, D03, D05, D07–D10 y DM-2 | Recorridos manuales de Roberto en el panel. |
+| D02, D04 y D06 | `acceptance-scenario.php`, acción `deletions`: 9/9, con 401, 409 y 204 según el supuesto. |
+
+La matriz de G0.5a no cambia. **E6 integrada sigue NOT_VALIDATED** hasta completar
+producción. DE-1, DR-1, DE-2, DM-1 y DM-3 siguen pendientes.

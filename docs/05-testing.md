@@ -90,6 +90,7 @@ el límite de memoria, el gate ni las comprobaciones del runtime
 | [G0.5d.2](#g05d2--procedimiento-de-migración-remota) | Admisión, comando supervisado, interrupciones, redespliegue en mantenimiento y generador de staging, con datos sintéticos: **285 pruebas** focalizadas y ensayos **PASS**. | Solo local. Sin regresión integral. Pendientes en G0.5d.3 y G0.5d.4. |
 | [G0.5d.3](#g05d3--compatibilidad-del-procedimiento-remoto) | MariaDB 11.4.12, metadata locks de c2b, permisos, backup y restauración con triggers, reanudación y código anterior: **330 pruebas** por parche y ensayo de 37 comprobaciones **PASS**. | Solo local. Sin regresión integral. |
 | [G0.5d.4](#g05d4--validación-definitiva-y-candidato) | Regresión integral única en MariaDB 11.4.12: backend **5.549 pruebas y 110.574 aserciones**, frontend **850 pruebas**, ESLint y build **PASS**. | Nivel 1, con datos sintéticos. E6 integrada **NOT_VALIDATED**. |
+| [G0.5e](#g05e--migración-y-aceptación-en-staging) | **GO de nivel 3** el 2026-12-25. Diez migraciones aplicadas en staging con el histórico conservado, recorridos manuales de Roberto, `deletions` **9/9** y `evidence` **18/18**. | Solo staging, con datos sintéticos. E6 integrada **NOT_VALIDATED** hasta producción. |
 | [G0.5c, cierre](#g05c--cierre) | **Completado.** Aceptación funcional local de nivel 2 acreditada. | No se extrapola a staging ni producción. E6 integrada **NOT_VALIDATED**. |
 
 #### Niveles de validación de retiradas
@@ -120,8 +121,9 @@ Reglas de las copias de producción:
   menores para mostrar nombres públicos. La regresión automatizada de
   privacidad existente se mantiene.
 
-El procedimiento remoto de las migraciones c2 y c2b sigue pendiente y
-bloquea staging y producción por código.
+El nivel 3 está [acreditado](#g05e--migración-y-aceptación-en-staging) desde el
+2026-12-25. El nivel 4 sigue pendiente. Las migraciones c2 y c2b solo se admiten en
+remoto mediante el [procedimiento supervisado](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate).
 
 #### Primer caso de Copa
 
@@ -11390,7 +11392,8 @@ los fallos inyectados pertenecen al nivel 1 y ya estaban acreditados.
 
 - nivel 3, staging: procedimiento remoto de migraciones, permisos, recorridos y
   rollback operativo, con datos sintéticos persistentes desde la
-  [revisión del criterio](07-decisions.md#g05d--procedimiento-remoto-y-datos-de-staging);
+  [revisión del criterio](07-decisions.md#g05d--procedimiento-remoto-y-datos-de-staging).
+  **Acreditado después** en [G0.5e](#g05e--migración-y-aceptación-en-staging);
 - nivel 4, producción: reconfirmación de E1, integración autorizada y
   despliegue controlado.
 
@@ -11651,6 +11654,8 @@ defecto del job; el runbook lo incorpora.
 
 ### Riesgos no comprobados en Railway
 
+Lista al cerrar G0.5d.4. [G0.5e](#riesgos-de-g05d4-tras-staging) recoge qué se resolvió.
+
 - Qué hace el proceso al cortarse la consola.
 - Si el proxy muestra algo distinto de 502 o 503 al cambiar de contenedor.
 - La cuenta administrativa con capacidad de conceder `PROCESS`.
@@ -11659,3 +11664,133 @@ defecto del job; el runbook lo incorpora.
 - La web anterior sobre datos v2.
 
 La evidencia privada se conserva en `tmp/g05d4-final/`.
+
+## G0.5e — Migración y aceptación en staging
+
+**GO de nivel 3 el 2026-12-25.** La ventana se ejecutó el 2026-12-24 y la aceptación
+funcional terminó el 25. **E6 integrada sigue NOT_VALIDATED**: falta producción.
+
+**Origen de los datos.** Roberto ejecutó la ventana y los recorridos y comunicó los
+resultados. Este registro los documenta sin haber accedido a staging ni leído las
+evidencias privadas. En el repositorio se han comprobado los commits, los árboles y
+la relación entre ramas.
+
+### Candidato desplegado
+
+| Elemento | Identidad |
+| --- | --- |
+| Candidato validado | `14a0926a81b7529c18c3381562a848769656911a` |
+| Merge en `develop`, desplegado en staging | `af744ce43a9b1f4ad1027bfb0c1a45a2f4b006d4` |
+
+Los dos commits tienen el mismo contenido y los cuatro
+[árboles acreditados](27-production-readiness-and-deployment-runbook.md#identidad-del-candidato).
+`backend-staging` en Railway y staging en Vercel desplegaron correctamente.
+
+Al fusionar, `develop` local tenía 34 commits sin publicar. Todos eran antecesores
+del candidato: no hubo divergencia, `reset` ni pérdida de commits.
+
+### Ventana del 2026-12-24
+
+| Fase | Resultado |
+| --- | --- |
+| Entorno | MariaDB `11.4.12-MariaDB-ubu2404` y PHP 8.2.37. |
+| Mantenimiento | Driver `cache` con store `database`. Sobrevive a un redespliegue. |
+| Histórico v1 sintético | Creado antes de migrar: temporada 4, categorías 17 y 18. |
+| Estado previo | 54 migraciones; cuatro resultados oficiales y tres reabiertos. |
+| Copia previa | Dump SQL con las escrituras congeladas, transferido por Railway SSH sin publicar un proxy TCP. |
+| Restauración | Correcta en una instancia Docker aislada con MariaDB 11.4.12: 54 migraciones y los mismos recuentos oficiales. |
+| Migración | `withdrawals:migrate` autorizado y completo: diez migraciones en el batch 16, 64 en total. |
+| Esquema | 18 tablas nuevas, vacías al terminar, y 22 triggers de un único propietario: la cuenta de la aplicación. |
+| Histórico | 46 tablas conservadas, según el migrador. |
+| Permisos | `PROCESS` concedido a `galotxas_app@%` y revocado al terminar. `TRIGGER` conservado. |
+| Comprobaciones | Preflight, postflight, comprobación independiente y `deploy:check` correctos. |
+| Sondas | Previa y posterior conformes, con los ocho rankings históricos conservados. |
+| Reapertura | HTTP 200. |
+
+**Límites de esta evidencia:**
+
+- **Consola.** En el primer ensayo de desconexión, el proceso terminó sin completar
+  las 60 iteraciones: **no se acredita que sobreviva a un corte**. Roberto decidió no
+  hacer el segundo ensayo. No está ejecutado ni superado.
+- **Cierre.** Antes del merge, las respuestas pasaron de 502 a 503. **La causa no se
+  determinó.**
+- **Vigilancia.** El muestreo no registró ningún 200 en las rutas protegidas. Eso no
+  garantiza que no hubiera una apertura entre dos muestras.
+
+### Aceptación funcional del 2026-12-25
+
+**Recorridos manuales de Roberto, confirmados por escrito.** Escenario sintético
+`[G05E-1]`:
+
+| Entidad | Identificadores |
+| --- | --- |
+| Temporadas | 5; vacía, 6 |
+| Campeonatos | Individual, 9; Dobles, 10; Archivo, 11; Vacío, 12 |
+| Categorías | Individual, 19; Dobles, 20; Para archivar, 21; Hermana, 22; Vacía, 23 |
+
+| Área | Resultado confirmado |
+| --- | --- |
+| Composición y calendario | Alta tardía rechazada con el texto de composición cerrada. Regeneración de Liga con historia rechazada. |
+| Incidencias | Reprogramación y reporte resueltos. |
+| Retirada individual | Conserva el 10–6. Los cuatro partidos no disputados quedan sin tanteos ficticios. |
+| Retirada de pareja | Pareja completa retirada, con el 12–6 conservado. |
+| Concurrencia visible | Previsualización obsoleta rechazada y nueva previsualización aceptada. |
+| Liga oficial | Individual: versión 1, con evidencia de esquema v2. Dobles: versión 1 reabierta y versión 2 oficial. |
+| Generación de Copa | Rechazada sin Liga oficial y con menos de cuatro participantes. |
+| Renuncia y cuadros | La primera clasificada renuncia antes del primer cuadro. Tres generaciones, con renuncias (1, 1, 1): el recorrido previsto, sin la secuencia correctiva de cuatro. |
+| Copa con historia | Regeneración y eliminación rechazadas. Finales intactas, regeneradas; con historia, rechazadas. |
+| Retirada de Copa | En el partido por el tercer y cuarto puesto, sin marcador ficticio. |
+| Copa oficial | Versión 1 reabierta y versión 2 oficial. |
+| Archivo DM-2 | Archivo y reactivación, con el partido aplazado conservado. Regeneración selectiva de «Hermana». |
+| Borrados | Entidades con historia rechazadas; vacías, aceptadas. |
+| Lectura | Rankings, Mi Panel, presentación pública e histórico anterior correctos. |
+| Smoke | Áreas públicas y administrativas. |
+
+**Comprobaciones automatizadas en staging**, con `acceptance-scenario.php`:
+
+| Acción | Resultado |
+| --- | --- |
+| `deletions` | **9/9 PASS.** D02, D04 y D06 responden 401, 409 y 204 según cada supuesto. |
+| `evidence` | **18/18 PASS.** Los ocho rankings históricos de categoría y campeonato coinciden con la sonda previa. |
+
+**D01–D10 y DM-2 quedan acreditados en el nivel 3.**
+
+**Observación descartada.** Se comunicó que el destacado del campeón seguía visible al
+reabrir la Copa. Roberto aclaró que miraba otra categoría y confirmó que funciona
+bien. No es un defecto pendiente, y no hizo falta otro escenario ni una tercera
+versión.
+
+### Riesgos de G0.5d.4 tras staging
+
+| Riesgo | Estado |
+| --- | --- |
+| Corte de la consola | Continuidad **no acreditada**. En producción se supone que el corte detiene el proceso. |
+| Respuestas al cambiar de contenedor | Sin ningún 200 en el muestreo. Queda sin explicar el paso de 502 a 503. |
+| Cuenta que concede `PROCESS` | Resuelto en staging. Confirmar en producción. |
+| Acceso TCP para el dump | No hizo falta: se usó Railway SSH. |
+| Despliegue de `develop` | Desplegado correctamente tras el merge. |
+| Web anterior sobre datos v2 | Sin ensayar. Se corrige hacia delante. |
+
+### Evidencias privadas
+
+En `~/galotxas-ventanas/staging/`, fuera de Git y con permisos `0400`. Roberto
+verificó todos los archivos al terminar.
+
+| Evidencia | SHA-256 |
+| --- | --- |
+| `previo.sql` | `cd0e481dfca1670bd2c8fd08bcef75b7ccaa832246a79d9926fb58f41d3c01ce` |
+| `previo.sql.gz` | `b9c4d19df4119ddce20262fff476c4ab732e17d23162294ed1ea47813111ce06` |
+| `sonda-antes.json` | `a58882dea2c7e329df7d333b03692b39a2457f13cdb1c9944c3d25964c708968` |
+| `sonda-despues.json` | `6d6f5b200a4557f25f8c4696f9124d0b64b4f05e3a04f952c8bef67c127e868f` |
+
+Referencia histórica del migrador, que es una huella y no la de un archivo:
+`995f84e024c63f64ee5a140e174d5192cdb4639979ad208e235bafaf39e47547`.
+
+También se conservan `ventana.log`, `vigilancia.log`, `journal.txt` (114 líneas),
+`referencia-historica.sha256` y `SHA256SUMS`.
+
+### Pendiente
+
+- **G0.5f, producción, sin autorizar.** [Secuencia](27-production-readiness-and-deployment-runbook.md#producción).
+- Dos [mejoras de administración](06-roadmap.md#mejoras-de-administración-detectadas-en-staging), no bloqueantes.
+- DE-1, DR-1, DE-2, DM-1 y DM-3 siguen sin decidir.

@@ -1243,6 +1243,11 @@ destino y el de la copia original. Con el cierre termina también la
 [excepción a la anonimización](07-decisions.md#g05c--excepción-puntual-a-la-anonimización):
 volver a usar la copia exige una decisión nueva.
 
+**G0.5e no cambia este entorno.** El dump sintético de staging se restauró en otra
+instancia Docker aislada. El destino de `galotxas-g05c`, de la copia original y de las
+copias temporales, y la consolidación del entorno habitual, siguen
+[pendientes](06-roadmap.md#condiciones-de-g05f). No se elimina nada automáticamente.
+
 Registros de la [restauración](05-testing.md#g05c2--restauración-real-y-validación-del-estado-inicial)
 y de la [migración](05-testing.md#g05c3--migración-real-en-el-entorno-aislado).
 
