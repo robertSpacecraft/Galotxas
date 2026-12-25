@@ -899,7 +899,7 @@ corresponde a los estados de código ensayados.
 | G0.3-B5 — Cierre integrado | **GO local. G0.3 cerrado en su lógica competitiva.** Matriz B1–B4 y recorrido sintético retirada de Liga → Liga v2 → Copa v2 con renuncia y retirada, sin defectos de aplicación. [Validación](05-testing.md#g03-b5--cierre-integrado-de-la-lógica-competitiva). | Continúa G0.4. E6 integrada sigue **NOT_VALIDATED** hasta G0.5. |
 | G0.3-E6 — Operaciones destructivas | D01–D06 integradas con evidencia local histórica. D08/D09/D10 y D07 completaron la validación local con servicio, HTTP, rollback y carreras, bajo los controles W2/P-2 y HIGH-1 del runner ordinario. D07 aplicó DP-1 (A-H1) hasta el relevo local de c3. | Nivel 2 local [acreditado](05-testing.md#g05c--cierre) y nivel 3 en staging [acreditado](05-testing.md#g05e--migración-y-aceptación-en-staging). Falta producción. E6 sigue **NOT_VALIDATED**. [Estado individual D01–D10](39-competitive-history-deletion-guards.md#estado-por-operación). |
 | G0.4 — Administración y frontend | **GO local.** Resolución auditada de incidencias (`league_incident_resolutions`, append-only) incorporada a `league-source-v2` con vector nuevo; retirada de Liga desde Blade con preview/confirmación íntegra, atestación especial y anulación legacy explícita; estado de retirada en API, React, Mi Panel y exportación. [Contrato](42-league-incidents-and-withdrawal-administration.md) y [validación](05-testing.md#g04--incidencias-de-liga-retirada-administrativa-y-presentación). | Consolidado en `12f7937`. La adopción legacy sigue excluida por E1/E2. E6 integrada sigue **NOT_VALIDATED** hasta G0.5. |
-| G0.5 — Validación y puesta en funcionamiento | **G0.5a: GO técnico local.** Se cierra la atomicidad del writer de incidencias y la matriz E6 integrada, con una brecha cubierta. La regresión integral pasa en dos particiones (`Unit` + `Feature`, 5.428 / 108.739) bajo el runtime oficial de 256 MB. El usuario aceptó la partición como regresión oficial el 2026-12-20, con cobertura verificada. [Validación](05-testing.md#g05a--validación-técnica-integral-local), [regla de particiones](05-testing.md#regresión-backend-completa-por-particiones) y [matriz E6](39-competitive-history-deletion-guards.md#g05a--matriz-integrada-e6-sobre-el-checkpoint-g04). **G0.5b-FIX: GO técnico local para revisión independiente.** Se corrigen los siete hallazgos de la auditoría global (H01, H02, M01, M02, M03, L01 y L02) sin cambiar el esquema, el formato canónico ni los vectores. Hay reproducción antes y después, 784 pruebas de regresión dirigida y 157 carreras W2/P-2. [Registro](05-testing.md#g05b-fix--remediación-de-la-auditoría-global). La revisión diferencial G0.5b-R cerró seis hallazgos. **G0.5b-FIX2: GO técnico local hacia la regresión integral.** Corrige los tres pendientes: ancla sin dependencia de reloj, captura segura del enlace de identidad y «Fecha reservada» de Copa solo con reserva acreditada. Sin migraciones ni formatos nuevos. [Registro](05-testing.md#g05b-fix2--correcciones-finales-de-la-revisión-diferencial). **G0.5b-CLOCK: GO técnico local.** La observación de retirada y la raíz oficial dejan de depender del reloj: el orden causal procede de los writers bajo bloqueo y el reloj solo emite diagnóstico. Las comparaciones de Copa se conservan como rechazo transitorio. La prueba previa de `ResultRevisionStage2Test` incompatible con H02 queda alineada sin tocar código productivo. [Registro](05-testing.md#g05b-clock--integridad-histórica-ante-discontinuidades-del-reloj). **G0.5b-FINAL: GO técnico local hacia G0.5c** sobre `4d6f048`, con 5.464 pruebas backend en tres particiones exhaustivas, Vitest 848, ESLint, build y Playwright 10/10. HIGH-1, W2/P-2 y los diez vectores quedan acreditados. [Registro final](05-testing.md#g05b-final--regresión-integral-definitiva). | **G0.5c completado el 2026-12-24, con aceptación local de nivel 2 acreditada** ([cierre](05-testing.md#g05c--cierre)). **G0.5c.1 completado:** backup de producción recuperado y verificado en local ([registro](05-testing.md#g05c1--recuperación-verificada-del-backup-de-producción)). **G0.5c.2 completado:** copia restaurada y neutralizada en el entorno aislado, con el estado inicial validado ([registro](05-testing.md#g05c2--restauración-real-y-validación-del-estado-inicial)). **G0.5c.3 completado:** diez migraciones aplicadas y validadas en la copia real aislada ([registro](05-testing.md#g05c3--migración-real-en-el-entorno-aislado)). **G0.5c.4 completado:** convivencia con el histórico y aceptación v2 ([registro](05-testing.md#comprobación-definitiva)). **G0.5d completado** ([registro](05-testing.md#g05d4--validación-definitiva-y-candidato)). **G0.5e completado el 2026-12-25, GO de nivel 3 en staging** ([registro](05-testing.md#g05e--migración-y-aceptación-en-staging)). **G0.5f, producción, pendiente de autorización.** E6 integrada permanece **NOT_VALIDATED** hasta completarlo. Regularizar casos reales por el flujo aprobado, sin efecto retroactivo (E1). |
+| G0.5 — Validación y puesta en funcionamiento | **G0.5a: GO técnico local.** Se cierra la atomicidad del writer de incidencias y la matriz E6 integrada, con una brecha cubierta. La regresión integral pasa en dos particiones (`Unit` + `Feature`, 5.428 / 108.739) bajo el runtime oficial de 256 MB. El usuario aceptó la partición como regresión oficial el 2026-12-20, con cobertura verificada. [Validación](05-testing.md#g05a--validación-técnica-integral-local), [regla de particiones](05-testing.md#regresión-backend-completa-por-particiones) y [matriz E6](39-competitive-history-deletion-guards.md#g05a--matriz-integrada-e6-sobre-el-checkpoint-g04). **G0.5b-FIX: GO técnico local para revisión independiente.** Se corrigen los siete hallazgos de la auditoría global (H01, H02, M01, M02, M03, L01 y L02) sin cambiar el esquema, el formato canónico ni los vectores. Hay reproducción antes y después, 784 pruebas de regresión dirigida y 157 carreras W2/P-2. [Registro](05-testing.md#g05b-fix--remediación-de-la-auditoría-global). La revisión diferencial G0.5b-R cerró seis hallazgos. **G0.5b-FIX2: GO técnico local hacia la regresión integral.** Corrige los tres pendientes: ancla sin dependencia de reloj, captura segura del enlace de identidad y «Fecha reservada» de Copa solo con reserva acreditada. Sin migraciones ni formatos nuevos. [Registro](05-testing.md#g05b-fix2--correcciones-finales-de-la-revisión-diferencial). **G0.5b-CLOCK: GO técnico local.** La observación de retirada y la raíz oficial dejan de depender del reloj: el orden causal procede de los writers bajo bloqueo y el reloj solo emite diagnóstico. Las comparaciones de Copa se conservan como rechazo transitorio. La prueba previa de `ResultRevisionStage2Test` incompatible con H02 queda alineada sin tocar código productivo. [Registro](05-testing.md#g05b-clock--integridad-histórica-ante-discontinuidades-del-reloj). **G0.5b-FINAL: GO técnico local hacia G0.5c** sobre `4d6f048`, con 5.464 pruebas backend en tres particiones exhaustivas, Vitest 848, ESLint, build y Playwright 10/10. HIGH-1, W2/P-2 y los diez vectores quedan acreditados. [Registro final](05-testing.md#g05b-final--regresión-integral-definitiva). | **G0.5c completado el 2026-12-24, con aceptación local de nivel 2 acreditada** ([cierre](05-testing.md#g05c--cierre)). **G0.5c.1 completado:** backup de producción recuperado y verificado en local ([registro](05-testing.md#g05c1--recuperación-verificada-del-backup-de-producción)). **G0.5c.2 completado:** copia restaurada y neutralizada en el entorno aislado, con el estado inicial validado ([registro](05-testing.md#g05c2--restauración-real-y-validación-del-estado-inicial)). **G0.5c.3 completado:** diez migraciones aplicadas y validadas en la copia real aislada ([registro](05-testing.md#g05c3--migración-real-en-el-entorno-aislado)). **G0.5c.4 completado:** convivencia con el histórico y aceptación v2 ([registro](05-testing.md#comprobación-definitiva)). **G0.5d completado** ([registro](05-testing.md#g05d4--validación-definitiva-y-candidato)). **G0.5e completado el 2026-12-25, GO de nivel 3 en staging** ([registro](05-testing.md#g05e--migración-y-aceptación-en-staging)). **G0.5f, producción, abierto:** migraciones aplicadas, mantenimiento activo e [incidencia del ranking](05-testing.md#g05f--estabilidad-del-ranking-de-campeonato) corregida en local. E6 integrada permanece **NOT_VALIDATED** hasta completarlo. Regularizar casos reales por el flujo aprobado, sin efecto retroactivo (E1). |
 
 Las decisiones E1–E6 están identificadas en el
 [contrato de procedencia](36-league-provenance-and-official-evidence.md#e1e6-decisiones-aprobadas).
@@ -945,8 +945,7 @@ E3 mantiene la protección de revisiones escritas frente al reemplazo destructiv
    4. **G0.5c.4, completado:** [aceptación funcional de nivel 2](05-testing.md#comprobación-definitiva)
       sobre la copia migrada. [Cierre de G0.5c](05-testing.md#g05c--cierre).
 
-   Las diez migraciones están aplicadas en staging y **pendientes en
-   producción**, donde solo se ejecutan con el
+   Las diez migraciones están aplicadas en staging y en producción, con el
    [procedimiento supervisado](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate).
    El resultado de staging no se extrapola. Mantener backup verificado,
    pre/postflight, secuencia compatible con migraciones forward-only y
@@ -975,7 +974,10 @@ E3 mantiene la protección de revisiones escritas frente al reemplazo destructiv
 
    ###### Condiciones de G0.5f
 
-   **G0.5f, producción, es el siguiente bloque y no está autorizado.** Orden previsto,
+   **G0.5f está en curso y sigue abierto.** Las migraciones están aplicadas y el
+   mantenimiento, activo. Falta desplegar la
+   [corrección del ranking de campeonato](05-testing.md#g05f--estabilidad-del-ranking-de-campeonato),
+   recuperar su huella original, reabrir y hacer el smoke. Orden del bloque,
    con el detalle en el [runbook](27-production-readiness-and-deployment-runbook.md#producción):
 
    1. autorización expresa de Roberto;
@@ -994,8 +996,6 @@ E3 mantiene la protección de revisiones escritas frente al reemplazo destructiv
 
    Decisiones pendientes de Roberto, sin borrados automáticos:
 
-   - si se restaura una nueva copia real para acreditar la recuperación, que exige
-     una autorización nueva;
    - la consolidación del entorno local habitual (punto 5);
    - la retirada de las copias temporales, de la copia original y de
      `galotxas-g05c`.
@@ -1046,6 +1046,21 @@ aparece el texto «minstring». Debe mostrarse un mensaje como «La contraseña 
 contener al menos X caracteres», con X tomado de la regla efectiva de validación,
 definida en `StoreUserRequest` y `UpdateUserRequest`. No cambia la política de
 contraseñas.
+
+##### Precisión fija en puntuaciones ponderadas
+
+Mejora futura independiente, registrada el 2026-12-25 por la
+[incidencia de G0.5f](05-testing.md#g05f--estabilidad-del-ranking-de-campeonato). **Sin
+aprobar ni implementar.**
+
+Los rankings agregados suman puntos ponderados en coma flotante, así que un empate
+exacto puede decidirse por el redondeo. Evaluar una aritmética de precisión fija que:
+
+- cubra campeonato, temporada e histórico con el mismo criterio;
+- haga que el resultado no dependa del orden de los partidos;
+- mantenga el reparto base, los pesos de dobles y los multiplicadores de nivel;
+- **conserve los resultados históricos**: puede cambiar posiciones ya publicadas, y
+  hay que medirlo y decidirlo antes. Los resultados oficiales no se recalculan.
 
 #### 5.7-F — Contrato implementado y cierre productivo
 

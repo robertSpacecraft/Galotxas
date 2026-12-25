@@ -4,8 +4,8 @@
 
 **Objetivo vigente: gestionar retiradas desde la aplicación sin perder historia
 deportiva.** El candidato `14a0926` está integrado en `develop` (`af744ce`),
-desplegado en staging y **aceptado en el nivel 3 el 2026-12-25**. Producción sigue
-sin migrar. La última regresión integral es la de
+desplegado en staging y **aceptado en el nivel 3 el 2026-12-25**. Producción está
+migrada, con `f1ba9fa` y **en mantenimiento**. La última regresión integral es la de
 [G0.5d.4](05-testing.md#g05d4--validación-definitiva-y-candidato).
 
 - **Cerrado localmente:** G0.1 protege el histórico de participantes. G0.2
@@ -155,17 +155,19 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**G0.5f, producción: pendiente de la autorización expresa de Roberto.** Seguir la
-[secuencia de producción](27-production-readiness-and-deployment-runbook.md#producción)
-y las [lecciones de staging](27-production-readiness-and-deployment-runbook.md#resultado-en-staging-y-lecciones-para-producción).
-No cambiar `backend/`, `frontend/`, `knowledge/` ni `legal/`: sería otro candidato.
-[Condiciones](06-roadmap.md#condiciones-de-g05f). E6 integrada permanece
-**NOT_VALIDATED** hasta completar producción.
+**G0.5f, producción: abierto, con el mantenimiento activo.** Las diez migraciones están
+aplicadas y el histórico, intacto. La sonda detectó una huella distinta en el ranking
+del campeonato: cambió el orden de lectura de los partidos, no los datos.
+[Incidencia y pruebas](05-testing.md#g05f--estabilidad-del-ranking-de-campeonato).
 
-**Antes de la ventana, decidir** cómo se acredita que la nueva copia de producción
-se puede restaurar.
+La corrección está probada en local y **pendiente de revisión y despliegue**. No
+reabrir hasta recuperar la huella original con el
+[procedimiento de recuperación](27-production-readiness-and-deployment-runbook.md#incidencia-de-g05f-ranking-de-campeonato),
+que no revierte migraciones. [Condiciones](06-roadmap.md#condiciones-de-g05f). E6
+integrada permanece **NOT_VALIDATED**.
 
-**Mejoras no bloqueantes:** [UX-1 y UX-2](06-roadmap.md#mejoras-de-administración-detectadas-en-staging).
+**Mejoras no bloqueantes:** [UX-1 y UX-2](06-roadmap.md#mejoras-de-administración-detectadas-en-staging)
+y [precisión fija en rankings](06-roadmap.md#precisión-fija-en-puntuaciones-ponderadas).
 
 **Otras decisiones pendientes:** conservación o eliminación de la copia original,
 del entorno `galotxas-g05c` y de las copias temporales, sin borrados automáticos,

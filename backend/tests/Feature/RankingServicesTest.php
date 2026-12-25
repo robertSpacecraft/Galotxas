@@ -322,6 +322,59 @@ class RankingServicesTest extends TestCase
         $this->assertEqualsWithDelta(1.0125, $rows[$awayPlayers[1]->id]['weighted_points'], 0.00001);
     }
 
+    public function test_championship_ranking_accumulates_matches_by_id_so_float_ties_are_stable(): void
+    {
+        $championship = Championship::factory()->create(['type' => 'singles']);
+        $players = collect(['Alba', 'Berta', 'Rival'])
+            ->mapWithKeys(fn (string $name): array => [$name => Player::factory()->create(['nickname' => $name])]);
+        $multipliers = [1 => 1.60, 3 => 1.15];
+        $rounds = [];
+        $entries = [];
+        foreach (array_keys($multipliers) as $level) {
+            $category = Category::factory()->create(['championship_id' => $championship->id, 'level' => $level]);
+            $rounds[$level] = $this->createLeagueRound($category);
+            foreach ($players as $name => $player) {
+                $entries[$level][$name] = CategoryEntry::factory()->playerEntry()
+                    ->create(['category_id' => $category->id, 'player_id' => $player->id, 'status' => 'approved']);
+            }
+        }
+
+        // Both players win the same three matches, created in opposite order and interleaved between categories.
+        $matches = [
+            ['Alba', 1, 0, 3], ['Berta', 1, 8, 2],
+            ['Alba', 3, 0, 3], ['Berta', 3, 0, 3],
+            ['Alba', 1, 8, 2], ['Berta', 1, 0, 3],
+        ];
+        $expectedIds = [];
+        $points = ['Alba' => 0.0, 'Berta' => 0.0];
+        foreach ($matches as [$name, $level, $rivalScore, $basePoints]) {
+            $expectedIds[] = $this->createValidatedMatch(
+                $rounds[$level], $entries[$level][$name], $entries[$level]['Rival'], 10, $rivalScore
+            )->id;
+            $points[$name] += $basePoints * $multipliers[$level];
+        }
+        // Equal in exact arithmetic; by ID, the rounding places Berta first. In a tie, the name would place Alba.
+        $this->assertEqualsWithDelta($points['Alba'], $points['Berta'], 1e-9);
+        $this->assertGreaterThan($points['Alba'], $points['Berta']);
+
+        $retrieved = [];
+        GameMatch::retrieved(function (GameMatch $match) use (&$retrieved): void {
+            $retrieved[] = $match->id;
+        });
+        DB::enableQueryLog();
+        $ranking = app(BuildChampionshipRankingService::class)->build($championship);
+        $queries = array_column(DB::getQueryLog(), 'query');
+        DB::disableQueryLog();
+
+        $this->assertSame($expectedIds, $retrieved);
+        $this->assertSame(['Berta', 'Alba', 'Rival'], $ranking->pluck('name')->all());
+        $this->assertSame([$points['Berta'], $points['Alba']], $ranking->take(2)->pluck('weighted_points')->all());
+        // The retrieval order above may match by chance under another plan: the query must request it.
+        $matchQueries = array_values(array_filter($queries, fn (string $sql): bool => str_starts_with($sql, 'select * from `game_matches`')));
+        $this->assertCount(1, $matchQueries);
+        $this->assertStringEndsWith('order by `game_matches`.`id` asc', $matchQueries[0]);
+    }
+
     public function test_my_panel_ranking_keeps_its_private_contract(): void
     {
         [$category, $round, $entries, $players] = $this->createSinglesCategory(['Mi jugador', 'Rival']);
