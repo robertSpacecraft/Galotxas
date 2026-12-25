@@ -91,6 +91,7 @@ el límite de memoria, el gate ni las comprobaciones del runtime
 | [G0.5d.3](#g05d3--compatibilidad-del-procedimiento-remoto) | MariaDB 11.4.12, metadata locks de c2b, permisos, backup y restauración con triggers, reanudación y código anterior: **330 pruebas** por parche y ensayo de 37 comprobaciones **PASS**. | Solo local. Sin regresión integral. |
 | [G0.5d.4](#g05d4--validación-definitiva-y-candidato) | Regresión integral única en MariaDB 11.4.12: backend **5.549 pruebas y 110.574 aserciones**, frontend **850 pruebas**, ESLint y build **PASS**. | Nivel 1, con datos sintéticos. E6 integrada **NOT_VALIDATED**. |
 | [G0.5e](#g05e--migración-y-aceptación-en-staging) | **GO de nivel 3** el 2026-12-25. Diez migraciones aplicadas en staging con el histórico conservado, recorridos manuales de Roberto, `deletions` **9/9** y `evidence` **18/18**. | Solo staging, con datos sintéticos. E6 integrada **NOT_VALIDATED** hasta producción. |
+| [G0.5f, ranking](#g05f--estabilidad-del-ranking-de-campeonato) | Corrección focalizada del orden de acumulación: **273 pruebas, 2.913 aserciones PASS** en MariaDB 11.4.12. | **G0.5f abierto.** Falta recuperar la huella original en producción. E6 integrada **NOT_VALIDATED**. |
 | [G0.5c, cierre](#g05c--cierre) | **Completado.** Aceptación funcional local de nivel 2 acreditada. | No se extrapola a staging ni producción. E6 integrada **NOT_VALIDATED**. |
 
 #### Niveles de validación de retiradas
@@ -11791,6 +11792,74 @@ También se conservan `ventana.log`, `vigilancia.log`, `journal.txt` (114 línea
 
 ### Pendiente
 
-- **G0.5f, producción, sin autorizar.** [Secuencia](27-production-readiness-and-deployment-runbook.md#producción).
+- **G0.5f, producción**, pendiente al cerrar este bloque. [Secuencia](27-production-readiness-and-deployment-runbook.md#producción).
 - Dos [mejoras de administración](06-roadmap.md#mejoras-de-administración-detectadas-en-staging), no bloqueantes.
 - DE-1, DR-1, DE-2, DM-1 y DM-3 siguen sin decidir.
+
+## G0.5f — Estabilidad del ranking de campeonato
+
+**Corregido y probado en local el 2026-12-25. G0.5f sigue abierto**: falta comprobar
+en producción que se recupera la huella original. E6 integrada sigue
+**NOT_VALIDATED**.
+
+### Diagnóstico comunicado por Roberto
+
+Consultas de solo lectura ejecutadas por Roberto en producción, con el mantenimiento
+activo. Este bloque no ha accedido a producción ni ha usado datos reales.
+
+**Estado tras migrar**, con `f1ba9faaee8c4399c4782a94437f7e4dcec92c6e` desplegado: 64
+migraciones, 18 tablas nuevas vacías, 22 triggers conformes, 46 tablas históricas
+intactas y nueve resultados oficiales de Liga y nueve de Copa íntegros. Los nueve
+rankings de categoría conservan su huella. La copia previa está protegida y su
+restauración, verificada.
+
+**Diferencia:** solo la huella del ranking del campeonato.
+
+| Momento | Huella |
+| --- | --- |
+| Antes | `8f1a5a9370216e923d9251744d4e5f746191fa103020fe26366c5cb6cb454e63` |
+| Después | `d420fb1bf7fd88baa3d2678ef4123b0b465a7739bff338204c0f0d1d7e578a95` |
+
+| Comparación | Resultado |
+| --- | --- |
+| Participantes y partidos | 78 y 347, idénticos |
+| Posiciones distintas | 3 |
+| Estadísticas enteras distintas | 0 |
+| Diferencia decimal máxima | `7.105427357601002e-15`; ninguna supera `1e-9` |
+| Consulta anterior | Reproduce la huella original |
+| Consulta actual ordenada por `game_matches.id` | Reproduce la secuencia original de los 347 partidos |
+
+**Causa.** `BuildChampionshipRankingService` suma puntos ponderados en coma flotante y
+no pedía ningún orden. Los filtros de elegibilidad por retirada cambiaron el orden en
+que MariaDB devuelve los partidos. Sumar en otro orden cambia los últimos decimales, y
+el primer criterio del desempate los compara de forma exacta.
+
+### Corrección
+
+La consulta pide ahora `ORDER BY game_matches.id`. No cambian los filtros de retirada,
+la puntuación, los comparadores, otros rankings ni el esquema.
+
+### Pruebas
+
+Datos sintéticos, runner oficial y MariaDB 11.4.12.
+
+La prueba nueva de `RankingServicesTest` da a dos participantes las mismas victorias,
+intercaladas entre dos categorías y en orden inverso. Comprueba el orden de lectura,
+los puntos exactos, las posiciones y que la consulta pida el orden.
+
+| Ejecución | Resultado |
+| --- | --- |
+| Prueba nueva **sin** la corrección, en 11.4.10 | **Falla**, como se esperaba: MariaDB agrupa por ronda y lee 1, 2, 5, 6, 3, 4 |
+| Rankings, visibilidad e identidad pública y recorrido integrado de retirada | **62 pruebas, 1.069 aserciones PASS** |
+| Retiradas de Liga y Copa, writers, oficialización y archivo | **211 pruebas, 1.844 aserciones PASS** |
+
+No se ha repetido la regresión integral ni las carreras: la corrección solo afecta a
+una lectura.
+
+### Límites
+
+- La recuperación de la huella original se comprueba en producción, con el
+  [procedimiento del runbook](27-production-readiness-and-deployment-runbook.md#incidencia-de-g05f-ranking-de-campeonato).
+- Los rankings de temporada e histórico también suman decimales sin un orden
+  explícito. Su código no ha cambiado en esta release y la sonda no los cubre. Se
+  tratan en la [mejora futura](06-roadmap.md#precisión-fija-en-puntuaciones-ponderadas).

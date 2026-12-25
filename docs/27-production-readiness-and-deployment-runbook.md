@@ -1039,8 +1039,9 @@ su despliegue. Sustituye para esta release al
 **Ejecutado en staging el 2026-12-24, con aceptación GO el 25**
 ([registro](05-testing.md#g05e--migración-y-aceptación-en-staging) y
 [lecciones para producción](#resultado-en-staging-y-lecciones-para-producción)).
-**Producción requiere la autorización de G0.5f**, todavía no concedida. Que esté
-escrito no autoriza a ejecutarlo.
+**Producción está migrada y sigue en mantenimiento**, con G0.5f abierto por la
+[incidencia del ranking de campeonato](#incidencia-de-g05f-ranking-de-campeonato).
+Que un paso esté escrito no autoriza a ejecutarlo.
 
 **No usar `migrate --force` para ellas.** La primera migración no tiene guarda:
 fuera del procedimiento se aplica y el proceso se detiene en la segunda, con un
@@ -1072,6 +1073,11 @@ y en `main`. La fusión crea otro commit, pero no cambia los árboles.
 Candidato validado: `14a0926a81b7529c18c3381562a848769656911a`. Merge en `develop`,
 desplegado y aceptado en staging: `af744ce43a9b1f4ad1027bfb0c1a45a2f4b006d4`.
 Los commits posteriores que solo cambian `docs/` conservan los árboles.
+
+**Corrección de G0.5f.** `f1ba9faaee8c4399c4782a94437f7e4dcec92c6e`, desplegado en
+producción, tiene los árboles anteriores. La corrección del ranking solo cambia
+`backend`, que pasa a `cc09cb9952bc369be6d7373603f9f3955ff04478`. Staging no se ha aceptado
+con ese árbol.
 
 ```bash
 # [PC] REF es origin/develop en staging y origin/main en producción
@@ -1355,6 +1361,7 @@ resultados reales. La sonda es de solo lectura y sí se usa.
 | 5 | Copia de producción, protegida de la retención. |
 | 7 | Fusionar en `main`. |
 | 14 | La frase empieza por `MIGRAR production`. |
+| 17 | `php artisan deploy:check --allow-live-features`. Producción tiene funcionalidades públicas activas: sin la opción, la comprobación las rechaza aunque la configuración sea correcta. `withdrawals:migrate` ya la aplica por dentro. |
 | 19 | Solo smoke de lectura, revisión del histórico v1 en la web y `media:probe` si procede. No se crean retiradas de prueba. |
 
 **Orden de la ventana de producción**
@@ -1456,6 +1463,10 @@ anterior. Antes de abrir la API, la ventana puede quedarse cerrada mientras se
 corrige. La web anterior no está ensayada con datos v2: después de crearlos, se
 corrige hacia delante.
 
+**Una huella de ranking distinta en el paso 17, con el histórico intacto.** No
+reabrir ni revertir migraciones. Seguir el procedimiento de la
+[incidencia de G0.5f](#incidencia-de-g05f-ranking-de-campeonato).
+
 **7. Incidencia después de reabrir.** `php artisan down`, vigilancia y **una copia
 nueva** antes de cualquier decisión, porque ya puede haber datos legítimos. Con
 datos v2 no se vuelve al código anterior. Restaurar la copia previa pierde todo lo
@@ -1475,6 +1486,37 @@ escrito después: solo ante un daño irreparable y con aprobación expresa.
 
 **Nunca, en entornos persistentes:** `migrate:rollback`, `migrate:fresh`,
 `migrate:reset` ni `db:wipe`.
+
+#### Incidencia de G0.5f: ranking de campeonato
+
+**Abierta el 2026-12-25.** Después de migrar, la sonda dio otra huella para el ranking
+del campeonato. Los datos no han cambiado: el código nuevo recupera los partidos en
+otro orden y eso altera los últimos decimales, que deciden algunos desempates.
+[Diagnóstico, corrección y pruebas](05-testing.md#g05f--estabilidad-del-ranking-de-campeonato).
+
+**Recuperación, sin revertir migraciones ni restaurar la copia:**
+
+1. Mantener el mantenimiento y la vigilancia. Conservar las sondas.
+2. **CONFIRMAR** el despliegue de la corrección. Es la única excepción a la prohibición
+   de desplegar entre los pasos 2 y 18.
+3. **[PC]** Publicarla en `main` y comprobar los [árboles](#identidad-del-candidato).
+4. **[Panel]** Esperar a Railway y Vercel. **[API]** Reconectar y comprobar el commit.
+   Debe seguir el 503 en `/` y en la API: el cierre persiste, pero PHP-FPM vuelve a
+   arrancar.
+5. **[API]** `php artisan withdrawals:migrate --check --history-sha256=<ref>`, con la
+   referencia original. Con las diez migraciones aplicadas solo hace el postflight: no
+   migra ni necesita `PROCESS`.
+6. **[API]** `php artisan deploy:check --allow-live-features`.
+7. **[API]** `php scripts/acceptance-probe.php`, guardada con otro nombre, sin
+   sobrescribir las anteriores.
+
+**GO:** postflight y `deploy:check` correctos; el ranking del campeonato recupera
+`8f1a5a9370216e923d9251744d4e5f746191fa103020fe26366c5cb6cb454e63`;
+los nueve de categoría y los resultados oficiales siguen iguales. Después, pasos 18
+y 19.
+
+**NO-GO:** cualquier otra huella. Se mantiene el cierre y se vuelve a diagnosticar. No
+se corrigen datos ni se acepta la huella nueva como referencia.
 
 #### Ensayo de la consola de Railway
 

@@ -46,6 +46,8 @@ class BuildChampionshipRankingService
                 'awayEntry.team.players.user',
                 'awayEntry.team.players.publicIdentityAuthorizations',
             ])
+            // Float accumulation depends on the order, and its last digits can decide a tie.
+            ->orderBy('game_matches.id')
             ->get();
 
         $table = collect();
