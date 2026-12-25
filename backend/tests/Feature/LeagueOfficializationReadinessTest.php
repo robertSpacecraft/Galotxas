@@ -8,7 +8,7 @@ use App\Models\GameMatch;
 use App\Models\Player;
 use App\Models\Round;
 use App\Models\Team;
-use App\Services\EvaluateLeagueOfficializationReadinessService;
+use App\Services\EvaluateLegacyLeagueOfficializationReadinessService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\CreatesOfficialLeagueFixture;
@@ -272,7 +272,7 @@ class LeagueOfficializationReadinessTest extends TestCase
 
     private function readiness(int $categoryId)
     {
-        return app(EvaluateLeagueOfficializationReadinessService::class)->evaluate($categoryId);
+        return app(EvaluateLegacyLeagueOfficializationReadinessService::class)->evaluate($categoryId);
     }
 
     private function assertNotReadyWith(int $categoryId, string $code, string $message = ''): void

@@ -3,7 +3,10 @@
 namespace App\Http\Resources;
 
 use App\Services\CompetitionScheduleDateTimeFormatter;
+use App\Services\CupCompetition\CupMatchSportingState;
+use App\Services\LeagueCompetition\LeagueMatchWithdrawalState;
 use App\Services\PublicPlayerIdentityService;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -14,10 +17,14 @@ class ParticipantMatchResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $isValidated = ($this->status?->value ?? $this->status) === 'validated';
+        $sporting = CupMatchSportingState::project($this->resource);
+        $isValidated = ($this->status?->value ?? $this->status) === 'validated'
+            && ! CupMatchSportingState::isResolved($this->resource);
 
         return [
             'id' => $this->id,
+            ...($sporting === null ? [] : ['cup_sporting_state' => $sporting]),
+            ...(($league = LeagueMatchWithdrawalState::project($this->resource)) === null ? [] : ['league_withdrawal' => $league]),
             'scheduled_date' => CompetitionScheduleDateTimeFormatter::format($this->scheduled_date),
             'status' => $this->status?->value,
             'home_score' => $isValidated ? $this->home_score : null,
@@ -53,6 +60,8 @@ class ParticipantMatchResource extends JsonResource
                         ? [
                             'id' => $this->round->category->id,
                             'name' => $this->round->category->name,
+                            'archived_at' => $this->round->category->archived_at
+                                ? CarbonImmutable::parse($this->round->category->archived_at, 'UTC')->toISOString() : null,
                             'championship' => $this->round->category->relationLoaded('championship')
                                 && $this->round->category->championship
                                 ? [
@@ -86,6 +95,8 @@ class ParticipantMatchResource extends JsonResource
         return [
             'id' => $entry->id,
             'entry_type' => $entry->entry_type,
+            // G0.4: present only for a withdrawn entry; the existing contract is unchanged.
+            ...($entry->status === 'withdrawn' ? ['withdrawn' => true] : []),
             'public_display_name' => app(PublicPlayerIdentityService::class)->entryDisplayName($entry),
             'player' => $entry->relationLoaded('player') && $entry->player
                 ? [

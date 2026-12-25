@@ -8,9 +8,9 @@ use App\Models\Category;
 use App\Models\CategoryRegistration;
 use App\Models\ChampionshipRegistrationRequest;
 use App\Services\CategoryEntryService;
+use App\Services\GenerateLeagueScheduleService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class CategoryRegistrationController extends Controller
 {
@@ -25,8 +25,7 @@ class CategoryRegistrationController extends Controller
 
         $playerId = (int) $validated['player_id'];
 
-        $error = DB::transaction(function () use ($category, $playerId, $entries): ?string {
-            $lock = $entries->lockForParticipantMutation($category);
+        $error = app(GenerateLeagueScheduleService::class)->changeComposition($category, function ($lock) use ($playerId, $entries): ?string {
             $championshipId = $lock->category->championship_id;
 
             $hasApprovedChampionshipRequest = ChampionshipRegistrationRequest::query()
@@ -79,7 +78,7 @@ class CategoryRegistrationController extends Controller
             }
 
             return null;
-        });
+        }, $request->user(), registration: true, newPlayerIds: [$playerId]);
 
         if ($error !== null) {
             return back()->with('error', $error);
@@ -99,8 +98,8 @@ class CategoryRegistrationController extends Controller
 
         $playerId = (int) $registration->player_id;
 
-        $error = DB::transaction(function () use ($category, $registration, $playerId, $entries): ?string {
-            $lock = $entries->lockForParticipantMutation($category);
+        $error = app(GenerateLeagueScheduleService::class)->changeComposition($category, function ($lock) use ($registration, $playerId, $entries): ?string {
+            $registration = CategoryRegistration::query()->where('category_id', $lock->category->id)->lockForUpdate()->findOrFail($registration->id);
 
             if ($entries->modality($lock) === ChampionshipType::DOUBLES) {
                 if ($entries->assignedTeamPlayerIds($lock)->contains($playerId)) {
@@ -113,7 +112,7 @@ class CategoryRegistrationController extends Controller
             $registration->delete();
 
             return null;
-        });
+        }, request()->user(), registration: true);
 
         if ($error !== null) {
             return back()->with('error', $error);

@@ -31,7 +31,7 @@ class OfficialResultConcurrencyTest extends TestCase
 
     public function test_writer_first_then_officialize_snapshots_the_committed_write(): void
     {
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         [$writer, $officialize] = $this->race(
             $fixture['category']->id,
             $fixture['matches']->first()->id,
@@ -51,7 +51,7 @@ class OfficialResultConcurrencyTest extends TestCase
 
     public function test_officialize_first_blocks_the_waiting_writer(): void
     {
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         [$officialize, $writer] = $this->race(
             $fixture['category']->id,
             $fixture['matches']->first()->id,
@@ -66,7 +66,7 @@ class OfficialResultConcurrencyTest extends TestCase
 
     public function test_reopen_first_releases_writer_without_cup_and_cup_keeps_it_blocked(): void
     {
-        $withoutCup = $this->createReadySinglesLeague();
+        $withoutCup = $this->createReadySinglesLeague(instrumented: true);
         $actor = $this->createActiveAdmin();
         app(OfficializeLeagueResultService::class)->officialize($withoutCup['category'], $actor);
         [$reopen, $writer] = $this->race(
@@ -83,7 +83,7 @@ class OfficialResultConcurrencyTest extends TestCase
             ->sole()
             ->status);
 
-        $withCup = $this->createReadySinglesLeague();
+        $withCup = $this->createReadySinglesLeague(instrumented: true);
         app(OfficializeLeagueResultService::class)->officialize($withCup['category'], $actor);
         CategoryOfficialResult::factory()->cup()->create([
             'category_id' => $withCup['category']->id,
@@ -105,7 +105,7 @@ class OfficialResultConcurrencyTest extends TestCase
 
     public function test_writer_blocked_first_does_not_prevent_waiting_reopen(): void
     {
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         app(OfficializeLeagueResultService::class)->officialize(
             $fixture['category'],
             $this->createActiveAdmin(),
@@ -128,7 +128,7 @@ class OfficialResultConcurrencyTest extends TestCase
 
     public function test_two_simultaneous_officialize_calls_produce_one_current_version(): void
     {
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         [$first, $second] = $this->race(
             $fixture['category']->id,
             $fixture['matches']->first()->id,
@@ -147,7 +147,7 @@ class OfficialResultConcurrencyTest extends TestCase
 
     public function test_two_simultaneous_reopen_calls_reopen_exactly_once(): void
     {
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         app(OfficializeLeagueResultService::class)->officialize(
             $fixture['category'],
             $this->createActiveAdmin(),

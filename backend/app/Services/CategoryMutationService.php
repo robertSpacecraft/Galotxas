@@ -2,18 +2,24 @@
 
 namespace App\Services;
 
+use App\Exceptions\CategoryArchivedException;
 use App\Models\Category;
 use App\Models\Championship;
+use App\Models\User;
+use App\Services\LeagueCompetition\LeagueProvenance;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 
 class CategoryMutationService
 {
-    public function __construct(private readonly CompetitionImageService $covers) {}
+    public function __construct(
+        private readonly CompetitionImageService $covers,
+        private readonly LeagueProvenance $provenance,
+    ) {}
 
-    public function create(Championship $championship, array $attributes, ?UploadedFile $image = null): Category
+    public function create(Championship $championship, array $attributes, ?UploadedFile $image = null, ?User $actor = null): Category
     {
-        return $this->persist(new Category(['championship_id' => $championship->id]), $attributes, $image, false);
+        return $this->persist(new Category(['championship_id' => $championship->id]), $attributes, $image, false, $actor);
     }
 
     public function update(Category $category, array $attributes, ?UploadedFile $image = null, bool $removeImage = false): Category
@@ -21,9 +27,10 @@ class CategoryMutationService
         return $this->persist($category, $attributes, $image, $removeImage);
     }
 
-    private function persist(Category $category, array $attributes, ?UploadedFile $image, bool $removeImage): Category
+    private function persist(Category $category, array $attributes, ?UploadedFile $image, bool $removeImage, ?User $actor = null): Category
     {
-        return $this->covers->mutate($image, $removeImage, function (?string $newKey, callable $obsolete) use ($category, $attributes, $removeImage): Category {
+        return $this->covers->mutate($image, $removeImage, function (?string $newKey, callable $obsolete) use ($category, $attributes, $removeImage, $actor): Category {
+            $parent = $category->exists ? null : Championship::query()->lockForUpdate()->findOrFail($category->championship_id);
             $category = $category->exists
                 ? Category::query()->lockForUpdate()->findOrFail($category->getKey())
                 : clone $category;
@@ -37,8 +44,15 @@ class CategoryMutationService
                 'age_group' => $attributes['age_group'],
                 'status' => $attributes['status'],
             ]);
+            if ($category->isDirty(['level', 'gender', 'age_group', 'status'])) {
+                CategoryArchivedException::assertActive($category);
+            }
             $category->is_public = (bool) $attributes['is_public'];
             $this->covers->saveWithImage($category, $newKey, $removeImage, $obsolete);
+
+            if ($parent !== null) {
+                $this->provenance->establish($category->id, $parent->id, $parent->type->value, 'empty_instrumented', $actor);
+            }
 
             return $category->refresh();
         });

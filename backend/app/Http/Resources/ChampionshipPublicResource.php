@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Services\CompetitionImageService;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -45,6 +46,7 @@ class ChampionshipPublicResource extends JsonResource
                 return $this->categories->map(function ($category) {
                     return [
                         'id' => $category->id,
+                        'archived_at' => $category->archived_at ? CarbonImmutable::parse($category->archived_at, 'UTC')->toISOString() : null,
                         'image' => app(CompetitionImageService::class)->publicImage($category),
                         'name' => $category->name,
                         'slug' => $category->slug,

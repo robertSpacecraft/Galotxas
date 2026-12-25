@@ -6,6 +6,8 @@ use App\Enums\ChampionshipType;
 use App\Enums\GameMatchStatus;
 use App\Exceptions\CategoryCompetitionExportException;
 use App\Models\GameMatch;
+use App\Services\CupCompetition\CupMatchSportingState;
+use App\Services\LeagueCompetition\LeagueMatchWithdrawalState;
 use App\Services\MatchScoreRulesService;
 use InvalidArgumentException;
 
@@ -19,6 +21,11 @@ final readonly class CompetitionExportResultProjector
         GameMatch $match,
         ChampionshipType|string $championshipType,
     ): ?string {
+        $resolution = CupMatchSportingState::resolutionLabel($match) ?? LeagueMatchWithdrawalState::label($match);
+        if ($resolution !== null) {
+            return $resolution;
+        }
+
         $status = $match->status instanceof GameMatchStatus
             ? $match->status
             : GameMatchStatus::tryFrom((string) $match->status);

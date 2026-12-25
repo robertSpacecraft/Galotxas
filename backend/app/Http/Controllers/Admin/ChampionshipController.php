@@ -8,6 +8,8 @@ use App\Enums\ChampionshipType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreChampionshipRequest;
 use App\Http\Requests\Admin\UpdateChampionshipRequest;
+use App\Http\Responses\AncestorDeletionResponse;
+use App\Http\Responses\ScheduleMutationResponse;
 use App\Models\Championship;
 use App\Models\ChampionshipRegistrationRequest;
 use App\Models\Season;
@@ -15,10 +17,8 @@ use App\Services\ChampionshipMutationService;
 use App\Services\GenerateLeagueScheduleService;
 use App\Services\OfficialResultProtectedDeletionService;
 use App\Services\Ranking\BuildChampionshipRankingService;
-use DomainException;
-use Illuminate\Database\QueryException;
-use InvalidArgumentException;
-use RuntimeException;
+use Illuminate\Http\Request;
+use Throwable;
 
 class ChampionshipController extends Controller
 {
@@ -83,16 +83,14 @@ class ChampionshipController extends Controller
         ]);
     }
 
-    public function generateLeague(Championship $championship, GenerateLeagueScheduleService $service)
+    public function generateLeague(Request $request, Championship $championship, GenerateLeagueScheduleService $service, ScheduleMutationResponse $response)
     {
         try {
-            $service->generate($championship);
-        } catch (QueryException $exception) {
-            report($exception);
-
-            return back()->with('error', 'No se pudo guardar el calendario completo. Reintenta la operación; si persiste, revisa la integridad de los datos.');
-        } catch (DomainException|InvalidArgumentException|RuntimeException $exception) {
-            return back()->with('error', $exception->getMessage());
+            $service->generate($championship, $request->user());
+        } catch (Throwable $failure) {
+            return $response->fromLeagueRootFailure($request, $failure, [
+                Championship::class => (int) $championship->id,
+            ], $service);
         }
 
         return back()->with('success', 'Calendario de liga del campeonato generado correctamente.');
@@ -127,12 +125,15 @@ class ChampionshipController extends Controller
     }
 
     public function destroy(
+        Request $request,
         Championship $championship,
         OfficialResultProtectedDeletionService $deletions,
+        AncestorDeletionResponse $response,
     ) {
-        $season = $championship->season;
-
-        $deletions->deleteChampionship($championship);
+        $season = $championship->season_id;
+        if ($failure = $response->delete($request, $championship, $deletions)) {
+            return $failure;
+        }
 
         return redirect()
             ->route('admin.seasons.championships', $season)

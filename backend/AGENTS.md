@@ -244,7 +244,7 @@ backend/scripts/run-tests.sh
 ```
 
 - php -l sobre los archivos modificados.
-- git diff --check.
+- comprobar UTF-8, LF y ausencia de espacios finales.
 
 Indicar siempre:
 

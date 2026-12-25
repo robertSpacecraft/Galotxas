@@ -15,6 +15,7 @@ class MatchResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'write_precondition' => $this->whenHas('write_precondition'),
             'round_id' => $this->round_id,
             'venue_id' => $this->venue_id,
             'home_entry_id' => $this->home_entry_id,
@@ -116,7 +117,7 @@ class MatchResource extends JsonResource
      */
     protected function transformEntry($entry): ?array
     {
-        if (!$entry) {
+        if (! $entry) {
             return null;
         }
 

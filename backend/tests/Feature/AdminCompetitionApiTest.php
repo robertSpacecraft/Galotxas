@@ -14,13 +14,15 @@ use App\Models\Championship;
 use App\Models\Season;
 use App\Models\User;
 use App\Services\SeasonService;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\TestCase;
 
 class AdminCompetitionApiTest extends TestCase
 {
-    use RefreshDatabase;
+    use CleansTruncatedDatabase;
+    use DatabaseTruncation;
 
     public function test_every_competition_crud_route_requires_an_active_administrator(): void
     {
@@ -350,6 +352,9 @@ class AdminCompetitionApiTest extends TestCase
 
         $this->assertSame($this->categoryKeys(), array_keys($response->json('data')));
         $category = Category::query()->findOrFail($response->json('data.id'));
+        $this->assertDatabaseHas('league_category_geneses', [
+            'category_id' => $category->id, 'boundary_kind' => 'empty_instrumented', 'boundary_origin' => 'category_creation',
+        ]);
         $this->assertNotSame(999999, $category->id);
         $this->assertNull($category->image_path);
         $this->assertDatabaseHas('categories', [
@@ -596,6 +601,7 @@ class AdminCompetitionApiTest extends TestCase
     {
         return [
             'id',
+            'archived_at',
             'championship_id',
             'name',
             'slug',

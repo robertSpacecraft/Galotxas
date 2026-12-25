@@ -7,8 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Team;
 use App\Services\CategoryEntryService;
+use App\Services\GenerateLeagueScheduleService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class CategoryTeamController extends Controller
 {
@@ -32,15 +32,13 @@ class CategoryTeamController extends Controller
         $frontPlayerId = (int) $validated['front_player_id'];
         $backPlayerId = (int) $validated['back_player_id'];
 
-        $error = DB::transaction(function () use (
+        $error = app(GenerateLeagueScheduleService::class)->changeComposition($category, function ($lock) use (
             $validated,
             $category,
             $frontPlayerId,
             $backPlayerId,
             $entries,
         ): ?string {
-            $lock = $entries->lockForParticipantMutation($category);
-
             $entries->assertPlayersRegistered($lock, [$frontPlayerId, $backPlayerId]);
 
             $alreadyAssignedIds = $entries->assignedTeamPlayerIds($lock);
@@ -88,7 +86,7 @@ class CategoryTeamController extends Controller
             $entries->createForTeam($lock, $team->id);
 
             return null;
-        });
+        }, $request->user(), newPlayerIds: [$frontPlayerId, $backPlayerId]);
 
         if ($error !== null) {
             return back()->with('error', $error);
@@ -112,13 +110,13 @@ class CategoryTeamController extends Controller
             return back()->with('error', 'Esta acción solo aplica a categorías de dobles');
         }
 
-        DB::transaction(function () use ($category, $team, $entries) {
-            $lock = $entries->lockForParticipantMutation($category);
+        app(GenerateLeagueScheduleService::class)->changeComposition($category, function ($lock) use ($team, $entries) {
+            $team = Team::query()->where('category_id', $lock->category->id)->lockForUpdate()->findOrFail($team->id);
 
             $entries->deleteForTeam($lock, $team->id);
 
             $team->delete();
-        });
+        }, request()->user());
 
         return back()->with('success', 'Equipo eliminado correctamente');
     }

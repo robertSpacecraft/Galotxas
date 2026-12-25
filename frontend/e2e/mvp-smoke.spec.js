@@ -164,7 +164,7 @@ test.describe.serial('smoke narrativo del MVP', () => {
     await expect(playerToggle).not.toBeChecked();
     await playerToggle.check();
     await expect(page.getByLabel('Apodo (Nickname)')).toBeVisible();
-    await expect(page.getByLabel('Nivel de juego (1-10) *')).toBeVisible();
+    await expect(page.getByRole('spinbutton', { name: 'Nivel de juego (1-10)', exact: true })).toBeVisible();
 
     await page.goto('/forgot-password');
     await expect(page.getByLabel('Correo Electrónico')).toBeVisible();

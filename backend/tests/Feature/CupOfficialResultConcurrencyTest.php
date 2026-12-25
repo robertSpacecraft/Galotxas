@@ -11,7 +11,6 @@ use App\Exceptions\OfficialResultMutationBlockedException;
 use App\Models\CategoryOfficialResult;
 use App\Services\MatchResultService;
 use App\Services\OfficializeCupResultService;
-use App\Services\OfficializeLeagueResultService;
 use App\Services\OfficialResultMutationGuard;
 use App\Services\ReopenCupResultService;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
@@ -20,6 +19,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
 use Tests\Concerns\CreatesOfficialCupFixture;
+use Tests\Support\AdministrativeMatchPrecondition;
 use Tests\TestCase;
 
 class CupOfficialResultConcurrencyTest extends TestCase
@@ -132,7 +132,7 @@ class CupOfficialResultConcurrencyTest extends TestCase
     {
         $fixture = $this->createReadySinglesCup();
         $actor = $this->createActiveAdmin();
-        app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
+        $this->seedHistoricalLeagueResult($fixture['category'], $actor);
         app(OfficializeCupResultService::class)->officialize($fixture['category'], $actor);
 
         [$reopen, $writer] = $this->race(
@@ -154,7 +154,7 @@ class CupOfficialResultConcurrencyTest extends TestCase
     {
         $fixture = $this->createReadySinglesCup();
         $actor = $this->createActiveAdmin();
-        app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
+        $this->seedHistoricalLeagueResult($fixture['category'], $actor);
         app(OfficializeCupResultService::class)->officialize($fixture['category'], $actor);
 
         [$reopen, $cupWriter] = $this->race(
@@ -174,15 +174,14 @@ class CupOfficialResultConcurrencyTest extends TestCase
         $this->expectException(OfficialResultMutationBlockedException::class);
         app(MatchResultService::class)->validateExistingResult(
             $fixture['matches']->first(),
-            $actor,
-        );
+            $actor, writePrecondition: AdministrativeMatchPrecondition::for($fixture['matches']->first()));
     }
 
     public function test_participants_remain_blocked_by_league_after_reopening_cup(): void
     {
         $fixture = $this->createReadySinglesCup();
         $actor = $this->createActiveAdmin();
-        app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
+        $this->seedHistoricalLeagueResult($fixture['category'], $actor);
         app(OfficializeCupResultService::class)->officialize($fixture['category'], $actor);
         app(ReopenCupResultService::class)->reopen(
             $fixture['category'],

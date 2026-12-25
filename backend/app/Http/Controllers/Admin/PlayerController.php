@@ -9,9 +9,9 @@ use App\Enums\PublicIdentityAuthorizationState;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StorePlayerRequest;
 use App\Http\Requests\Admin\UpdatePlayerRequest;
-use App\Models\Category;
 use App\Models\Player;
 use App\Models\User;
+use App\Services\CompetitiveHistoryDeletionGuard;
 use App\Services\OfficialResultLockService;
 use App\Services\OfficialResultMutationGuard;
 use App\Services\PlayerSlugService;
@@ -202,23 +202,16 @@ class PlayerController extends Controller
         Player $player,
         OfficialResultMutationGuard $mutationGuard,
         OfficialResultLockService $locks,
+        CompetitiveHistoryDeletionGuard $deletionGuard,
     ) {
-        DB::transaction(function () use ($player, $mutationGuard, $locks): void {
-            $categoryIds = Category::query()
-                ->where(function ($query) use ($player): void {
-                    $query->whereHas(
-                        'entries',
-                        fn ($entryQuery) => $entryQuery->where('player_id', $player->id)
-                    )->orWhereHas(
-                        'registrations',
-                        fn ($registrationQuery) => $registrationQuery->where('player_id', $player->id)
-                    )->orWhereHas(
-                        'teams.players',
-                        fn ($playerQuery) => $playerQuery->where('players.id', $player->id)
-                    );
-                })
-                ->orderBy('id')
-                ->pluck('id');
+        // An ambient transaction keeps its own isolation level and snapshot; its
+        // owner must provide READ COMMITTED visibility for the post-lock rechecks.
+        if (DB::transactionLevel() === 0) {
+            DB::statement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+        }
+
+        DB::transaction(function () use ($player, $mutationGuard, $locks, $deletionGuard): void {
+            $categoryIds = $deletionGuard->playerCategoryIds($player->id);
 
             $mutationGuard->lockAndGuardCategories(
                 $categoryIds,
@@ -228,6 +221,7 @@ class PlayerController extends Controller
             $locks->lockEntriesAndTeams($categoryIds);
 
             $lockedPlayer = Player::query()->lockForUpdate()->findOrFail($player->id);
+            $deletionGuard->assertPlayerCanBeDeleted($lockedPlayer, $categoryIds);
             $lockedPlayer->delete();
         });
 

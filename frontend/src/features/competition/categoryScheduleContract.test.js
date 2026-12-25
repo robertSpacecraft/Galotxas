@@ -34,6 +34,34 @@ const round = (overrides = {}) => ({
 });
 
 describe('categoryScheduleContract', () => {
+  it('retains the League withdrawal projection and the withdrawn mark without private fields', () => {
+    const [result] = normalizeCategorySchedule([round({
+      type: 'league',
+      phase: 'league',
+      stage: 'matchday',
+      matches: [match({
+        status: 'cancelled',
+        home_score: null,
+        away_score: null,
+        home_entry: { entry_type: 'team', public_display_name: 'Pareja Blava', withdrawn: true, reason: 'private' },
+        league_withdrawal: { outcome: 'not_played', withdrawn_side: 'home', upcoming: true, reason: 'private' },
+      })],
+    })]);
+
+    expect(result.matches[0].league_withdrawal).toEqual({ outcome: 'not_played', withdrawn_side: 'home', upcoming: true });
+    expect(result.matches[0].home_entry).toEqual({ entry_type: 'team', public_display_name: 'Pareja Blava', withdrawn: true });
+    expect(result.matches[0].away_entry).not.toHaveProperty('withdrawn');
+  });
+
+  it('drops an unknown League withdrawal outcome', () => {
+    const [result] = normalizeCategorySchedule([round({
+      type: 'league', phase: 'league', stage: 'matchday',
+      matches: [match({ league_withdrawal: { outcome: 'walkover', upcoming: false } })],
+    })]);
+
+    expect(result.matches[0]).not.toHaveProperty('league_withdrawal');
+  });
+
   it('accepts the closed cup phase, stage and public winner contract', () => {
     const [result] = normalizeCategorySchedule([round()]);
 
@@ -43,6 +71,23 @@ describe('categoryScheduleContract', () => {
       public_display_name: 'Pilotari Blau',
     });
     expect(result.matches[0]).not.toHaveProperty('winner_entry_id');
+  });
+
+  it('retains the sporting resolution projection with its public fields only', () => {
+    const [result] = normalizeCategorySchedule([round({
+      matches: [match({
+        status: 'scheduled',
+        home_score: null,
+        away_score: null,
+        cup_sporting_state: { outcome: 'walkover', playable: false, winning_side: 'away', reason: 'private' },
+      })],
+    })]);
+
+    expect(result.matches[0].cup_sporting_state).toEqual({
+      outcome: 'walkover', playable: false, winning_side: 'away', venue_reserved: false,
+    });
+    expect(result.matches[0].scheduled_date).toBe('2026-09-12T18:30:00.000Z');
+    expect(result.matches[0].home_score).toBeNull();
   });
 
   it.each(['quarterfinal', 'unknown', null])('fails closed for an unknown cup stage %s', (stage) => {

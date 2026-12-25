@@ -20,10 +20,14 @@ use App\Models\CategoryEntry;
 use App\Models\GameMatch;
 use App\Models\MatchResultReport;
 use App\Models\Player;
+use App\Services\CupCompetition\CupMatchSportingState;
+use App\Services\LeagueCompetition\LeagueMatchWithdrawalState;
 use App\Services\MatchRescheduleRequestService;
 use App\Services\MatchResultReportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 class MatchController extends Controller
@@ -32,28 +36,36 @@ class MatchController extends Controller
 
     public function show(GameMatch $gameMatch): JsonResponse
     {
-        abort_unless($gameMatch->isEffectivelyPublic(), 404);
+        return DB::transaction(function () use ($gameMatch): JsonResponse {
+            $gameMatch = CupMatchSportingState::select(GameMatch::query())->findOrFail($gameMatch->id);
+            abort_unless($gameMatch->isEffectivelyPublic(), 404);
 
-        $gameMatch->load([
-            'homeEntry.player.user',
-            'homeEntry.player.publicIdentityAuthorizations',
-            'homeEntry.team.players.user',
-            'awayEntry.player.user',
-            'awayEntry.player.publicIdentityAuthorizations',
-            'awayEntry.team.players.user',
-            'winnerEntry.player.user',
-            'winnerEntry.player.publicIdentityAuthorizations',
-            'winnerEntry.team.players.user',
-            'venue',
-            'round.category.championship.season',
-        ]);
+            $gameMatch->load([
+                'homeEntry.player.user',
+                'homeEntry.player.publicIdentityAuthorizations',
+                'homeEntry.team.players.user',
+                'awayEntry.player.user',
+                'awayEntry.player.publicIdentityAuthorizations',
+                'awayEntry.team.players.user',
+                'winnerEntry.player.user',
+                'winnerEntry.player.publicIdentityAuthorizations',
+                'winnerEntry.team.players.user',
+                'venue',
+                'round.category.championship.season',
+            ]);
 
-        return $this->successResponse(
-            new PublicMatchResource($gameMatch)
-        );
+            return $this->successResponse(
+                new PublicMatchResource($gameMatch)
+            );
+        });
     }
 
     public function myMatches(Request $request): JsonResponse
+    {
+        return DB::transaction(fn (): JsonResponse => $this->readMyMatches($request));
+    }
+
+    private function readMyMatches(Request $request): JsonResponse
     {
         $user = $request->user();
         $player = $user?->player;
@@ -98,6 +110,11 @@ class MatchController extends Controller
 
     public function pendingActions(Request $request): JsonResponse
     {
+        return DB::transaction(fn (): JsonResponse => $this->readPendingActions($request));
+    }
+
+    private function readPendingActions(Request $request): JsonResponse
+    {
         $user = $request->user();
         $player = $user?->player;
 
@@ -106,17 +123,22 @@ class MatchController extends Controller
         }
 
         $matches = $this->basePlayerMatchesQuery($player)
+            ->whereHas('round.category', fn ($query) => $query->whereNull('archived_at'))
             ->with('resultReports')
             ->orderBy('scheduled_date')
             ->orderBy('id')
             ->get();
 
         $actions = collect();
+        $reports = $matches->pluck('resultReports')->flatten();
+        $closedIds = $this->closedReportIds($reports);
+        $closedReportMatches = $reports->filter(fn (MatchResultReport $report): bool => $closedIds->contains((int) $report->id))
+            ->mapWithKeys(fn (MatchResultReport $report): array => [(int) $report->game_match_id => true])->all();
 
         foreach ($matches as $match) {
             $userSide = $this->resolvePlayerSide($match, $player);
 
-            if ($userSide === null) {
+            if ($userSide === null || CupMatchSportingState::isResolved($match)) {
                 continue;
             }
 
@@ -134,6 +156,12 @@ class MatchController extends Controller
 
             $oppositeReport = $match->resultReports->first(fn ($report) => $report->side === $oppositeSide
             );
+
+            // G0.5b-FIX M02: the report writer rejects any submission while a
+            // report of the fixture is closed as an incident.
+            if (isset($closedReportMatches[$match->id])) {
+                continue;
+            }
 
             if ($match->status === GameMatchStatus::UNDER_REVIEW) {
                 $actions->push([
@@ -168,6 +196,12 @@ class MatchController extends Controller
 
     public function workflow(Request $request, GameMatch $gameMatch): JsonResponse
     {
+        return DB::transaction(fn (): JsonResponse => $this->readWorkflow($request, $gameMatch));
+    }
+
+    private function readWorkflow(Request $request, GameMatch $gameMatch): JsonResponse
+    {
+        $gameMatch = CupMatchSportingState::select(GameMatch::query())->findOrFail($gameMatch->id);
         $gameMatch->load([
             'homeEntry.player.user',
             'homeEntry.team.players.user',
@@ -220,7 +254,24 @@ class MatchController extends Controller
             $oppositeReport = $gameMatch->resultReports
                 ->first(fn ($report) => $report->side === $oppositeSide);
 
-            if (
+            // G0.5b-FIX M02/M03: a report closed as an incident is immutable
+            // evidence; it is neither offered for confirmation nor republished.
+            $closedReports = $this->closedReportIds($gameMatch->resultReports);
+            [$myReport, $sameSideReportByTeammate, $oppositeReport] = array_map(
+                fn (?MatchResultReport $report): ?MatchResultReport => $report !== null && $closedReports->contains((int) $report->id) ? null : $report,
+                [$myReport, $sameSideReportByTeammate, $oppositeReport],
+            );
+
+            if (CupMatchSportingState::isResolved($gameMatch)) {
+                $blockedReason = 'cup_match_resolved';
+            } elseif (LeagueMatchWithdrawalState::project($gameMatch) !== null) {
+                $blockedReason = 'league_withdrawal';
+                // The withdrawal resolves the fixture: scores and comments of
+                // its earlier reports are not presented again.
+                [$myReport, $sameSideReportByTeammate, $oppositeReport] = [null, null, null];
+            } elseif ($gameMatch->round?->category?->archived_at !== null) {
+                $blockedReason = 'category_archived';
+            } elseif (
                 $gameMatch->status === GameMatchStatus::VALIDATED
                 || $gameMatch->status === GameMatchStatus::CANCELLED
                 || $gameMatch->status === GameMatchStatus::POSTPONED
@@ -229,7 +280,9 @@ class MatchController extends Controller
             } elseif ($gameMatch->status === GameMatchStatus::UNDER_REVIEW) {
                 $blockedReason = 'under_review';
             } else {
-                if ($myReport !== null) {
+                if ($closedReports->isNotEmpty()) {
+                    $blockedReason = 'incident_closed';
+                } elseif ($myReport !== null) {
                     $blockedReason = 'already_reported_by_you';
                 } elseif ($sameSideReportByTeammate !== null) {
                     $blockedReason = 'already_reported_by_teammate';
@@ -289,64 +342,14 @@ class MatchController extends Controller
     ): JsonResponse {
         $validated = $request->validated();
 
-        $gameMatch->load([
-            'homeEntry.player.user',
-            'homeEntry.team.players.user',
-            'awayEntry.player.user',
-            'awayEntry.team.players.user',
-            'resultReports.user',
-            'resultReports.player.user',
-        ]);
-
-        $user = $request->user();
-        $player = $user?->player;
-
-        if (! $player) {
-            return $this->errorResponse('El usuario autenticado no tiene un perfil de jugador asociado.');
-        }
-
-        $userSide = $this->resolvePlayerSide($gameMatch, $player);
-
-        if ($userSide === null) {
-            return $this->errorResponse('El jugador no participa en este partido.');
-        }
-
-        $myReport = $gameMatch->resultReports
-            ->first(fn ($report) => $report->side === $userSide
-                && (int) $report->player_id === (int) $player->id
-            );
-
-        if ($myReport !== null) {
-            return $this->errorResponse('Ya has enviado un reporte para este partido.');
-        }
-
-        $sameSideReportByTeammate = $gameMatch->resultReports
-            ->first(fn ($report) => $report->side === $userSide
-                && (int) $report->player_id !== (int) $player->id
-            );
-
-        if ($sameSideReportByTeammate !== null) {
-            return $this->errorResponse('Tu lado ya ha enviado un reporte para este partido.');
-        }
-
-        $oppositeSide = $userSide === MatchResultReportSide::HOME
-            ? MatchResultReportSide::AWAY
-            : MatchResultReportSide::HOME;
-
-        $oppositeReport = $gameMatch->resultReports
-            ->first(fn ($report) => $report->side === $oppositeSide);
-
-        if ($oppositeReport === null) {
-            return $this->errorResponse('Todavía no existe un reporte rival para confirmar.');
-        }
-
         try {
             $report = $matchResultReportService->submitReport(
                 $gameMatch,
-                $user,
-                (int) $oppositeReport->home_score,
-                (int) $oppositeReport->away_score,
-                $validated['comment'] ?? null
+                $request->user(),
+                null,
+                null,
+                $validated['comment'] ?? null,
+                confirmOpposite: true,
             );
         } catch (InvalidArgumentException $exception) {
             return $this->errorResponse($exception->getMessage());
@@ -357,7 +360,12 @@ class MatchController extends Controller
 
     protected function buildSubmissionResponse(GameMatch $gameMatch, MatchResultReport $report): JsonResponse
     {
-        $gameMatch->refresh()->load([
+        return DB::transaction(fn (): JsonResponse => $this->readSubmissionResponse($gameMatch, $report));
+    }
+
+    private function readSubmissionResponse(GameMatch $gameMatch, MatchResultReport $report): JsonResponse
+    {
+        $gameMatch = CupMatchSportingState::select(GameMatch::query())->with([
             'homeEntry.player.user',
             'homeEntry.team.players.user',
             'awayEntry.player.user',
@@ -367,7 +375,7 @@ class MatchController extends Controller
             'venue',
             'round.category.championship.season',
             'resultReports',
-        ]);
+        ])->findOrFail($gameMatch->id);
 
         $oppositeSide = $report->side === MatchResultReportSide::HOME
             ? MatchResultReportSide::AWAY
@@ -400,7 +408,7 @@ class MatchController extends Controller
 
     protected function basePlayerMatchesQuery(Player $player)
     {
-        return GameMatch::query()
+        return CupMatchSportingState::select(GameMatch::query())
             ->with([
                 'homeEntry.player.user',
                 'homeEntry.team.players.user',
@@ -450,6 +458,20 @@ class MatchController extends Controller
             });
     }
 
+    /**
+     * Report IDs closed by a League incident resolution (G0.4), read in the
+     * caller's transaction.
+     *
+     * @return Collection<int, int>
+     */
+    private function closedReportIds(iterable $reports): Collection
+    {
+        $ids = collect($reports)->map(fn (MatchResultReport $report): int => (int) $report->id)->all();
+
+        return $ids === [] ? collect() : DB::table('league_incident_resolutions')->whereIn('result_report_id', $ids)
+            ->pluck('result_report_id')->map(fn ($id): int => (int) $id);
+    }
+
     protected function resolvePlayerSide(GameMatch $gameMatch, Player $player): ?MatchResultReportSide
     {
         if ($this->entryContainsPlayer($gameMatch->homeEntry, $player)) {
@@ -485,6 +507,12 @@ class MatchController extends Controller
 
     public function rescheduleWorkflow(Request $request, GameMatch $gameMatch): JsonResponse
     {
+        return DB::transaction(fn (): JsonResponse => $this->readRescheduleWorkflow($request, $gameMatch));
+    }
+
+    private function readRescheduleWorkflow(Request $request, GameMatch $gameMatch): JsonResponse
+    {
+        $gameMatch = CupMatchSportingState::select(GameMatch::query())->findOrFail($gameMatch->id);
         $user = $request->user();
         $player = $user?->player;
 
@@ -530,17 +558,34 @@ class MatchController extends Controller
         $oppositeRequest = $gameMatch->rescheduleRequests->first(fn ($item) => $item->side === $oppositeSide
         );
 
+        // G0.5b-FIX M02: the request writer rejects new, modified and confirmed
+        // requests while any request of the fixture is closed as an incident.
+        $closedRequests = $gameMatch->rescheduleRequests->isEmpty() ? collect() : DB::table('league_incident_resolutions')
+            ->whereIn('reschedule_request_id', $gameMatch->rescheduleRequests->modelKeys())->pluck('reschedule_request_id')->map(fn ($id): int => (int) $id);
+        [$myRequest, $sameSideRequestByTeammate, $oppositeRequest] = array_map(
+            fn ($request) => $request !== null && $closedRequests->contains((int) $request->id) ? null : $request,
+            [$myRequest, $sameSideRequestByTeammate, $oppositeRequest],
+        );
+
         $canSubmit = false;
         $canConfirm = false;
         $blockedReason = null;
 
-        if (
+        if (CupMatchSportingState::isResolved($gameMatch)) {
+            $blockedReason = 'cup_match_resolved';
+        } elseif (LeagueMatchWithdrawalState::project($gameMatch) !== null) {
+            $blockedReason = 'league_withdrawal';
+        } elseif ($gameMatch->round?->category?->archived_at !== null) {
+            $blockedReason = 'category_archived';
+        } elseif (
             $gameMatch->status === GameMatchStatus::VALIDATED
             || $gameMatch->status === GameMatchStatus::CANCELLED
             || $gameMatch->status === GameMatchStatus::POSTPONED
             || $gameMatch->status === GameMatchStatus::UNDER_REVIEW
         ) {
             $blockedReason = 'match_closed_for_reschedule';
+        } elseif ($closedRequests->isNotEmpty()) {
+            $blockedReason = 'incident_closed';
         } elseif ($sameSideRequestByTeammate !== null) {
             $blockedReason = 'already_requested_by_teammate';
         } elseif ($myRequest !== null) {
@@ -613,14 +658,14 @@ class MatchController extends Controller
             return $this->errorResponse($exception->getMessage());
         }
 
-        $gameMatch->refresh()->load([
+        $gameMatch = CupMatchSportingState::select(GameMatch::query())->with([
             'homeEntry.player.user',
             'homeEntry.team.players.user',
             'awayEntry.player.user',
             'awayEntry.team.players.user',
             'venue',
             'round.category.championship.season',
-        ]);
+        ])->findOrFail($gameMatch->id);
 
         return $this->successResponse(
             [

@@ -7,11 +7,13 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreSeasonRequest;
 use App\Http\Requests\Admin\UpdateSeasonRequest;
 use App\Http\Resources\AdminSeasonResource;
+use App\Http\Responses\AncestorDeletionResponse;
 use App\Models\Season;
 use App\Services\OfficialResultProtectedDeletionService;
 use App\Services\SeasonService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Response;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 class SeasonController extends Controller
 {
@@ -54,10 +56,14 @@ class SeasonController extends Controller
     }
 
     public function destroy(
+        Request $request,
         Season $season,
         OfficialResultProtectedDeletionService $deletions,
+        AncestorDeletionResponse $response,
     ): Response {
-        $deletions->deleteSeason($season);
+        if ($failure = $response->delete($request, $season, $deletions)) {
+            return $failure;
+        }
 
         return response()->noContent();
     }

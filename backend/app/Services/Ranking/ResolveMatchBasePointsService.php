@@ -23,18 +23,28 @@ class ResolveMatchBasePointsService
      */
     public function resolve(int $homeScore, int $awayScore): array
     {
+        return self::resolveWithRules($homeScore, $awayScore, self::CLOSE_LOSS_MINIMUM,
+            self::WINNER_POINTS_CLOSE, self::LOSER_POINTS_CLOSE, self::WINNER_POINTS_OTHERWISE, self::LOSER_POINTS_OTHERWISE);
+    }
+
+    /** @return array{home_points: int, away_points: int} */
+    public static function resolveWithRules(
+        int $homeScore,
+        int $awayScore,
+        int $closeLossMinimum,
+        int $winnerClose,
+        int $loserClose,
+        int $winnerOtherwise,
+        int $loserOtherwise,
+    ): array {
         if ($homeScore === $awayScore) {
             throw new InvalidArgumentException('No se pueden repartir puntos para un partido empatado.');
         }
 
         $homeWon = $homeScore > $awayScore;
         $loserScore = $homeWon ? $awayScore : $homeScore;
-        $winnerPoints = $loserScore >= self::CLOSE_LOSS_MINIMUM
-            ? self::WINNER_POINTS_CLOSE
-            : self::WINNER_POINTS_OTHERWISE;
-        $loserPoints = $loserScore >= self::CLOSE_LOSS_MINIMUM
-            ? self::LOSER_POINTS_CLOSE
-            : self::LOSER_POINTS_OTHERWISE;
+        $winnerPoints = $loserScore >= $closeLossMinimum ? $winnerClose : $winnerOtherwise;
+        $loserPoints = $loserScore >= $closeLossMinimum ? $loserClose : $loserOtherwise;
 
         return $homeWon
             ? ['home_points' => $winnerPoints, 'away_points' => $loserPoints]

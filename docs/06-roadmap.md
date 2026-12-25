@@ -874,6 +874,179 @@ G4 no añade restricciones de esquema ni cambios en modelos, writer, API o
 frontend; la tolerancia legacy sigue presente en código. Evidencia de G3,
 pruebas locales y ejecuciones de G4 en ambos entornos: `05-testing.md`.
 
+#### Retiradas de jugadores (G0)
+
+Objetivo: registrar la retirada de un jugador o pareja con trazabilidad y
+preservar la historia en calendarios, resultados y rankings. El contrato de
+[dominio](01-domain.md#retirada-competitiva-de-participantes-persistencia-g02a)
+aplica en backend. La [evidencia local](05-testing.md#retiradas-estado-de-validación)
+corresponde a los estados de código ensayados.
+
+| Bloque | Implementación y validación | Pendiente o dependencia |
+| --- | --- | --- |
+| G0.1 — Protección del histórico | Cerrado localmente. Blade/API de borrado de participantes conservan partidos, autoría y evidencia oficial, incluidos snapshots reabiertos. Hay cobertura de concurrencia y rechazo atómico. | Reutilizar las guardas. E6 cubre las cascadas y regeneraciones en servicios distintos. |
+| G0.2a — Persistencia | Cerrada localmente. Estado de entrada y tablas de retirada y evidencia previa, unicidad, CHECK/FK y preflight de migración. El servicio verifica la correspondencia estado/evidencia entre tablas. | Aplicar migraciones con pre/postflight en G0.5. |
+| G0.2b — Motor | Cerrado localmente. Preview de solo lectura y confirmación transaccional con huella, administrador, motivo, confirmación íntegra, verificación especial y reintento idempotente. Individual por entrada y dobles por pareja íntegra. Conserva partidos genuinos y documenta cada cancelación o anulación legacy explícita. | Integrar el servicio en G0.4. Resolver solicitudes pendientes y reportes huérfanos con evidencia y sin fabricar resultados. |
+| G0.2c — Escritores | Guardas locales de inscripciones, equipos, partidos, resultados, reportes, reprogramación y generación. El cierre M2/N1 registró 2.585 pruebas y 23.012 aserciones satisfactorias. Stage 2 añadió revisiones de los partidos modificados por la retirada. | Conservar el orden de locks y la frontera transaccional. Verificar los recorridos al integrar y ampliar únicamente ante una brecha concreta. |
+| G0.3-B1 — Rankings | Cobertura local de categoría/campeonato: excluir la entrada retirada y el partido completo de ambos rivales. Temporada/general mantienen los resultados genuinos y sus pesos. | Verificar conjuntamente API y presentación en G0.4/G0.5. |
+| G0.3-B2.a–b — Oficialización de Liga | Bloqueo v1 ante evidencia de retirada y clasificador interno de solo lectura. Pruebas sobre digest v1, integridad, clasificación y concurrencia. | Conservar el bloqueo hasta validar v2. c4 añade un cargador interno para los siguientes bloques. |
+| G0.3-B2.c1–c2b — Procedencia y revisiones | Diseño c1, esquema vacío c2, tabla de revisiones c2b etapa 1 y writers etapa 2 con validación local histórica. Revisión append-only, precondición administrativa y conservación de autoría para cambios sólo de horario. | Acreditar compatibilidad en el despliegue. Llevar a c3–c6 sólo la procedencia y evidencia que exige el contrato aprobado. |
+| G0.3-DM-2 — Archivo de categorías | D1–D3 aprobadas. Implementación de archivo y reactivación, con liberación atómica de reservas, protección E6 y exclusión de archivadas en D07. | **PASS local de DM-2 y Gate H-1.** [Evidencia](05-testing.md#dm-2--archivo-administrativo-de-categorías). Aceptado en staging en G0.5e. Producción pendiente. |
+| G0.3-B2.c3+c4 — Procedencia operacional | Aceptado en `9784fce` con genesis, D07 con calendario y manifests atómicos, E4, retirada v3, observaciones, revisiones y loader con locks. La corrección focal de cobertura de revisiones registró 21 pruebas y 112 aserciones. | Reutilizar el loader dentro de su unidad transaccional. [Contrato operativo](36-league-provenance-and-official-evidence.md#b2c3c4--implementación-local). |
+| G0.3-B2.c5+c6 — Evidencia oficial Liga v2 | **PASS local** del DDL, writer interno, mínimo de dos elegibles, evidencia inmutable y verificación deportiva independiente. El vector y el digest v1 conservan sus bytes. | Revisión del bloque antes de activar B3. [Contrato y vectores](36-league-provenance-and-official-evidence.md#b2c5c6--contrato-de-evidencia-oficial-liga-v2). |
+| G0.3-B3 — Activación Liga v2 | **GO local para revisión del checkpoint** desde `c988421`. [Validación operacional](05-testing.md#g03-b3--activación-operacional-de-liga-v2). | Revisar el checkpoint local antes de iniciar B4. La aceptación integrada de E6 sigue pendiente. |
+| G0.3-B4 — Copa con retiradas | **GO local y cierre funcional completo.** B4.3c activa la generación acreditada, renuncias, retiradas, oficialización, reapertura y lectores en Blade, API y React. [Contrato](41-cup-withdrawals.md#79-activación-operacional-b43c) y [validación](05-testing.md#g03-b43c--activación-operacional-de-copa-v2). | Checkpoint consolidado en `99201d7`. La aceptación integrada de E6 corresponde a G0.5. |
+| G0.3-B5 — Cierre integrado | **GO local. G0.3 cerrado en su lógica competitiva.** Matriz B1–B4 y recorrido sintético retirada de Liga → Liga v2 → Copa v2 con renuncia y retirada, sin defectos de aplicación. [Validación](05-testing.md#g03-b5--cierre-integrado-de-la-lógica-competitiva). | Continúa G0.4. E6 integrada sigue **NOT_VALIDATED** hasta G0.5. |
+| G0.3-E6 — Operaciones destructivas | D01–D06 integradas con evidencia local histórica. D08/D09/D10 y D07 completaron la validación local con servicio, HTTP, rollback y carreras, bajo los controles W2/P-2 y HIGH-1 del runner ordinario. D07 aplicó DP-1 (A-H1) hasta el relevo local de c3. | Nivel 2 local [acreditado](05-testing.md#g05c--cierre) y nivel 3 en staging [acreditado](05-testing.md#g05e--migración-y-aceptación-en-staging). Falta producción. E6 sigue **NOT_VALIDATED**. [Estado individual D01–D10](39-competitive-history-deletion-guards.md#estado-por-operación). |
+| G0.4 — Administración y frontend | **GO local.** Resolución auditada de incidencias (`league_incident_resolutions`, append-only) incorporada a `league-source-v2` con vector nuevo; retirada de Liga desde Blade con preview/confirmación íntegra, atestación especial y anulación legacy explícita; estado de retirada en API, React, Mi Panel y exportación. [Contrato](42-league-incidents-and-withdrawal-administration.md) y [validación](05-testing.md#g04--incidencias-de-liga-retirada-administrativa-y-presentación). | Consolidado en `12f7937`. La adopción legacy sigue excluida por E1/E2. E6 integrada sigue **NOT_VALIDATED** hasta G0.5. |
+| G0.5 — Validación y puesta en funcionamiento | **G0.5a: GO técnico local.** Se cierra la atomicidad del writer de incidencias y la matriz E6 integrada, con una brecha cubierta. La regresión integral pasa en dos particiones (`Unit` + `Feature`, 5.428 / 108.739) bajo el runtime oficial de 256 MB. El usuario aceptó la partición como regresión oficial el 2026-12-20, con cobertura verificada. [Validación](05-testing.md#g05a--validación-técnica-integral-local), [regla de particiones](05-testing.md#regresión-backend-completa-por-particiones) y [matriz E6](39-competitive-history-deletion-guards.md#g05a--matriz-integrada-e6-sobre-el-checkpoint-g04). **G0.5b-FIX: GO técnico local para revisión independiente.** Se corrigen los siete hallazgos de la auditoría global (H01, H02, M01, M02, M03, L01 y L02) sin cambiar el esquema, el formato canónico ni los vectores. Hay reproducción antes y después, 784 pruebas de regresión dirigida y 157 carreras W2/P-2. [Registro](05-testing.md#g05b-fix--remediación-de-la-auditoría-global). La revisión diferencial G0.5b-R cerró seis hallazgos. **G0.5b-FIX2: GO técnico local hacia la regresión integral.** Corrige los tres pendientes: ancla sin dependencia de reloj, captura segura del enlace de identidad y «Fecha reservada» de Copa solo con reserva acreditada. Sin migraciones ni formatos nuevos. [Registro](05-testing.md#g05b-fix2--correcciones-finales-de-la-revisión-diferencial). **G0.5b-CLOCK: GO técnico local.** La observación de retirada y la raíz oficial dejan de depender del reloj: el orden causal procede de los writers bajo bloqueo y el reloj solo emite diagnóstico. Las comparaciones de Copa se conservan como rechazo transitorio. La prueba previa de `ResultRevisionStage2Test` incompatible con H02 queda alineada sin tocar código productivo. [Registro](05-testing.md#g05b-clock--integridad-histórica-ante-discontinuidades-del-reloj). **G0.5b-FINAL: GO técnico local hacia G0.5c** sobre `4d6f048`, con 5.464 pruebas backend en tres particiones exhaustivas, Vitest 848, ESLint, build y Playwright 10/10. HIGH-1, W2/P-2 y los diez vectores quedan acreditados. [Registro final](05-testing.md#g05b-final--regresión-integral-definitiva). | **G0.5c completado el 2026-12-24, con aceptación local de nivel 2 acreditada** ([cierre](05-testing.md#g05c--cierre)). **G0.5c.1 completado:** backup de producción recuperado y verificado en local ([registro](05-testing.md#g05c1--recuperación-verificada-del-backup-de-producción)). **G0.5c.2 completado:** copia restaurada y neutralizada en el entorno aislado, con el estado inicial validado ([registro](05-testing.md#g05c2--restauración-real-y-validación-del-estado-inicial)). **G0.5c.3 completado:** diez migraciones aplicadas y validadas en la copia real aislada ([registro](05-testing.md#g05c3--migración-real-en-el-entorno-aislado)). **G0.5c.4 completado:** convivencia con el histórico y aceptación v2 ([registro](05-testing.md#comprobación-definitiva)). **G0.5d completado** ([registro](05-testing.md#g05d4--validación-definitiva-y-candidato)). **G0.5e completado el 2026-12-25, GO de nivel 3 en staging** ([registro](05-testing.md#g05e--migración-y-aceptación-en-staging)). **G0.5f, producción, pendiente de autorización.** E6 integrada permanece **NOT_VALIDATED** hasta completarlo. Regularizar casos reales por el flujo aprobado, sin efecto retroactivo (E1). |
+
+Las decisiones E1–E6 están identificadas en el
+[contrato de procedencia](36-league-provenance-and-official-evidence.md#e1e6-decisiones-aprobadas).
+E1–E5 están aprobadas desde el 2026-12-14 ([registro](07-decisions.md#g03--continuidad-de-liga-v2-dp-1-dm-2-y-e1e5)).
+E6 incluye la contención temporal aprobada de D01–D06. La política final
+DE-1/DR-1/DE-2 y DM-1/DM-3 requieren sus decisiones propias.
+E3 mantiene la protección de revisiones escritas frente al reemplazo destructivo.
+
+##### Orden de continuación
+
+1. **Completar integración competitiva.** D07 opera bajo raíz de campeonato.
+   Secuencia:
+   1. **DM-2:** archivo preservador implementado y validado localmente, con evidencia de Gate H-1.
+   2. **c3+c4:** generación instrumentada desde D07 con calendario y manifests en la misma unidad. Alta con genesis atómica,
+      retirada v3 con observación atómica y cargador con locks. Aceptado
+      con la corrección de cobertura del checkpoint `9784fce`.
+   3. **c5+c6:** evidencia persistente v2, reconstrucción y compatibilidad
+      v1 byte a byte. [Validación local](05-testing.md#g03-b2c5c6--evidencia-oficial-y-reconstrucción-de-liga-v2).
+   4. **B3:** la oficialización ordinaria usa v2 en local. v1 se conserva para
+      las versiones históricas.
+   5. **B4:** cierre funcional local de la [activación de Copa v2](41-cup-withdrawals.md#79-activación-operacional-b43c), consolidado en `99201d7`.
+   6. **B5:** [cierre integrado](05-testing.md#g03-b5--cierre-integrado-de-la-lógica-competitiva) con GO local. La lógica competitiva de G0.3 queda cerrada.
+2. **Entregar el flujo de aplicación.** Preparar Blade y su autorización
+   usando el motor existente. Incluir la resolución auditada de incidencias,
+   la presentación de identidad y estados con los Resources correspondientes
+   y las vistas React. La activación queda condicionada a la integración
+   competitiva y a la validación integral.
+3. **Cierre técnico local completado en G0.5b.** La auditoría global,
+   su remediación y la regresión oficial de Liga, Copa, retiradas,
+   historial, concurrencia e interfaz constan en el
+   [registro final](05-testing.md#g05b-final--regresión-integral-definitiva).
+4. **G0.5c y aceptación por entorno.** Completar primero los recorridos
+   locales de nivel 2 con datos representativos. Después, ensayar las
+   migraciones, permisos, historial y rollback operativo en staging antes
+   del rollout autorizado. Secuencia de partida:
+   1. **G0.5c.1, completado:** [recuperación verificada](05-testing.md#g05c1--recuperación-verificada-del-backup-de-producción)
+      del dump y del manifiesto de producción.
+   2. **G0.5c.2, completado:** [restauración, neutralización y validación](05-testing.md#g05c2--restauración-real-y-validación-del-estado-inicial)
+      del estado inicial en el [entorno aislado](13-docker-environment-isolation.md#entorno-de-aceptación-de-g05c).
+   3. **G0.5c.3, completado:** [aplicación y validación](05-testing.md#g05c3--migración-real-en-el-entorno-aislado)
+      de las diez [migraciones](13-docker-environment-isolation.md#migraciones-pendientes)
+      en la copia real aislada.
+   4. **G0.5c.4, completado:** [aceptación funcional de nivel 2](05-testing.md#comprobación-definitiva)
+      sobre la copia migrada. [Cierre de G0.5c](05-testing.md#g05c--cierre).
+
+   Las diez migraciones están aplicadas en staging y **pendientes en
+   producción**, donde solo se ejecutan con el
+   [procedimiento supervisado](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate).
+   El resultado de staging no se extrapola. Mantener backup verificado,
+   pre/postflight, secuencia compatible con migraciones forward-only y
+   control de writers.
+   Los niveles de validación y sus reglas de datos están en el
+   [registro de pruebas](05-testing.md#niveles-de-validación-de-retiradas).
+   Por E1, el campeonato finalizado se conserva sin regularización
+   retroactiva. Antes de desplegar, confirmar que su Liga y su Copa están
+   cerradas. La copia del 2026-12-23 [lo acredita](05-testing.md#compatibilidad-con-e1)
+   para esa fecha; repetir la confirmación en producción justo antes del
+   despliegue. Las retiradas de campeonatos futuros se registran por el flujo
+   trazable, preservando resultados genuinos. Verificar evidencias,
+   calendarios y rankings después de cada operación.
+   ###### Dependencias de G0.5d
+
+   G0.5d tiene tres subbloques:
+
+   - **G0.5d.2, implementado localmente:** [admisión, comando y generador](05-testing.md#g05d2--procedimiento-de-migración-remota);
+   - **G0.5d.3, completado localmente:** [compatibilidad](05-testing.md#g05d3--compatibilidad-del-procedimiento-remoto)
+     con MariaDB 11.4.12, permisos, backup con triggers y recuperación;
+   - **G0.5d.4, completado localmente:** [regresión integral y candidato](05-testing.md#g05d4--validación-definitiva-y-candidato)
+     y [runbook canónico](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate).
+
+   **G0.5e, completado el 2026-12-25:** [migración y aceptación en staging](05-testing.md#g05e--migración-y-aceptación-en-staging),
+   GO de nivel 3.
+
+   ###### Condiciones de G0.5f
+
+   **G0.5f, producción, es el siguiente bloque y no está autorizado.** Orden previsto,
+   con el detalle en el [runbook](27-production-readiness-and-deployment-runbook.md#producción):
+
+   1. autorización expresa de Roberto;
+   2. identificación del candidato y comprobación de sus árboles;
+   3. verificación previa de producción, incluida una cuenta que pueda conceder y
+      revocar `PROCESS`;
+   4. congelación de escrituras;
+   5. reconfirmación de E1 y sonda histórica previa;
+   6. backup protegido de la retención y acreditación de su recuperación;
+   7. merge controlado en `main`, dentro de la ventana;
+   8. migración con `withdrawals:migrate`;
+   9. postflight, revocación de `PROCESS` y comprobación histórica;
+   10. reapertura y smoke de lectura.
+
+   Sin datos sintéticos y sin modificar resultados reales.
+
+   Decisiones pendientes de Roberto, sin borrados automáticos:
+
+   - si se restaura una nueva copia real para acreditar la recuperación, que exige
+     una autorización nueva;
+   - la consolidación del entorno local habitual (punto 5);
+   - la retirada de las copias temporales, de la copia original y de
+     `galotxas-g05c`.
+5. **Entorno local habitual único, posterior al cierre de G0.5.** Evaluar y,
+   si procede, ejecutar la consolidación de un solo entorno local con datos
+   representativos de producción. Exige copia de seguridad previa del entorno
+   habitual y autorización expresa. La excepción de anonimización de G0.5c no
+   se extiende a ese entorno permanente: el tratamiento de los datos requiere
+   su propia decisión.
+
+##### Simplificación futura de reportes de resultado
+
+Decisión de producto aprobada el 2026-12-14 para un bloque posterior al cierre
+de retiradas. **No se implementa ahora** ni se modifican los writers actuales
+o los eventos de revisión.
+
+El resultado introducido por un único jugador autorizado de cualquiera de los
+lados, incluidos los miembros autorizados de una pareja de dobles, podrá
+quedar validado sin confirmación del contrario. El bloque deberá:
+
+- mantener autenticación, pertenencia al partido y validación deportiva del
+  tanteo;
+- conservar la autoría real y las revisiones append-only, sin atribuir al
+  contrario una confirmación inexistente;
+- integrarse con rankings, oficialización, retirada y la frontera E4;
+- conservar la rectificación administrativa y ofrecer una vía de reclamación
+  al participante afectado para resolver discrepancias posteriores;
+- definir el tratamiento de reportes pendientes y conflictos legacy;
+- adaptar API, Blade y React cuando corresponda.
+
+Validar un partido no equivale a oficializar una versión de Liga o Copa.
+
+##### Mejoras de administración detectadas en staging
+
+Registradas al cerrar G0.5e, el 2026-12-25. **No bloquean G0.5f** y quedan para un
+bloque posterior.
+
+**UX-1. Resolver incidencias desde la retirada de Liga.** Hoy hay que volver al panel
+de retiradas y escribir otra vez el motivo. La mejora debe:
+
+- permitir resolver las distintas incidencias desde la misma previsualización;
+- conservar el motivo de la retirada;
+- actualizar la previsualización después de cada resolución;
+- mantener operaciones auditables y la protección frente a cambios concurrentes.
+
+**UX-2. Mensaje de contraseña demasiado corta.** En la administración de usuarios
+aparece el texto «minstring». Debe mostrarse un mensaje como «La contraseña debe
+contener al menos X caracteres», con X tomado de la regla efectiva de validación,
+definida en `StoreUserRequest` y `UpdateUserRequest`. No cambia la política de
+contraseñas.
+
 #### 5.7-F — Contrato implementado y cierre productivo
 
 Los commits funcionales son F1 `ace03f4`, F2 `343ee8f`, F3 `0d4e367`,
@@ -938,7 +1111,8 @@ No se implementarán hasta recibir una decisión explícita:
 
 - edición avanzada/completa de perfil y semántica de sus campos;
 - resumen directo de equipo;
-- borrado, archivo o soft delete de datos competitivos;
+- borrado, archivo o soft delete de datos competitivos fuera de E6 y del
+  archivo de categorías DM-2;
 - resultados sin tanteo por walkover, abandono o descalificación;
 - terminología o política de `official_ranking`;
 - cancelación, rechazo, expiración o corrección de reprogramaciones;
@@ -1054,25 +1228,14 @@ Dark mode      → no afecta admin
 
 ## Workflow obligatorio de cada bloque
 
-```text
-Definición con usuario
-→ auditoría específica de Codex
-→ implementación local
-→ tests locales
-→ revisión humana local
-→ commit
-→ develop
-→ staging
-→ aceptación humana
-→ main
-→ smoke producción
-→ reconciliación documental
-```
-
-Se añadirán gates específicos cuando existan migraciones, almacenamiento,
-correo, infraestructura, cambios SEO u operaciones irreversibles. En 6.B la
-auditoría del asset y de su renderizado actual precederá expresamente a la
-selección humana de la imagen definitiva.
+El usuario y ChatGPT acuerdan el alcance. El agente implementa y valida en
+local. El usuario y ChatGPT consolidan y publican el checkpoint en la rama
+`feature/*` correspondiente. ChatGPT revisa directamente la rama publicada.
+Reservar una auditoría global independiente para después de completar la
+implementación y la validación local, antes de integrar. `develop` queda
+reservada para integración y staging, y `main` para producción tras la
+aceptación correspondiente. Los gates específicos de migración, despliegue y
+operaciones irreversibles se conservan según su contrato.
 
 ---
 
@@ -1149,6 +1312,12 @@ avanzada de perfil permanece tras una gate de producto; no se repiten aquí:
   archivos; no los ejecutó ni acredita que pasen.
 - `pint --test` informa actualmente 23 archivos no conformes; es P3 no
   bloqueante y no se mezclará con bloques funcionales.
+- La suite backend no cabe en un único proceso PHPUnit con el límite oficial
+  de 256 MB. En G0.5a, `Feature` alcanzó un pico de 242,5 MB. La regresión
+  oficial es particionada desde el 2026-12-20
+  ([regla](05-testing.md#regresión-backend-completa-por-particiones)).
+  Reducir la huella de memoria de la suite es deuda no bloqueante. No se
+  resuelve subiendo el límite ni cambiando el runner sin una decisión propia.
 - No se adopta una métrica porcentual genérica de cobertura ni una expansión
   genérica de smoke como deuda. Navegadores o escenarios nuevos exigirán un
   riesgo concreto que justifique su bloque.

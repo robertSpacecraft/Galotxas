@@ -11,6 +11,8 @@ import {
 } from '../../navigation/competitionRoutes';
 import styles from '../Schedule.module.css';
 
+const positionLabels = { 1: 'Campeón', 2: 'Subcampeón', 3: 'Tercero', 4: 'Cuarto' };
+
 export default function CupPage() {
   const { categoryId } = useParams();
   const request = useRef(0);
@@ -103,6 +105,19 @@ export default function CupPage() {
           <p className={styles.officialChampionName}>
             {officialCup.champion.public_display_name}
           </p>
+          {officialCup.source_schema === 'cup-source-v2' ? (
+            <section aria-labelledby="official-cup-positions-title">
+              <h3 id="official-cup-positions-title">Clasificación oficial de Copa</h3>
+              <ol className={styles.officialPositions}>
+                {officialCup.positions.map(({ position, public_display_name, source }) => (
+                  <li key={position} value={position}>
+                    <strong>{positionLabels[position]}</strong> · {public_display_name}
+                    {source === 'walkover' && ' · Por retirada'}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ) : null}
         </section>
       ) : null}
       {officialResultsError && (status === 'content' || status === 'empty') ? (

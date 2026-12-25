@@ -20,9 +20,10 @@ knowledge/
 
 ## 3. Auditoría del corpus
 
-La auditoría inicial localizó 44 archivos Markdown. Tras incorporar
-`EST-REF-001` existen 45: 40 documentos compilables y cinco exclusiones
-explícitas. `conceptos/instalaciones/` no existe; los elementos constructivos
+La auditoría inicial localizó 44 archivos Markdown. Con `EST-REF-001` y el
+alias de instrucciones `CLAUDE.md`, el corpus contiene 46 archivos Markdown,
+de los cuales 40 son compilables y seis tienen exclusión explícita.
+`conceptos/instalaciones/` no existe; los elementos constructivos
 actuales permanecen en `conceptos/elementos/` y no se crea una colección vacía.
 Tras 5A.1 los 40 documentos están `Vigente`; REG-001–REG-008 corresponden al
 Reglamento inicial aprobado editorialmente.
@@ -38,6 +39,7 @@ Abreviaturas de la matriz:
 | Archivo | Colección o clase | Metadatos | Markdown y referencias | Clasificación |
 |---|---|---:|---|---|
 | `knowledge/AGENTS.md` | Instrucciones | No aplica | Markdown técnico | Fuera del artefacto |
+| `knowledge/CLAUDE.md` | Alias de instrucciones | No aplica | Importa `@AGENTS.md` | Fuera del artefacto |
 | `knowledge/README.md` | README técnico | No aplica | Markdown y enlaces relativos | Fuera del artefacto |
 | `knowledge/conceptos/README.md` | Índice documental | 5/6, sin slug | H/P/UL | Fuera del artefacto |
 | `knowledge/conceptos/elementos/area_de_juego.md` | `conceptos/elementos` | 6/6 | H/P/UL, ID | Compilable |
@@ -95,6 +97,14 @@ El orden estable es explícito:
 4. `conceptos/juego`: 16 documentos.
 
 La colección se deriva de la ruta. No se repite en el front matter. Un Markdown fuera de estas ubicaciones o de la lista de exclusión falla para evitar incorporaciones silenciosas.
+
+El descubrimiento aplica las exclusiones a rutas exactas relativas a
+`knowledge/` antes de asignar colección y validar nombre y metadatos.
+`AGENTS.md` y su alias `CLAUDE.md` son archivos versionados de
+instrucciones para agentes. Quedan en el diagnóstico de exclusiones y
+fuera de ambos artefactos, del índice y de las rutas públicas. Un Markdown
+desconocido fuera de las colecciones permitidas da `COLLECTION_UNKNOWN`,
+incluso si comparte el nombre de un archivo excluido en otra ruta.
 
 ## 5. Contrato de metadatos
 
@@ -211,7 +221,8 @@ En `public-knowledge.json`, cada documento incluye `id`, `slug`, `title`, `versi
 
 Los bloques públicos son `heading`, `paragraph`, `unorderedList`, `orderedList`, `table` y `thematicBreak`. Los nodos inline son `text`, `strong`, `emphasis` y `reference`; los items de lista usan `listItem`. El H1 se valida en el canónico y se excluye de `blocks`; los H2–H6 conservan un ID determinista con sufijos estables ante colisiones.
 
-No contiene rutas absolutas, timestamp de generación, datos Git, usuario, HTML precompilado o contenido de los cinco archivos excluidos.
+La proyección prescinde de rutas absolutas, timestamp de generación, datos
+Git, usuario, HTML precompilado y contenido de los archivos excluidos.
 
 El artefacto canónico conserva el estado de cada documento y puede representar `Borrador` o `Vigente`. La proyección incluye exclusivamente `Vigente`; una colección sin documentos públicos se omite y cero documentos públicos bloquea la generación. React no importa el corpus completo ni improvisa esa política.
 

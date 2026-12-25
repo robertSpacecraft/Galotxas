@@ -22,21 +22,23 @@ use App\Models\User;
 use App\Models\Venue;
 use App\Services\MatchResultService;
 use App\Services\OfficializeCupResultService;
-use App\Services\OfficializeLeagueResultService;
 use App\Services\OfficialResultMutationGuard;
 use App\Services\ReopenCupResultService;
 use App\Services\ReopenLeagueResultService;
 use Carbon\CarbonImmutable;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesOfficialCupFixture;
+use Tests\Support\AdministrativeMatchPrecondition;
 use Tests\TestCase;
 
 class CupOfficialResultLifecycleTest extends TestCase
 {
+    use CleansTruncatedDatabase;
     use CreatesOfficialCupFixture;
-    use RefreshDatabase;
+    use DatabaseTruncation;
 
     protected function setUp(): void
     {
@@ -329,7 +331,7 @@ class CupOfficialResultLifecycleTest extends TestCase
     {
         $fixture = $this->createReadySinglesCup();
         $actor = $this->createActiveAdmin();
-        $league = app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
+        $league = $this->seedHistoricalLeagueResult($fixture['category'], $actor);
         $cup = app(OfficializeCupResultService::class)->officialize($fixture['category'], $actor);
         $this->assertSame(2, CategoryOfficialResult::query()->official()->count());
 
@@ -351,8 +353,7 @@ class CupOfficialResultLifecycleTest extends TestCase
             GameMatchStatus::VALIDATED->value,
             10,
             8,
-            $actor,
-        );
+            $actor, writePrecondition: AdministrativeMatchPrecondition::for($cupMatch));
 
         $leagueMatch = $fixture['matches']->first();
         $this->expectException(OfficialResultMutationBlockedException::class);
@@ -364,15 +365,14 @@ class CupOfficialResultLifecycleTest extends TestCase
             GameMatchStatus::VALIDATED->value,
             10,
             8,
-            $actor,
-        );
+            $actor, writePrecondition: AdministrativeMatchPrecondition::for($leagueMatch));
     }
 
     public function test_reopened_league_uses_the_live_seed_when_officializing_cup(): void
     {
         $fixture = $this->createReadySinglesCup();
         $actor = $this->createActiveAdmin();
-        app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
+        $this->seedHistoricalLeagueResult($fixture['category'], $actor);
         app(ReopenLeagueResultService::class)->reopen(
             $fixture['category'],
             $actor,
@@ -394,7 +394,7 @@ class CupOfficialResultLifecycleTest extends TestCase
     {
         $fixture = $this->createReadySinglesCup();
         $actor = $this->createActiveAdmin();
-        $league = app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
+        $league = $this->seedHistoricalLeagueResult($fixture['category'], $actor);
         app(OfficializeCupResultService::class)->officialize($fixture['category'], $actor);
         app(ReopenCupResultService::class)->reopen(
             $fixture['category'],
@@ -441,7 +441,7 @@ class CupOfficialResultLifecycleTest extends TestCase
     {
         $fixture = $this->createReadySinglesCup();
         $actor = $this->createActiveAdmin();
-        app(OfficializeLeagueResultService::class)->officialize($fixture['category'], $actor);
+        $this->seedHistoricalLeagueResult($fixture['category'], $actor);
         app(OfficializeCupResultService::class)->officialize($fixture['category'], $actor);
         app(ReopenCupResultService::class)->reopen($fixture['category'], $actor, 'Reabrir Copa');
         app(ReopenLeagueResultService::class)->reopen($fixture['category'], $actor, 'Reabrir Liga');
@@ -475,8 +475,7 @@ class CupOfficialResultLifecycleTest extends TestCase
             GameMatchStatus::VALIDATED->value,
             10,
             7,
-            $actor,
-        );
+            $actor, writePrecondition: AdministrativeMatchPrecondition::for($fixture['thirdPlaceMatch']));
 
         $this->assertSame($digest, $result->fresh()->source_digest);
         $this->assertCount(3, $result->fresh()->matchSnapshots);
@@ -492,7 +491,6 @@ class CupOfficialResultLifecycleTest extends TestCase
             GameMatchStatus::VALIDATED->value,
             10,
             8,
-            $actor,
-        );
+            $actor, writePrecondition: AdministrativeMatchPrecondition::for($match));
     }
 }

@@ -249,7 +249,7 @@ export const TournamentDetail = () => {
                       <dl className={styles.categoryMeta}>
                         <div>
                           <dt>Estado</dt>
-                          <dd>{getCategoryStatusLabel(category.status)}</dd>
+                          <dd>{category.archived_at ? 'Archivada' : getCategoryStatusLabel(category.status)}</dd>
                         </div>
                         <div>
                           <dt>Categoría</dt>

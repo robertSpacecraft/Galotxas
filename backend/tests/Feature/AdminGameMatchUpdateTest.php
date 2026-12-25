@@ -8,16 +8,19 @@ use App\Models\User;
 use App\Models\Venue;
 use App\Services\MatchResultService;
 use Carbon\Carbon;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesMatchResultWorkflow;
+use Tests\Support\AdministrativeMatchPrecondition;
 use Tests\TestCase;
 
 class AdminGameMatchUpdateTest extends TestCase
 {
+    use CleansTruncatedDatabase;
     use CreatesMatchResultWorkflow;
-    use RefreshDatabase;
+    use DatabaseTruncation;
 
     protected function setUp(): void
     {
@@ -56,6 +59,7 @@ class AdminGameMatchUpdateTest extends TestCase
         $this->actingAs($admin)
             ->from($categoryUrl)
             ->patch(route('admin.categories.matches.update', [$category, $match]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'scheduled_date' => $scheduledDate,
                 'scheduled_time' => '19:00',
                 'venue_id' => $newVenue->id,
@@ -140,6 +144,7 @@ class AdminGameMatchUpdateTest extends TestCase
 
         $this->actingAs($admin)
             ->patch(route('admin.categories.matches.update', [$category, $match]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'scheduled_date' => $scheduledDate,
                 'scheduled_time' => $scheduledTime,
                 'venue_id' => $newVenue->id,
@@ -179,6 +184,7 @@ class AdminGameMatchUpdateTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create())
             ->patch(route('admin.categories.matches.update', [$category, $match]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'scheduled_date' => '2026-10-10',
                 'scheduled_time' => $scheduledTime,
                 'venue_id' => Venue::factory()->create()->id,
@@ -214,6 +220,7 @@ class AdminGameMatchUpdateTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create())
             ->patch(route('admin.categories.matches.update', [$category, $match]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'scheduled_date' => '2026-09-15',
                 'scheduled_time' => '17:30',
                 'venue_id' => $match->venue_id,
@@ -237,6 +244,7 @@ class AdminGameMatchUpdateTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create())
             ->patch(route('admin.categories.matches.update', [$category, $match]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'scheduled_date' => '2026-09-15',
                 'scheduled_time' => '17:30',
                 'venue_id' => $match->venue_id,
@@ -262,6 +270,7 @@ class AdminGameMatchUpdateTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create())
             ->patch(route('admin.categories.matches.update', [$category, $match]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'scheduled_date' => '2026-09-15',
                 'scheduled_time' => '17:30',
                 'venue_id' => $match->venue_id,
@@ -287,6 +296,7 @@ class AdminGameMatchUpdateTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create())
             ->patch(route('admin.categories.matches.update', [$category, $match]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'scheduled_date' => '2026-09-15',
                 'scheduled_time' => '17:30',
                 'venue_id' => $match->venue_id,
@@ -320,6 +330,7 @@ class AdminGameMatchUpdateTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create())
             ->patch(route('admin.categories.matches.update', [$category, $match]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'scheduled_date' => '2026-09-15',
                 'scheduled_time' => $scheduledTime,
                 'venue_id' => $targetVenueId,
@@ -360,6 +371,8 @@ class AdminGameMatchUpdateTest extends TestCase
         ]);
         $cupMatch = GameMatch::factory()->create([
             'round_id' => $cupRound->id,
+            'home_entry_id' => $leagueMatch->home_entry_id,
+            'away_entry_id' => $leagueMatch->away_entry_id,
             'venue_id' => null,
             'scheduled_date' => null,
             'status' => 'scheduled',
@@ -367,6 +380,7 @@ class AdminGameMatchUpdateTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create())
             ->patch(route('admin.categories.matches.update', [$category, $cupMatch]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($cupMatch),
                 'scheduled_date' => '2026-10-10',
                 'scheduled_time' => '17:30',
                 'venue_id' => Venue::factory()->create()->id,
@@ -401,8 +415,7 @@ class AdminGameMatchUpdateTest extends TestCase
                 'scheduled',
                 null,
                 null,
-                User::factory()->admin()->create(),
-            );
+                User::factory()->admin()->create(), writePrecondition: AdministrativeMatchPrecondition::for($match));
             $this->fail('La defensa del servicio debía rechazar segundos no canónicos.');
         } catch (InvalidArgumentException $exception) {
             $this->assertSame(
@@ -437,6 +450,7 @@ class AdminGameMatchUpdateTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create())
             ->patch(route('admin.categories.matches.update', [$category, $match]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'scheduled_date' => '2026-10-10',
                 'scheduled_time' => '19:00',
                 'venue_id' => $occupiedVenue->id,
@@ -481,8 +495,7 @@ class AdminGameMatchUpdateTest extends TestCase
                 'scheduled',
                 null,
                 null,
-                User::factory()->admin()->create(),
-            );
+                User::factory()->admin()->create(), writePrecondition: AdministrativeMatchPrecondition::for($target));
             $this->fail('El intervalo legacy debía bloquear el nuevo inicio canónico.');
         } catch (InvalidArgumentException $exception) {
             $this->assertSame(
@@ -521,8 +534,7 @@ class AdminGameMatchUpdateTest extends TestCase
             'scheduled',
             null,
             null,
-            $admin,
-        );
+            $admin, writePrecondition: AdministrativeMatchPrecondition::for($afterLegacy));
 
         $canonicalVenue = Venue::factory()->create();
         $this->createSinglesResultMatch([
@@ -538,8 +550,7 @@ class AdminGameMatchUpdateTest extends TestCase
             'scheduled',
             null,
             null,
-            $admin,
-        );
+            $admin, writePrecondition: AdministrativeMatchPrecondition::for($adjacent));
 
         $otherVenue = Venue::factory()->create();
         [$differentVenue] = $this->createSinglesResultMatch();
@@ -551,8 +562,7 @@ class AdminGameMatchUpdateTest extends TestCase
             'scheduled',
             null,
             null,
-            $admin,
-        );
+            $admin, writePrecondition: AdministrativeMatchPrecondition::for($differentVenue));
 
         $releasedVenue = Venue::factory()->create();
         $this->createSinglesResultMatch([
@@ -569,8 +579,7 @@ class AdminGameMatchUpdateTest extends TestCase
             'scheduled',
             null,
             null,
-            $admin,
-        );
+            $admin, writePrecondition: AdministrativeMatchPrecondition::for($releasedLegacy));
 
         $this->assertSame('2026-10-10 19:00:00', $afterLegacy->fresh()->scheduled_date->format('Y-m-d H:i:s'));
         $this->assertSame('2026-10-10 18:00:00', $adjacent->fresh()->scheduled_date->format('Y-m-d H:i:s'));
@@ -587,6 +596,7 @@ class AdminGameMatchUpdateTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create())
             ->patch(route('admin.categories.matches.update', [$category, $match]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'scheduled_date' => '2026-10-10',
                 'scheduled_time' => '19:00',
                 'venue_id' => $match->venue_id,
@@ -614,6 +624,7 @@ class AdminGameMatchUpdateTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create())
             ->patch(route('admin.categories.matches.update', [$category, $target]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($target),
                 'scheduled_date' => '2026-10-10',
                 'scheduled_time' => '19:00',
                 'venue_id' => $venue->id,
@@ -652,6 +663,7 @@ class AdminGameMatchUpdateTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create())
             ->patch(route('admin.categories.matches.update', [$category, $released]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($released),
                 'scheduled_date' => '2026-10-10',
                 'scheduled_time' => '19:00',
                 'venue_id' => $venue->id,
@@ -679,6 +691,7 @@ class AdminGameMatchUpdateTest extends TestCase
 
         $this->actingAs($admin)
             ->patch(route('admin.categories.matches.update', [$owner->round->category, $owner]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($owner),
                 'scheduled_date' => '2026-10-10',
                 'scheduled_time' => '19:00',
                 'venue_id' => $venue->id,
@@ -690,6 +703,7 @@ class AdminGameMatchUpdateTest extends TestCase
 
         $this->actingAs($admin)
             ->patch(route('admin.categories.matches.update', [$target->round->category, $target]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($target),
                 'scheduled_date' => '2026-10-10',
                 'scheduled_time' => '19:00',
                 'venue_id' => $venue->id,

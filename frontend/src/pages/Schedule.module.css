@@ -67,6 +67,22 @@
   overflow-wrap: anywhere;
 }
 
+.officialChampion h3 {
+  margin: 1rem 0 0;
+  color: var(--text-primary);
+  font-size: 1rem;
+}
+
+.officialPositions {
+  margin-block: 0.75rem 0;
+  padding-inline-start: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.officialPositions li + li {
+  margin-block-start: 0.35rem;
+}
+
 .stateMessage,
 .contextWarning,
 .errorState,

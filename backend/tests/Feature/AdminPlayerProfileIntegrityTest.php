@@ -8,12 +8,14 @@ use App\Models\Championship;
 use App\Models\ChampionshipRegistrationRequest;
 use App\Models\Player;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
+use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\TestCase;
 
 class AdminPlayerProfileIntegrityTest extends TestCase
 {
-    use RefreshDatabase;
+    use CleansTruncatedDatabase;
+    use DatabaseTruncation;
 
     public function test_admin_create_normalizes_and_enforces_nickname_uniqueness(): void
     {

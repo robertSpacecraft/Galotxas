@@ -6,14 +6,17 @@ use App\Models\GameMatch;
 use App\Models\Player;
 use App\Models\User;
 use App\Models\Venue;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
+use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesMatchResultWorkflow;
+use Tests\Support\AdministrativeMatchPrecondition;
 use Tests\TestCase;
 
 class CupResultWorkflowTest extends TestCase
 {
+    use CleansTruncatedDatabase;
     use CreatesMatchResultWorkflow;
-    use RefreshDatabase;
+    use DatabaseTruncation;
 
     public function test_admin_can_validate_a_cup_result_and_the_category_view_shows_it(): void
     {
@@ -23,6 +26,7 @@ class CupResultWorkflowTest extends TestCase
 
         $this->actingAs($admin)
             ->patch(route('admin.categories.matches.update', [$match->round->category, $match]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'scheduled_date' => '2026-09-12',
                 'scheduled_time' => '18:00',
                 'venue_id' => $venue->id,
@@ -104,6 +108,7 @@ class CupResultWorkflowTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.match-conflicts.resolve', $match), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'home_score' => 10,
                 'away_score' => 9,
             ])
@@ -131,6 +136,7 @@ class CupResultWorkflowTest extends TestCase
         $this->actingAs($admin)
             ->from(route('admin.categories.show', $match->round->category))
             ->patch(route('admin.categories.matches.update', [$match->round->category, $match]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($match),
                 'scheduled_date' => '2026-09-12',
                 'scheduled_time' => '18:00',
                 'venue_id' => $venue->id,

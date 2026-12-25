@@ -64,6 +64,100 @@ describe('CupPage', () => {
     });
   });
 
+  it('highlights the v2 champion with the four positions and the decisive withdrawal from the official projection', async () => {
+    championshipsService.getCategory.mockResolvedValue(category);
+    championshipsService.getCategorySchedule.mockResolvedValue([
+      semifinalRound(),
+      cupRound(32, 'final', [cupMatch(60, {
+        status: 'validated',
+        home_score: 10,
+        away_score: 6,
+        winner_entry: entry('Ganadora viva'),
+      })]),
+    ]);
+    championshipsService.getCategoryOfficialResults.mockResolvedValue({
+      league: null,
+      cup: {
+        version: 1,
+        source_schema: 'cup-source-v2',
+        champion: { entry_type: 'player', public_display_name: 'Primer clasificado' },
+        positions: [
+          { position: 1, public_display_name: 'Primer clasificado', source: 'played' },
+          { position: 2, public_display_name: 'Segundo clasificado', source: 'played' },
+          { position: 3, public_display_name: 'Tercer clasificado', source: 'walkover' },
+          { position: 4, public_display_name: 'Cuarto clasificado', source: 'walkover' },
+        ],
+      },
+    });
+
+    renderCup();
+
+    const highlight = within(await screen.findByRole('region', { name: 'Campeón de Copa' }));
+    expect(highlight.getByText('Resultado oficial')).toBeInTheDocument();
+    expect(highlight.getByText('Primer clasificado', { exact: true, selector: 'p' })).toBeInTheDocument();
+    expect(highlight.queryByText('Ganadora viva')).not.toBeInTheDocument();
+    const positions = within(highlight.getByRole('region', { name: 'Clasificación oficial de Copa' }));
+    expect(positions.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Campeón · Primer clasificado',
+      'Subcampeón · Segundo clasificado',
+      'Tercero · Tercer clasificado · Por retirada',
+      'Cuarto · Cuarto clasificado · Por retirada',
+    ]);
+  });
+
+  it('highlights a v2 champion decided by withdrawal without inventing a score', async () => {
+    championshipsService.getCategory.mockResolvedValue(category);
+    championshipsService.getCategorySchedule.mockResolvedValue([]);
+    championshipsService.getCategoryOfficialResults.mockResolvedValue({
+      league: null,
+      cup: {
+        version: 1,
+        source_schema: 'cup-source-v2',
+        champion: { entry_type: 'player', public_display_name: 'Campeona por retirada' },
+        positions: [
+          { position: 1, public_display_name: 'Campeona por retirada', source: 'walkover' },
+          { position: 2, public_display_name: 'Finalista retirada', source: 'walkover' },
+          { position: 3, public_display_name: 'Tercera', source: 'played' },
+          { position: 4, public_display_name: 'Cuarta', source: 'played' },
+        ],
+      },
+    });
+
+    renderCup();
+
+    const highlight = await screen.findByRole('region', { name: 'Campeón de Copa' });
+    expect(within(highlight).getAllByRole('listitem')[0])
+      .toHaveTextContent('Campeón · Campeona por retirada · Por retirada');
+    expect(highlight).not.toHaveTextContent(/\d+\s*[-–]\s*\d+/);
+  });
+
+  it('removes the v2 highlight when the reopened Cup has no current official result', async () => {
+    const finalRound = cupRound(32, 'final', [cupMatch(60, {
+      status: 'validated', home_score: 10, away_score: 6, winner_entry: entry('Ganadora viva'),
+    })]);
+    championshipsService.getCategory.mockResolvedValue(category);
+    championshipsService.getCategorySchedule.mockResolvedValue([semifinalRound(), finalRound]);
+    championshipsService.getCategoryOfficialResults.mockResolvedValueOnce({
+      league: null,
+      cup: {
+        version: 1,
+        source_schema: 'cup-source-v2',
+        champion: { entry_type: 'player', public_display_name: 'Campeona oficial' },
+        positions: [{ position: 1, public_display_name: 'Campeona oficial', source: 'played' }],
+      },
+    });
+
+    const official = renderCup();
+    expect(await screen.findByRole('region', { name: 'Campeón de Copa' })).toBeInTheDocument();
+    official.unmount();
+
+    renderCup();
+    expect(await screen.findByText(/Ganador:/)).toHaveTextContent('Ganadora viva');
+    expect(screen.queryByText('Campeón de Copa')).not.toBeInTheDocument();
+    expect(screen.queryByText('Resultado oficial')).not.toBeInTheDocument();
+    expect(screen.queryByText('Clasificación oficial de Copa')).not.toBeInTheDocument();
+  });
+
   it('shows an accessible loading state while category and schedule are pending', () => {
     championshipsService.getCategory.mockReturnValue(new Promise(() => {}));
     championshipsService.getCategorySchedule.mockReturnValue(new Promise(() => {}));
@@ -224,6 +318,7 @@ describe('CupPage', () => {
     const officialChampion = screen.getByRole('region', { name: 'Campeón de Copa' });
     expect(within(officialChampion).getByText('Jugador B')).toBeInTheDocument();
     expect(within(officialChampion).queryByText('Jugador A')).not.toBeInTheDocument();
+    expect(screen.queryByText('Clasificación oficial de Copa')).not.toBeInTheDocument();
     expect(screen.queryByText(/versión 4/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/2026-09-06/)).not.toBeInTheDocument();
   });

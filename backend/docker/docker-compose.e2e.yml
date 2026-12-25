@@ -9,6 +9,9 @@ services:
     volumes:
       - ..:/var/www
       - e2e-media:/var/lib/galotxas-media
+    tmpfs:
+      - /var/lib/galotxas-migration-journal:uid=1000,gid=1000,mode=0700
+      - /var/lib/galotxas-result-revision-journal:uid=1000,gid=1000,mode=0700
     command:
       - sh
       - -c
@@ -29,6 +32,10 @@ services:
       DB_DATABASE: galotxas_e2e
       DB_USERNAME: galotxas_e2e
       DB_PASSWORD: galotxas_e2e
+      DB_URL: ""
+      DB_SOCKET: ""
+      LEAGUE_PROVENANCE_MIGRATION_JOURNAL_DIRECTORY: /var/lib/galotxas-migration-journal
+      RESULT_REVISION_MIGRATION_JOURNAL_DIRECTORY: /var/lib/galotxas-result-revision-journal
       CACHE_STORE: array
       SESSION_DRIVER: database
       SPA_SESSION_AUTH_ENABLED: "true"

@@ -8,11 +8,13 @@ use App\Models\GameMatch;
 use App\Models\Venue;
 use Carbon\CarbonInterface;
 use Closure;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use LogicException;
+use PDOException;
 
 class VenueOccupancyService
 {
@@ -21,6 +23,9 @@ class VenueOccupancyService
     public const UNIQUE_INDEX = 'game_matches_venue_occupancy_unique';
 
     public const GENERATED_COLUMN = 'occupancy_guard';
+
+    /** Exact installed definition of the occupancy UNIQUE, in key order. */
+    public const UNIQUE_COLUMNS = ['venue_id', 'scheduled_date', self::GENERATED_COLUMN];
 
     public function __construct(
         private readonly VenueOccupancyPolicy $policy,
@@ -171,10 +176,55 @@ class VenueOccupancyService
 
     public function conflictFrom(QueryException $exception): ?VenueOccupancyConflictException
     {
-        return ($exception->errorInfo[1] ?? null) === 1062
-            && str_contains($exception->getMessage(), self::UNIQUE_INDEX)
-                ? new VenueOccupancyConflictException
-                : null;
+        return $this->isOccupancyViolation($exception)
+            ? new VenueOccupancyConflictException($exception)
+            : null;
+    }
+
+    /**
+     * Driver proof only. Requires the original PDOException, SQLSTATE 23000,
+     * errno 1062 and MariaDB's own ER_DUP_ENTRY text whose final key is this
+     * index. The SQL, bindings and the duplicated value are never trusted: the
+     * key is anchored at the end of the driver text, after any value.
+     * MariaDB 11.4 does not qualify the key with its table; whether that name
+     * is unambiguous is a property of the installed schema, verified apart by
+     * installedIndexIsUnambiguous().
+     */
+    public function isOccupancyViolation(QueryException $exception): bool
+    {
+        $driver = $exception->getPrevious();
+        if (! $driver instanceof PDOException || ! is_array($driver->errorInfo)
+            || $exception->errorInfo !== $driver->errorInfo) {
+            return false;
+        }
+        [$state, $errno, $text] = array_pad($driver->errorInfo, 3, null);
+
+        return $state === '23000' && $errno === 1062 && is_string($text)
+            && preg_match("/\\ADuplicate entry '.*' for key '"
+                .preg_quote(self::UNIQUE_INDEX, '/')."'\\z/s", $text) === 1;
+    }
+
+    /**
+     * Installed-schema proof, read-only: within the connection's database the
+     * key name designates exactly the game_matches UNIQUE on UNIQUE_COLUMNS and
+     * nothing else. Never call it inside a write unit: an E6 unit is already
+     * poisoned after its SQL failure and legacy translations must not add I/O.
+     */
+    public function installedIndexIsUnambiguous(ConnectionInterface $connection): bool
+    {
+        $rows = $connection->select(
+            'SELECT TABLE_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME FROM information_schema.STATISTICS '
+            .'WHERE TABLE_SCHEMA = DATABASE() AND INDEX_NAME = ? ORDER BY TABLE_NAME, SEQ_IN_INDEX',
+            [self::UNIQUE_INDEX]
+        );
+        $actual = array_map(static fn (object $row): array => [
+            (string) $row->TABLE_NAME, (int) $row->NON_UNIQUE, (int) $row->SEQ_IN_INDEX, (string) $row->COLUMN_NAME,
+        ], $rows);
+        $expected = array_map(static fn (string $column, int $position): array => [
+            'game_matches', 0, $position + 1, $column,
+        ], self::UNIQUE_COLUMNS, array_keys(self::UNIQUE_COLUMNS));
+
+        return $actual === $expected;
     }
 
     private function assertAvailable(

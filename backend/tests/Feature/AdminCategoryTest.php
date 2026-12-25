@@ -15,13 +15,15 @@ use App\Models\Round;
 use App\Models\Season;
 use App\Models\User;
 use App\Models\Venue;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\TestCase;
 
 class AdminCategoryTest extends TestCase
 {
-    use RefreshDatabase;
+    use CleansTruncatedDatabase;
+    use DatabaseTruncation;
 
     public function test_active_admin_can_open_create_and_edit_forms_with_real_options(): void
     {
@@ -170,6 +172,11 @@ class AdminCategoryTest extends TestCase
         $response
             ->assertRedirect(route('admin.championships.categories', $championship))
             ->assertSessionHas('success', 'Categoría creada');
+
+        $category = Category::query()->where('slug', 'categoria-completa-2029')->sole();
+        $this->assertDatabaseHas('league_category_geneses', [
+            'category_id' => $category->id, 'boundary_kind' => 'empty_instrumented', 'actor_source_user_id' => $admin->id,
+        ]);
 
         $this->assertDatabaseHas('categories', [
             'championship_id' => $championship->id,
@@ -555,7 +562,7 @@ class AdminCategoryTest extends TestCase
         $this->assertSame(CategoryAgeGroup::YOUTH, $namedOpen->age_group);
     }
 
-    public function test_public_category_contract_remains_unchanged(): void
+    public function test_public_category_contract_adds_archive_state_without_exposing_admin_data(): void
     {
         $season = Season::factory()->publiclyVisible()->create();
         $championship = Championship::factory()->publiclyVisible()->create([
@@ -575,12 +582,14 @@ class AdminCategoryTest extends TestCase
             ->assertJsonPath('message', null)
             ->assertJsonPath('data.id', $category->id)
             ->assertJsonPath('data.status', CategoryStatus::PENDING->value)
+            ->assertJsonPath('data.archived_at', null)
             ->assertJsonMissingPath('data.age_group')
             ->assertJsonMissingPath('data.description')
             ->assertJsonMissingPath('data.image_path');
 
         $this->assertSame([
             'id',
+            'archived_at',
             'image',
             'championship_id',
             'name',

@@ -16,6 +16,14 @@
         </a>
     </div>
 
+    @if (session('error'))
+        <div class="alert alert-danger" role="alert">{{ session('error') }}</div>
+    @endif
+
+    @error('write_precondition')
+        <div class="alert alert-danger" role="alert">{{ $message }}</div>
+    @enderror
+
     @error('scores')
         <div class="alert alert-danger" role="alert">{{ $message }}</div>
     @enderror
@@ -94,6 +102,7 @@
                 onsubmit="return confirm('¿Confirmas este tanteo como resultado oficial? Esta acción no puede repetirse.');"
             >
                 @csrf
+                <input type="hidden" name="write_precondition" value="{{ $gameMatch->write_precondition }}">
 
                 <div class="row g-3">
                     <div class="col-md-6">

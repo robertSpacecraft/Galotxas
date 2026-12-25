@@ -67,6 +67,6 @@ No añadir campos nuevos o normalizar metadatos de forma parcial hasta que exist
 ## Higiene y validación
 
 - No dejar scripts temporales, backups, archivos `.orig`, cachés, resultados generados ni residuos dentro de `knowledge/`.
-- Antes de un commit, validar estructura, IDs y slugs cuando existan herramientas oficiales; revisar enlaces y relaciones; comprobar UTF-8/LF y ejecutar `git diff --check`.
+- Antes de un commit, validar estructura, IDs y slugs cuando existan herramientas oficiales; revisar enlaces y relaciones; comprobar UTF-8/LF y ausencia de espacios finales.
 - Verificar que un cambio no duplica una definición ya existente en `reglamento/`, `conceptos/`, base de datos, seeders o React.
 - Revisar `/docs/10-content-governance.md` y actualizar la documentación afectada cuando cambien la autoridad, estructura o consumo del conocimiento.

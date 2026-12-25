@@ -12,13 +12,15 @@ use App\Models\ChampionshipRegistrationRequest;
 use App\Models\Player;
 use App\Models\Season;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\TestCase;
 
 class AdminChampionshipTest extends TestCase
 {
-    use RefreshDatabase;
+    use CleansTruncatedDatabase;
+    use DatabaseTruncation;
 
     public function test_active_admin_can_open_create_and_edit_forms_with_real_options(): void
     {

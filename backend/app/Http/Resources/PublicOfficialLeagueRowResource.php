@@ -18,10 +18,7 @@ class PublicOfficialLeagueRowResource extends JsonResource
         return [
             'position' => $this->position,
             'entry_type' => $this->entry_type,
-            'public_display_name' => $this->officialSnapshotPublicName(
-                $this->public_display_name,
-                $this->public_anonymized_at,
-            ),
+            'public_display_name' => $this->officialSnapshotPublicName($this->effective_public_display_name),
             'played' => $this->played,
             'wins' => $this->wins,
             'losses' => $this->losses,

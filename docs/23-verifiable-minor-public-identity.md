@@ -123,11 +123,30 @@ solicitud pública histórica.
 Los tokens son aleatorios de 64 caracteres, se guardan exclusivamente como
 SHA-256, caducan por defecto a las 48 horas, son de un solo uso y se invalidan
 al confirmar, rechazar o reenviar. El enlace usa un fragmento
-`#token=...`: el fragmento no forma parte de la petición HTTP inicial. React lo
-captura en memoria una sola vez y ejecuta `history.replaceState` durante esa
-captura, antes de cualquier petición remota. La API lo recibe después sólo en
-el cuerpo de un POST. No se guarda en almacenamiento web o persistente ni se
-registra en logs; recargar o volver atrás no lo recupera ni repite la operación.
+`#token=...`: el fragmento no forma parte de la petición HTTP inicial. La API
+lo recibe sólo en el cuerpo de un POST. No se guarda en almacenamiento web o
+persistente, cookies ni parámetros de consulta, ni se registra en logs;
+recargar o volver atrás no lo recupera ni repite la operación.
+
+Captura segura (G0.5b-FIX2). El render y los inicializadores de estado de
+`PublicIdentityConfirmationPage` solo leen el fragmento y guardan el token en
+memoria del componente. No modifican la URL. React puede descartar un render
+antes de montarlo, por ejemplo cuando un componente hermano suspende o en
+StrictMode. Ese render descartado deja el fragmento intacto, y el render que
+sí se monta lo vuelve a leer. El efecto de montaje retira el fragmento con
+`history.replaceState`, ya confirmado el montaje y antes del lookup, y después
+lanza el lookup con un `AbortController`:
+
+- un efecto repetido (StrictMode) reutiliza el token en memoria, aunque el
+  fragmento ya se haya retirado;
+- la limpieza aborta el lookup en curso y una respuesta obsoleta o posterior
+  al desmontaje se ignora;
+- la decisión vacía el token en memoria.
+
+El uso único, la caducidad y las restricciones del flujo siguen en el backend.
+Antes de G0.5b-FIX2, el inicializador retiraba el fragmento durante el render.
+Un render descartado dejaba la página montada sin token y el enlace válido
+terminaba en «Enlace no disponible», sin lookup.
 Blade, Resources, respuestas y eventos nunca muestran el token ni su hash.
 
 ## 11. Correo
@@ -262,12 +281,19 @@ públicos. No se exponen autorización, estado, motivo, correo, nacimiento,
 versión ni relaciones privadas. Si el flag se desactiva, el comportamiento de
 menores vuelve inmediatamente a `Participante`.
 
+Los resultados oficiales conservan la identidad congelada al oficializar, pero
+desde G0.5b-FIX solo la publican mientras la autorización efectiva actual
+produzca exactamente esa identidad. Una revocación, una caducidad, la
+desactivación del flag o una autorización sustituta publican `Participante`
+en Liga y Copa, v1 y v2, sin alterar la evidencia histórica.
+[Regla](21-privacy-hardening-and-public-identity.md#identidad-histórica-y-autorización-efectiva-en-resultados-oficiales-g05b-fix).
+
 ## 18. Revocación
 
 Blade permite revocar una autorización aprobada y conservar un motivo privado
 mínimo. La revocación libera el slot efectivo y cambia inmediatamente todas las
-proyecciones públicas a `Participante`, sin alterar inscripción, jugador ni
-resultados. El canal de derechos publicado permite solicitarla; no existe un
+proyecciones públicas a `Participante`, incluidos los resultados oficiales
+(G0.5b-FIX), sin alterar inscripción, jugador ni resultados. El canal de derechos publicado permite solicitarla; no existe un
 token permanente de revocación.
 
 Los cambios naturales de edad no exigen una revocación automática: la eficacia
@@ -327,8 +353,10 @@ fechas incompatibles, bloqueo tras evidencia, aprobación sin vínculo, grupos d
 edad, modos, fallos cerrados, token, caducidad, uso único, reenvío, rate
 limiting, correo fake y fallido, historial, permisos, independencia de Escuela
 y privacidad de la API. Vitest/RTL cubre formulario, versiones, modos, foco,
-errores, doble envío, aislamiento, captura y retirada inmediata del fragmento,
-almacenamientos, logs, navegación atrás, recarga y decisión pública.
+errores, doble envío, aislamiento, captura y retirada del fragmento tras el
+montaje, render descartado por Suspense, efecto repetido en StrictMode,
+respuesta obsoleta, desmontaje con lookup pendiente, almacenamientos, cookies,
+logs, navegación atrás, recarga y decisión pública.
 
 MINOR-PUBLIC-IDENTITY-DIRECT-1 añade pruebas de creación directa, flags,
 proyección posible, rechazo de `anonymous`, actor de solicitud, semántica de la

@@ -10,16 +10,23 @@ use App\Models\Player;
 use App\Models\Round;
 use App\Models\Season;
 use App\Models\Team;
+use App\Models\User;
+use App\Services\MatchResultReportService;
 use App\Services\Ranking\BuildAllTimeRankingService;
 use App\Services\Ranking\BuildCategoryRankingService;
 use App\Services\Ranking\BuildChampionshipRankingService;
 use App\Services\Ranking\BuildSeasonRankingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\CreatesWithdrawalWriterFixtures;
 use Tests\TestCase;
 
 class RankingServicesTest extends TestCase
 {
+    use CreatesWithdrawalWriterFixtures;
     use RefreshDatabase;
 
     public function test_basic_category_ranking_calculates_points_statistics_and_positions(): void
@@ -355,6 +362,254 @@ class RankingServicesTest extends TestCase
             ->assertJsonPath('data.0.games_for', 8)
             ->assertJsonPath('data.0.games_against', 10)
             ->assertJsonPath('data.0.games_diff', -2);
+    }
+
+    #[DataProvider('withdrawnRankingParticipants')]
+    public function test_withdrawal_excludes_the_whole_match_only_from_competitive_rankings(string $type, bool $withdrawnHome, int $loserScore): void
+    {
+        $f = $this->writerFixture($type);
+        $target = $type === 'doubles' ? 12 : 10;
+        $home = $withdrawnHome ? 0 : 1;
+        $away = $withdrawnHome ? 1 : 0;
+        $f['match']->update(['home_entry_id' => $f['entries'][$home]->id, 'away_entry_id' => $f['entries'][$away]->id]);
+        $this->createValidatedMatch($f['match']->round, $f['entries'][1], $f['entries'][2], $target, 8);
+        $expectedCategory = $this->rankingValues($this->categoryRanking($f['category'])
+            ->reject(fn (array $row): bool => $row['entry_id'] === $f['entries'][0]->id)
+            ->values()->map(function (array $row, int $index): array {
+                $row['position'] = $index + 1;
+
+                return $row;
+            }));
+        $expectedChampionship = $this->rankingValues(app(BuildChampionshipRankingService::class)->build($f['category']->championship));
+
+        $reports = app(MatchResultReportService::class);
+        $reports->submitReport($f['match'], $f['players'][$home]->user, $target, $loserScore);
+        $reports->submitReport($f['match'], $f['players'][$away]->user, $target, $loserScore);
+        $genuineResult = $f['match']->fresh()->getRawOriginal();
+        $season = $this->rankingValues(app(BuildSeasonRankingService::class)->build($f['category']->championship->season));
+        $allTime = $this->rankingValues(app(BuildAllTimeRankingService::class)->build());
+
+        $this->withdraw($this->withdrawalPayload($f));
+        $beforeReads = $this->writerSnapshot();
+
+        $this->assertSame($expectedCategory, $this->rankingValues($this->categoryRanking($f['category'])));
+        $this->assertSame($expectedChampionship, $this->rankingValues(app(BuildChampionshipRankingService::class)->build($f['category']->championship)));
+        $this->assertSame($season, $this->rankingValues(app(BuildSeasonRankingService::class)->build($f['category']->championship->season)));
+        $this->assertSame($allTime, $this->rankingValues(app(BuildAllTimeRankingService::class)->build()));
+        $this->assertSame($genuineResult, $f['match']->fresh()->getRawOriginal());
+        $this->assertSame($beforeReads, $this->writerSnapshot());
+        $this->assertSame(2, $f['match']->resultReports()->count());
+    }
+
+    public static function withdrawnRankingParticipants(): array
+    {
+        $cases = [];
+        foreach (['singles', 'doubles'] as $type) {
+            foreach ([true, false] as $home) {
+                foreach ([7, 8] as $score) {
+                    $cases[$type.' '.($home ? 'home' : 'away').' loser '.$score] = [$type, $home, $score];
+                }
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('inconsistentRankingWithdrawals')]
+    public function test_inconsistent_withdrawal_is_excluded_without_repairing_history(string $type, bool $withdrawnHome, string $inconsistency): void
+    {
+        $f = $this->writerFixture($type);
+        if (! $withdrawnHome) {
+            $f['match']->update(['home_entry_id' => $f['entries'][1]->id, 'away_entry_id' => $f['entries'][0]->id]);
+        }
+        $target = $type === 'doubles' ? 12 : 10;
+        $home = $withdrawnHome ? 0 : 1;
+        $away = $withdrawnHome ? 1 : 0;
+        $reports = app(MatchResultReportService::class);
+        $reports->submitReport($f['match'], $f['players'][$home]->user, $target, 8);
+        $reports->submitReport($f['match'], $f['players'][$away]->user, $target, 8);
+        $season = $this->rankingValues(app(BuildSeasonRankingService::class)->build($f['category']->championship->season));
+        $allTime = $this->rankingValues(app(BuildAllTimeRankingService::class)->build());
+        $this->withdraw($this->withdrawalPayload($f));
+        if ($inconsistency === 'record_only') {
+            $f['entries'][0]->update(['status' => 'approved']);
+        } else {
+            // Deliberately break the live projection in the synthetic database,
+            // bypassing the application route that protects this evidence.
+            $withdrawalId = $f['entries'][0]->withdrawal()->sole()->id;
+            DB::table('category_entry_withdrawal_observations')->where('withdrawal_id', $withdrawalId)->delete();
+            DB::table('category_entry_withdrawal_confirmation_versions')->where('withdrawal_id', $withdrawalId)->delete();
+            $f['entries'][0]->withdrawal()->delete();
+        }
+        $before = $this->writerSnapshot();
+
+        $categoryRows = $this->categoryRanking($f['category']);
+        $this->assertFalse($categoryRows->contains('entry_id', $f['entries'][0]->id));
+        $this->assertCount(3, $categoryRows);
+        foreach (['played', 'wins', 'losses', 'points', 'games_for', 'games_against', 'games_diff'] as $field) {
+            $this->assertSame(0, $categoryRows->sum($field));
+        }
+        $this->assertTrue(app(BuildChampionshipRankingService::class)->build($f['category']->championship)->isEmpty());
+        $this->assertSame($season, $this->rankingValues(app(BuildSeasonRankingService::class)->build($f['category']->championship->season)));
+        $this->assertSame($allTime, $this->rankingValues(app(BuildAllTimeRankingService::class)->build()));
+        $this->assertSame($before, $this->writerSnapshot());
+    }
+
+    public static function inconsistentRankingWithdrawals(): array
+    {
+        $cases = [];
+        foreach (['singles', 'doubles'] as $type) {
+            foreach ([true, false] as $home) {
+                foreach (['record_only', 'status_only'] as $inconsistency) {
+                    $cases[$type.' '.($home ? 'home' : 'away').' '.$inconsistency] = [$type, $home, $inconsistency];
+                }
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('cancelledRankingFixtures')]
+    public function test_withdrawal_cancelled_and_explicitly_annulled_fixtures_never_contribute(string $type, bool $legacy): void
+    {
+        $f = $this->writerFixture($type);
+        if ($legacy) {
+            $target = $type === 'doubles' ? 12 : 10;
+            $reports = app(MatchResultReportService::class);
+            $reports->submitReport($f['match'], $f['players'][0]->user, $target, 0);
+            $reports->submitReport($f['match'], $f['players'][1]->user, $target, 0);
+        }
+        $this->withdraw($this->withdrawalPayload($f, $legacy ? [$f['match']->id] : []));
+        $before = $this->writerSnapshot();
+
+        $categoryRows = $this->categoryRanking($f['category']);
+        $this->assertCount(3, $categoryRows);
+        foreach (['played', 'wins', 'losses', 'points', 'games_for', 'games_against', 'games_diff'] as $field) {
+            $this->assertSame(0, $categoryRows->sum($field));
+        }
+        $this->assertTrue(app(BuildChampionshipRankingService::class)->build($f['category']->championship)->isEmpty());
+        $this->assertTrue(app(BuildSeasonRankingService::class)->build($f['category']->championship->season)->isEmpty());
+        $this->assertTrue(app(BuildAllTimeRankingService::class)->build()->isEmpty());
+        $this->assertSame($before, $this->writerSnapshot());
+        $this->assertSame($legacy ? 'legacy_annulled' : 'not_played', $f['entries'][0]->withdrawal->matches->sole()->action);
+    }
+
+    public static function cancelledRankingFixtures(): array
+    {
+        return [['singles', false], ['singles', true], ['doubles', false], ['doubles', true]];
+    }
+
+    public function test_withdrawal_filter_preserves_other_entry_status_rules(): void
+    {
+        foreach (['pending', 'rejected'] as $status) {
+            [$category, $round, $entries] = $this->createSinglesCategory(['No aprobada '.$status, 'Aprobada '.$status]);
+            $this->createValidatedMatch($round, $entries[0], $entries[1], 10, 8);
+            $entries[0]->update(['status' => $status]);
+
+            $categoryRows = $this->categoryRanking($category);
+            $this->assertSame([$entries[1]->id], $categoryRows->pluck('entry_id')->all());
+            $this->assertSame(0, $categoryRows->sole()['played']);
+            $championshipRows = app(BuildChampionshipRankingService::class)->build($category->championship);
+            $this->assertCount(2, $championshipRows);
+            $this->assertSame(2, $championshipRows->sum('played'));
+            $this->assertSame(3.0, $championshipRows->sum('raw_points'));
+        }
+    }
+
+    #[DataProvider('rankingLevelMultipliers')]
+    public function test_unrelated_doubles_keep_fallback_weights_and_level_multipliers_after_withdrawal(int $level, float $multiplier): void
+    {
+        $f = $this->writerFixture('doubles', withMatch: false);
+        $f['category']->update(['level' => $level]);
+        $this->withdraw($this->withdrawalPayload($f));
+        // Legacy nullable roles retain the established 0.50 contribution.
+        DB::table('team_members')->whereIn('team_id', [$f['entries'][2]->team_id, $f['entries'][3]->team_id])
+            ->update(['role_in_team' => null]);
+        $this->createValidatedMatch($this->createLeagueRound($f['category']), $f['entries'][2], $f['entries'][3], 12, 8);
+
+        $rankings = [
+            app(BuildChampionshipRankingService::class)->build($f['category']->championship),
+            app(BuildSeasonRankingService::class)->build($f['category']->championship->season),
+            app(BuildAllTimeRankingService::class)->build(),
+        ];
+        foreach ($rankings as $ranking) {
+            $this->assertCount(4, $ranking);
+            foreach ($ranking as $row) {
+                $won = $row['wins'] === 1;
+                $raw = $won ? 1.0 : 0.5;
+                $this->assertSame(1, $row['played']);
+                $this->assertSame($won ? 0 : 1, $row['losses']);
+                $this->assertSame($raw, $row['raw_points']);
+                $this->assertEqualsWithDelta($raw * $multiplier, $row['weighted_points'], 0.00001);
+                $this->assertSame($won ? 6.0 : 4.0, $row['games_for']);
+                $this->assertSame($won ? 4.0 : 6.0, $row['games_against']);
+            }
+        }
+    }
+
+    public static function rankingLevelMultipliers(): array
+    {
+        return [[1, 1.60], [2, 1.35], [3, 1.15], [4, 1.00]];
+    }
+
+    public function test_championship_consumers_keep_contracts_and_unrelated_rankings_after_withdrawal(): void
+    {
+        [$category, $round, $entries, $players] = $this->createSinglesCategory(['Retirada', 'Rival', 'Activa'], public: true);
+        $this->createValidatedMatch($round, $entries[0], $entries[1], 10, 8);
+        $this->createValidatedMatch($round, $entries[1], $entries[2], 10, 7);
+        $unrelatedCategory = Category::factory()->publiclyVisible()->create(['championship_id' => $category->championship_id]);
+        $unrelatedEntries = CategoryEntry::factory()->playerEntry()->count(2)->create(['category_id' => $unrelatedCategory->id, 'status' => 'approved']);
+        $this->createValidatedMatch($this->createLeagueRound($unrelatedCategory), $unrelatedEntries[0], $unrelatedEntries[1], 10, 8);
+        [$otherCategory, $otherRound, $otherEntries] = $this->createSinglesCategory(['Otra A', 'Otra B'], public: true);
+        $this->createValidatedMatch($otherRound, $otherEntries[0], $otherEntries[1], 10, 8);
+        $unrelatedRanking = $this->rankingValues($this->categoryRanking($unrelatedCategory));
+        $otherRanking = $this->rankingValues(app(BuildChampionshipRankingService::class)->build($otherCategory->championship));
+        // Deliberately inconsistent evidence: the read policy must also cover it.
+        $entries[0]->withdrawal()->create([
+            'actor_user_id' => User::factory()->admin()->create(['active' => true])->id,
+            'reason' => 'Retirada con estado incoherente',
+            'confirmed_digest' => str_repeat('a', 64),
+            'withdrawn_at' => now(),
+        ]);
+
+        $response = $this->getJson('/api/v1/championships/'.$category->championship_id.'/ranking')
+            ->assertOk()->assertJsonCount(4, 'data')
+            ->assertJsonPath('data.0.public_display_name', 'Rival')
+            ->assertJsonPath('data.0.raw_points', 3)
+            ->assertJsonPath('data.0.weighted_points', 4.05)
+            ->assertJsonPath('data.0.games_for', 10)
+            ->assertJsonPath('data.0.games_against', 7);
+        $this->assertSame(['message', 'data'], array_keys($response->json()));
+        foreach ($response->json('data') as $row) {
+            $this->assertSame([
+                'position', 'public_display_name', 'played', 'wins', 'losses', 'raw_points', 'weighted_points',
+                'games_for', 'games_against', 'games_diff', 'categories_played_count', 'categories_played_list',
+            ], array_keys($row));
+            $this->assertSame(1, $row['played']);
+        }
+        $this->assertSame([1, 2, 3, 4], array_column($response->json('data'), 'position'));
+        $this->assertNotContains('Retirada', array_column($response->json('data'), 'public_display_name'));
+        $this->getJson('/api/v1/categories/'.$category->id.'/standings')->assertOk()->assertJsonCount(2, 'data');
+        Sanctum::actingAs($players[0]->user);
+        $this->getJson('/api/v1/me/rankings')->assertOk()->assertJsonCount(0, 'data');
+        Sanctum::actingAs($players[1]->user);
+        $this->getJson('/api/v1/me/rankings')->assertOk()->assertJsonPath('data.0.played', 1)->assertJsonPath('data.0.points', 3);
+
+        $expected = $this->rankingValues(app(BuildChampionshipRankingService::class)->build($category->championship));
+        $this->actingAs(User::factory()->admin()->create(['active' => true]))
+            ->get('/admin/championships/'.$category->championship_id)
+            ->assertOk()->assertViewHas('championshipRanking', fn ($ranking): bool => $this->rankingValues($ranking) === $expected);
+        $this->assertSame($unrelatedRanking, $this->rankingValues($this->categoryRanking($unrelatedCategory)));
+        $this->assertSame($otherRanking, $this->rankingValues(app(BuildChampionshipRankingService::class)->build($otherCategory->championship)));
+    }
+
+    private function rankingValues(Collection $ranking): array
+    {
+        return $ranking->map(function (array $row): array {
+            unset($row['entry'], $row['player']);
+
+            return $row;
+        })->all();
     }
 
     /**

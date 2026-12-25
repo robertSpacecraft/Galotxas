@@ -53,6 +53,7 @@ class GameMatchController extends Controller
                 $homeScore,
                 $awayScore,
                 $request->user(),
+                $validated['write_precondition'],
             );
         } catch (InvalidArgumentException $e) {
             return back()->with('error', $e->getMessage());

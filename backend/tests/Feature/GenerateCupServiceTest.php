@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\GameMatchStatus;
+use App\Exceptions\CompetitionTransactionFailureException;
 use App\Models\Category;
 use App\Models\CategoryEntry;
 use App\Models\CategoryOfficialResult;
@@ -15,14 +16,39 @@ use App\Services\ChampionshipCalendarWindow;
 use App\Services\GenerateCupService;
 use App\Services\Ranking\BuildCategoryRankingService;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
+use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Tests\Concerns\CleansTruncatedDatabase;
+use Tests\Support\AdministrativeMatchPrecondition;
 use Tests\TestCase;
 
 class GenerateCupServiceTest extends TestCase
 {
-    use RefreshDatabase;
+    use CleansTruncatedDatabase;
+    use DatabaseTruncation;
+
+    /** B2 NOT_RUN: ambient refusal must not roll back the caller's work. */
+    public function test_cup_refuses_an_ambient_root_without_consuming_external_work(): void
+    {
+        [$category] = $this->createCategoryWithApprovedEntries();
+        DB::beginTransaction();
+        try {
+            $category->update(['name' => 'Caller-owned change']);
+            try {
+                app(GenerateCupService::class)->deleteCup($category);
+                $this->fail('Ambient root accepted');
+            } catch (CompetitionTransactionFailureException $failure) {
+                $this->assertSame('not_started', $failure->outcome);
+            }
+            $this->assertSame(1, DB::transactionLevel());
+            $this->assertSame('Caller-owned change', $category->fresh()->name);
+        } finally {
+            DB::rollBack();
+        }
+        $this->assertNotSame('Caller-owned change', $category->fresh()->name);
+    }
 
     public function test_cup_with_validated_semifinals_generates_finals_when_status_is_cast_to_enum(): void
     {
@@ -277,6 +303,7 @@ class GenerateCupServiceTest extends TestCase
 
         $this->actingAs($admin)
             ->patch(route('admin.categories.matches.update', [$category, $final]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($final),
                 'scheduled_date' => '2026-09-20',
                 'scheduled_time' => '19:00',
                 'venue_id' => $venue->id,
@@ -317,6 +344,7 @@ class GenerateCupServiceTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create())
             ->patch(route('admin.categories.matches.update', [$category, $final]), [
+                'write_precondition' => AdministrativeMatchPrecondition::for($final),
                 'scheduled_date' => '2026-09-20',
                 'scheduled_time' => '19:00',
                 'venue_id' => $venue->id,
@@ -573,11 +601,14 @@ class GenerateCupServiceTest extends TestCase
         $this->assertSame(0, $category->rounds()->count());
     }
 
-    public function test_category_admin_cup_actions_remain_available_and_schedule_matches(): void
+    public function test_category_admin_requires_an_official_league_for_a_new_cup_and_keeps_legacy_finals(): void
     {
         [$category] = $this->createCategoryWithApprovedEntries();
         $this->actingAs(User::factory()->admin()->create());
-        $this->post(route('admin.categories.generate-cup', $category))->assertSessionHas('success');
+        $this->post(route('admin.categories.generate-cup', $category))->assertSessionHas('error',
+            'La Copa se genera desde la clasificación oficial de Liga: oficializa antes la Liga.');
+        $this->assertCount(0, $this->cupMatches($category));
+        app(GenerateCupService::class)->generateSemifinals($category);
         $this->assertCount(2, $this->cupMatches($category));
         foreach ($this->cupMatches($category) as $match) {
             $this->assertNotNull($match->scheduled_date);

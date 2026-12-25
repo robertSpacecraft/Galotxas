@@ -2,12 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\ScheduleGenerationException;
 use App\Exceptions\VenueOccupancyConflictException;
 use App\Models\Category;
 use App\Models\CategoryEntry;
 use App\Models\Championship;
 use App\Models\GameMatch;
-use App\Models\Player;
 use App\Models\Round;
 use App\Models\User;
 use App\Models\Venue;
@@ -16,14 +16,19 @@ use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+use PDO;
 use Symfony\Component\Process\Process;
 use Tests\Concerns\CreatesMatchResultWorkflow;
+use Tests\Support\AncestorConcurrencyPdo;
+use Tests\Support\MonotonicDeadline;
 use Tests\TestCase;
 
 class VenueOccupancyConcurrencyTest extends TestCase
 {
     use CreatesMatchResultWorkflow;
     use DatabaseTruncation;
+
+    private array $waitObservations = [];
 
     protected function tearDown(): void
     {
@@ -149,6 +154,9 @@ class VenueOccupancyConcurrencyTest extends TestCase
 
         $this->assertSame('ok', $firstOutcome['status']);
         $this->assertSame('ok', $secondOutcome['status']);
+        foreach ([$firstOutcome, $secondOutcome] as $leagueResult) {
+            $this->assertSame(['begins' => 1, 'commits' => 1, 'rollbacks' => 0, 'physical_active' => false, 'level' => 0], $leagueResult['root']);
+        }
         $occupying = GameMatch::query()
             ->whereIn('status', ['scheduled', 'submitted', 'under_review', 'validated'])
             ->get();
@@ -178,7 +186,9 @@ class VenueOccupancyConcurrencyTest extends TestCase
         );
         $this->assertSame('ok', $winner['status']);
         $this->assertSame('exception', $loser['status']);
-        $this->assertSame(\RuntimeException::class, $loser['class']);
+        $this->assertSame(ScheduleGenerationException::class, $loser['class']);
+        $this->assertSame(['begins' => 1, 'commits' => 1, 'rollbacks' => 0, 'physical_active' => false, 'level' => 0], $winner['root']);
+        $this->assertSame(['begins' => 1, 'commits' => 0, 'rollbacks' => 1, 'physical_active' => false, 'level' => 0], $loser['root']);
         $this->assertSame(0, $second->rounds()->count());
         $this->assertSame(45, GameMatch::query()->count());
     }
@@ -193,6 +203,9 @@ class VenueOccupancyConcurrencyTest extends TestCase
         );
         $this->assertSame('ok', $first['status']);
         $this->assertSame('ok', $second['status']);
+        foreach ([$first, $second] as $leagueResult) {
+            $this->assertSame(['begins' => 1, 'commits' => 1, 'rollbacks' => 0, 'physical_active' => false, 'level' => 0], $leagueResult['root']);
+        }
         $this->assertSame(3, $category->rounds()->count());
         $this->assertSame(6, GameMatch::count());
     }
@@ -355,19 +368,17 @@ class VenueOccupancyConcurrencyTest extends TestCase
         }
     }
 
-    /** @return array{GameMatch, Player, Player} */
     public function test_two_cup_generators_serialize_and_choose_disjoint_slots(): void
     {
-        Venue::factory()->create(['court_number' => 2]);
+        $venue = Venue::factory()->create(['court_number' => 2]);
         $first = $this->categoryWithEntries();
         $second = $this->categoryWithEntries();
-        [$winner, $next] = $this->blockingRace(
-            'generate_cup', ['category_id' => $first->id],
-            'generate_cup', ['category_id' => $second->id],
-            'for update',
-        );
+        [$winner, $next] = $this->cupOccupancyRace('generate_cup', $first, $second, $venue);
         $this->assertSame('ok', $winner['status'], json_encode($winner));
         $this->assertSame('ok', $next['status'], json_encode($next));
+        foreach ([$winner, $next] as $cupResult) {
+            $this->assertSame(['begins' => 1, 'commits' => 1, 'rollbacks' => 0, 'physical_active' => false, 'level' => 0], $cupResult['root']);
+        }
         $matches = GameMatch::orderBy('scheduled_date')->get();
         $this->assertCount(4, $matches);
         $this->assertSame(['17:00', '18:00', '19:00', '20:00'], $matches->map(fn ($m) => $m->scheduled_date->format('H:i'))->all());
@@ -376,7 +387,7 @@ class VenueOccupancyConcurrencyTest extends TestCase
 
     public function test_competing_cup_finals_cannot_acquire_the_only_required_slot_or_leave_a_partial_pair(): void
     {
-        Venue::factory()->create(['court_number' => 2]);
+        $venue = Venue::factory()->create(['court_number' => 2]);
         $required = Venue::factory()->create(['court_number' => 4]);
         $first = $this->categoryWithEntries();
         $second = $this->categoryWithEntries();
@@ -394,15 +405,13 @@ class VenueOccupancyConcurrencyTest extends TestCase
                 ]);
             }
         }
-        [$winner, $loser] = $this->blockingRace(
-            'generate_cup_finals', ['category_id' => $first->id],
-            'generate_cup_finals', ['category_id' => $second->id],
-            'for update',
-        );
+        [$winner, $loser] = $this->cupOccupancyRace('generate_cup_finals', $first, $second, $venue);
         $this->assertSame('ok', $winner['status'], json_encode($winner));
+        $this->assertSame(['begins' => 1, 'commits' => 1, 'rollbacks' => 0, 'physical_active' => false, 'level' => 0], $winner['root']);
         $this->assertSame('exception', $loser['status']);
-        $this->assertSame(\RuntimeException::class, $loser['class']);
+        $this->assertSame(ScheduleGenerationException::class, $loser['class']);
         $this->assertStringContainsString('No hay pistas permitidas libres para Final', $loser['message']);
+        $this->assertSame(['begins' => 1, 'commits' => 0, 'rollbacks' => 1, 'physical_active' => false, 'level' => 0], $loser['root']);
         $this->assertSame(1, GameMatch::where('venue_id', $required->id)->where('scheduled_date', '2026-09-11 20:00:00')->count());
         $this->assertSame(3, $first->rounds()->count());
         $this->assertSame(1, $second->rounds()->count());
@@ -492,6 +501,114 @@ class VenueOccupancyConcurrencyTest extends TestCase
         }
     }
 
+    private function cupOccupancyRace(string $action, Category $firstCategory, Category $secondCategory, Venue $venue): array
+    {
+        $this->assertNotSame($firstCategory->championship_id, $secondCategory->championship_id);
+        $directory = $this->barrierDirectory();
+        $owner = $this->worker('lock_venues', ['venue_ids' => [$venue->id], 'cup_barrier' => true], $directory, 'owner', true);
+        $first = $this->worker($action, ['category_id' => $firstCategory->id], $directory, 'first', true);
+        $second = $this->worker($action, ['category_id' => $secondCategory->id], $directory, 'second', false);
+        $initialMatches = GameMatch::count();
+        try {
+            $owner->start();
+            $this->waitForMarker($directory.'/owner.acted');
+            $first->start();
+            $venueWait = $this->waitForCupLock($directory, 'owner', 'first', ['venues' => [$venue->id]]);
+            $this->assertSame($initialMatches, GameMatch::count());
+            touch($directory.'/owner.release');
+            $this->assertSame(0, $owner->wait(), $owner->getErrorOutput());
+
+            $this->waitForMarker($directory.'/first.acted');
+            $second->start();
+            // The second generator can be serialized earlier by the optimizer's
+            // scan of the first generator's locked entries in a small fixture.
+            $entries = $firstCategory->entries()->pluck('id')->all();
+            $generationWait = $this->waitForCupLock($directory, 'first', 'second', [
+                'venues' => [$venue->id], 'category_entries' => $entries,
+            ]);
+            $this->assertSame($initialMatches, GameMatch::count(), 'Uncommitted Cup matches must be invisible');
+            touch($directory.'/first.release');
+            $this->assertSame(0, $first->wait(), $first->getErrorOutput());
+            $this->assertSame(0, $second->wait(), $second->getErrorOutput());
+
+            $held = $this->decodeOutcome($owner);
+            $winner = $this->decodeOutcome($first);
+            $next = $this->decodeOutcome($second);
+            $this->assertCupLockResolution($venueWait, $held, $winner);
+            $this->assertCupLockResolution($generationWait, $winner, $next);
+
+            return [$winner, $next];
+        } finally {
+            foreach ([$owner, $first, $second] as $process) {
+                if ($process->isRunning()) {
+                    $process->stop(1);
+                }
+            }
+            File::deleteDirectory($directory);
+        }
+    }
+
+    private function waitForCupLock(string $directory, string $owner, string $contender, array $expected): array
+    {
+        $observer = new PDO('mysql:host=test-db;dbname=galotxas_testing', 'root', 'root_test', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $identities = [AncestorConcurrencyPdo::identity($observer)];
+        foreach ([$owner, $contender] as $label) {
+            $path = $directory.'/'.$label.'.identity';
+            $this->waitForMarker($path);
+            $identities[] = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
+        }
+        foreach ($identities as $position => $identity) {
+            $this->assertSame('galotxas_testing', $identity['db']);
+            $this->assertSame($position === 0 ? 'root' : 'galotxas_test', explode('@', $identity['account'], 2)[0]);
+            $this->assertSame(getenv('GALOTXAS_TEST_DB_HOSTNAME'), $identity['server']);
+            $this->assertSame(3306, (int) $identity['port']);
+            $this->assertMatchesRegularExpression('/^11\.4\..*MariaDB/i', $identity['version']);
+        }
+        [$monitor, $blocker, $requester] = array_map('intval', array_column($identities, 'connection'));
+        $this->assertCount(3, array_unique([$monitor, $blocker, $requester]));
+        $deadline = MonotonicDeadline::start(8);
+        do {
+            $waits = AncestorConcurrencyPdo::lockWaits($observer, $requester, $blocker);
+            if ($waits !== []) {
+                $lock = $waits[0];
+                $observed = hrtime(true);
+                fwrite(STDERR, "\nE6 Cup occupancy wait ".json_encode(['observer' => $monitor, 'lock' => $lock, 'observed_ns' => $observed], JSON_THROW_ON_ERROR)."\n");
+                $this->assertMatchesRegularExpression('/^`galotxas_testing`\.\`[a-z_]+\`$/', $lock['lock_table']);
+                $table = explode('`', $lock['lock_table'])[3];
+                $this->assertArrayHasKey($table, $expected);
+                $this->assertSame($lock['lock_table'], $lock['blocking_table']);
+                $this->assertSame('PRIMARY', $lock['lock_index']);
+                $this->assertSame($lock['lock_index'], $lock['blocking_index']);
+                $this->assertContains($lock['lock_data'], array_map('strval', $expected[$table]));
+                $this->assertSame($lock['lock_data'], $lock['blocking_data']);
+                $this->assertStringStartsWith('X', $lock['blocking_mode']);
+                $this->assertSame('READ COMMITTED', $lock['blocker_isolation']);
+                $this->assertSame('READ COMMITTED', $lock['requester_isolation']);
+
+                return [$lock, $table, $observed];
+            }
+            usleep(100000);
+        } while ($deadline->isBefore());
+        $this->fail('No InnoDB wait in the Cup occupancy race');
+    }
+
+    private function assertCupLockResolution(array $proof, array $blocker, array $requester): void
+    {
+        [$lock, $table, $observed] = $proof;
+        $this->assertSame((int) $lock['blocker'], (int) $blocker['identity']['connection']);
+        $this->assertSame((int) $lock['requester'], (int) $requester['identity']['connection']);
+        $commit = end($blocker['events']);
+        $this->assertSame('commit_ack', $commit['event']);
+        $this->assertGreaterThan($observed, $commit['sent_ns']);
+        $queries = array_values(array_filter($requester['locks'], static fn ($row) => isset($row['ack_ns'])
+            && $row['sent_ns'] <= $observed && $row['ack_ns'] >= $commit['sent_ns']));
+        $this->assertCount(1, $queries);
+        $this->assertStringContainsString('from `'.$table.'`', $queries[0]['sql']);
+        $resolution = end($requester['events']);
+        $this->assertFalse($resolution['physical']);
+        fwrite(STDERR, "\nE6 Cup occupancy resolution ".json_encode([$blocker['root'], $requester['root'], $commit, $resolution], JSON_THROW_ON_ERROR)."\n");
+    }
+
     /** @param array<string, mixed> $payload */
     private function worker(
         string $action,
@@ -522,13 +639,16 @@ class VenueOccupancyConcurrencyTest extends TestCase
     private function waitUntilBlocked(string $needle): void
     {
         $ownConnection = (int) DB::selectOne('SELECT CONNECTION_ID() AS id')->id;
-        $deadline = microtime(true) + 15;
+        $this->waitObservations = [];
+        $deadline = MonotonicDeadline::start(15);
 
-        while (microtime(true) < $deadline) {
+        while ($deadline->isBefore()) {
             if ($this->hasStatement($needle, $ownConnection)) {
                 usleep(400_000);
 
                 if ($this->hasStatement($needle, $ownConnection)) {
+                    $this->deadlineTiming($deadline, 'double PROCESSLIST', ['observations' => $this->waitObservations]);
+
                     return;
                 }
             }
@@ -536,15 +656,19 @@ class VenueOccupancyConcurrencyTest extends TestCase
             usleep(50_000);
         }
 
+        $timing = $this->deadlineTiming($deadline, 'PROCESSLIST timeout', ['observations' => $this->waitObservations]);
         $this->fail('El segundo proceso no llegó a bloquearse esperando la pista del primero. Consultas activas: '.json_encode(
             collect(DB::select('SHOW FULL PROCESSLIST'))->pluck('Info')->filter()->values()->all()
-        ));
+        ).$timing);
     }
 
     private function hasStatement(string $needle, int $ownConnection): bool
     {
         foreach (DB::select('SHOW FULL PROCESSLIST') as $row) {
             if ((int) $row->Id !== $ownConnection && str_contains(strtolower((string) $row->Info), $needle)) {
+                $this->waitObservations[] = ['connection' => (int) $row->Id, 'observer' => $ownConnection,
+                    'sql' => (string) $row->Info, 'monotonic_ns' => hrtime(true)];
+
                 return true;
             }
         }
@@ -554,14 +678,35 @@ class VenueOccupancyConcurrencyTest extends TestCase
 
     private function waitForMarker(string $path): void
     {
-        $deadline = microtime(true) + 20;
+        $deadline = MonotonicDeadline::start(20);
 
         while (! is_file($path)) {
-            if (microtime(true) >= $deadline) {
-                $this->fail('Timeout esperando la barrera '.$path);
+            if ($deadline->isAtOrAfter()) {
+                $this->fail('Timeout esperando la barrera '.$path.$this->deadlineTiming($deadline, 'marker timeout '.$path));
             }
 
             usleep(10_000);
+        }
+        $this->deadlineTiming($deadline, 'marker '.$path);
+    }
+
+    private function deadlineTiming(MonotonicDeadline $deadline, string $description, array $context = []): string
+    {
+        try {
+            $elapsed = $deadline->elapsedSeconds();
+            $timing = $deadline->snapshot();
+            fwrite(STDERR, "\nH2-WAIT ".json_encode(['description' => $description, 'pid' => getmypid(),
+                'clock' => $timing, ...$context], JSON_THROW_ON_ERROR)."\n");
+
+            return '; monotonic='.$elapsed.'s; wall='.$timing['wall_elapsed_seconds'].'s';
+        } catch (\Throwable $diagnostic) {
+            try {
+                @fwrite(STDERR, "\nH2-RECORDER-FAILURE ".$diagnostic::class."\n");
+            } catch (\Throwable) {
+                // A diagnostic must never replace the primary harness result.
+            }
+
+            return '';
         }
     }
 
@@ -570,6 +715,16 @@ class VenueOccupancyConcurrencyTest extends TestCase
     {
         $outcome = json_decode(trim($process->getOutput()), true, flags: JSON_THROW_ON_ERROR);
         $this->assertNotSame('harness_error', $outcome['status'] ?? null, $process->getOutput());
+        try {
+            fwrite(STDERR, "\nH2-WORKER ".json_encode(['command' => $process->getCommandLine(),
+                'stderr' => $process->getErrorOutput()], JSON_THROW_ON_ERROR)."\n");
+        } catch (\Throwable $diagnostic) {
+            try {
+                @fwrite(STDERR, "\nH2-RECORDER-FAILURE ".$diagnostic::class."\n");
+            } catch (\Throwable) {
+                // Preserve the outcome even when evidence cannot be emitted.
+            }
+        }
 
         return $outcome;
     }

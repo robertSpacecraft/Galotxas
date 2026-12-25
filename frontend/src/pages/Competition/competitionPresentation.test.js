@@ -8,6 +8,9 @@ import {
   getChampionshipTypeLabel,
   getCompetitionDateLabel,
   getCompetitionDateRangeLabel,
+  getLeagueWithdrawalLabel,
+  getMatchDateLabel,
+  getMatchResolutionLabel,
   getMatchStatusLabel,
   getSeasonStatusLabel,
 } from './competitionPresentation';
@@ -63,4 +66,67 @@ describe('competitionPresentation', () => {
     expect(formatCompetitionNumber(undefined)).toBe('—');
   });
 
+
+  it('words the backend League withdrawal state without deriving it from status', () => {
+    const entries = {
+      home_entry: { public_display_name: 'Pareja Blava', withdrawn: true },
+      away_entry: { public_display_name: 'Pareja Roja' },
+    };
+
+    expect(getLeagueWithdrawalLabel({ ...entries, league_withdrawal: { outcome: 'not_played', withdrawn_side: 'home', upcoming: true } }))
+      .toBe('No se disputará · Retirada de Pareja Blava');
+    expect(getLeagueWithdrawalLabel({ league_withdrawal: { outcome: 'not_played', withdrawn_side: null, upcoming: true } }))
+      .toBe('No se disputará · Retirada');
+    expect(getLeagueWithdrawalLabel({ ...entries, league_withdrawal: { outcome: 'not_played', withdrawn_side: 'home', upcoming: false } }))
+      .toBe('No disputado por retirada');
+    expect(getLeagueWithdrawalLabel({ league_withdrawal: { outcome: 'legacy_annulled', upcoming: false } }))
+      .toBe('Resultado anulado por retirada');
+    expect(getLeagueWithdrawalLabel({ ...entries, status: 'cancelled' })).toBeNull();
+    expect(getMatchResolutionLabel({ cup_sporting_state: { outcome: 'walkover' } }))
+      .toBe('Resuelto por retirada · No disputado');
+  });
+
+  it('keeps a reserved date only for Cup resolutions and words a released League date as planned', () => {
+    const date = '2027-05-15T10:00:00+02:00';
+
+    expect(getMatchDateLabel({ scheduled_date: date, cup_sporting_state: { outcome: 'walkover', venue_reserved: true } }))
+      .toBe('Fecha reservada');
+    expect(getMatchDateLabel({ scheduled_date: date, league_withdrawal: { outcome: 'not_played', upcoming: true } }))
+      .toBe('Fecha prevista');
+    expect(getMatchDateLabel({ scheduled_date: date, league_withdrawal: { outcome: 'legacy_annulled', upcoming: false } }))
+      .toBe('Fecha prevista');
+    expect(getMatchDateLabel({ scheduled_date: date, status: 'cancelled' })).toBe('Fecha');
+    expect(getMatchDateLabel({ scheduled_date: null, league_withdrawal: { outcome: 'not_played', upcoming: false } }))
+      .toBe('Fecha');
+  });
+
+  // G0.5b-FIX2: the reservation is accredited by the backend, never inferred
+  // from a kept date. G0.5b-R observed «Fecha reservada» on all three.
+  it.each([
+    ['scheduled', true, 'Fecha reservada'],
+    ['postponed', false, 'Fecha'],
+    ['cancelled', false, 'Fecha'],
+  ])('labels a resolved %s Cup fixture from the accredited reservation', (status, reserved, label) => {
+    const date = '2027-01-01T10:00:00+01:00';
+    for (const outcome of ['walkover', 'double_withdrawal']) {
+      expect(getMatchDateLabel({
+        status,
+        scheduled_date: date,
+        cup_sporting_state: { outcome, playable: false, winning_side: null, venue_reserved: reserved },
+      })).toBe(label);
+    }
+  });
+
+  it('stays neutral when the reservation is not accredited', () => {
+    const date = '2027-01-01T10:00:00+01:00';
+
+    expect(getMatchDateLabel({ status: 'scheduled', scheduled_date: date, cup_sporting_state: { outcome: 'walkover' } }))
+      .toBe('Fecha');
+    expect(getMatchDateLabel({
+      status: 'scheduled', scheduled_date: date, cup_sporting_state: { outcome: 'walkover', venue_reserved: 'true' },
+    })).toBe('Fecha');
+    expect(getMatchDateLabel({
+      status: 'scheduled', scheduled_date: date, cup_sporting_state: { outcome: 'pending', venue_reserved: true },
+    })).toBe('Fecha');
+  });
 });

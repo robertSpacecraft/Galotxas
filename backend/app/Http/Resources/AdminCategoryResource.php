@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -14,6 +15,7 @@ class AdminCategoryResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'archived_at' => $this->archived_at ? CarbonImmutable::parse($this->archived_at, 'UTC')->toISOString() : null,
             'championship_id' => $this->championship_id,
             'name' => $this->name,
             'slug' => $this->slug,

@@ -1,9 +1,12 @@
-import { screen, waitFor } from '@testing-library/react';
+import { StrictMode, Suspense } from 'react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PublicIdentityConfirmationPage } from './PublicIdentityConfirmationPage';
 import { publicIdentityService } from './publicIdentityService';
 import { renderWithProviders } from '../../test/renderWithProviders';
+import { SeoProvider } from '../../seo/SeoProvider';
 
 vi.mock('./publicIdentityService', () => ({
   publicIdentityService: {
@@ -167,6 +170,117 @@ describe('PublicIdentityConfirmationPage', () => {
     expect(publicIdentityService.lookup).toHaveBeenCalledOnce();
     expect(localStorage).toHaveLength(0);
     expect(sessionStorage).toHaveLength(0);
+  });
+
+  // G0.5b-FIX2: deterministic reproduction of G0.5b-R. A sibling suspends the
+  // first render, so React discards it before commit. The link must still work.
+  it('keeps the link usable after a discarded mount and removes the fragment only once committed', async () => {
+    const user = userEvent.setup();
+    let release;
+    let suspended = true;
+    const pending = new Promise((resolve) => {
+      release = () => {
+        suspended = false;
+        resolve();
+      };
+    });
+    const PendingSibling = () => {
+      if (suspended) throw pending;
+      return null;
+    };
+    publicIdentityService.lookup.mockResolvedValue({
+      mode: 'alias',
+      scope: 'public_competition_identity',
+      notice_version: '1.1.0',
+    });
+    publicIdentityService.confirm.mockResolvedValue({ data: { received: true } });
+
+    renderWithProviders(
+      <Suspense fallback={<p>Esperando render</p>}>
+        <PublicIdentityConfirmationPage />
+        <PendingSibling />
+      </Suspense>,
+      { route: `/public-identity/confirm#token=${validToken}` },
+    );
+
+    expect(screen.getByText('Esperando render')).toBeInTheDocument();
+    expect(window.location.hash).toBe(`#token=${validToken}`);
+    expect(publicIdentityService.lookup).not.toHaveBeenCalled();
+
+    await act(async () => {
+      release();
+      await pending;
+    });
+
+    expect(await screen.findByText(/Se ha solicitado el modo/)).toHaveTextContent('Alias deportivo');
+    expect(window.location.hash).toBe('');
+    expect(publicIdentityService.lookup).toHaveBeenCalledOnce();
+    expect(publicIdentityService.lookup).toHaveBeenCalledWith(validToken, expect.anything());
+    await user.click(screen.getByRole('button', { name: 'Confirmar autorización' }));
+    expect(await screen.findByRole('heading', { name: 'Confirmación registrada' })).toBeInTheDocument();
+    expect(publicIdentityService.confirm).toHaveBeenCalledOnce();
+    expect(publicIdentityService.confirm).toHaveBeenCalledWith(validToken);
+    expect(localStorage).toHaveLength(0);
+    expect(sessionStorage).toHaveLength(0);
+    expect(document.cookie).not.toContain(validToken);
+  });
+
+  it('ignores a stale lookup from a repeated effect and keeps the token out of the URL', async () => {
+    const resolvers = [];
+    publicIdentityService.lookup.mockImplementation((token, { signal }) => {
+      expect(token).toBe(validToken);
+      expect(window.location.hash).toBe('');
+      expect(window.location.search).not.toContain(validToken);
+
+      return new Promise((resolve) => {
+        resolvers.push({ resolve, signal });
+      });
+    });
+
+    // As in src/main.jsx: React 19 only repeats effects under a root StrictMode.
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={['/public-identity/confirm']}>
+          <SeoProvider>
+            <PublicIdentityConfirmationPage />
+          </SeoProvider>
+        </MemoryRouter>
+      </StrictMode>,
+    );
+
+    expect(window.location.hash).toBe('');
+    expect(resolvers).toHaveLength(2);
+    expect(resolvers[0].signal.aborted).toBe(true);
+    expect(resolvers[1].signal.aborted).toBe(false);
+    await act(async () => {
+      resolvers[1].resolve({ mode: 'alias', scope: 'public_competition_identity', notice_version: '1.1.0' });
+    });
+    expect(await screen.findByText(/Se ha solicitado el modo/)).toBeInTheDocument();
+
+    // The aborted first lookup answers late with a mismatching notice: ignored.
+    await act(async () => {
+      resolvers[0].resolve({ mode: 'alias', scope: 'public_competition_identity', notice_version: '0.9.0' });
+    });
+    expect(screen.getByRole('button', { name: 'Confirmar autorización' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Enlace no disponible' })).not.toBeInTheDocument();
+  });
+
+  it('does not update the page after unmount when the lookup answers late', async () => {
+    let resolveLookup;
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    publicIdentityService.lookup.mockReturnValue(new Promise((resolve) => {
+      resolveLookup = resolve;
+    }));
+
+    const view = renderPage();
+    const [, { signal }] = publicIdentityService.lookup.mock.calls[0];
+    view.unmount();
+    expect(signal.aborted).toBe(true);
+    await act(async () => {
+      resolveLookup({ mode: 'alias', scope: 'public_competition_identity', notice_version: '1.1.0' });
+    });
+    expect(errorSpy).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
   });
 
   it('prevents a double confirmation while the first decision is pending', async () => {

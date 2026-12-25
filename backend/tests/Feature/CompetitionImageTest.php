@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\CategoryAgeGroup;
+use App\Exceptions\CompetitionTransactionFailureException;
 use App\Exceptions\OfficialResultMutationBlockedException;
 use App\Models\Category;
 use App\Models\CategoryOfficialResult;
@@ -21,7 +22,7 @@ use App\Services\Media\ResponsiveMediaStorage;
 use App\Services\OfficialResultProtectedDeletionService;
 use App\Services\SeasonService;
 use Illuminate\Database\QueryException;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -30,13 +31,15 @@ use Laravel\Sanctum\Sanctum;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\InteractsWithResponsiveMedia;
 use Tests\TestCase;
 
 class CompetitionImageTest extends TestCase
 {
+    use CleansTruncatedDatabase;
+    use DatabaseTruncation;
     use InteractsWithResponsiveMedia;
-    use RefreshDatabase;
 
     protected function setUp(): void
     {
@@ -447,7 +450,12 @@ class CompetitionImageTest extends TestCase
                     }
                     $this->fail('Expected a failed mutation.');
                 } catch (RuntimeException $exception) {
-                    $this->assertStringStartsWith('forced ', $exception->getMessage());
+                    if ($operation === 'delete') {
+                        $this->assertInstanceOf(CompetitionTransactionFailureException::class, $exception);
+                        $this->assertSame('not_started', $exception->outcome); // Unreviewed deleting listener rejected before E6.
+                    } else {
+                        $this->assertStringStartsWith('forced ', $exception->getMessage());
+                    }
                 }
                 $this->assertSame($key, $entity->fresh()->image_path);
                 Storage::disk('media_local')->assertExists($key);
@@ -552,7 +560,12 @@ class CompetitionImageTest extends TestCase
                     }
                     $this->fail('A model event veto must not report success.');
                 } catch (RuntimeException $exception) {
-                    $this->assertStringStartsWith('No se pudo ', $exception->getMessage());
+                    if ($operation === 'delete') {
+                        $this->assertInstanceOf(CompetitionTransactionFailureException::class, $exception);
+                        $this->assertSame('not_started', $exception->outcome);
+                    } else {
+                        $this->assertStringStartsWith('No se pudo ', $exception->getMessage());
+                    }
                 }
                 $this->assertSame($key, $entity->fresh()->image_path);
                 $this->assertSame([$key], Storage::disk('media_local')->allFiles());

@@ -5,13 +5,15 @@ namespace App\Services\Ranking;
 use App\Models\Category;
 use App\Models\GameMatch;
 use App\Services\PublicPlayerIdentityService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 class BuildCategoryRankingService
 {
     public function __construct(
         private readonly BuildCategoryLeagueTableService $tableService,
-        private readonly PublicPlayerIdentityService $publicIdentityService
+        private readonly PublicPlayerIdentityService $publicIdentityService,
+        private readonly CompetitiveRankingEligibilityService $eligibility,
     ) {}
 
     public function build(Category $category, bool $publicOnly = false): Collection
@@ -26,6 +28,7 @@ class BuildCategoryRankingService
 
         $entries = $category->entries()
             ->where('status', 'approved')
+            ->tap(fn (Builder $query) => $this->eligibility->excludeWithdrawnEntries($query))
             ->with([
                 'player.user',
                 'player.publicIdentityAuthorizations',
@@ -43,6 +46,8 @@ class BuildCategoryRankingService
             ->where('status', 'validated')
             ->whereNotNull('home_score')
             ->whereNotNull('away_score')
+            ->whereIn('home_entry_id', $entries->keys())
+            ->whereIn('away_entry_id', $entries->keys())
             ->with([
                 'homeEntry.player.user',
                 'homeEntry.player.publicIdentityAuthorizations',

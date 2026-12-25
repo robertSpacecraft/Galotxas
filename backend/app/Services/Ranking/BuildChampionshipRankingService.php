@@ -6,6 +6,7 @@ use App\Models\Championship;
 use App\Models\GameMatch;
 use App\Models\Player;
 use App\Services\PublicPlayerIdentityService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 class BuildChampionshipRankingService
@@ -13,7 +14,8 @@ class BuildChampionshipRankingService
     public function __construct(
         private readonly ResolveEntryPlayerContributionsService $contributionsService,
         private readonly ResolveMatchBasePointsService $basePointsService,
-        private readonly PublicPlayerIdentityService $publicIdentityService
+        private readonly PublicPlayerIdentityService $publicIdentityService,
+        private readonly CompetitiveRankingEligibilityService $eligibility,
     ) {}
 
     public function build(Championship $championship, bool $publicOnly = false): Collection
@@ -24,7 +26,9 @@ class BuildChampionshipRankingService
             })
             ->where('status', 'validated')
             ->whereNotNull('home_score')
-            ->whereNotNull('away_score');
+            ->whereNotNull('away_score')
+            ->whereHas('homeEntry', fn (Builder $query) => $this->eligibility->excludeWithdrawnEntries($query))
+            ->whereHas('awayEntry', fn (Builder $query) => $this->eligibility->excludeWithdrawnEntries($query));
 
         if ($publicOnly) {
             $matchesQuery->effectivelyPublic();

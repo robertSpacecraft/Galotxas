@@ -16,6 +16,8 @@ class PublicCompetitionEntryResource extends JsonResource
         return [
             'entry_type' => $this->entry_type,
             'public_display_name' => $this->displayName(),
+            // G0.4: public state only; motive, actor and evidence stay internal.
+            ...($this->status === 'withdrawn' ? ['withdrawn' => true] : []),
         ];
     }
 

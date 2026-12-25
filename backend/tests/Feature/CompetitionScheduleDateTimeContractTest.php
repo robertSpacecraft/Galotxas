@@ -6,16 +6,18 @@ use App\Http\Resources\MatchResource;
 use App\Http\Resources\ParticipantMatchResource;
 use App\Http\Resources\PublicMatchResource;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesMatchResultWorkflow;
 use Tests\TestCase;
 
 class CompetitionScheduleDateTimeContractTest extends TestCase
 {
+    use CleansTruncatedDatabase;
     use CreatesMatchResultWorkflow;
-    use RefreshDatabase;
+    use DatabaseTruncation;
 
     public static function scheduleDates(): array
     {

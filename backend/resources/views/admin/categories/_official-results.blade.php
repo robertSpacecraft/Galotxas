@@ -18,6 +18,8 @@
 
                                 @if ($part['current'])
                                     <span class="badge text-bg-success">Oficial</span>
+                                @elseif ($category->archived_at)
+                                    <span class="badge text-bg-secondary">Sin oficializar</span>
                                 @elseif ($part['ready'])
                                     <span class="badge text-bg-info">Lista para oficializar</span>
                                 @else
@@ -51,13 +53,17 @@
                                     >
                                         Ver versión
                                     </a>
+                                    @if (!$category->archived_at)
                                     <a
                                         href="{{ route('admin.categories.official-results.reopen.form', [$category, $part['current']]) }}"
                                         class="btn btn-sm btn-outline-danger"
                                     >
                                         Reabrir
                                     </a>
+                                    @endif
                                 </div>
+                            @elseif ($category->archived_at)
+                                <p class="text-secondary">Reactiva la categoría para oficializar la {{ $part['label'] }}.</p>
                             @elseif ($part['ready'])
                                 <p class="text-secondary">
                                     La fuente actual cumple todas las condiciones para crear una versión histórica.

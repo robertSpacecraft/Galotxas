@@ -39,6 +39,7 @@ trap cleanup EXIT
 "${SAFE_DOWN}" e2e "${COMPOSE_PROJECT_NAME}" "${COMPOSE_FILE}" >/dev/null
 "${COMPOSE[@]}" up --detach --build --wait
 "${COMPOSE[@]}" exec --no-TTY app php artisan migrate --force
+"${COMPOSE[@]}" exec --no-TTY app php tests/Support/VerifyLeagueProvenanceE2EBootstrap.php
 "${COMPOSE[@]}" exec --no-TTY app php artisan db:seed --class=E2ESmokeSeeder --force
 
 cd "${PROJECT_ROOT}/frontend"

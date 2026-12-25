@@ -14,15 +14,17 @@ use App\Services\ProfileDeclarationService;
 use App\Services\ReopenCupResultService;
 use App\Services\ReopenLeagueResultService;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesOfficialCupFixture;
 use Tests\TestCase;
 
 class AdminCategoryOfficialResultTest extends TestCase
 {
+    use CleansTruncatedDatabase;
     use CreatesOfficialCupFixture;
-    use RefreshDatabase;
+    use DatabaseTruncation;
 
     protected function setUp(): void
     {
@@ -45,22 +47,18 @@ class AdminCategoryOfficialResultTest extends TestCase
             ->assertOk()
             ->assertSee('Resultados oficiales')
             ->assertSee('No lista para oficializar')
-            ->assertSee('Hay 0 inscripciones aprobadas; se necesitan al menos 3 para oficializar la Liga.')
-            ->assertSee('Hay 0 inscripciones aprobadas; se necesitan al menos 4 para oficializar la Copa.')
-            ->assertSee('No existe ninguna jornada de Liga.')
-            ->assertSee('Falta la ronda de semifinales.')
-            ->assertSee('Falta la ronda final.')
+            ->assertSee('Hay 0 participantes elegibles. Se necesitan al menos dos para oficializar la Liga.')
+            ->assertSee('Falta la procedencia acreditada del calendario de Liga.')
+            ->assertSee('Genera las semifinales desde la Liga oficial.')
             ->assertSee('Oficializar Liga')
             ->assertSee('Oficializar Copa')
             ->assertSee('para poder oficializar la Liga.')
             ->assertSee('para poder oficializar la Copa.');
 
         $this->assertIssuesOnlyInsideCollapsedDetails($html, [
-            'Hay 0 inscripciones aprobadas; se necesitan al menos 3 para oficializar la Liga.',
-            'Hay 0 inscripciones aprobadas; se necesitan al menos 4 para oficializar la Copa.',
-            'No existe ninguna jornada de Liga.',
-            'Falta la ronda de semifinales.',
-            'Falta la ronda final.',
+            'Hay 0 participantes elegibles. Se necesitan al menos dos para oficializar la Liga.',
+            'Falta la procedencia acreditada del calendario de Liga.',
+            'Genera las semifinales desde la Liga oficial.',
         ]);
 
         $this->assertOfficializationUnavailable(
@@ -77,7 +75,7 @@ class AdminCategoryOfficialResultTest extends TestCase
 
     public function test_ready_sources_enable_both_explicit_officialization_actions(): void
     {
-        $fixture = $this->createReadySinglesCup();
+        $fixture = $this->createReadySinglesCup(instrumentedLeague: true);
         $admin = $this->createActiveAdmin();
 
         $response = $this->actingAs($admin)
@@ -209,9 +207,9 @@ class AdminCategoryOfficialResultTest extends TestCase
         );
     }
 
-    public function test_admin_officializes_league_through_real_flow_and_sees_v1_in_history(): void
+    public function test_admin_officializes_league_v2_through_real_flow_and_sees_ordinal_one_in_history(): void
     {
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         $admin = $this->createActiveAdmin();
 
         $response = $this->actingAs($admin)->post(
@@ -239,7 +237,7 @@ class AdminCategoryOfficialResultTest extends TestCase
 
     public function test_admin_officializes_cup_through_real_flow_and_sees_v1_in_history(): void
     {
-        $fixture = $this->createReadySinglesCup();
+        $fixture = $this->createReadySinglesCup(instrumentedLeague: true);
         $admin = $this->createActiveAdmin();
 
         $response = $this->actingAs($admin)->post(
@@ -266,7 +264,7 @@ class AdminCategoryOfficialResultTest extends TestCase
 
     public function test_post_rechecks_readiness_after_render_and_returns_safe_feedback_without_version(): void
     {
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         $admin = $this->createActiveAdmin();
 
         $this->actingAs($admin)
@@ -275,7 +273,9 @@ class AdminCategoryOfficialResultTest extends TestCase
             ->assertSee('Lista para oficializar');
 
         $changedMatch = $fixture['matches']->first();
-        $changedMatch->update(['status' => 'scheduled']);
+        app(\App\Services\MatchResultService::class)->updateFromAdmin($changedMatch, $fixture['category']->id,
+            \Carbon\CarbonImmutable::parse($changedMatch->scheduled_date), $changedMatch->venue_id,
+            'scheduled', null, null, $admin, \Tests\Support\AdministrativeMatchPrecondition::for($changedMatch));
 
         $response = $this->actingAs($admin)->post(
             route('admin.categories.official-results.league.officialize', $fixture['category']),
@@ -287,7 +287,7 @@ class AdminCategoryOfficialResultTest extends TestCase
             ->assertSessionHas(
                 'official_result_issues',
                 fn (array $issues): bool => in_array(
-                    "El partido todavía no está validado (partido #{$changedMatch->id}).",
+                    "Hay un partido de Liga pendiente de resolución (partido #{$changedMatch->id}).",
                     $issues,
                     true,
                 ),
@@ -297,7 +297,7 @@ class AdminCategoryOfficialResultTest extends TestCase
 
     public function test_current_results_replace_officialize_actions_with_version_detail_and_reopen(): void
     {
-        $fixture = $this->createReadySinglesCup();
+        $fixture = $this->createReadySinglesCup(instrumentedLeague: true);
         $admin = $this->createActiveAdmin();
         $league = app(OfficializeLeagueResultService::class)
             ->officialize($fixture['category'], $admin);
@@ -329,10 +329,9 @@ class AdminCategoryOfficialResultTest extends TestCase
 
     public function test_mixed_history_is_stable_and_keeps_league_and_cup_independent(): void
     {
-        $fixture = $this->createReadySinglesCup();
+        $fixture = $this->createReadySinglesCup(instrumentedLeague: true);
         $admin = $this->createActiveAdmin();
-        $leagueV1 = app(OfficializeLeagueResultService::class)
-            ->officialize($fixture['category'], $admin);
+        $leagueV1 = $this->seedHistoricalLeagueResult($fixture['category'], $admin);
         $cupV1 = app(OfficializeCupResultService::class)
             ->officialize($fixture['category'], $admin);
         app(ReopenLeagueResultService::class)
@@ -371,8 +370,7 @@ class AdminCategoryOfficialResultTest extends TestCase
     {
         $fixture = $this->createReadySinglesLeague();
         $admin = $this->createActiveAdmin(['email' => 'admin-secret@example.test']);
-        $result = app(OfficializeLeagueResultService::class)
-            ->officialize($fixture['category'], $admin);
+        $result = $this->seedHistoricalLeagueResult($fixture['category'], $admin);
         $result = app(ReopenLeagueResultService::class)
             ->reopen($fixture['category'], $admin, 'Acta corregida por revisión');
         $result->load(['leagueRows', 'matchSnapshots']);
@@ -402,6 +400,7 @@ class AdminCategoryOfficialResultTest extends TestCase
         $response
             ->assertOk()
             ->assertSee('Resultado oficial de Liga · v1')
+            ->assertSee('league-source-v1')
             ->assertSee('Reabierto')
             ->assertSee('Acta corregida por revisión')
             ->assertSee($result->source_digest)
@@ -429,7 +428,7 @@ class AdminCategoryOfficialResultTest extends TestCase
 
     public function test_cup_detail_shows_only_persisted_champion_and_decisive_evidence(): void
     {
-        $fixture = $this->createReadySinglesCup();
+        $fixture = $this->createReadySinglesCup(instrumentedLeague: true);
         $admin = $this->createActiveAdmin(['email' => 'cup-admin-secret@example.test']);
         $result = app(OfficializeCupResultService::class)
             ->officialize($fixture['category'], $admin);
@@ -479,7 +478,7 @@ class AdminCategoryOfficialResultTest extends TestCase
 
     public function test_cross_category_result_is_not_found_in_detail_or_reopen_routes(): void
     {
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         $otherCategory = Category::factory()->create();
         $admin = $this->createActiveAdmin();
         $result = app(OfficializeLeagueResultService::class)
@@ -503,7 +502,7 @@ class AdminCategoryOfficialResultTest extends TestCase
 
     public function test_reopen_form_validates_required_and_maximum_reason_without_mutation(): void
     {
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         $admin = $this->createActiveAdmin();
         $result = app(OfficializeLeagueResultService::class)
             ->officialize($fixture['category'], $admin);
@@ -526,7 +525,7 @@ class AdminCategoryOfficialResultTest extends TestCase
 
     public function test_reopen_current_league_preserves_evidence_and_keeps_cup_official(): void
     {
-        $fixture = $this->createReadySinglesCup();
+        $fixture = $this->createReadySinglesCup(instrumentedLeague: true);
         $admin = $this->createActiveAdmin();
         $league = app(OfficializeLeagueResultService::class)
             ->officialize($fixture['category'], $admin);
@@ -553,7 +552,7 @@ class AdminCategoryOfficialResultTest extends TestCase
 
     public function test_reopen_current_cup_preserves_evidence_and_keeps_league_official(): void
     {
-        $fixture = $this->createReadySinglesCup();
+        $fixture = $this->createReadySinglesCup(instrumentedLeague: true);
         $admin = $this->createActiveAdmin();
         $league = app(OfficializeLeagueResultService::class)
             ->officialize($fixture['category'], $admin);
@@ -580,7 +579,7 @@ class AdminCategoryOfficialResultTest extends TestCase
 
     public function test_reopened_historical_versions_cannot_be_reopened_again(): void
     {
-        $fixture = $this->createReadySinglesCup();
+        $fixture = $this->createReadySinglesCup(instrumentedLeague: true);
         $admin = $this->createActiveAdmin();
         $leagueV1 = app(OfficializeLeagueResultService::class)
             ->officialize($fixture['category'], $admin);
@@ -614,7 +613,7 @@ class AdminCategoryOfficialResultTest extends TestCase
 
     public function test_service_refuses_to_reopen_a_different_version_than_the_requested_one(): void
     {
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         $admin = $this->createActiveAdmin();
         $leagueV1 = app(OfficializeLeagueResultService::class)
             ->officialize($fixture['category'], $admin);
@@ -639,7 +638,7 @@ class AdminCategoryOfficialResultTest extends TestCase
 
     public function test_official_result_routes_require_active_admin_authentication(): void
     {
-        $fixture = $this->createReadySinglesLeague();
+        $fixture = $this->createReadySinglesLeague(instrumented: true);
         $admin = $this->createActiveAdmin();
         $result = app(OfficializeLeagueResultService::class)
             ->officialize($fixture['category'], $admin);
@@ -699,7 +698,7 @@ class AdminCategoryOfficialResultTest extends TestCase
 
     public function test_category_show_keeps_export_ranking_league_cup_and_existing_forms(): void
     {
-        $fixture = $this->createReadySinglesCup();
+        $fixture = $this->createReadySinglesCup(instrumentedLeague: true);
         $admin = $this->createActiveAdmin();
         $category = $fixture['category'];
         $match = $fixture['matches']->first();

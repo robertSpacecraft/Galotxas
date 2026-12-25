@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\Category;
 use App\Models\Player;
-use App\Services\EvaluateLeagueOfficializationReadinessService;
+use App\Services\EvaluateLegacyLeagueOfficializationReadinessService;
 use App\Services\LeagueOfficializationSource;
 use App\Services\OfficialResultSourceDigestService;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\CreatesOfficialLeagueFixture;
@@ -15,6 +17,35 @@ class OfficialResultSourceDigestTest extends TestCase
 {
     use CreatesOfficialLeagueFixture;
     use RefreshDatabase;
+
+    public function test_fixed_doubles_v1_vector_preserves_payload_and_canonical_bytes(): void
+    {
+        // Frozen independently of the service: SHA-256 of the UTF-8 fixture,
+        // excluding its final LF (Python hashlib / sha256sum give the same hash).
+        $canonical = rtrim(file_get_contents(base_path('tests/Fixtures/official-results/league-source-v1.json')), "\n");
+        $payload = json_decode($canonical, true, flags: JSON_THROW_ON_ERROR);
+        $entries = array_reverse($payload['entries']);
+        foreach ($entries as &$entry) {
+            $entry['team_members'] = array_reverse($entry['team_members']);
+        }
+        unset($entry);
+        $source = new LeagueOfficializationSource(
+            (new Category)->forceFill(['id' => 42]),
+            'doubles',
+            12,
+            new Collection,
+            $entries,
+            array_reverse($payload['matches']),
+            array_reverse($payload['ranking']),
+        );
+        $service = app(OfficialResultSourceDigestService::class);
+
+        $this->assertSame($canonical, $service->canonicalJson($service->leaguePayload($source)));
+        $this->assertSame(
+            'a1f19c80c674b815dcf0ad8c7099bbfd134783132d4f83dc72ea8431a12e77ca',
+            $service->leagueDigest($source),
+        );
+    }
 
     public function test_digest_is_deterministic_canonical_and_query_order_independent(): void
     {
@@ -157,7 +188,7 @@ class OfficialResultSourceDigestTest extends TestCase
 
     private function source(int $categoryId): LeagueOfficializationSource
     {
-        $readiness = app(EvaluateLeagueOfficializationReadinessService::class)->evaluate($categoryId);
+        $readiness = app(EvaluateLegacyLeagueOfficializationReadinessService::class)->evaluate($categoryId);
         $this->assertTrue($readiness->isReady(), implode(', ', $readiness->reasonCodes()));
 
         return $readiness->source;
