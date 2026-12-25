@@ -3,10 +3,12 @@
 ## Retiradas de jugadores
 
 **Objetivo vigente: gestionar retiradas desde la aplicación sin perder historia
-deportiva.** El candidato `14a0926` está integrado en `develop` (`af744ce`),
-desplegado en staging y **aceptado en el nivel 3 el 2026-12-25**. Producción está
-migrada, con `f1ba9fa` y **en mantenimiento**. La última regresión integral es la de
-[G0.5d.4](05-testing.md#g05d4--validación-definitiva-y-candidato).
+deportiva.** **Desplegado y operativo en producción desde el 2026-12-25**, con
+`731315b`. G0.5 está cerrado en sus cuatro niveles y **E6 integrada está VALIDATED**
+en el [alcance acreditado](05-testing.md#alcance-de-e6-validated). La última regresión
+integral es la de [G0.5d.4](05-testing.md#g05d4--validación-definitiva-y-candidato).
+
+El registro siguiente es histórico: cada punto describe el estado en su fecha.
 
 - **Cerrado localmente:** G0.1 protege el histórico de participantes. G0.2
   aporta persistencia, previsualización, confirmación y guardas de escritura.
@@ -139,6 +141,10 @@ migrada, con `f1ba9fa` y **en mantenimiento**. La última regresión integral es
   staging el 24, con el histórico conservado, y aceptación funcional confirmada por
   Roberto. D01–D10 y DM-2 acreditados en ese nivel.
   [Registro y límites](05-testing.md#g05e--migración-y-aceptación-en-staging).
+- **G0.5f cerrado el 2026-12-25, GO de nivel 4:** producción migrada, con el histórico
+  y los diez rankings conservados, tras corregir el orden de acumulación del
+  [ranking de campeonato](05-testing.md#g05f--estabilidad-del-ranking-de-campeonato).
+  [Registro](05-testing.md#g05f--despliegue-y-cierre-en-producción).
 
 **Decisiones de producto del 2026-12-14:** relevo DP-1 hacia la generación
 instrumentada, dirección DM-2 de archivo preservador, E1–E5, mínimo de dos
@@ -155,25 +161,15 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**G0.5f, producción: abierto, con el mantenimiento activo.** Las diez migraciones están
-aplicadas y el histórico, intacto. La sonda detectó una huella distinta en el ranking
-del campeonato: cambió el orden de lectura de los partidos, no los datos.
-[Incidencia y pruebas](05-testing.md#g05f--estabilidad-del-ranking-de-campeonato).
+**No hay ningún bloque de retiradas autorizado.** Lo que queda está en los
+[pendientes tras G0.5f](06-roadmap.md#pendientes-tras-g05f): decisiones de producto, mejoras no
+bloqueantes y tareas del entorno local.
 
-La corrección está probada en local y **pendiente de revisión y despliegue**. No
-reabrir hasta recuperar la huella original con el
-[procedimiento de recuperación](27-production-readiness-and-deployment-runbook.md#incidencia-de-g05f-ranking-de-campeonato),
-que no revierte migraciones. [Condiciones](06-roadmap.md#condiciones-de-g05f). E6
-integrada permanece **NOT_VALIDATED**.
-
-**Mejoras no bloqueantes:** [UX-1 y UX-2](06-roadmap.md#mejoras-de-administración-detectadas-en-staging)
-y [precisión fija en rankings](06-roadmap.md#precisión-fija-en-puntuaciones-ponderadas).
-
-**Otras decisiones pendientes:** conservación o eliminación de la copia original,
-del entorno `galotxas-g05c` y de las copias temporales, sin borrados automáticos,
-y consolidación futura de un único entorno local habitual. Mientras tanto, el entorno
-[se conserva](13-docker-environment-isolation.md#estado) con la aplicación detenida.
-No ejecutar `destroy`.
+- **Primero:** generar el manifiesto final de las
+  [evidencias de producción](05-testing.md#evidencias-de-producción) y protegerlas.
+- **No borrar** evidencias, copias ni el entorno `galotxas-g05c`, que
+  [se conserva](13-docker-environment-isolation.md#estado) con la aplicación detenida.
+  No ejecutar `destroy`.
 
 ## Otros bloques
 

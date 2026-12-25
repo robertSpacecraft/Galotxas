@@ -27,9 +27,11 @@ final del conjunto D01–D10 sobre `12f7937` y la
 La auditoría global se cerró en G0.5b y la aceptación local de nivel 2, con
 relaciones reales de producción, en [G0.5c](05-testing.md#g05c--cierre). El nivel 3,
 staging, está acreditado para D01–D10 desde el 2026-12-25
-([G0.5e](#g05e--aceptación-de-nivel-3-en-staging)). El cierre pendiente es común a
-todas: producción.
-E6 integrada sigue **NOT_VALIDATED** hasta completarla. §29 contiene DP-1…DP-8, §32 el alcance de Copa y §33 el
+([G0.5e](#g05e--aceptación-de-nivel-3-en-staging)), y el nivel 4, producción, desde el
+mismo día ([G0.5f](#g05f--cierre-de-e6-integrada)).
+**E6 integrada está VALIDATED** en ese alcance. Las menciones **NOT_VALIDATED** de los
+apartados siguientes describen el estado en su fecha.
+§29 contiene DP-1…DP-8, §32 el alcance de Copa y §33 el
 de Liga.
 Los diagnósticos de los primeros apartados describen sus baselines históricos.
 
@@ -5771,5 +5773,18 @@ en staging y producción.
 | D01, D03, D05, D07–D10 y DM-2 | Recorridos manuales de Roberto en el panel. |
 | D02, D04 y D06 | `acceptance-scenario.php`, acción `deletions`: 9/9, con 401, 409 y 204 según el supuesto. |
 
-La matriz de G0.5a no cambia. **E6 integrada sigue NOT_VALIDATED** hasta completar
-producción. DE-1, DR-1, DE-2, DM-1 y DM-3 siguen pendientes.
+La matriz de G0.5a no cambia. En esa fecha E6 integrada seguía **NOT_VALIDATED**, a
+falta de producción. DE-1, DR-1, DE-2, DM-1 y DM-3 siguen pendientes.
+
+## G0.5f — Cierre de E6 integrada
+
+**VALIDATED el 2026-12-25**, tras el despliegue en producción.
+[Registro](05-testing.md#g05f--despliegue-y-cierre-en-producción).
+
+- **Pruebas destructivas:** D01–D10 y DM-2 se acreditaron en los niveles 1 a 3. La
+  última ejecución real es la de staging, con datos sintéticos.
+- **Producción:** migración, 46 tablas históricas intactas, 18 resultados oficiales y
+  diez rankings idénticos, y smoke de lectura. **No se ejecutó ninguna operación
+  destructiva**, así que ninguna de D01–D10 se ha probado allí.
+- **Decisiones pendientes:** DE-1, DR-1, DE-2, DM-1 y DM-3. VALIDATED no las
+  aprueba. Los casos de DE-1, DR-1 y DE-2 conservan el rechazo provisional vigente.

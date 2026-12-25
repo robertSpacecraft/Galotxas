@@ -16,7 +16,9 @@ Las decisiones de producto se registran en
 | **B4.3c** — activación operacional | Recorridos de Blade, API y React conectados. La aceptación local se registra en [validación](05-testing.md#g03-b43c--activación-operacional-de-copa-v2). |
 
 Aceptada en staging, [nivel 3](05-testing.md#g05e--migración-y-aceptación-en-staging), el
-2026-12-25. E6 integrada sigue **NOT_VALIDATED** hasta completar producción.
+2026-12-25 y desplegada en producción ese día, [nivel 4](05-testing.md#g05f--despliegue-y-cierre-en-producción).
+E6 integrada está **VALIDATED** en el
+[alcance acreditado](05-testing.md#alcance-de-e6-validated).
 
 ## 1. Principios
 

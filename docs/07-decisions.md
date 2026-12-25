@@ -3381,7 +3381,7 @@ anteriores de E1–E5 como PENDING y el estado PENDING de la dirección de DM-2.
 | Aprobación de producto | DP-1 evolutivo, dirección DM-2, E1–E5, mínimo de Liga v2 y futura simplificación de reportes. |
 | Diseño técnico | DM-2 mínimo propuesto en el [documento 40](40-category-administrative-archive.md). c3–c6 y B3 conservan su contrato en el [documento 36](36-league-provenance-and-official-evidence.md). |
 | Implementación | Ninguna nueva. D01–D10 conservan su estado local en el [documento 39](39-competitive-history-deletion-guards.md#estado-por-operación). |
-| Aceptación | Pendiente. E6 global sigue **NOT_VALIDATED**. |
+| Aceptación | Pendiente en aquella fecha. E6 integrada está **VALIDATED** desde [G0.5f](#g05f--cierre-en-producción). |
 
 **DP-1 — relevo controlado.** `GenerateLeagueScheduleService` evoluciona hacia
 la generación instrumentada de c3; no se crea un generador paralelo. El gate
@@ -3514,9 +3514,28 @@ Decisiones de Roberto del 2026-12-24 y del 2026-12-25.
 - **Dump de staging por Railway SSH**, sin publicar un proxy TCP.
 - **UX-1 y UX-2, para un bloque posterior** ([alcance](06-roadmap.md#mejoras-de-administración-detectadas-en-staging)).
 
-**Pendientes, sin aprobación implícita:** la autorización de G0.5f; la restauración de
-una nueva copia real; la consolidación del entorno local habitual; la retirada de las
+**Pendientes en esa fecha, sin aprobación implícita:** la autorización de G0.5f y la
+restauración de una nueva copia real, resueltas en
+[G0.5f](#g05f--cierre-en-producción); la consolidación del entorno local habitual; la retirada de las
 copias temporales; y DE-1, DR-1, DE-2, DM-1 y DM-3, sin cambios.
+
+### G0.5f — Cierre en producción
+
+Decisiones de Roberto del 2026-12-25. [Registro](05-testing.md#g05f--despliegue-y-cierre-en-producción).
+
+- **Producción aceptada, GO de nivel 4.** G0.5 queda cerrado.
+- **E6 integrada VALIDATED** en el
+  [alcance acreditado](05-testing.md#alcance-de-e6-validated): las pruebas destructivas
+  son de los niveles 1 a 3 y producción se verificó en lectura.
+- **Ranking de campeonato corregido hacia delante**, sin revertir migraciones ni
+  aceptar la huella alterada.
+- **Staging acreditado de nuevo** con `deploy:check` y `evidence`, sin repetir la
+  aceptación manual completa.
+- **Copia previa restaurada** en una instancia aislada y desechable. No amplía la
+  excepción de G0.5c ni autoriza otros usos de datos reales.
+
+**Pendientes, sin aprobación implícita:** DE-1, DR-1, DE-2, DM-1, DM-3 y el resto de
+[pendientes tras G0.5f](06-roadmap.md#pendientes-tras-g05f).
 
 ### G0.5c — Excepción puntual a la anonimización
 

@@ -1039,9 +1039,10 @@ su despliegue. Sustituye para esta release al
 **Ejecutado en staging el 2026-12-24, con aceptación GO el 25**
 ([registro](05-testing.md#g05e--migración-y-aceptación-en-staging) y
 [lecciones para producción](#resultado-en-staging-y-lecciones-para-producción)).
-**Producción está migrada y sigue en mantenimiento**, con G0.5f abierto por la
-[incidencia del ranking de campeonato](#incidencia-de-g05f-ranking-de-campeonato).
-Que un paso esté escrito no autoriza a ejecutarlo.
+**Ejecutado en producción el 2026-12-25, con cierre GO**
+([registro](05-testing.md#g05f--despliegue-y-cierre-en-producción)). Las diez migraciones ya
+están en los dos entornos: **no se repite**. Se conserva como registro y para
+recuperación.
 
 **No usar `migrate --force` para ellas.** La primera migración no tiene guarda:
 fuera del procedimiento se aplica y el proceso se detiene en la segunda, con un
@@ -1065,7 +1066,7 @@ y en `main`. La fusión crea otro commit, pero no cambia los árboles.
 
 | Directorio | Árbol |
 | --- | --- |
-| `backend` | `0e6c67371cce038e23be6cc9088da82bd78b54df` |
+| `backend` | `cc09cb9952bc369be6d7373603f9f3955ff04478` |
 | `frontend` | `c63a3173e00a8874b96c36aa13a5b125e6d37e4d` |
 | `knowledge` | `5f445a5414dabb210a850caf48d541b6978b9e5b` |
 | `legal` | `563f98810650b9b6d45c5d29d864c437d6dea17b` |
@@ -1074,10 +1075,13 @@ Candidato validado: `14a0926a81b7529c18c3381562a848769656911a`. Merge en `develo
 desplegado y aceptado en staging: `af744ce43a9b1f4ad1027bfb0c1a45a2f4b006d4`.
 Los commits posteriores que solo cambian `docs/` conservan los árboles.
 
-**Corrección de G0.5f.** `f1ba9faaee8c4399c4782a94437f7e4dcec92c6e`, desplegado en
-producción, tiene los árboles anteriores. La corrección del ranking solo cambia
-`backend`, que pasa a `cc09cb9952bc369be6d7373603f9f3955ff04478`. Staging no se ha aceptado
-con ese árbol.
+Hasta la corrección del ranking, `backend` era
+`0e6c67371cce038e23be6cc9088da82bd78b54df`: es el árbol de los dos commits anteriores y
+de `f1ba9fa`, el primer despliegue en producción. La corrección, `b6d74a0`, solo cambia
+ese directorio.
+
+**Definitivo en producción:** `731315b09c99e36adca87fb359afb60c549003e9`. Staging se
+acreditó de nuevo con `deploy:check` y `evidence`, sin repetir la aceptación manual.
 
 ```bash
 # [PC] REF es origin/develop en staging y origin/main en producción
@@ -1097,6 +1101,9 @@ script -f ventana.log
 # dentro de script, conectar con [API]; proyecto y entorno siempre explícitos
 railway ssh --project <id> --environment <entorno> --service <servicio>
 ```
+
+**No ejecutar Git en esa terminal.** Con `umask 077`, los archivos que Git reescribe
+quedan en `0600` y los scripts pierden el permiso de ejecución. Usar otra.
 
 La consola web no queda grabada por `script`: si se usa, hay que copiar su salida
 completa. No usar `railway ssh --session`: instala tmux en el contenedor y no
@@ -1489,12 +1496,13 @@ escrito después: solo ante un daño irreparable y con aprobación expresa.
 
 #### Incidencia de G0.5f: ranking de campeonato
 
-**Abierta el 2026-12-25.** Después de migrar, la sonda dio otra huella para el ranking
+**Resuelta el 2026-12-25**, con la huella original recuperada
+([registro](05-testing.md#g05f--despliegue-y-cierre-en-producción)). Después de migrar, la sonda dio otra huella para el ranking
 del campeonato. Los datos no han cambiado: el código nuevo recupera los partidos en
 otro orden y eso altera los últimos decimales, que deciden algunos desempates.
 [Diagnóstico, corrección y pruebas](05-testing.md#g05f--estabilidad-del-ranking-de-campeonato).
 
-**Recuperación, sin revertir migraciones ni restaurar la copia:**
+**Procedimiento de recuperación, sin revertir migraciones ni restaurar la copia:**
 
 1. Mantener el mantenimiento y la vigilancia. Conservar las sondas.
 2. **CONFIRMAR** el despliegue de la corrección. Es la única excepción a la prohibición
@@ -1603,7 +1611,7 @@ una copia de producción, anonimizada o no. Los recorridos son los de la
 | Permisos y recuperación | `SHOW GRANTS` final, copia restaurada y ensayo de la consola. |
 
 **GO:** `evidence` sin pasos pendientes, `deletions` completo, smoke correcto y
-aceptación escrita de Roberto. Cumplido: ya puede solicitarse G0.5f.
+aceptación escrita de Roberto. Cumplido el 2026-12-25.
 
 ## Restore drill obligatorio en staging
 

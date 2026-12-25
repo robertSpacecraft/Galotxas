@@ -138,8 +138,9 @@ siempre rechaza rollback; no existe API de adopción ni recuperación automátic
 ### Bloqueo remoto vigente
 
 **B2.c2 está aplicada en staging desde el 2026-12-24
-([G0.5e](05-testing.md#g05e--migración-y-aceptación-en-staging)) y sigue sin
-autorizarse en producción.** Un
+([G0.5e](05-testing.md#g05e--migración-y-aceptación-en-staging)) y en producción desde
+el 2026-12-25 ([G0.5f](05-testing.md#g05f--despliegue-y-cierre-en-producción)).** La
+guarda sigue vigente: donde no esté aplicada, un
 `php artisan migrate --force` ordinario se detiene al llegar a esta migración.
 No lo evitan las variables de entorno, el journal ni las credenciales.
 

@@ -66,6 +66,11 @@ el límite de memoria, el gate ni las comprobaciones del runtime
 
 ### Retiradas: estado de validación
 
+**E6 integrada: VALIDATED desde el 2026-12-25**, con el
+[alcance acreditado en G0.5f](#alcance-de-e6-validated). Las menciones
+**NOT_VALIDATED** de esta tabla y de los registros anteriores describen el estado en
+su fecha.
+
 | Alcance | Resultado registrado | Límite |
 | --- | --- | --- |
 | [G0.1](#g01--protección-local-del-histórico-frente-a-borrados-de-participantes) y [G0.2a–b](#g02a--persistencia-e-integridad-de-retiradas) | Pruebas locales de protección, persistencia, preview/confirmación, idempotencia, integridad, rollback y carreras. | Resultados de los estados ejecutados. El motor sigue sin recorrido administrativo. |
@@ -91,7 +96,8 @@ el límite de memoria, el gate ni las comprobaciones del runtime
 | [G0.5d.3](#g05d3--compatibilidad-del-procedimiento-remoto) | MariaDB 11.4.12, metadata locks de c2b, permisos, backup y restauración con triggers, reanudación y código anterior: **330 pruebas** por parche y ensayo de 37 comprobaciones **PASS**. | Solo local. Sin regresión integral. |
 | [G0.5d.4](#g05d4--validación-definitiva-y-candidato) | Regresión integral única en MariaDB 11.4.12: backend **5.549 pruebas y 110.574 aserciones**, frontend **850 pruebas**, ESLint y build **PASS**. | Nivel 1, con datos sintéticos. E6 integrada **NOT_VALIDATED**. |
 | [G0.5e](#g05e--migración-y-aceptación-en-staging) | **GO de nivel 3** el 2026-12-25. Diez migraciones aplicadas en staging con el histórico conservado, recorridos manuales de Roberto, `deletions` **9/9** y `evidence` **18/18**. | Solo staging, con datos sintéticos. E6 integrada **NOT_VALIDATED** hasta producción. |
-| [G0.5f, ranking](#g05f--estabilidad-del-ranking-de-campeonato) | Corrección focalizada del orden de acumulación: **273 pruebas, 2.913 aserciones PASS** en MariaDB 11.4.12. | **G0.5f abierto.** Falta recuperar la huella original en producción. E6 integrada **NOT_VALIDATED**. |
+| [G0.5f, ranking](#g05f--estabilidad-del-ranking-de-campeonato) | Corrección focalizada del orden de acumulación: **273 pruebas, 2.913 aserciones PASS** en MariaDB 11.4.12. | Huella original recuperada en producción. |
+| [G0.5f, cierre](#g05f--despliegue-y-cierre-en-producción) | **GO de nivel 4** el 2026-12-25. Diez migraciones en producción, 18 resultados oficiales y diez rankings idénticos, y smoke confirmado por Roberto. **E6 integrada VALIDATED.** | Producción solo se ha verificado en lectura. Las operaciones destructivas se acreditan en los niveles 1 a 3. |
 | [G0.5c, cierre](#g05c--cierre) | **Completado.** Aceptación funcional local de nivel 2 acreditada. | No se extrapola a staging ni producción. E6 integrada **NOT_VALIDATED**. |
 
 #### Niveles de validación de retiradas
@@ -123,7 +129,7 @@ Reglas de las copias de producción:
   privacidad existente se mantiene.
 
 El nivel 3 está [acreditado](#g05e--migración-y-aceptación-en-staging) desde el
-2026-12-25. El nivel 4 sigue pendiente. Las migraciones c2 y c2b solo se admiten en
+2026-12-25 y el nivel 4, [también](#g05f--despliegue-y-cierre-en-producción). Las migraciones c2 y c2b solo se admiten en
 remoto mediante el [procedimiento supervisado](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate).
 
 #### Primer caso de Copa
@@ -11396,7 +11402,8 @@ los fallos inyectados pertenecen al nivel 1 y ya estaban acreditados.
   [revisión del criterio](07-decisions.md#g05d--procedimiento-remoto-y-datos-de-staging).
   **Acreditado después** en [G0.5e](#g05e--migración-y-aceptación-en-staging);
 - nivel 4, producción: reconfirmación de E1, integración autorizada y
-  despliegue controlado.
+  despliegue controlado. **Acreditado después** en
+  [G0.5f](#g05f--despliegue-y-cierre-en-producción).
 
 Las decisiones de producto DE-1, DR-1, DE-2, DM-1 y DM-3 siguen pendientes.
 [Estado por operación](39-competitive-history-deletion-guards.md#estado-por-operación).
@@ -11767,7 +11774,7 @@ versión.
 | --- | --- |
 | Corte de la consola | Continuidad **no acreditada**. En producción se supone que el corte detiene el proceso. |
 | Respuestas al cambiar de contenedor | Sin ningún 200 en el muestreo. Queda sin explicar el paso de 502 a 503. |
-| Cuenta que concede `PROCESS` | Resuelto en staging. Confirmar en producción. |
+| Cuenta que concede `PROCESS` | Resuelto en staging y, después, en producción. |
 | Acceso TCP para el dump | No hizo falta: se usó Railway SSH. |
 | Despliegue de `develop` | Desplegado correctamente tras el merge. |
 | Web anterior sobre datos v2 | Sin ensayar. Se corrige hacia delante. |
@@ -11798,9 +11805,8 @@ También se conservan `ventana.log`, `vigilancia.log`, `journal.txt` (114 línea
 
 ## G0.5f — Estabilidad del ranking de campeonato
 
-**Corregido y probado en local el 2026-12-25. G0.5f sigue abierto**: falta comprobar
-en producción que se recupera la huella original. E6 integrada sigue
-**NOT_VALIDATED**.
+**Resuelta el 2026-12-25.** Corregida en `b6d74a0` y desplegada en producción, donde la
+sonda [recuperó la huella original](#g05f--despliegue-y-cierre-en-producción).
 
 ### Diagnóstico comunicado por Roberto
 
@@ -11858,8 +11864,91 @@ una lectura.
 
 ### Límites
 
-- La recuperación de la huella original se comprueba en producción, con el
-  [procedimiento del runbook](27-production-readiness-and-deployment-runbook.md#incidencia-de-g05f-ranking-de-campeonato).
 - Los rankings de temporada e histórico también suman decimales sin un orden
   explícito. Su código no ha cambiado en esta release y la sonda no los cubre. Se
   tratan en la [mejora futura](06-roadmap.md#precisión-fija-en-puntuaciones-ponderadas).
+
+## G0.5f — Despliegue y cierre en producción
+
+**GO de nivel 4 el 2026-12-25.** Producción está migrada, reabierta y operativa. Con
+este nivel se completan los cuatro y **E6 integrada pasa a VALIDATED**.
+
+**Origen de los datos.** Roberto ejecutó la ventana, revisó producción y comunicó los
+resultados. Este registro no ha accedido a servicios remotos. En local se han
+comprobado los commits, los árboles y las huellas indicadas en
+[evidencias](#evidencias-de-producción).
+
+### Identidad
+
+| Elemento | Valor |
+| --- | --- |
+| Commit definitivo en producción | `731315b09c99e36adca87fb359afb60c549003e9` |
+| Primer despliegue de la ventana | `f1ba9faaee8c4399c4782a94437f7e4dcec92c6e` |
+| Corrección del ranking | `b6d74a0c66550a01306eadd551b9eeb64ac5d3f0` |
+| Árbol de `backend` | `cc09cb9952bc369be6d7373603f9f3955ff04478` |
+
+`frontend`, `knowledge` y `legal` conservan los
+[árboles acreditados](27-production-readiness-and-deployment-runbook.md#identidad-del-candidato).
+
+**Staging, acreditado de nuevo** con la corrección: `deploy:check` GO y `evidence`
+18/18, incluidos los ocho rankings históricos. **No se repitió la aceptación manual
+completa.**
+
+### Ventana
+
+| Fase | Resultado |
+| --- | --- |
+| E1 | Reconfirmada: nueve categorías, 347 partidos, ninguno abierto, nueve Ligas y nueve Copas oficiales. |
+| Copia previa | Protegida de la retención y restaurada en una instancia aislada y desechable. |
+| Migración | 64 migraciones, 18 tablas nuevas inicialmente vacías y 22 triggers. |
+| Histórico | 46 tablas intactas. |
+| Permisos | `PROCESS` revocado. |
+| Incidencia | Tres posiciones del ranking de campeonato alteradas por el orden de acumulación, sin diferencias materiales en las estadísticas. [Corregida](#g05f--estabilidad-del-ranking-de-campeonato) con un orden explícito por ID. |
+| Sonda definitiva | 18 resultados oficiales y diez rankings idénticos a los previos. El campeonato recupera `8f1a5a9370216e923d9251744d4e5f746191fa103020fe26366c5cb6cb454e63`. |
+| Cierre | Ninguna apertura indebida detectada antes de la reapertura autorizada. |
+| Reapertura | Primer HTTP 200 a las 07:56:02 UTC (08:56:02 CET). Cuatro HTTP 200 y mantenimiento desactivado. |
+| Revisión funcional | Roberto confirma el funcionamiento correcto. |
+
+El monitor siguió activo un momento después de levantar el mantenimiento: sus avisos
+posteriores a la reapertura no son incidentes. Como en staging, el muestreo no
+garantiza que no hubiera una apertura entre dos muestras.
+
+En producción **no se ejecutaron escenarios sintéticos ni operaciones destructivas**.
+
+### Alcance de E6 VALIDATED
+
+| Nivel | Qué acredita |
+| --- | --- |
+| 1. Pruebas automatizadas | Servicios, HTTP, rollback y carreras, con datos sintéticos. |
+| 2. Copia real aislada | D01–D10 y DM-2 sobre relaciones reales de producción. |
+| 3. Staging | **Pruebas destructivas**: D01–D10 y DM-2, con datos sintéticos. |
+| 4. Producción | Despliegue, migración, conservación del histórico y **smoke de lectura**. |
+
+**VALIDATED no significa** que se haya probado un borrado, una regeneración o una
+retirada en producción. Tampoco resuelve DE-1, DR-1, DE-2, DM-1 ni DM-3. Los casos de
+DE-1, DR-1 y DE-2 conservan el rechazo provisional vigente.
+
+### Evidencias de producción
+
+En `~/galotxas-ventanas/production`, fuera de Git.
+
+| Evidencia | Valor |
+| --- | --- |
+| Snapshot protegido | `4fba2bbb50a084454ec9c7c50862e1290707f6c3011b84ceca266c3892f4b8c4` |
+| SHA-256 del dump | `b3607735e0bdac353b46f3f5de137dfa40a9fed5673db8435b44412b35919cb4` |
+| Referencia histórica del migrador | `825d859992494d8183c56aad1b807948d02874f02411027b7802db6c44c8814f` |
+| SHA-256 de `sonda-antes.json` | `0d8902647cee15d1f16f4352a6abbac238491d01304fb08bda64a8de593464b4` |
+| SHA-256 de `sonda-despues.json` | `781beeafb2529915d8749945a7ae6cd69e39e4e535d15df905c6effa9bfeaaa4` |
+
+Comprobado en local, sin mostrar contenido: las dos sondas tienen esas huellas y los
+otros tres valores figuran en sus archivos.
+
+**Preservación, pendiente de acreditar.** Al cerrar este registro la carpeta no
+contiene un manifiesto final `SHA256SUMS` y los archivos no están en `0400`.
+
+### Límites
+
+- La sonda **no cubre** los rankings de temporada e histórico, que tampoco tienen un
+  orden de acumulación explícito.
+- El resto de limitaciones y decisiones está en los
+  [pendientes tras G0.5f](06-roadmap.md#pendientes-tras-g05f).
