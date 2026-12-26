@@ -21,6 +21,7 @@ use Symfony\Component\Process\Process;
 use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesWithdrawalWriterFixtures;
 use Tests\Support\AdministrativeMatchPrecondition;
+use Tests\Support\LegacyResultFlow;
 use Tests\Support\MonotonicDeadline;
 use Tests\TestCase;
 
@@ -54,10 +55,9 @@ class ResultRevisionConcurrencyTest extends TestCase
     public function test_c26_commit_between_coordinates_and_category_uses_current_state(string $change, bool $ambient, bool $newToken): void
     {
         $f = $this->writerFixture();
-        $reports = app(MatchResultReportService::class);
         $requests = app(MatchRescheduleRequestService::class);
         if ($change === 'agreement' || $change === 'disagreement') {
-            $reports->submitReport($f['match'], $f['players'][0]->user, 10, 0);
+            LegacyResultFlow::pending($f['match'], $f['players'][0]->user, 10, 0);
         } elseif ($change === 'confirmed-request') {
             $requests->submitRequest($f['match'], $f['players'][0]->user, '2027-07-03', '18:00', $f['venue']->id);
         }
@@ -114,28 +114,71 @@ class ResultRevisionConcurrencyTest extends TestCase
     }
 
     #[DataProvider('simultaneousReports')]
-    public function test_legitimate_opposite_reports_serialize_with_contiguous_revisions(bool $agree): void
+    public function test_simultaneous_first_results_validate_once_and_never_open_a_dispute(bool $agree): void
     {
         $f = $this->writerFixture();
+        [$first, $second] = $f['players'];
+        $outcomes = $this->compete($f, [
+            ['action' => 'report', 'user' => $first->user_id, 'home' => 10, 'away' => 0],
+            ['action' => 'report', 'user' => $second->user_id, 'home' => $agree ? 10 : 0, 'away' => $agree ? 0 : 10],
+        ], 'Este partido no admite nuevos reportes.');
+        $this->assertSame(['report_submitted'], DB::table('game_match_result_revisions')->pluck('event_kind')->all());
+        $author = $outcomes[0]['status'] === 'ok' ? $first->user_id : $second->user_id;
+        $match = $f['match']->fresh();
+        $this->assertSame(['validated', $author, $author], [$match->status->value, $match->submitted_by, $match->validated_by]);
+        $this->assertSame([$author], DB::table('match_result_reports')->pluck('user_id')->all());
+    }
+
+    public function test_members_of_the_same_pair_establish_only_one_result(): void
+    {
+        $f = $this->writerFixture('doubles');
+        $members = $f['entries'][0]->team->players;
+        $this->compete($f, [
+            ['action' => 'report', 'user' => $members[0]->user_id, 'home' => 12, 'away' => 0],
+            ['action' => 'report', 'user' => $members[1]->user_id, 'home' => 12, 'away' => 1],
+        ], 'Este partido no admite nuevos reportes.');
+        $this->assertDatabaseCount('match_result_reports', 1);
+        $this->assertDatabaseCount('game_match_result_revisions', 1);
+    }
+
+    public function test_members_of_the_same_pair_open_only_one_dispute(): void
+    {
+        $f = $this->writerFixture('doubles');
+        app(MatchResultReportService::class)->submitReport($f['match'], $f['entries'][0]->team->players[0]->user, 12, 0, confirmed: true);
+        $members = $f['entries'][1]->team->players;
+        $this->compete($f, [
+            ['action' => 'dispute', 'user' => $members[0]->user_id, 'home' => 0, 'away' => 12],
+            ['action' => 'dispute', 'user' => $members[1]->user_id, 'home' => 1, 'away' => 12],
+        ], 'Tu lado ya ha enviado un reporte para este partido.');
+        $rows = DB::table('game_match_result_revisions')->orderBy('revision_sequence')->get();
+        $this->assertSame(['report_submitted', 'reports_disagreed'], $rows->pluck('event_kind')->all());
+        $this->assertSame($rows[0]->revision_digest, $rows[1]->previous_revision_digest);
+        $this->assertSame($rows[0]->after_state_payload, $rows[1]->before_state_payload);
+        $this->assertDatabaseCount('match_result_reports', 2);
+    }
+
+    /** Both workers wait for the category mutex; exactly one may write. */
+    private function compete(array $f, array $payloads, string $rejection): array
+    {
         DB::beginTransaction();
         DB::table('categories')->where('id', $f['category']->id)->lockForUpdate()->first();
         $processes = [];
-        foreach ([0, 1] as $side) {
-            [$worker, $directory] = $this->start(['action' => 'report', 'match' => $f['match']->id,
-                'user' => $f['players'][$side]->user_id, 'home' => $agree || $side === 0 ? 10 : 0, 'away' => $agree || $side === 0 ? 0 : 10]);
+        foreach ($payloads as $payload) {
+            [$worker, $directory] = $this->start([...$payload, 'match' => $f['match']->id]);
             $this->until(fn () => is_file($directory.'/coordinates'), 'report coordinates');
             $this->assertWaiting($directory);
             $processes[] = [$worker, $directory];
         }
         DB::commit();
+        $outcomes = [];
         foreach ($processes as [$worker, $directory]) {
             $worker->wait();
-            $this->assertSame(['status' => 'ok'], json_decode(file_get_contents($directory.'/outcome'), true));
+            $outcomes[] = json_decode(file_get_contents($directory.'/outcome'), true, flags: JSON_THROW_ON_ERROR);
         }
-        $rows = DB::table('game_match_result_revisions')->orderBy('revision_sequence')->get();
-        $this->assertSame(['report_submitted', $agree ? 'reports_agreed' : 'reports_disagreed'], $rows->pluck('event_kind')->all());
-        $this->assertSame($rows[0]->revision_digest, $rows[1]->previous_revision_digest);
-        $this->assertSame($rows[0]->after_state_payload, $rows[1]->before_state_payload);
+        $this->assertSame(['exception', 'ok'], collect($outcomes)->pluck('status')->sort()->values()->all());
+        $this->assertSame([$rejection], collect($outcomes)->pluck('message')->filter()->values()->all());
+
+        return $outcomes;
     }
 
     public static function simultaneousReports(): array
@@ -212,7 +255,7 @@ class ResultRevisionConcurrencyTest extends TestCase
         if ($operation === 'withdrawal') {
             $this->withdraw($withdrawal);
         } else {
-            app(MatchResultReportService::class)->submitReport($f['match'], $f['players'][0]->user, 10, 0);
+            app(MatchResultReportService::class)->submitReport($f['match'], $f['players'][0]->user, 10, 0, confirmed: true);
         }
         DB::commit();
         $worker->wait();

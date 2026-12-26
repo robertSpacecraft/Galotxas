@@ -146,7 +146,7 @@ export default function MatchDetails() {
                 <section className={styles.workflowPrompt}>
                     <h2>Gestión del resultado</h2>
                     <p>
-                        Inicia sesión como participante para enviar o confirmar el resultado de este partido.
+                        Inicia sesión como participante para gestionar el resultado de este partido.
                     </p>
                     <Link to="/login" className={styles.loginLink}>Iniciar sesión</Link>
                 </section>

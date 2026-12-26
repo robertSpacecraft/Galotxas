@@ -46,14 +46,31 @@ ADR-062/063 y los documentos 36/37 conservan su autoridad y fronteras histórica
 | `MatchResultService::updateFromAdmin` | Creación, validación, corrección, reset o cambio de estado/autoría según cambio efectivo. |
 | `validateExistingResult` | Validación desde estado no validado; corrección de ganador o atribución cuando corresponda; sin revisión si no cambia nada. |
 | `resolveConflict` | `conflict_resolved`; conserva los reportes. |
-| `MatchResultReportService::submitReport`, primer reporte | `report_submitted`. |
+| `MatchResultReportService::submitReport`, primer resultado (R1) | `report_submitted` hacia `validated`. |
+| `MatchResultReportService::disputeResult` (R1) | `reports_disagreed` desde `validated`. |
+| Primer reporte pendiente, anterior a R1 | `report_submitted` hacia `submitted`. Ya no se emite. |
 | Segundo reporte concordante | `reports_agreed`, después de actualizar ambos reportes y el partido. |
 | Segundo reporte discrepante | `reports_disagreed`, después de actualizar ambos reportes y el partido. |
 | Confirmación del reporte rival | Misma ruta de reportes; obtiene sus tanteos mediante lectura actual dentro del servicio. |
 | Retirada, partido no disputado realmente modificado | `withdrawal_not_played`. |
 | Retirada, anulación legacy explícita | `withdrawal_legacy_annulled`. |
 
-Los tres retornos de reportes pasan por el mismo finalizador. Una operación
+### Formas admitidas desde R1
+
+No hay eventos, columnas ni versión de writer nuevos. La transición acreditada distingue las formas de un mismo evento:
+
+| Evento | Origen | Destino | Qué se exige |
+| --- | --- | --- | --- |
+| `report_submitted` directo | `scheduled`, sin reportes, resultado ni autoría | `validated` | Un único reporte nuevo `validated` del actor, en su lado; tanteo del reporte igual al del partido; ganador correcto; actor en `submitted_by` y `validated_by`; ningún otro cambio. |
+| `report_submitted` histórico | Sin reportes | `submitted` | Reglas anteriores, sin cambios. |
+| `reports_disagreed` desde `validated` | Validación directa | `under_review` | La revisión inmediatamente anterior es la validación directa del reporte rival. |
+| `reports_agreed` | Distinto de `validated` | `validated` | Consenso histórico. |
+
+Las cadenas anteriores se verifican igual y sus digests no cambian. `VerifyLeagueOfficialSportV2` aplica las mismas formas a la evidencia de Liga v2. Copa v2 usa este verificador y no necesita cambios.
+
+**Limitación de rollback.** El código anterior a R1 rechaza la forma directa. Desde que se persiste la primera validación directa, volver a él bloquea esos partidos, sus oficializaciones y las categorías que los contienen. La recuperación debe conservar lectores compatibles y avanzar.
+
+Los retornos de reportes pasan por el mismo finalizador. Una operación
 aceptada produce una revisión por partido si cambia estado deportivo o reportes.
 Un reporte duplicado sigue rechazado; no recibe una segunda revisión.
 
@@ -220,7 +237,7 @@ posterior al commit.
 ### Consumidor de oficialización de Liga v2
 
 B3 lee las cadenas desde c4 dentro del mutex de categoría. Un primer reporte
-de participante deja el encuentro `submitted`, identifica al autor y
+histórico, anterior a R1, deja el encuentro `submitted`, identifica al autor y
 mantiene nulos los campos del resultado. El clasificador de Liga reconoce
 esta transición como deportiva pendiente cuando el autor coincide con el
 reporte verificado. La oficialización espera un desenlace acreditado. Si un

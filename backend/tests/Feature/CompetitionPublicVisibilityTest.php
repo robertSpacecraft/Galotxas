@@ -603,6 +603,7 @@ class CompetitionPublicVisibilityTest extends TestCase
         $this->postJson('/api/v1/matches/'.$match->id.'/submit-result', [
             'home_score' => 10,
             'away_score' => 7,
+            'confirmed' => true,
         ])->assertOk();
 
         Sanctum::actingAs(User::factory()->create());

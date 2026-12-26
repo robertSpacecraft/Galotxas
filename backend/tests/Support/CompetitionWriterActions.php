@@ -81,7 +81,7 @@ class CompetitionWriterActions
                 $payload['venue'], 'validated', $target, 0, $user, writePrecondition: $payload['write_precondition'] ?? AdministrativeMatchPrecondition::for($match)),
             'validate' => app(MatchResultService::class)->validateExistingResult($match, $user, writePrecondition: $payload['write_precondition'] ?? AdministrativeMatchPrecondition::for($match)),
             'conflict' => app(MatchResultService::class)->resolveConflict($match, $target, 0, $user, writePrecondition: $payload['write_precondition'] ?? AdministrativeMatchPrecondition::for($match)),
-            'report' => app(MatchResultReportService::class)->submitReport($match, $user, $target, 0, 'Reporte conservado'),
+            'report' => app(MatchResultReportService::class)->submitReport($match, $user, $target, 0, 'Reporte conservado', confirmed: true),
             'request' => app(MatchRescheduleRequestService::class)->submitRequest(
                 $match, $user, '2027-07-03', '18:00', $payload['venue'], $payload['comment'] ?? 'Solicitud conservada',
             ),

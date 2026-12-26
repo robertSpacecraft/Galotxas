@@ -617,6 +617,8 @@ El panel permite:
 - validar resultados;
 - mantener trazabilidad.
 
+Desde R1 un participante valida directamente el resultado y el lado contrario puede discrepar. El panel no cambia: la discrepancia llega a **Conflictos** como cualquier otra, y se resuelve conservando el primer tanteo, aceptando el segundo o fijando un tercero. Cualquier corrección administrativa del resultado cierra la posibilidad de discrepar; editar solo fecha o pista no la cierra.
+
 Cuando dos lados reportan tanteos diferentes, el partido queda `under_review` sin resultado validado. Solo un administrador puede resolverlo indicando un tanteo deportivo válido. La resolución establece `home_score`, `away_score`, ganador, estado `validated` y administrador validador.
 
 Los dos reportes originales permanecen en estado `conflict`, con sus autores, comentarios y tanteos intactos. Esta trazabilidad permite auditar qué comunicó cada lado; la resolución no falsifica una confirmación que nunca ocurrió. Tras validarse el partido, el resultado pasa a rankings y demás cálculos vivos, sin crear un `CategoryOfficialResult`.

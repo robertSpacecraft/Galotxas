@@ -4,9 +4,11 @@ namespace App\Services;
 
 use App\Enums\OfficialResultCompetitionPart;
 use App\Enums\OfficialResultMutationImpact;
+use App\Enums\OfficialResultStatus;
 use App\Exceptions\CategoryArchivedException;
 use App\Exceptions\OfficialResultMutationBlockedException;
 use App\Models\Category;
+use App\Models\CategoryOfficialResult;
 use App\Models\GameMatch;
 use App\Models\Round;
 use App\Services\CupCompetition\CupOfficialSchemaResolver;
@@ -92,6 +94,19 @@ class OfficialResultMutationGuard
         $lockedMatch->setRelation('round', $lockedRound);
 
         return $lockedMatch;
+    }
+
+    /** Same rule as lockAndGuardMatch() for a consistent read; it never authorizes a write. */
+    public function assertMatchAllowedForRead(GameMatch $match): void
+    {
+        $category = Category::query()->findOrFail($match->round->category_id);
+        CategoryArchivedException::assertActive($category);
+        $current = new OfficialResultLock($category, CategoryOfficialResult::query()
+            ->where('category_id', $category->id)->where('status', OfficialResultStatus::OFFICIAL->value)->get());
+        $impact = $this->classifyMatchImpact($match->round, $current);
+        if ($impact !== null) {
+            $this->assertAllowed($current, $impact);
+        }
     }
 
     public function assertAllowed(

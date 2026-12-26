@@ -24,6 +24,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\CreatesAccreditedCupFixture;
 use Tests\Support\AncestorRaceTestCase;
+use Tests\Support\LegacyResultFlow;
 
 /**
  * W2/P-2 crossings of Cup v2 officialization and reopening. Every case runs two
@@ -160,15 +161,25 @@ class CupOfficialResultV2ConcurrencyTest extends AncestorRaceTestCase
     }
 
     #[DataProvider('orders')]
-    public function test_a_third_place_report_keeps_the_emission_blocked_in_both_orders(bool $emitFirst): void
+    public function test_a_direct_third_place_result_is_included_only_if_committed_first(bool $emitFirst): void
     {
         [$category, $admin, , $third] = $this->pendingFixture('third');
         $report = ['operation' => 'cup-report', 'match' => $third->id, 'user' => $third->homeEntry->player->user_id];
         [$e, $r, $state] = $this->compete($emitFirst, $category, $this->emit($category, $admin), $report);
         $this->assertOutcome($r, null);
-        $this->assertOutcome($e, CupOfficializationNotReadyException::class);
+        $this->assertOutcome($e, $emitFirst ? CupOfficializationNotReadyException::class : null);
         $this->assertCount(1, $state['match_result_reports']);
-        $this->assertSame([], $state['cup_official_sources']);
+        $this->assertCount($emitFirst ? 0 : 4, $state['cup_official_participants']);
+        $this->assertSame('validated', $third->fresh()->status->value);
+    }
+
+    public function test_a_historical_pending_third_place_report_keeps_the_emission_blocked(): void
+    {
+        [$category, $admin, , $third] = $this->pendingFixture('third');
+        LegacyResultFlow::pending($third, $third->homeEntry->player->user, 10, 4);
+        $this->assertThrows(fn () => app(PersistCupOfficialResultV2::class)->persist($category->id, $admin), CupOfficializationNotReadyException::class);
+        $this->assertDatabaseCount('cup_official_sources', 0);
+        $this->assertDatabaseCount('match_result_reports', 1);
     }
 
     #[DataProvider('orders')]

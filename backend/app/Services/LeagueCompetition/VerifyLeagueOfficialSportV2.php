@@ -210,7 +210,7 @@ final class VerifyLeagueOfficialSportV2
                 && ! isset($seen[$revision['id']]) && Json::encode($revision['before']) === $prior, 'continuidad de revisiones');
             $seen[$revision['id']] = true;
             $this->state($revision['after'], $home, $away, $target, $fixture);
-            $this->event($revision, $cause);
+            $this->event($revision, $cause, $fixture['revisions'][$index - 1] ?? null);
             $linked += (int) ($revision['withdrawal_id'] !== null);
             $prior = Json::encode($revision['after']);
         }
@@ -313,7 +313,7 @@ final class VerifyLeagueOfficialSportV2
         return $state['home_score'] === null && $state['away_score'] === null && $state['winner_entry_id'] === null;
     }
 
-    private function event(array $r, ?array $cause): void
+    private function event(array $r, ?array $cause, ?array $previous): void
     {
         $before = $r['before'];
         $after = $r['after'];
@@ -326,7 +326,7 @@ final class VerifyLeagueOfficialSportV2
             return;
         }
         if ($r['report_id'] !== null) {
-            $this->reportEvent($r);
+            $this->reportEvent($r, $previous);
 
             return;
         }
@@ -359,7 +359,7 @@ final class VerifyLeagueOfficialSportV2
             && $after['status'] === 'validated'), 'tipo de transición deportiva');
     }
 
-    private function reportEvent(array $revision): void
+    private function reportEvent(array $revision, ?array $priorRevision): void
     {
         $before = $revision['before'];
         $after = $revision['after'];
@@ -374,13 +374,22 @@ final class VerifyLeagueOfficialSportV2
         }
         $prior = $before['reports'][0] ?? null;
         $agree = $prior !== null && $prior['home_score'] === $report['home_score'] && $prior['away_score'] === $report['away_score'];
+        // R1: the first report of an untouched match may validate it directly.
+        $direct = $old === [] && $after['status'] === 'validated';
+        if ($direct) {
+            Source::assert(Json::encode($before) === Json::encode(self::EMPTY), 'origen de la validación directa');
+        } elseif ($before['status'] === 'validated') {
+            Source::assert(! $agree && $priorRevision !== null && $priorRevision['event'] === 'report_submitted'
+                && $priorRevision['after']['status'] === 'validated' && $priorRevision['report_id'] === ($prior['id'] ?? null), 'discrepancia sobre validación directa');
+        }
         [$event, $reportStatus, $matchStatus] = match (true) {
+            $direct => ['report_submitted', 'validated', 'validated'],
             $old === [] => ['report_submitted', 'submitted', 'submitted'],
             $agree => ['reports_agreed', 'validated', 'validated'],
             default => ['reports_disagreed', 'conflict', 'under_review'],
         };
         Source::assert($revision['event'] === $event && $report['status'] === $reportStatus && $after['status'] === $matchStatus
-            && ($agree ? $after['home_score'] === $report['home_score'] && $after['away_score'] === $report['away_score']
+            && ($agree || $direct ? $after['home_score'] === $report['home_score'] && $after['away_score'] === $report['away_score']
                 : $this->emptyScore($after)), 'resultado de reportes');
     }
 }

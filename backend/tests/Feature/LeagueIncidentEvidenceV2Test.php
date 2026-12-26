@@ -8,12 +8,11 @@ use App\Models\Venue;
 use App\Services\CategoryEntryWithdrawalService;
 use App\Services\GenerateLeagueScheduleService;
 use App\Services\LeagueCompetition\LeagueOfficialSourceV2;
+use App\Services\LeagueCompetition\LoadLeagueCompetitionSource;
 use App\Services\LeagueCompetition\VerifyLeagueOfficialResult;
 use App\Services\LeagueIncident\LeagueIncidentResolutionService;
 use App\Services\MatchRescheduleRequestService;
-use App\Services\MatchResultReportService;
 use App\Services\MatchResultService;
-use App\Services\LeagueCompetition\LoadLeagueCompetitionSource;
 use App\Services\OfficializeLeagueResultService;
 use App\Services\ReopenLeagueResultService;
 use App\Services\ResultRevisionCanonicalJson as Json;
@@ -24,6 +23,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Ramsey\Uuid\Uuid;
 use Tests\Support\AdministrativeMatchPrecondition;
 use Tests\Support\AncestorRaceTestCase;
+use Tests\Support\LegacyResultFlow;
 
 /**
  * G0.4: the additive `incident_resolutions` key of league-source-v2. The nine
@@ -173,7 +173,7 @@ final class LeagueIncidentEvidenceV2Test extends AncestorRaceTestCase
             $incidents = app(LeagueIncidentResolutionService::class);
             $own = GameMatch::query()->where(fn ($q) => $q->where('home_entry_id', $retired)->orWhere('away_entry_id', $retired))->orderBy('id')->get();
             $orphan = $own[1];
-            app(MatchResultReportService::class)->submitReport($orphan, $orphan->homeEntry->player->user, 10, 4, 'Comentario privado');
+            LegacyResultFlow::report($orphan, $orphan->homeEntry->player->user, 10, 4, 'Comentario privado');
             $orphan = $orphan->fresh();
             $results->updateFromAdmin($orphan, $category->id, CarbonImmutable::parse($orphan->scheduled_date), $orphan->venue_id,
                 'scheduled', null, null, $f['admin'], AdministrativeMatchPrecondition::for($orphan));

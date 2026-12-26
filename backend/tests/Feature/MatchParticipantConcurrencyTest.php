@@ -561,7 +561,7 @@ class MatchParticipantConcurrencyTest extends TestCase
             'report' => 'submit-result', 'request' => 'request-reschedule', 'confirm' => 'confirm-reschedule',
         };
         $payload = match ($operation) {
-            'report' => ['home_score' => 10, 'away_score' => 0],
+            'report' => ['home_score' => 10, 'away_score' => 0, 'confirmed' => true],
             'request' => ['scheduled_date' => '2027-07-03', 'scheduled_time' => '18:00', 'venue_id' => $f['venue']->id],
             'confirm' => [],
         };
@@ -613,11 +613,11 @@ class MatchParticipantConcurrencyTest extends TestCase
     {
         $rows = DB::table($this->tableFor($operation))->where('game_match_id', $f['match']->id)->get();
         $this->assertCount($operation === 'confirm' ? 2 : 1, $rows);
-        $this->assertSame([$operation === 'confirm' ? 'validated' : 'submitted'], $rows->pluck('status')->unique()->all());
+        $this->assertSame([$operation === 'request' ? 'submitted' : 'validated'], $rows->pluck('status')->unique()->all());
         $match = $f['match']->fresh();
-        $this->assertSame($operation === 'report' ? 'submitted' : 'scheduled', $match->status->value);
-        $this->assertNull($match->home_score);
-        $this->assertNull($match->winner_entry_id);
+        $this->assertSame($operation === 'report' ? 'validated' : 'scheduled', $match->status->value);
+        $this->assertSame($operation === 'report' ? 10 : null, $match->home_score);
+        $this->assertSame($operation === 'report' ? $match->home_entry_id : null, $match->winner_entry_id);
         if ($operation === 'confirm') {
             $this->assertSame('2027-07-03 18:00:00', $match->scheduled_date->format('Y-m-d H:i:s'));
             $this->assertSame($f['venue']->id, $match->venue_id);

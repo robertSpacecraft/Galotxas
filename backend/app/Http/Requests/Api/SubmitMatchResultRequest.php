@@ -16,6 +16,8 @@ class SubmitMatchResultRequest extends FormRequest
         return [
             'home_score' => ['required', 'integer', 'min:0'],
             'away_score' => ['required', 'integer', 'min:0'],
+            // Mandatory only to establish a result directly; the service decides.
+            'confirmed' => ['sometimes', 'boolean'],
             'comment' => ['nullable', 'string', 'max:2000'],
         ];
     }

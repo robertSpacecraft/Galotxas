@@ -21,6 +21,7 @@ use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\AdministrativeMatchPrecondition;
 use Tests\Support\AncestorRaceTestCase;
+use Tests\Support\LegacyResultFlow;
 
 /**
  * G0.4 W2/P-2: the incident writer against the real writers it can cross.
@@ -89,10 +90,12 @@ final class LeagueIncidentResolutionConcurrencyTest extends AncestorRaceTestCase
             $this->assertSame('scheduled', $match->fresh()->status->value);
             $this->assertResolutions(1);
         } else {
-            $this->assertOk($writer);
-            $this->assertRejected($resolution, LeagueIncidentResolutionException::class, self::STALE);
-            $this->assertSame('validated', $match->fresh()->status->value);
-            $this->assertResolutions(0);
+            // R1: a report of a match reset by the organization is never reactivated.
+            $this->assertRejected($writer, InvalidArgumentException::class, MatchResultReportService::ORGANIZATION_MESSAGE);
+            $this->assertOk($resolution);
+            $this->assertSame($before, $final['match_result_reports']);
+            $this->assertSame('scheduled', $match->fresh()->status->value);
+            $this->assertResolutions(1);
         }
     }
 
@@ -190,7 +193,7 @@ final class LeagueIncidentResolutionConcurrencyTest extends AncestorRaceTestCase
                 $this->validate($category->id, $match->fresh(), $admin);
             }
         } else {
-            app(MatchResultReportService::class)->submitReport($orphan, $orphan->homeEntry->player->user, 10, 4);
+            LegacyResultFlow::report($orphan, $orphan->homeEntry->player->user, 10, 4);
             $orphan = $orphan->fresh();
             $results->updateFromAdmin($orphan, $category->id, CarbonImmutable::parse($orphan->getRawOriginal('scheduled_date')), $orphan->venue_id,
                 'scheduled', null, null, $admin, AdministrativeMatchPrecondition::for($orphan));

@@ -199,6 +199,7 @@ Las rutas restantes de esta tabla exigen conjuntamente una identidad autenticada
 | `GET` | `/matches/{gameMatch}/workflow` | `PublicMatchResource` o Resources mínimos de participante según contexto |
 | `POST` | `/matches/{gameMatch}/submit-result` | `ParticipantMatchResource` y `ParticipantMatchResultReportResource` |
 | `POST` | `/matches/{gameMatch}/confirm-result` | `ParticipantMatchResource` y `ParticipantMatchResultReportResource` |
+| `POST` | `/matches/{gameMatch}/dispute-result` | `ParticipantMatchResource` y `ParticipantMatchResultReportResource` |
 | `GET` | `/matches/{gameMatch}/reschedule-workflow` | `ParticipantMatchResource` y `MatchRescheduleRequestResource` mínimo |
 | `POST` | `/matches/{gameMatch}/request-reschedule` | `MatchRescheduleRequestResource` |
 | `POST` | `/matches/{gameMatch}/confirm-reschedule` | `ParticipantMatchResource` y `MatchRescheduleRequestResource` mínimo |
@@ -1018,11 +1019,11 @@ hidratar el usuario del reportante.
 
 Tipos estables:
 
-- `submit_result`: el lado del jugador todavía no ha reportado y no existe reporte rival;
-- `confirm_result`: existe un reporte del lado rival y el lado del jugador todavía puede actuar;
+- `submit_result`: partido `scheduled` sin reportes ni resultado; el jugador puede introducirlo;
+- `confirm_result`: existe un reporte rival pendiente anterior a R1 que el lado del jugador todavía puede responder;
 - `under_review`: aviso informativo de discrepancia; no habilita escritura.
 
-Los partidos `validated`, `cancelled` y `postponed` no aparecen. Un lado que ya ha reportado tampoco recibe otra acción. En dobles, los dos integrantes representan al mismo lado y obtienen la misma única acción por partido, nunca una acción duplicada por integrante.
+Los partidos `validated`, `cancelled` y `postponed` no aparecen, tampoco cuando el resultado admite discrepancia: discrepar es opcional. Tampoco aparecen los que solo puede resolver la organización (`organization_required`). Un lado que ya ha reportado tampoco recibe otra acción. En dobles, los dos integrantes representan al mismo lado y obtienen la misma única acción por partido, nunca una acción duplicada por integrante.
 
 El partido se serializa en este contexto mediante `ParticipantMatchResource`, envuelto por `PendingMatchActionResource`. No se incluyen reportes, comentarios, emails, usuarios, responsables, claves de trazabilidad ni timestamps internos. Un usuario autenticado sin perfil de jugador o un jugador sin acciones recibe `data: []`; un jugador ajeno nunca recibe el partido.
 
@@ -1036,7 +1037,10 @@ La gestión privada del resultado se realiza con endpoints autenticados bajo San
 
 - `GET /api/v1/matches/{gameMatch}/workflow`;
 - `POST /api/v1/matches/{gameMatch}/submit-result`;
-- `POST /api/v1/matches/{gameMatch}/confirm-result`.
+- `POST /api/v1/matches/{gameMatch}/confirm-result`;
+- `POST /api/v1/matches/{gameMatch}/dispute-result`.
+
+Los tres `POST` comparten el límite `match.results`.
 
 `POST /submit-result` acepta:
 
@@ -1044,13 +1048,21 @@ La gestión privada del resultado se realiza con endpoints autenticados bajo San
 {
     "home_score": 10,
     "away_score": 7,
-    "comment": "Partido finalizado"
+    "comment": "Partido finalizado",
+    "confirmed": true
 }
 ```
 
+`confirmed` distingue los dos usos del endpoint y no sustituye ninguna comprobación:
+
+- **`true`: introducir el resultado.** Obligatorio para el primer resultado de un partido `scheduled`, que queda validado de inmediato. Sin él, la respuesta es `422` con `errors.confirmed` y no se escribe nada, de modo que un cliente anterior a R1 no valida por accidente. Si mientras tanto existe un reporte rival pendiente, responde `422`: nunca se reinterpreta como respuesta a ese reporte.
+- **Ausente o `false`: responder a un reporte pendiente anterior a R1** con un tanteo propio.
+
 `home_score` y `away_score` son enteros no negativos obligatorios. `comment` es opcional, puede ser `null` y admite hasta 2.000 caracteres. El backend rechaza empates y marcadores que no alcancen exactamente el objetivo de la modalidad: 10 en individuales y 12 en dobles.
 
-`POST /confirm-result` no permite cambiar el tanteo rival y acepta únicamente el comentario opcional con el mismo límite:
+`POST /dispute-result` acepta `home_score`, `away_score` y `comment` con las mismas reglas, sin `confirmed`. Exige un tanteo distinto del validado.
+
+`POST /confirm-result` solo sirve para reportes pendientes anteriores a R1. No permite cambiar el tanteo rival y acepta únicamente el comentario opcional con el mismo límite:
 
 ```json
 {
@@ -1062,7 +1074,7 @@ La gestión privada del resultado se realiza con endpoints autenticados bajo San
 
 - si el usuario no tiene perfil de jugador o no participa en el partido, `match` se serializa mediante `PublicMatchResource` y el bloque `workflow` devuelve `participates: false`, `can_report: false` y todos los reportes a `null`;
 - si el jugador participa, `match` se serializa mediante `ParticipantMatchResource` y los reportes visibles se serializan mediante `ParticipantMatchResultReportResource`;
-- las respuestas de `submit-result` y `confirm-result` utilizan los mismos Resources seguros del participante.
+- las respuestas de `submit-result`, `confirm-result` y `dispute-result` utilizan los mismos Resources seguros del participante.
 
 `ParticipantMatchResource` expone únicamente el partido, participantes visibles, fecha, estado, pista y jerarquía competitiva básica que necesita React. No incluye reportes, emails, responsables internos ni timestamps de trazabilidad. Los tanteos y el ganador validados sólo se incluyen cuando el partido está `validated`; no representan una versión oficial de categoría. Es el mismo Resource que sirven `GET /me/matches` y los partidos de `GET /me/calendar`; su allowlist completa se describe en «Contrato mínimo de partidos de participante».
 
@@ -1072,23 +1084,47 @@ El bloque `workflow` conserva:
 
 - `participates`;
 - `user_side`;
-- `can_report`;
-- `blocked_reason`;
+- `can_report`: el lado puede introducir el resultado (`opposite_report: null`) o responder a un reporte pendiente antiguo (`opposite_report` presente);
+- `can_dispute`: el lado puede comunicar una discrepancia sobre un resultado validado directamente por el rival;
+- `blocked_reason`: motivo de `can_report: false`; `organization_required` indica que solo puede actuar la organización;
 - `my_report`;
 - `same_side_report_by_teammate`;
 - `opposite_report`;
 - `match_status`.
 
+| Situación | Señal en `workflow` | Operación |
+| --- | --- | --- |
+| Introducir resultado | `can_report: true`, `opposite_report: null` | `submit-result` con `confirmed: true` |
+| Confirmar un pendiente antiguo | `can_report: true`, `opposite_report` presente | `confirm-result`, o `submit-result` sin `confirmed` con otro tanteo |
+| Discrepar | `can_dispute: true` (`match_status: validated`) | `dispute-result` |
+| En revisión | `match_status: under_review` | Solo consulta |
+| Validado sin opción | `match_status: validated`, `can_dispute: false` | Solo consulta |
+
+Con `can_dispute: true`, `blocked_reason` conserva `match_closed`, porque sigue describiendo el envío ordinario. `can_dispute` es aditivo y siempre está presente; vale `false` para quien no participa.
+
+`can_report` y `can_dispute` proceden de la misma regla que aplica la escritura, incluidas la oficialidad, el archivo, la retirada y las fases posteriores de Copa para la discrepancia. Un `true` no reserva la operación: la escritura la vuelve a comprobar bajo bloqueo.
+
 React consume este contrato desde la pantalla `/matches/{id}`. El frontend solo representa estados y acciones disponibles; la validación deportiva del tanteo, la confirmación automática y la detección de conflicto pertenecen al backend.
+
+Consumo desde R2:
+
+- el primer envío pasa siempre por una ventana de confirmación y viaja con `confirmed: true`; la respuesta a un pendiente antiguo y `dispute-result` nunca lo incluyen;
+- la discrepancia se ofrece solo con `can_dispute: true`, aunque `blocked_reason` sea `match_closed`;
+- tras cada escritura, aceptada o rechazada, se vuelve a pedir `workflow`. No hay reintentos automáticos de una escritura rechazada ni se convierte en otra operación. Si la recarga falla, se retiran las acciones hasta actualizar;
+- sin respuesta o con un `5xx`, se avisa de que el resultado de la operación es desconocido.
+
+**Compatibilidad temporal con el backend anterior a R1.** Allí `can_dispute` no existe: no se ofrece discrepar y la confirmación avisa de que el resultado quedará pendiente. Ese backend ignora `confirmed`, de modo que, si ambos lados envían su primer resultado a la vez, conserva su comportamiento de entonces y trata el segundo como respuesta al primero. Desaparece al publicar R1.
 
 La respuesta limitada para un usuario autenticado ajeno permite mantener el detalle público y mostrar el mensaje de que solo los participantes pueden gestionar el resultado, sin convertir una consulta pública válida en un cierre de sesión frontend.
 
-Cuando el primer participante envía un resultado, se crea un reporte `submitted`, el partido pasa a `submitted` y todavía no expone tanteo ni ganador validados. Cada lado solo puede crear un reporte y no puede sobrescribirlo; en dobles, el reporte de un miembro bloquea también a su compañero.
+Cuando un participante introduce el primer resultado, su reporte y el partido quedan `validated`, y la respuesta ya incluye tanteo y ganador. Cada lado solo puede crear un reporte y no puede sobrescribirlo; en dobles, el reporte de un miembro bloquea también a su compañero. De dos envíos simultáneos solo se acepta uno; el otro recibe `422` y nunca abre una discrepancia.
 
-El lado rival puede completar el flujo de dos formas:
+`dispute-result` crea el reporte discrepante, pasa ambos a `conflict` y deja el partido `under_review`, sin tanteo ni ganador, hasta la resolución administrativa. Responde `422` si el partido no procede de una validación directa intacta del rival, y `409` si lo protege un resultado oficial.
 
-- `confirm-result` copia el tanteo del reporte contrario y, al coincidir, ambos reportes pasan a `validated`; el partido queda `validated` con tanteo y ganador validados;
-- `submit-result` permite declarar su propio tanteo; si difiere, ambos reportes pasan a `conflict`, el partido queda `under_review` y sus campos de tanteo y ganador permanecen vacíos hasta la resolución administrativa.
+Un reporte pendiente anterior a R1 se completa de dos formas:
+
+- `confirm-result` copia el tanteo del reporte contrario: ambos reportes y el partido pasan a `validated`;
+- `submit-result` sin `confirmed` declara un tanteo propio: si coincide equivale a confirmar; si difiere, el partido queda `under_review`.
 
 Solo puede actuar un participante del lado correspondiente. Un usuario sin perfil o ajeno no obtiene datos privados y no puede reportar; el mismo lado no puede confirmar su propio reporte. Los estados `validated`, `cancelled`, `postponed` y `under_review` no admiten nuevos envíos ni confirmaciones.
 

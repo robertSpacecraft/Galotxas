@@ -12,13 +12,13 @@ use App\Models\PublicIdentityAuthorization;
 use App\Services\CategoryArchiveService;
 use App\Services\LeagueCompetition\LeagueOfficialSourceV2;
 use App\Services\LeagueCompetition\VerifyLeagueOfficialResult;
-use App\Services\MatchResultReportService;
 use App\Services\OfficializeLeagueResultService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\AdministrativeMatchPrecondition;
 use Tests\Support\AncestorRaceTestCase;
+use Tests\Support\LegacyResultFlow;
 
 class LeagueOfficializationOperationalConcurrencyTest extends AncestorRaceTestCase
 {
@@ -52,9 +52,9 @@ class LeagueOfficializationOperationalConcurrencyTest extends AncestorRaceTestCa
         $fixture = $this->createReadySinglesLeague(2, instrumented: true, completed: false);
         $match = $fixture['matches']->sole();
         $admin = $this->createActiveAdmin();
-        app(MatchResultReportService::class)->submitReport($match, $match->awayEntry->player->user, 10, 0);
+        LegacyResultFlow::report($match, $match->awayEntry->player->user, 10, 0);
         $emit = ['operation' => 'officialize', 'category' => $fixture['category']->id, 'user' => $admin->id];
-        $report = ['operation' => 'report', 'match' => $match->id, 'user' => $match->homeEntry->player->user_id];
+        $report = ['operation' => 'league-report-confirm', 'match' => $match->id, 'user' => $match->homeEntry->player->user_id];
 
         [$emission, $reported, , $after] = $this->compete($emitFirst, $emit, $report);
         $this->assertResolution($reported, null);
@@ -66,6 +66,22 @@ class LeagueOfficializationOperationalConcurrencyTest extends AncestorRaceTestCa
             $this->assertSame(10, $after['category_official_result_match_snapshots'][0]['home_score']);
             $this->assertSame(0, $after['category_official_result_match_snapshots'][0]['away_score']);
         }
+    }
+
+    #[DataProvider('orders')]
+    public function test_emission_and_a_direct_result_use_one_committed_result(bool $emitFirst): void
+    {
+        $fixture = $this->createReadySinglesLeague(2, instrumented: true, completed: false);
+        $match = $fixture['matches']->sole();
+        $emit = ['operation' => 'officialize', 'category' => $fixture['category']->id, 'user' => $this->createActiveAdmin()->id];
+        $report = ['operation' => 'report', 'match' => $match->id, 'user' => $match->homeEntry->player->user_id];
+
+        [$emission, $reported, , $after] = $this->compete($emitFirst, $emit, $report);
+        $this->assertResolution($reported, null);
+        $this->assertResolution($emission, $emitFirst ? LeagueOfficializationNotReadyException::class : null);
+        $this->assertCount(1, $after['match_result_reports']);
+        $this->assertSame('validated', $after['game_matches'][0]['status']);
+        $this->assertCount($emitFirst ? 0 : 1, $after['category_official_result_sources']);
     }
 
     #[DataProvider('orders')]

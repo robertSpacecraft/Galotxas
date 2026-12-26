@@ -26,6 +26,7 @@ use RuntimeException;
 use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesWithdrawalWriterFixtures;
 use Tests\Support\AdministrativeMatchPrecondition;
+use Tests\Support\LegacyResultFlow;
 use Tests\TestCase;
 
 class ResultRevisionStage2Test extends TestCase
@@ -104,14 +105,14 @@ class ResultRevisionStage2Test extends TestCase
     public function test_get_token_and_stale_api_conflict_after_participant_report(): void
     {
         $f = $this->writerFixture();
-        $f['match']->update(['status' => 'submitted', 'home_score' => 10, 'away_score' => 0]);
+        LegacyResultFlow::pending($f['match'], $f['players'][0]->user, 10, 0);
         $response = $this->actingAs($f['admin'])->getJson('/api/v1/admin/matches/'.$f['match']->id.'/conflict')->assertOk();
         $token = $response->json('data.match.write_precondition');
         $this->assertMatchesRegularExpression('/^gmrs1\.[0-9a-f]{64}$/D', $token);
-        app(MatchResultReportService::class)->submitReport($f['match'], $f['players'][0]->user, 10, 0);
+        app(MatchResultReportService::class)->submitReport($f['match'], $f['players'][1]->user, 10, 0);
         $this->actingAs($f['admin'])->postJson('/api/v1/admin/matches/'.$f['match']->id.'/validate-result', ['write_precondition' => $token])
             ->assertConflict()->assertJsonPath('data', null);
-        $this->assertDatabaseCount('game_match_result_revisions', 1);
+        $this->assertDatabaseCount('game_match_result_revisions', 2);
     }
 
     public function test_exclusive_root_rejects_both_rr_and_rc_without_touching_caller(): void
@@ -318,11 +319,15 @@ class ResultRevisionStage2Test extends TestCase
             $operation = fn () => $this->edit($f, 'validated', 10, 0, $token);
         } else {
             $reports = app(MatchResultReportService::class);
-            if ($workflow !== 'first') {
-                $reports->submitReport($f['match'], $f['players'][0]->user, 10, 0);
+            if ($workflow === 'dispute') {
+                $reports->submitReport($f['match'], $f['players'][0]->user, 10, 0, confirmed: true);
+            } elseif ($workflow !== 'first') {
+                LegacyResultFlow::pending($f['match'], $f['players'][0]->user, 10, 0);
             }
             $player = $workflow === 'first' ? $f['players'][0] : $f['players'][1];
-            $operation = fn () => $reports->submitReport($f['match'], $player->user, $workflow === 'conflict' ? 0 : 10, $workflow === 'conflict' ? 10 : 0);
+            $operation = $workflow === 'dispute' ? fn () => $reports->disputeResult($f['match'], $player->user, 0, 10)
+                : fn () => $reports->submitReport($f['match'], $player->user, $workflow === 'conflict' ? 0 : 10, $workflow === 'conflict' ? 10 : 0,
+                    confirmed: $workflow === 'first');
         }
         $before = $this->sportingSnapshot();
         $connection = DB::connection();
@@ -349,7 +354,7 @@ class ResultRevisionStage2Test extends TestCase
 
     public static function writeBoundaries(): iterable
     {
-        foreach (['admin' => 2, 'first' => 3, 'agree' => 5, 'conflict' => 5, 'withdrawal' => 5, 'withdrawal-two' => 8] as $workflow => $count) {
+        foreach (['admin' => 2, 'first' => 3, 'agree' => 5, 'conflict' => 5, 'dispute' => 5, 'withdrawal' => 5, 'withdrawal-two' => 8] as $workflow => $count) {
             for ($i = 1; $i <= $count; $i++) {
                 yield "$workflow write $i" => [$workflow, $i];
             }
@@ -407,7 +412,7 @@ class ResultRevisionStage2Test extends TestCase
             }
         });
         try {
-            app(MatchResultReportService::class)->submitReport($f['match'], $f['players'][0]->user, 10, 0);
+            app(MatchResultReportService::class)->submitReport($f['match'], $f['players'][0]->user, 10, 0, confirmed: true);
             $this->fail('Expected concurrency rejection');
         } catch (\Throwable $exception) {
             $this->assertSame($ambient ? MatchParticipantTransactionInvalidatedException::class : \InvalidArgumentException::class, $exception::class);
@@ -502,7 +507,7 @@ class ResultRevisionStage2Test extends TestCase
             }
         });
         try {
-            app(MatchResultReportService::class)->submitReport($f['match'], $f['players'][0]->user, 10, 0);
+            app(MatchResultReportService::class)->submitReport($f['match'], $f['players'][0]->user, 10, 0, confirmed: true);
             $this->fail('Expected lost connection to propagate');
         } catch (\Throwable $exception) {
             $this->assertTrue($killed, $exception->getMessage());
@@ -529,13 +534,13 @@ class ResultRevisionStage2Test extends TestCase
     {
         $f = $this->writerFixture();
         $service = app(MatchResultReportService::class);
-        $service->submitReport($f['match'], $f['players'][0]->user, 10, 0);
+        $service->submitReport($f['match'], $f['players'][0]->user, 10, 0, confirmed: true);
         $before = $this->sportingSnapshot();
         try {
-            $service->submitReport($f['match'], $f['players'][0]->user, 10, 1);
+            $service->submitReport($f['match'], $f['players'][0]->user, 10, 1, confirmed: true);
             $this->fail('A duplicate report must be rejected');
         } catch (\InvalidArgumentException $exception) {
-            $this->assertStringContainsString('Ya has enviado un reporte', $exception->getMessage());
+            $this->assertStringContainsString('Este partido no admite nuevos reportes.', $exception->getMessage());
         }
         $this->assertSame($before, $this->sportingSnapshot());
         $this->assertDatabaseCount('game_match_result_revisions', 1);

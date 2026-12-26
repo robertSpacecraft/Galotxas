@@ -415,7 +415,7 @@ class CategoryDestructiveWriterConcurrencyTest extends TestCase
             $method = 'DELETE';
             app(GenerateCupService::class)->generateSemifinals($f['category']);
         } elseif ($operation === 'report') {
-            $data = ['home_score' => 10, 'away_score' => 0];
+            $data = ['home_score' => 10, 'away_score' => 0, 'confirmed' => true];
         } elseif ($operation === 'admin') {
             $method = 'PATCH';
             $data = ['write_precondition' => AdministrativeMatchPrecondition::for($f['match']),

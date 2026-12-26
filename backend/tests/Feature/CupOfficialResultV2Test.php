@@ -33,6 +33,7 @@ use Closure;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Concerns\CleansTruncatedDatabase;
@@ -214,6 +215,82 @@ class CupOfficialResultV2Test extends TestCase
         app(ReopenCupOfficialResultV2::class)->reopen($category, $admin, 'Liberar el tercer puesto');
         $this->cupResult($category, $third->fresh(), $admin, 'scheduled');
         $this->assertSame('scheduled', $third->fresh()->status->value);
+    }
+
+    public function test_a_disputed_direct_result_reaches_the_emitted_and_verified_cup_v2(): void
+    {
+        [$category, $admin, $first, $second] = $this->accreditedCup();
+        // The rival's version wins the semifinal, so the dispute decides who reaches the final.
+        $this->disputeAndResolve($first, $admin, [10, 4], [4, 10], [4, 10]);
+        $this->assertSame($first->away_entry_id, $first->fresh()->winner_entry_id);
+        $this->cupResult($category, $second, $admin);
+        app(GenerateCupService::class)->generateFinalsFromAccreditedDraw($category);
+        [$final] = $this->cupFixtures($category, 'final');
+        [$third] = $this->cupFixtures($category, 'third_place');
+        $this->assertContains($first->away_entry_id, [$final->home_entry_id, $final->away_entry_id]);
+        $this->assertContains($first->home_entry_id, [$third->home_entry_id, $third->away_entry_id]);
+        $this->cupResult($category, $third, $admin);
+
+        // An open dispute blocks the emission. The administrator then sets a third score.
+        $this->disputeAndResolve($final, $admin, [10, 3], [3, 10], [10, 8],
+            fn () => $this->assertInstanceOf(CupOfficializationNotReadyException::class,
+                $this->failure(fn () => app(PersistCupOfficialResultV2::class)->persist($category->id, $admin))));
+
+        $result = app(PersistCupOfficialResultV2::class)->persist($category->id, $admin);
+        $this->assertSame([1, 'official'], [$result->version, $result->status->value]);
+        $verified = app(VerifyCupOfficialResult::class)->verify($result->id);
+        $this->assertSame($result->source_digest, $verified['root']['source_digest']);
+        $snapshots = array_column($verified['match_snapshots'], null, 'source_game_match_id');
+        foreach ([[$first, 4, 10], [$final, 10, 8]] as [$match, $home, $away]) {
+            $this->assertSame([$home, $away], [$snapshots[$match->id]['home_score'], $snapshots[$match->id]['away_score']]);
+            $revisions = DB::table('game_match_result_revisions')->where('game_match_id', $match->id)->orderBy('revision_sequence')->get();
+            $this->assertSame(['report_submitted', 'reports_disagreed', 'conflict_resolved'], $revisions->pluck('event_kind')->all());
+            $issued = collect($verified['payload']['fixtures'])->first(
+                fn (array $fixture): bool => array_column($fixture['revisions'], 'digest') === $revisions->pluck('revision_digest')->all());
+            $this->assertNotNull($issued, 'La fuente oficial conserva la cadena completa.');
+            $this->assertSame(['conflict', 'conflict'], array_column($issued['state']['reports'], 'status'));
+            $this->assertSame($admin->id, $issued['state']['validated_by']);
+        }
+        $champion = collect($this->rows(['cup_official_participants'])['cup_official_participants'])->firstWhere('final_position', 1);
+        $this->assertSame($final->homeEntry->player_id, (int) $champion['source_player_id']);
+    }
+
+    public function test_third_place_dispute_keeps_v1_semantics_and_is_rejected_under_current_v2(): void
+    {
+        // Copa v1: the third place is outside the official version, which stays intact.
+        $legacyCategory = $this->createReadySinglesCup()['category'];
+        $legacyAdmin = $this->createActiveAdmin();
+        [$legacyThird] = $this->cupFixtures($legacyCategory, 'third_place');
+        [$legacyFinal] = $this->cupFixtures($legacyCategory, 'final');
+        app(MatchResultReportService::class)->submitReport($legacyThird, $this->sideUser($legacyThird, 'home'), 10, 4, confirmed: true);
+        $legacy = app(OfficializeCupResultService::class)->officialize($legacyCategory, $legacyAdmin);
+        $this->assertSame(CupOfficialSchemaResolver::V1, app(CupOfficialSchemaResolver::class)->resolve($legacy->id));
+        $official = $this->rows(self::AGGREGATE);
+        $this->assertDispute($legacyThird, true)->assertOk()->assertJsonPath('data.match.status', 'under_review');
+        app(MatchResultService::class)->resolveConflict($legacyThird->fresh(), 4, 10, $legacyAdmin,
+            writePrecondition: app(MatchWritePrecondition::class)->token($legacyThird->fresh(), false));
+        $this->assertSame(['validated', 4, 10], [$legacyThird->fresh()->status->value, $legacyThird->fresh()->home_score, $legacyThird->fresh()->away_score]);
+        $this->assertSame($official, $this->rows(self::AGGREGATE));
+        // The decisive fixtures of v1 remain protected.
+        $this->assertDispute($legacyFinal, false)->assertConflict();
+
+        // Copa v2: the third place belongs to the official version.
+        [$category, $admin, $first, $second] = $this->accreditedCup();
+        $this->cupResult($category, $first, $admin);
+        $this->cupResult($category, $second, $admin);
+        app(GenerateCupService::class)->generateFinalsFromAccreditedDraw($category);
+        $this->cupResult($category, $this->cupFixtures($category, 'final')[0], $admin);
+        [$third] = $this->cupFixtures($category, 'third_place');
+        app(MatchResultReportService::class)->submitReport($third, $this->sideUser($third, 'home'), 10, 4, confirmed: true);
+        $result = app(PersistCupOfficialResultV2::class)->persist($category->id, $admin);
+        $before = $this->rows([...self::AGGREGATE, 'game_matches', 'match_result_reports', 'game_match_result_revisions']);
+        $this->assertDispute($third, false)->assertConflict();
+        $this->assertSame($before, $this->rows([...self::AGGREGATE, 'game_matches', 'match_result_reports', 'game_match_result_revisions']));
+        $this->assertSame($result->source_digest, app(VerifyCupOfficialResult::class)->verify($result->id)['root']['source_digest']);
+
+        // Reopening lifts the protection without losing the direct origin of the result.
+        app(ReopenCupOfficialResultV2::class)->reopen($category, $admin, 'Revisar el tercer puesto');
+        $this->assertDispute($third, true)->assertOk();
     }
 
     public function test_third_place_rescheduling_keeps_v1_history_and_is_rejected_under_current_v2(): void
@@ -515,7 +592,39 @@ class CupOfficialResultV2Test extends TestCase
         $this->assertDatabaseCount('cup_official_sources', 0);
     }
 
-    private function agreeReschedule(GameMatch $match, Venue $venue, CarbonImmutable $at): \Illuminate\Testing\TestResponse
+    private function sideUser(GameMatch $match, string $side): User
+    {
+        return User::findOrFail($match->{$side.'Entry'}->player->user_id);
+    }
+
+    /**
+     * @param  array{int, int}  $direct
+     * @param  array{int, int}  $dispute
+     * @param  array{int, int}  $resolution
+     */
+    private function disputeAndResolve(GameMatch $match, User $admin, array $direct, array $dispute, array $resolution, ?Closure $whileOpen = null): void
+    {
+        $reports = app(MatchResultReportService::class);
+        $reports->submitReport($match, $this->sideUser($match, 'home'), ...[...$direct, null, false, true]);
+        $reports->disputeResult($match, $this->sideUser($match, 'away'), ...$dispute);
+        $this->assertSame('under_review', $match->fresh()->status->value);
+        if ($whileOpen !== null) {
+            $whileOpen();
+        }
+        app(MatchResultService::class)->resolveConflict($match->fresh(), $resolution[0], $resolution[1], $admin,
+            writePrecondition: app(MatchWritePrecondition::class)->token($match->fresh(), false));
+    }
+
+    /** The offered option and the real write must agree. */
+    private function assertDispute(GameMatch $match, bool $offered): TestResponse
+    {
+        $this->actingAs($this->sideUser($match, 'away'));
+        $this->getJson("/api/v1/matches/{$match->id}/workflow")->assertOk()->assertJsonPath('data.workflow.can_dispute', $offered);
+
+        return $this->postJson("/api/v1/matches/{$match->id}/dispute-result", ['home_score' => 4, 'away_score' => 10]);
+    }
+
+    private function agreeReschedule(GameMatch $match, Venue $venue, CarbonImmutable $at): TestResponse
     {
         $this->actingAs(User::findOrFail($match->homeEntry->player->user_id))
             ->postJson("/api/v1/matches/{$match->id}/request-reschedule", $this->reschedulePayload($venue, $at))

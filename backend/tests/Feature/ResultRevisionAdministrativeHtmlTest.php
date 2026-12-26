@@ -131,8 +131,8 @@ class ResultRevisionAdministrativeHtmlTest extends TestCase
     private function conflictFixture(): array
     {
         $f = $this->writerFixture();
-        app(MatchResultReportService::class)->submitReport($f['match'], $f['players'][0]->user, 10, 0);
-        app(MatchResultReportService::class)->submitReport($f['match'], $f['players'][1]->user, 0, 10);
+        app(MatchResultReportService::class)->submitReport($f['match'], $f['players'][0]->user, 10, 0, confirmed: true);
+        app(MatchResultReportService::class)->disputeResult($f['match'], $f['players'][1]->user, 0, 10);
 
         return $f;
     }

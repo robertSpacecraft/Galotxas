@@ -14,7 +14,6 @@ use App\Services\LeagueCompetition\VerifyLeagueOfficialResult;
 use App\Services\LeagueIncident\LeagueIncidentEvidence;
 use App\Services\LeagueIncident\LeagueIncidentResolutionService;
 use App\Services\MatchRescheduleRequestService;
-use App\Services\MatchResultReportService;
 use App\Services\MatchResultService;
 use App\Services\OfficializeLeagueResultService;
 use App\Services\ResultRevisionCanonicalJson;
@@ -27,6 +26,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesOfficialLeagueFixture;
 use Tests\Support\AdministrativeMatchPrecondition;
+use Tests\Support\LegacyResultFlow;
 use Tests\TestCase;
 use Throwable;
 
@@ -48,7 +48,7 @@ final class LeagueIncidentAnchorTest extends TestCase
 
         // Orphan report on the withdrawing entry: anchor = head after two revisions.
         $orphan = $f['own'][0];
-        app(MatchResultReportService::class)->submitReport($orphan, $orphan->homeEntry->player->user, 10, 4, 'Comentario');
+        LegacyResultFlow::report($orphan, $orphan->homeEntry->player->user, 10, 4, 'Comentario');
         $this->adminResult($category, $orphan->fresh(), $admin, 'scheduled');
         $this->resolve($category, $orphan, 'result_report');
         $orphanAnchor = $this->anchor($orphan);
@@ -154,7 +154,7 @@ final class LeagueIncidentAnchorTest extends TestCase
         $match = $f['own'][0];
         $this->adminResult($category, $match->fresh(), $admin, 'postponed');
         $this->adminResult($category, $match->fresh(), $admin, 'scheduled');
-        app(MatchResultReportService::class)->submitReport($match->fresh(), $match->homeEntry->player->user, 10, 4, null);
+        LegacyResultFlow::report($match->fresh(), $match->homeEntry->player->user, 10, 4, null);
         $this->adminResult($category, $match->fresh(), $admin, 'scheduled');
         $revisions = DB::table('game_match_result_revisions')->where('game_match_id', $match->id)->orderBy('revision_sequence')->get();
         $this->assertSame(['admin_status_changed', 'admin_status_changed', 'report_submitted', 'admin_status_changed'], $revisions->pluck('event_kind')->all());
@@ -212,7 +212,7 @@ final class LeagueIncidentAnchorTest extends TestCase
         $f = $this->league();
         [$category, $admin, $entry] = [$f['category'], $f['admin'], $f['entry']];
         $orphan = $f['own'][0];
-        app(MatchResultReportService::class)->submitReport($orphan, $orphan->homeEntry->player->user, 10, 4, null);
+        LegacyResultFlow::report($orphan, $orphan->homeEntry->player->user, 10, 4, null);
         $this->adminResult($category, $orphan->fresh(), $admin, 'scheduled');
         $requested = $f['others'][0];
         app(MatchRescheduleRequestService::class)->submitRequest($requested, $requested->homeEntry->player->user, '2027-08-20', '18:00', $requested->venue_id);
