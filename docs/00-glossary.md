@@ -222,6 +222,18 @@ En dobles, el reporte de cualquiera de los integrantes representa a todo su lado
 
 ---
 
+# Validación directa
+
+Introducción confirmada del primer resultado de un partido por un participante, que lo deja `validated` sin intervención del rival. El mismo participante figura como autor y validador.
+
+---
+
+# Discrepancia
+
+Declaración de un tanteo diferente por el lado contrario al que validó directamente. Deja el partido `under_review` hasta que resuelve la organización.
+
+---
+
 # Puntos base de clasificación
 
 Reparto deportivo previo a cualquier ponderación. Cada partido validado distribuye exactamente tres puntos: `3-0` cuando quien pierde suma menos de 8 juegos y `2-1` cuando suma 8 o más.
@@ -238,7 +250,7 @@ Valor derivado de los puntos base al aplicar la contribución individual o por r
 
 Resumen calculado por el backend para indicar qué intervención corresponde al jugador en Mi Panel.
 
-Puede ser enviar resultado (`submit_result`), confirmar o revisar el reporte rival (`confirm_result`) o consultar una discrepancia no editable (`under_review`).
+Puede ser enviar resultado (`submit_result`), confirmar o revisar un reporte rival pendiente anterior a R1 (`confirm_result`) o consultar una discrepancia no editable (`under_review`).
 
 ---
 

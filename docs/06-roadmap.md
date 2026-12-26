@@ -1002,8 +1002,22 @@ E3 mantiene la protección de revisiones escritas frente al reemplazo destructiv
 ##### Simplificación futura de reportes de resultado
 
 Decisión de producto aprobada el 2026-12-14 para un bloque posterior al cierre
-de retiradas. **No se implementa ahora** ni se modifican los writers actuales
-o los eventos de revisión.
+de retiradas.
+
+- **R0, análisis:** cerrado con GO y decisiones D1–D9 aprobadas.
+- **R1, backend, API y trazabilidad:** implementado y validado en local el
+  2026-12-26, pendiente de revisión. [ADR-064](07-decisions.md) y
+  [validación](05-testing.md#r1--validación-directa-de-resultados).
+- **R2, frontend:** pendiente. Depende del
+  [contrato de R1](03-api-contract.md): enviar `confirmed`, ofrecer la
+  discrepancia con `can_dispute` y mostrar `organization_required`. Durante la
+  publicación coordinada debe ser compatible con el backend anterior, que no
+  devuelve `can_dispute` y deja el primer envío en `submitted`. Incluye adaptar
+  el recorrido Playwright del flujo de dos pasos.
+
+No se avisa al rival de un resultado validado: queda fuera de R1 (D4).
+
+Condiciones aprobadas:
 
 El resultado introducido por un único jugador autorizado de cualquiera de los
 lados, incluidos los miembros autorizados de una pareja de dobles, podrá

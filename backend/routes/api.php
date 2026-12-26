@@ -160,6 +160,8 @@ Route::prefix('v1')->group(function () {
             ->middleware('throttle:match.results');
         Route::post('/matches/{gameMatch}/confirm-result', [MatchController::class, 'confirmResult'])
             ->middleware('throttle:match.results');
+        Route::post('/matches/{gameMatch}/dispute-result', [MatchController::class, 'disputeResult'])
+            ->middleware('throttle:match.results');
 
         Route::get('/matches/{gameMatch}/reschedule-workflow', [MatchController::class, 'rescheduleWorkflow']);
         Route::post('/matches/{gameMatch}/request-reschedule', [MatchController::class, 'requestReschedule'])

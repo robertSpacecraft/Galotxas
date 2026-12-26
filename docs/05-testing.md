@@ -11952,3 +11952,86 @@ contiene un manifiesto final `SHA256SUMS` y los archivos no están en `0400`.
   orden de acumulación explícito.
 - El resto de limitaciones y decisiones está en los
   [pendientes tras G0.5f](06-roadmap.md#pendientes-tras-g05f).
+
+---
+
+## R1 — Validación directa de resultados
+
+Ejecutado el 2026-12-26 en local, sobre `feature/direct-match-results@15543e0` con
+los cambios de R1 sin commit. Decisión: [ADR-064](07-decisions.md#adr-064--validación-directa-de-resultados-y-discrepancia-explícita-r1).
+
+### Regresión backend completa
+
+Runner oficial, MariaDB `11.4.10-MariaDB-ubu2404` aislada y límite de 256 MB. `Feature`
+se divide en cuatro bloques consecutivos en orden `LC_ALL=C`. Cada bloque pasa sus
+archivos como argumentos:
+
+```bash
+bash backend/scripts/run-tests.sh --without-tty --fail-on-warning \
+  --fail-on-empty-test-suite --fail-on-skipped --testsuite Unit
+bash backend/scripts/run-tests.sh --without-tty --fail-on-warning \
+  --fail-on-empty-test-suite --fail-on-skipped <archivos del bloque>
+```
+
+| Partición | Primer y último archivo | Clases | Pruebas | Aserciones | Duración (s) | Gate |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| Unit | — | 31 | 745 | 3.253 | 15,19 | `result=0 cleanup=0 gate=0` |
+| Feature 1 | `Admin/CategoryParticipantFlowsTest` – `BackfillOperationalEvidenceFoundationTest` | 63 | 1.209 | 44.379 | 366,42 | `result=0 cleanup=0 gate=0` |
+| Feature 2 | `BackfillReconciliationCoordinatorTest` – `ContactRequestOperationTest` | 53 | 1.173 | 20.530 | 167,64 | `result=0 cleanup=0 gate=0` |
+| Feature 3 | `CreateAdministratorCommandTest` – `LeagueProvenanceOperationalTest` | 57 | 1.164 | 28.350 | 427,57 | `result=0 cleanup=0 gate=0` |
+| Feature 4 | `LeagueProvenancePersistenceTest` – `WithdrawalMigrationCommandTest` | 58 | 1.317 | 14.849 | 182,13 | `result=0 cleanup=0 gate=0` |
+| **Total** | | **262** | **5.608** | **111.361** | — | **PASS** |
+
+La unión contiene exactamente los 262 archivos `*Test.php`, sin omisiones ni
+duplicidades. Los vectores de `tests/Fixtures` no cambian.
+
+### Escenarios
+
+- **`DirectMatchResultTest`** (nueva, 44 casos): validación desde ambos lados en
+  individuales y dobles, confirmación obligatoria, privacidad, discrepancia y sus tres
+  resoluciones, rankings, orígenes no discutibles, edición de calendario, protecciones
+  (oficial, archivo, retirada y fases posteriores sin sorteo acreditado), pendientes
+  antiguos con y sin diario, casos reservados a la organización, fallo del diario y
+  falsificaciones de la revisión.
+- **Concurrencia:** dos primeros resultados simultáneos, miembros de una misma pareja al
+  validar y al discrepar, y emisión oficial de Liga y Copa frente a un resultado directo.
+- **Evidencia v2:** Liga y Copa oficializadas con validación directa y con discrepancia
+  resuelta. En Liga se rechazan además versiones falsificadas.
+- **Compatibilidad histórica:** `Tests\Support\LegacyResultFlow` reproduce el reporte
+  pendiente que persistía el código anterior, porque ya no hay ruta que lo cree. La
+  respuesta del rival usa siempre el servicio real.
+
+**Expectativa cambiada.** Confirmar un reporte de un partido que la organización devolvió a
+`scheduled` antes se aceptaba. Ahora se rechaza, y la prueba de carrera con el cierre de
+incidencias lo refleja.
+
+### Cierre de criterios de aceptación
+
+Añadido el 2026-12-26 tras la revisión de R1. Solo pruebas y documentación: el código
+funcional es el mismo de la regresión completa, que no se repite. Las dos pruebas están
+en `CupOfficialResultV2Test`:
+
+- **Copa v2 emitida y verificada con discrepancias resueltas.** Una semifinal y la final se
+  validan directamente, se impugnan y se resuelven. En la semifinal gana la versión del
+  rival, que pasa a la final. La discrepancia abierta en la final impide emitir. Después se
+  oficializa y se verifica la versión: tanteos, cadenas de tres revisiones, reportes en
+  `conflict`, administrador validador y campeón.
+- **Tercer puesto en Copa v1 y v2.** Con Copa v1 oficial se admite la discrepancia en el
+  tercer puesto y las filas oficiales no cambian; la final sigue protegida. Con Copa v2
+  oficial no se ofrece, responde `409` y no escribe nada. Tras reabrir vuelve a admitirse.
+
+```bash
+bash backend/scripts/run-tests.sh --without-tty --fail-on-warning \
+  --fail-on-empty-test-suite --fail-on-skipped \
+  --filter='CupOfficialResultV2Test|OfficialResultMutationGuardTest|DirectMatchResultTest|CupOfficialSourceV2Test'
+```
+
+Resultado: **111 pruebas y 1.201 aserciones PASS**, 24,97 s,
+`result=0 cleanup=0 gate=0`. `git diff --check` sin incidencias.
+
+### Límites
+
+- No se han ejecutado Vitest ni Playwright, porque R1 no toca el frontend. El recorrido de
+  resultados de `e2e/mvp-smoke.spec.js` sigue el flujo de dos pasos y **debe fallar contra
+  este backend** hasta que R2 lo adapte.
+- Sin acceso a staging ni a producción, y sin pruebas sobre la base de desarrollo.

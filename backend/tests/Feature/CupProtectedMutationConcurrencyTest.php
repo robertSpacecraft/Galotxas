@@ -474,8 +474,8 @@ class CupProtectedMutationConcurrencyTest extends AncestorRaceTestCase
             // Valid legacy result awaiting validation, without inventing a report.
             $match->update(['status' => 'submitted', 'home_score' => 10, 'away_score' => 0, 'submitted_by' => $home->id]);
         } elseif ($writerOperation === 'conflict') {
-            app(MatchResultReportService::class)->submitReport($match, $home, 10, 0);
-            app(MatchResultReportService::class)->submitReport($match->fresh(), $away, 0, 10);
+            app(MatchResultReportService::class)->submitReport($match, $home, 10, 0, confirmed: true);
+            app(MatchResultReportService::class)->disputeResult($match->fresh(), $away, 0, 10);
         } elseif ($writerOperation === 'confirm') {
             app(MatchRescheduleRequestService::class)->submitRequest($match, $home, '2027-07-03', '18:00', $f['venue']->id);
         }

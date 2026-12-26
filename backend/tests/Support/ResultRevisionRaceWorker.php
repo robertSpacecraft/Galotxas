@@ -38,7 +38,8 @@ try {
     $match = GameMatch::findOrFail($payload['match']);
     $user = User::findOrFail($payload['user']);
     match ($payload['action']) {
-        'report' => app(MatchResultReportService::class)->submitReport($match, $user, $payload['home'], $payload['away']),
+        'report' => app(MatchResultReportService::class)->submitReport($match, $user, $payload['home'], $payload['away'], confirmed: true),
+        'dispute' => app(MatchResultReportService::class)->disputeResult($match, $user, $payload['home'], $payload['away']),
         'validate' => app(MatchResultService::class)->validateExistingResult($match, $user, $payload['token']),
         'admin' => app(MatchResultService::class)->updateFromAdmin($match, $payload['category'], CarbonImmutable::parse($payload['scheduled'] ?? '2027-07-02 17:00:00'), $payload['venue'], 'scheduled', null, null, $user, $payload['token']),
         'type' => app(ChampionshipMutationService::class)->update(

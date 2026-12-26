@@ -34,6 +34,7 @@ use Tests\Concerns\CreatesLeagueProvenanceFixtures;
 use Tests\Concerns\CreatesOfficialCupFixture;
 use Tests\Concerns\CreatesWithdrawalWriterFixtures;
 use Tests\Support\AdministrativeMatchPrecondition;
+use Tests\Support\LegacyResultFlow;
 use Tests\Support\ScheduleMutationFaultPdo;
 use Tests\TestCase;
 use Throwable;
@@ -190,8 +191,7 @@ class CategoryArchiveTest extends TestCase
     {
         $f = $this->writerFixture();
         $preview = $this->preview($f);
-        $source = app(MatchResultReportService::class);
-        $source->submitReport($f['match'], $f['players'][0]->user, 10, 2);
+        LegacyResultFlow::report($f['match'], $f['players'][0]->user, 10, 2);
         $this->assertNotEmpty($this->preview($f)['blockers']);
         $before = $this->provenanceSnapshot();
         $this->assertRejected(InvalidArgumentException::class, fn () => $this->confirm($f, digest: $preview['digest']));
@@ -293,8 +293,8 @@ class CategoryArchiveTest extends TestCase
         app(MatchRescheduleRequestService::class)->submitRequest($f['match'], $f['players'][0]->user, '2027-07-03', '18:00', $f['venue']->id);
         $this->assertContains('Hay solicitudes de reprogramación abiertas.', $this->preview($f)['blockers']);
         $service = app(MatchResultReportService::class);
-        $service->submitReport($f['match'], $f['players'][0]->user, 10, 2);
-        $service->submitReport($f['match'], $f['players'][1]->user, 3, 10);
+        $service->submitReport($f['match'], $f['players'][0]->user, 10, 2, confirmed: true);
+        $service->disputeResult($f['match'], $f['players'][1]->user, 3, 10);
         $this->assertContains('Hay reportes pendientes o conflictos de resultado. Resuélvelos antes de archivar.', $this->preview($f)['blockers']);
         $this->assertDatabaseCount('category_archive_events', 0);
     }

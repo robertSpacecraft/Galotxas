@@ -82,6 +82,26 @@ class GameMatchResultRevisionWriter
         return $chain[array_key_last($chain)] ?? null;
     }
 
+    /**
+     * Report that a verified revision established directly, or null. The live
+     * state equals the head's after-state, so a head that matches also proves
+     * that no later sporting intervention exists.
+     */
+    public static function directReportId(?array $revision): ?int
+    {
+        if ($revision === null || $revision['event_kind'] !== 'report_submitted') {
+            return null;
+        }
+        $after = json_decode($revision['after_state_payload'], true, 512, JSON_THROW_ON_ERROR);
+
+        return $after['status'] === 'validated' ? self::reportId($revision) : null;
+    }
+
+    public static function reportId(array $revision): ?int
+    {
+        return json_decode($revision['causal_payload'], true, 512, JSON_THROW_ON_ERROR)['details']['report_id'] ?? null;
+    }
+
     public function verifiedChain(GameMatch $match, array $live, bool $lock = true): array
     {
         $this->require(! $lock || DB::transactionLevel() > 0);
@@ -170,7 +190,7 @@ class GameMatchResultRevisionWriter
             $changed = array_keys(array_filter($after, fn ($value, $key) => $before[$key] !== $value, ARRAY_FILTER_USE_BOTH));
             sort($changed, SORT_STRING);
             $this->require($changed !== [] && ($causal['changed_fields'] ?? null) === $changed);
-            $this->assertEvent($row['event_kind'], $before, $after, $causal, $row['actor_source_user_id']);
+            $this->assertEvent($row['event_kind'], $before, $after, $causal, $row['actor_source_user_id'], $previous);
             $this->assertArchiveCause($before, $after, $causal['details'], $categoryId, $row['actor_source_user_id'], $row['operation_id'], $row['reason']);
             if ($match === null) {
                 $this->require(! isset($causal['details']['withdrawal_id']));
@@ -209,7 +229,7 @@ class GameMatchResultRevisionWriter
         $changed = array_keys(array_filter($after, fn ($value, $key) => $before[$key] !== $value, ARRAY_FILTER_USE_BOTH));
         sort($changed, SORT_STRING);
         $causal = ['schema' => 'game-match-result-cause-v1', 'changed_fields' => $changed, 'details' => $details];
-        $this->assertEvent($event, $before, $after, $causal, (int) $actor->id);
+        $this->assertEvent($event, $before, $after, $causal, (int) $actor->id, $head);
         $withdrawalId = $details['withdrawal_id'] ?? null;
         $this->assertWithdrawalCause($match, $event, $before, $after, $causal, $withdrawalId, (int) $actor->id, $lock);
         $categoryId = $this->categoryId($after['round_id'], $lock);
@@ -282,7 +302,7 @@ class GameMatchResultRevisionWriter
         return ResultRevisionCanonicalJson::digest(['schema' => 'game-match-result-command-v1', 'event' => $event, 'actor_user_id' => $actor, 'after' => $after, 'cause' => $cause]);
     }
 
-    private function assertEvent(string $event, array $before, array $after, array $cause, int $actor): void
+    private function assertEvent(string $event, array $before, array $after, array $cause, int $actor, ?array $priorRevision): void
     {
         $keys = array_keys($cause);
         sort($keys);
@@ -326,8 +346,10 @@ class GameMatchResultRevisionWriter
         $report = $new->first();
         $this->require($report['id'] === $details['report_id'] && $report['user_id'] === $actor
             && count(array_unique(array_column($after['reports'], 'side'))) === count($after['reports']));
+        // R1: a first report either waits for the rival (legacy) or validates the match itself.
+        $direct = $event === 'report_submitted' && $after['status'] === 'validated';
         $status = match ($event) {
-            'report_submitted' => 'submitted', 'reports_agreed' => 'validated', 'reports_disagreed' => 'conflict',
+            'report_submitted' => $direct ? 'validated' : 'submitted', 'reports_agreed' => 'validated', 'reports_disagreed' => 'conflict',
             default => null,
         };
         $this->require($status !== null && collect($after['reports'])->every(fn ($r) => $r['status'] === $status));
@@ -338,7 +360,17 @@ class GameMatchResultRevisionWriter
                 $this->require(ResultRevisionCanonicalJson::encode($previous) === ResultRevisionCanonicalJson::encode($row));
             }
         }
-        if ($event === 'report_submitted') {
+        if ($direct) {
+            $initial = array_replace($before, array_fill_keys([...self::RESULT, ...self::ACTORS], null), ['status' => 'scheduled', 'reports' => []]);
+            $expected = array_replace($before, [
+                'status' => 'validated', 'home_score' => $report['home_score'], 'away_score' => $report['away_score'],
+                'winner_entry_id' => $report['home_score'] > $report['away_score'] ? $before['home_entry_id'] : $before['away_entry_id'],
+                'submitted_by' => $actor, 'validated_by' => $actor, 'reports' => [$report],
+            ]);
+            $this->require($report['home_score'] !== $report['away_score']
+                && ResultRevisionCanonicalJson::encode($before) === ResultRevisionCanonicalJson::encode($initial)
+                && ResultRevisionCanonicalJson::encode($after) === ResultRevisionCanonicalJson::encode($expected));
+        } elseif ($event === 'report_submitted') {
             $this->require(count($before['reports']) === 0 && $after['status'] === 'submitted'
                 && $after['submitted_by'] === $actor && $after['validated_by'] === null
                 && $after['home_score'] === null && $after['away_score'] === null && $after['winner_entry_id'] === null);
@@ -347,6 +379,10 @@ class GameMatchResultRevisionWriter
             $other = $before['reports'][0];
             $agreed = $report['home_score'] === $other['home_score'] && $report['away_score'] === $other['away_score'];
             $this->require($agreed === ($event === 'reports_agreed'));
+            if ($before['status'] === 'validated') {
+                // Only a dispute leaves a validated match, and only right after the rival's direct validation.
+                $this->require(! $agreed && self::directReportId($priorRevision) === $other['id']);
+            }
             if ($agreed) {
                 $this->require($after['status'] === 'validated' && $after['home_score'] === $report['home_score'] && $after['away_score'] === $report['away_score']
                     && $after['submitted_by'] === $other['user_id'] && $after['validated_by'] === $actor

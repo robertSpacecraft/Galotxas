@@ -30,6 +30,7 @@ use RuntimeException;
 use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesOfficialLeagueFixture;
 use Tests\Support\AdministrativeMatchPrecondition;
+use Tests\Support\LegacyResultFlow;
 use Tests\Support\ScheduleMutationFaultPdo;
 use Tests\TestCase;
 
@@ -181,8 +182,7 @@ final class LeagueIncidentResolutionTest extends TestCase
         $this->assertRejected(MatchRescheduleRequestService::CLOSED_MESSAGE, fn () => app(MatchRescheduleRequestService::class)
             ->submitRequest($match, $away, '2027-08-21', '18:00', $match->venue_id));
         // The closure is of the incident, not of the fixture: a genuine result is still reportable.
-        app(MatchResultReportService::class)->submitReport($match, $home, 10, 6);
-        app(MatchResultReportService::class)->submitReport($match->fresh(), $away, null, null, null, confirmOpposite: true);
+        app(MatchResultReportService::class)->submitReport($match, $home, 10, 6, confirmed: true);
         $this->assertSame('validated', $match->fresh()->status->value);
     }
 
@@ -192,7 +192,7 @@ final class LeagueIncidentResolutionTest extends TestCase
         [$category, $admin] = [$f['category'], $f['admin']];
         $this->actingAs($admin);
         $submitted = $this->ownMatches($f)->first(fn ($match) => $match->status->value === 'scheduled' && ! in_array($match->id, [$f['orphan']->id, $f['requested']->id], true));
-        app(MatchResultReportService::class)->submitReport($submitted, $submitted->homeEntry->player->user, 10, 2);
+        LegacyResultFlow::report($submitted, $submitted->homeEntry->player->user, 10, 2);
         $this->assertContains('ordinary_result_route', $this->incidentPreview($category, $submitted->id, 'result_report')['blockers']);
         $this->assertContains('reports_resolved_by_result', $this->incidentPreview($category, $f['other']->id, 'result_report')['blockers']);
         $this->assertContains('no_open_evidence', $this->incidentPreview($category, $f['orphan']->id, 'reschedule_request')['blockers']);
@@ -451,7 +451,7 @@ final class LeagueIncidentResolutionTest extends TestCase
             ->where('home_entry_id', '!=', $retired->id)->where('away_entry_id', '!=', $retired->id)->orderBy('id')->firstOrFail();
 
         // Orphan: a player reports, then the organisation returns the fixture to scheduled.
-        app(MatchResultReportService::class)->submitReport($orphan, $orphan->homeEntry->player->user, 10, 4, 'Comentario privado del jugador');
+        LegacyResultFlow::report($orphan, $orphan->homeEntry->player->user, 10, 4, 'Comentario privado del jugador');
         $this->adminResult($category, $orphan->fresh(), $admin, 'scheduled');
         $this->assertSame(1, DB::table('match_result_reports')->where('game_match_id', $orphan->id)->count());
 
@@ -480,8 +480,8 @@ final class LeagueIncidentResolutionTest extends TestCase
         $request = $service->preview($f['category']->id, $f['requested']->id, 'reschedule_request');
         $service->resolve($f['category']->id, $f['requested']->id, 'reschedule_request', $f['admin'], 'Previa', $request['digest'], $request['open_ids']);
         $match = $this->ownMatches($f)[2];
-        app(MatchResultReportService::class)->submitReport($match, $match->homeEntry->player->user, 10, 4);
-        app(MatchResultReportService::class)->submitReport($match->fresh(), $match->awayEntry->player->user, 4, 10);
+        app(MatchResultReportService::class)->submitReport($match, $match->homeEntry->player->user, 10, 4, confirmed: true);
+        app(MatchResultReportService::class)->disputeResult($match->fresh(), $match->awayEntry->player->user, 4, 10);
         $this->assertSame('under_review', $match->fresh()->status->value);
         $this->adminResult($f['category'], $match->fresh(), $f['admin'], 'scheduled');
 

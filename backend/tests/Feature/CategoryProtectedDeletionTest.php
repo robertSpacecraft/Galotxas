@@ -114,7 +114,7 @@ class CategoryProtectedDeletionTest extends TestCase
     {
         $f = $this->writerFixture();
         if ($writer === 'report') {
-            app(MatchResultReportService::class)->submitReport($f['match'], $f['players'][0]->user, 10, 0);
+            app(MatchResultReportService::class)->submitReport($f['match'], $f['players'][0]->user, 10, 0, confirmed: true);
         } elseif ($writer === 'withdrawal') {
             $this->withdraw($this->withdrawalPayload($f));
         } elseif ($writer === 'request') {

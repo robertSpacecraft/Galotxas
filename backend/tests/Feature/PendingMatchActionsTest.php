@@ -74,6 +74,7 @@ class PendingMatchActionsTest extends TestCase
             'status' => 'submitted',
         ]);
         $this->createSubmittedResultReport($match, $awayPlayer, 'away', 7, 10, 'Reporte visitante');
+        $match->update(['submitted_by' => $awayPlayer->user_id]);
 
         $this->actingAs($homePlayer->user)
             ->getJson('/api/v1/me/matches/pending-actions')

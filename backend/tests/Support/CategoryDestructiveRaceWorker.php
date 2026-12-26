@@ -129,7 +129,7 @@ try {
         config(['app.debug' => false]);
         Auth::guard('web')->setUser(User::findOrFail($payload['user']));
         $request = Request::create('/api/v1/matches/'.$payload['match'].'/submit-result', 'POST',
-            ['home_score' => 10, 'away_score' => 0], server: ['HTTP_ACCEPT' => 'application/json']);
+            ['home_score' => 10, 'away_score' => 0, 'confirmed' => true], server: ['HTTP_ACCEPT' => 'application/json']);
         $kernel = app(HttpKernel::class);
         $response = $kernel->handle($request);
         $kernel->terminate($request, $response);

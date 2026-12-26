@@ -9,6 +9,7 @@ use App\Http\Controllers\Concerns\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\ConfirmMatchRescheduleRequest;
 use App\Http\Requests\Api\ConfirmMatchResultRequest;
+use App\Http\Requests\Api\DisputeMatchResultRequest;
 use App\Http\Requests\Api\SubmitMatchRescheduleRequest;
 use App\Http\Requests\Api\SubmitMatchResultRequest;
 use App\Http\Resources\MatchRescheduleRequestResource;
@@ -108,12 +109,12 @@ class MatchController extends Controller
         );
     }
 
-    public function pendingActions(Request $request): JsonResponse
+    public function pendingActions(Request $request, MatchResultReportService $matchResultReportService): JsonResponse
     {
-        return DB::transaction(fn (): JsonResponse => $this->readPendingActions($request));
+        return DB::transaction(fn (): JsonResponse => $this->readPendingActions($request, $matchResultReportService));
     }
 
-    private function readPendingActions(Request $request): JsonResponse
+    private function readPendingActions(Request $request, MatchResultReportService $matchResultReportService): JsonResponse
     {
         $user = $request->user();
         $player = $user?->player;
@@ -142,21 +143,6 @@ class MatchController extends Controller
                 continue;
             }
 
-            $myReport = $match->resultReports->first(fn ($report) => $report->side === $userSide
-                && (int) $report->player_id === (int) $player->id
-            );
-
-            $sameSideReportByTeammate = $match->resultReports->first(fn ($report) => $report->side === $userSide
-                && (int) $report->player_id !== (int) $player->id
-            );
-
-            $oppositeSide = $userSide === MatchResultReportSide::HOME
-                ? MatchResultReportSide::AWAY
-                : MatchResultReportSide::HOME;
-
-            $oppositeReport = $match->resultReports->first(fn ($report) => $report->side === $oppositeSide
-            );
-
             // G0.5b-FIX M02: the report writer rejects any submission while a
             // report of the fixture is closed as an incident.
             if (isset($closedReportMatches[$match->id])) {
@@ -172,21 +158,20 @@ class MatchController extends Controller
                 continue;
             }
 
-            if (! in_array($match->status, [
-                GameMatchStatus::SCHEDULED,
-                GameMatchStatus::SUBMITTED,
-            ], true)) {
+            // Closed matches ask nothing: disputing a validated result is optional.
+            if (! in_array($match->status, [GameMatchStatus::SCHEDULED, GameMatchStatus::SUBMITTED], true)) {
                 continue;
             }
 
-            if ($myReport !== null || $sameSideReportByTeammate !== null) {
-                continue;
-            }
+            $type = match ($matchResultReportService->availableAction($match, $userSide, $match->resultReports)) {
+                MatchResultReportService::ESTABLISH => 'submit_result',
+                MatchResultReportService::ANSWER => 'confirm_result',
+                default => null,
+            };
 
-            $actions->push([
-                'type' => $oppositeReport === null ? 'submit_result' : 'confirm_result',
-                'match' => $match,
-            ]);
+            if ($type !== null) {
+                $actions->push(['type' => $type, 'match' => $match]);
+            }
         }
 
         return $this->successResponse(
@@ -194,12 +179,12 @@ class MatchController extends Controller
         );
     }
 
-    public function workflow(Request $request, GameMatch $gameMatch): JsonResponse
+    public function workflow(Request $request, GameMatch $gameMatch, MatchResultReportService $matchResultReportService): JsonResponse
     {
-        return DB::transaction(fn (): JsonResponse => $this->readWorkflow($request, $gameMatch));
+        return DB::transaction(fn (): JsonResponse => $this->readWorkflow($request, $gameMatch, $matchResultReportService));
     }
 
-    private function readWorkflow(Request $request, GameMatch $gameMatch): JsonResponse
+    private function readWorkflow(Request $request, GameMatch $gameMatch, MatchResultReportService $matchResultReportService): JsonResponse
     {
         $gameMatch = CupMatchSportingState::select(GameMatch::query())->findOrFail($gameMatch->id);
         $gameMatch->load([
@@ -232,6 +217,7 @@ class MatchController extends Controller
         $oppositeReport = null;
         $sameSideReportByTeammate = null;
         $canReport = false;
+        $canDispute = false;
         $blockedReason = null;
 
         if ($participates && $userSide !== null) {
@@ -277,6 +263,9 @@ class MatchController extends Controller
                 || $gameMatch->status === GameMatchStatus::POSTPONED
             ) {
                 $blockedReason = 'match_closed';
+                $canDispute = $closedReports->isEmpty() && $matchResultReportService->availableAction(
+                    $gameMatch, $userSide, $gameMatch->resultReports,
+                ) === MatchResultReportService::DISPUTE;
             } elseif ($gameMatch->status === GameMatchStatus::UNDER_REVIEW) {
                 $blockedReason = 'under_review';
             } else {
@@ -287,7 +276,9 @@ class MatchController extends Controller
                 } elseif ($sameSideReportByTeammate !== null) {
                     $blockedReason = 'already_reported_by_teammate';
                 } else {
-                    $canReport = true;
+                    $canReport = $matchResultReportService->availableAction($gameMatch, $userSide, $gameMatch->resultReports) !== null;
+                    // Administrative provisional score, or reports of a match reset by the organization.
+                    $blockedReason = $canReport ? null : 'organization_required';
                 }
             }
         }
@@ -300,6 +291,7 @@ class MatchController extends Controller
                 'participates' => $participates,
                 'user_side' => $userSide?->value,
                 'can_report' => $canReport,
+                'can_dispute' => $canDispute,
                 'blocked_reason' => $blockedReason,
                 'my_report' => $myReport ? new ParticipantMatchResultReportResource($myReport) : null,
                 'same_side_report_by_teammate' => $sameSideReportByTeammate
@@ -326,7 +318,30 @@ class MatchController extends Controller
                 $request->user(),
                 $validated['home_score'],
                 $validated['away_score'],
-                $validated['comment'] ?? null
+                $validated['comment'] ?? null,
+                confirmed: (bool) ($validated['confirmed'] ?? false),
+            );
+        } catch (InvalidArgumentException $exception) {
+            return $this->errorResponse($exception->getMessage());
+        }
+
+        return $this->buildSubmissionResponse($gameMatch, $report);
+    }
+
+    public function disputeResult(
+        DisputeMatchResultRequest $request,
+        GameMatch $gameMatch,
+        MatchResultReportService $matchResultReportService
+    ): JsonResponse {
+        $validated = $request->validated();
+
+        try {
+            $report = $matchResultReportService->disputeResult(
+                $gameMatch,
+                $request->user(),
+                (int) $validated['home_score'],
+                (int) $validated['away_score'],
+                $validated['comment'] ?? null,
             );
         } catch (InvalidArgumentException $exception) {
             return $this->errorResponse($exception->getMessage());

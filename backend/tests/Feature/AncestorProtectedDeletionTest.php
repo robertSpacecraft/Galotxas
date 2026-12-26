@@ -341,7 +341,7 @@ class AncestorProtectedDeletionTest extends TestCase
     {
         $f = $this->writerFixture();
         if ($operation === 'report') {
-            app(MatchResultReportService::class)->submitReport($f['match'], $f['players'][0]->user, 10, 0);
+            app(MatchResultReportService::class)->submitReport($f['match'], $f['players'][0]->user, 10, 0, confirmed: true);
         } elseif ($operation === 'withdrawal') {
             $this->withdraw($this->withdrawalPayload($f));
         } elseif ($operation === 'validated-reschedule') {

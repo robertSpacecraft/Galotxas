@@ -173,8 +173,8 @@ class CupWithdrawalTest extends TestCase
     {
         [$category, $admin, $first] = $this->accreditedCup();
         $reports = app(MatchResultReportService::class);
-        $reports->submitReport($first, $first->homeEntry->player->user, 10, 4);
-        $reports->submitReport($first, $first->awayEntry->player->user, 5, 10);
+        $reports->submitReport($first, $first->homeEntry->player->user, 10, 4, confirmed: true);
+        $reports->disputeResult($first, $first->awayEntry->player->user, 5, 10);
         $this->assertSame('under_review', $first->fresh()->status->value);
         $this->assertSame(['resolve_pending_report'], app(CupWithdrawalService::class)->preview($category->id, $first->away_entry_id)['blockers']);
         $this->cupResult($category, $first->fresh(), $admin, 'scheduled');

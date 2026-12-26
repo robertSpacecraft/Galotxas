@@ -1,5 +1,21 @@
 # Estado actual del proyecto
 
+## Validación directa de resultados
+
+**R1 implementado y validado en local el 2026-12-26**, en la rama
+`feature/direct-match-results` desde `15543e0`, pendiente de revisión y sin commit.
+Un participante valida directamente el primer resultado y el lado contrario puede
+discrepar. Alcance: backend, API y trazabilidad, sin migraciones ni cambios en React.
+
+- Decisión: [ADR-064](07-decisions.md#adr-064--validación-directa-de-resultados-y-discrepancia-explícita-r1).
+- Dominio: [gestión de resultados](01-domain.md#6-gestión-de-resultados).
+- Contrato para el frontend: [API](03-api-contract.md).
+- Diario y límite de rollback: [writers de revisiones](38-result-revision-writers.md#formas-admitidas-desde-r1).
+- Pruebas: [registro R1](05-testing.md#r1--validación-directa-de-resultados).
+
+**No publicar R1 sin R2.** El frontend actual no envía `confirmed`, así que contra este
+backend no puede introducir resultados.
+
 ## Retiradas de jugadores
 
 **Objetivo vigente: gestionar retiradas desde la aplicación sin perder historia
@@ -160,6 +176,9 @@ y el [registro de pruebas](05-testing.md#retiradas-estado-de-validación)
 delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
+
+**R2: frontend de la validación directa**, tras la revisión de R1.
+[Alcance y dependencias](06-roadmap.md#simplificación-futura-de-reportes-de-resultado).
 
 **No hay ningún bloque de retiradas autorizado.** Lo que queda está en los
 [pendientes tras G0.5f](06-roadmap.md#pendientes-tras-g05f): decisiones de producto, mejoras no

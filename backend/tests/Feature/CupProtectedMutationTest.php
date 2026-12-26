@@ -11,7 +11,6 @@ use App\Models\CategoryOfficialResultMatchSnapshot;
 use App\Models\GameMatch;
 use App\Models\Round;
 use App\Services\GenerateCupService;
-use App\Services\MatchResultReportService;
 use App\Services\MatchResultService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
@@ -25,6 +24,7 @@ use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesLeagueProvenanceFixtures;
 use Tests\Concerns\CreatesWithdrawalWriterFixtures;
 use Tests\Support\AdministrativeMatchPrecondition;
+use Tests\Support\LegacyResultFlow;
 use Tests\Support\ScheduleMutationFaultPdo;
 use Tests\TestCase;
 
@@ -67,7 +67,7 @@ class CupProtectedMutationTest extends TestCase
         $cup = app(GenerateCupService::class);
         $cup->generateSemifinals($f['category']);
         foreach (GameMatch::all() as $semi) {
-            app(MatchResultReportService::class)->submitReport($semi, $semi->homeEntry->player->user, 10, 0);
+            LegacyResultFlow::report($semi, $semi->homeEntry->player->user, 10, 0);
             $this->writeResult($f, $semi->fresh(), 'validated');
         }
         $this->unusedCupMatch($f, null);

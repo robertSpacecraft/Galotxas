@@ -67,8 +67,8 @@ class CompetitionWithdrawalWriterConcurrencyTest extends TestCase
             $f['match']->update(['status' => 'submitted', 'home_score' => $target, 'away_score' => 0]);
         } elseif ($operation === 'conflict') {
             $reports = app(MatchResultReportService::class);
-            $reports->submitReport($f['match'], $f['players'][0]->user, $target, 0);
-            $reports->submitReport($f['match'], $f['players'][1]->user, 0, $target);
+            $reports->submitReport($f['match'], $f['players'][0]->user, $target, 0, confirmed: true);
+            $reports->disputeResult($f['match'], $f['players'][1]->user, 0, $target);
         } elseif ($operation === 'confirm') {
             CompetitionWriterActions::run($this->writerPayload($f, 'request'));
         }
@@ -186,7 +186,7 @@ class CompetitionWithdrawalWriterConcurrencyTest extends TestCase
         $outcome = $this->race('CompetitionWithdrawalWriterRaceWorker.php', $this->writerPayload($f, 'report'), rollback: true);
         $this->assertSame(['status' => 'ok'], $outcome);
         $this->assertSame('approved', $f['entries'][0]->fresh()->status);
-        $this->assertSame('submitted', $f['match']->fresh()->status->value);
+        $this->assertSame('validated', $f['match']->fresh()->status->value);
         $this->assertDatabaseCount('match_result_reports', 1);
         $this->assertDatabaseCount('category_entry_withdrawals', 0);
         $this->assertDatabaseCount('category_entry_withdrawal_matches', 0);

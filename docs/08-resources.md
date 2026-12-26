@@ -79,6 +79,7 @@ Ningún Resource calcula puntos. Los Services entregan `points` para categoría 
 - `GET /api/v1/matches/{gameMatch}/workflow`;
 - `POST /api/v1/matches/{gameMatch}/submit-result`;
 - `POST /api/v1/matches/{gameMatch}/confirm-result`;
+- `POST /api/v1/matches/{gameMatch}/dispute-result`;
 - `GET /api/v1/matches/{gameMatch}/reschedule-workflow`;
 - `POST /api/v1/matches/{gameMatch}/confirm-reschedule`.
 
@@ -113,6 +114,8 @@ Expone únicamente:
 
 - `type`, con uno de los valores `submit_result`, `confirm_result` o `under_review`;
 - `match`, delegado en `ParticipantMatchResource`.
+
+`confirm_result` solo corresponde a reportes pendientes anteriores a R1. Un resultado validado directamente, aunque admita discrepancia, no genera ninguna entrada.
 
 No incluye reportes, comentarios, usuarios, emails, responsables, claves de trazabilidad ni timestamps internos. `under_review` representa un aviso informativo y no una acción editable. En dobles, el contrato mantiene una única entrada por partido para cada jugador que consulta, aunque los dos integrantes compartan la representación del mismo lado.
 

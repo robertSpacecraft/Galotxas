@@ -429,7 +429,7 @@ Consecuencias:
 
 # ADR-020 — Reporte único e inmutable por lado y resolución atómica
 
-Estado: Aceptada
+Estado: Aceptada. **Actualizada por [ADR-064](#adr-064--validación-directa-de-resultados-y-discrepancia-explícita-r1)**: el primer resultado ya no espera al rival. El consenso automático queda solo para reportes pendientes anteriores a R1.
 
 Fecha aproximada: 2026-07
 
@@ -455,7 +455,7 @@ Consecuencias:
 
 # ADR-021 — Contrato específico para acciones pendientes e inclusión informativa de revisiones
 
-Estado: Aceptada
+Estado: Aceptada. **Actualizada por [ADR-064](#adr-064--validación-directa-de-resultados-y-discrepancia-explícita-r1)**: `confirm_result` queda solo para reportes pendientes anteriores a R1. La discrepancia no es una acción pendiente.
 
 Fecha aproximada: 2026-07
 
@@ -3457,7 +3457,7 @@ B4.
 
 **Simplificación futura de reportes de resultado.** Decisión de producto para
 un bloque posterior al cierre de retiradas, sin implementación ni cambios de
-writers o eventos de revisión ahora. El resultado introducido por un único
+writers o eventos de revisión ahora (**implementada después por [ADR-064](#adr-064--validación-directa-de-resultados-y-discrepancia-explícita-r1)**). El resultado introducido por un único
 jugador autorizado de cualquiera de los lados, incluidos los miembros
 autorizados de una pareja, podrá quedar validado sin confirmación del
 contrario. Condiciones en el [roadmap](06-roadmap.md#simplificación-futura-de-reportes-de-resultado).
@@ -3675,3 +3675,45 @@ Implementado y validado localmente en G0.4. El contrato técnico vive en el
   afectados se muestran sin tanteos y sin acciones. Los retirados siguen
   visibles con su identidad histórica. Nunca se publican el motivo, el actor ni
   la evidencia interna.
+
+---
+
+# ADR-064 — Validación directa de resultados y discrepancia explícita (R1)
+
+Estado: Aceptada. Decisiones D1–D9 aprobadas por el usuario. Implementación local de backend y API; frontend en R2.
+
+Fecha: 2026-12-26
+
+Actualiza ADR-020 y ADR-021, que conservan su texto y su historia.
+
+Contexto:
+- Exigir la confirmación del rival dejaba resultados reales sin validar y fuera de los rankings.
+- El diario de revisiones y la evidencia oficial ya registran autoría, estado anterior y posterior, y no admiten reescritura.
+
+Qué cambia respecto de ADR-020:
+- El primer resultado de un partido `scheduled` sin reportes queda `validated` al introducirlo un participante. Ya no se crean reportes pendientes.
+- El desacuerdo pasa a ser una operación propia (`dispute-result`) sobre un resultado validado. Sigue llevando ambos reportes a `conflict` y el partido a `under_review`.
+- Se mantienen el reporte único e inmutable por lado, la atomicidad y la resolución administrativa.
+
+Qué cambia respecto de ADR-021:
+- `confirm_result` solo aparece para reportes pendientes anteriores a R1. Poder discrepar no genera acción pendiente.
+
+Decisión:
+- **D1. Sin eventos ni migraciones nuevos.** `report_submitted` hacia `validated` acredita la validación directa; `reports_disagreed` desde `validated`, la discrepancia.
+- **D2. Autoría real.** El participante figura en `submitted_by` y `validated_by`. No se simula al rival.
+- **D3. Límite de la discrepancia.** Hasta la oficialización, una fase posterior de Copa, una retirada, el archivo o una intervención administrativa en el resultado. Sin plazo adicional. La fase posterior se comprueba también en Copas sin sorteo acreditado. La oficialización protege lo que cada versión ya protegía: en Copa v1 el tercer puesto queda fuera del resultado oficial y sigue admitiendo discrepancia; en v2 no.
+- **D4. Sin aviso al rival** en este bloque.
+- **D5. Los pendientes anteriores terminan por el flujo antiguo.** No hay validación masiva.
+- **D6. Un `submitted` administrativo sin reportes** queda reservado a la organización, igual que los reportes de un partido devuelto a `scheduled`.
+- **D7. Un único jugador puede cerrar la composición** (frontera E4), porque su resultado es genuino.
+- **D8. Se puede introducir antes de la fecha prevista**, como hasta ahora.
+- **D9. El autor no puede autocorregirse.**
+- **Confirmación explícita en la API.** `confirmed: true` es obligatorio para validar directamente. Un cliente anterior recibe `422` y no escribe nada.
+- **Una sola regla de elegibilidad** para la escritura y para `workflow` y `pending-actions`.
+- **Procedencia acreditada por el diario.** Solo se discrepa si la última revisión es la validación directa del reporte rival. Sin ella no hay prueba y se rechaza. Los pendientes anteriores al diario sí pueden responderse, porque sus columnas bastan para acreditarlos.
+
+Consecuencias:
+- Un resultado erróneo puntúa en los rankings vivos hasta que se discrepa o se corrige.
+- Validar un partido sigue sin oficializar una Liga o una Copa.
+- **Rollback limitado.** Desde la primera validación directa persistida, el código anterior no reconoce la transición y rechaza la cadena. La recuperación conserva lectores compatibles y avanza; no se vuelve al código anterior ni se reescribe el diario.
+- R2 debe ser compatible con el backend anterior durante la publicación coordinada. Entre la publicación de R1 y la de R2, el frontend anterior no puede introducir resultados: recibe el `422` de confirmación.

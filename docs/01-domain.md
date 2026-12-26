@@ -167,12 +167,21 @@ Los resultados forman parte del dominio deportivo.
 Solo los partidos validados afectan a los cálculos deportivos vivos. Esa
 validación no crea por sí sola un `CategoryOfficialResult`.
 
-El flujo oficial es el siguiente:
+El flujo vigente desde R1 ([ADR-064](07-decisions.md)) es el siguiente:
 
-1. Un participante de cualquiera de los dos lados envía el primer reporte de un partido `scheduled` y el partido pasa a `submitted`.
-2. El lado rival puede confirmar el mismo tanteo. Ambos reportes pasan a `validated`, el partido pasa a `validated` y se fijan el tanteo y el ganador validados del partido.
-3. Si el lado rival comunica un tanteo diferente, ambos reportes pasan a `conflict` y el partido queda `under_review`, sin tanteo ni ganador validados.
-4. Un administrador resuelve el conflicto fijando el resultado validado del partido. Esta operación solo es válida mientras el partido está `under_review`, vuelve a validar las reglas deportivas del tanteo y registra al administrador en `validated_by`.
+1. **Validación directa.** Un participante de cualquiera de los dos lados introduce el resultado de un partido `scheduled` sin reportes y lo confirma expresamente. Su reporte y el partido quedan `validated`, con tanteo y ganador. El autor figura en `submitted_by` y en `validated_by`: no se simula ninguna confirmación del rival.
+2. **Discrepancia.** Un participante del lado contrario puede comunicar un tanteo diferente. Ambos reportes pasan a `conflict` y el partido queda `under_review`, sin tanteo, ganador ni autoría vivos. Es una opción, no una acción pendiente.
+3. **Resolución.** Un administrador fija el resultado mientras el partido está `under_review`: conserva el primero, acepta el segundo o establece un tercero válido. Se vuelven a validar las reglas deportivas y queda registrado en `validated_by`.
+
+La discrepancia solo se admite mientras el resultado procede íntegramente de la validación directa del rival. Deja de admitirse si la organización ha intervenido en el resultado, si ya se resolvió una discrepancia, si existe resultado oficial, si la categoría está archivada, si hay una retirada que protege el partido o si ya existen la final o el tercer puesto derivados de esa semifinal, también en Copas antiguas sin sorteo acreditado. No hay otro plazo.
+
+El **tercer puesto** depende de la versión oficial de la Copa. En v1 queda fuera del resultado oficial, así que conserva su edición histórica y sigue admitiendo discrepancia con la Copa oficializada, sin alterar la versión emitida. En v2 forma parte del resultado oficial y queda protegido, igual que las semifinales y la final, hasta la reapertura.
+
+Cambiar solo la fecha o la pista no la impide.
+
+El autor no puede corregir su propio resultado: la rectificación corresponde a la organización.
+
+**Compatibilidad histórica.** Los reportes que ya estaban pendientes antes de R1 (partido `submitted`, un único reporte del rival y ningún resultado) terminan por el flujo anterior: el rival confirma el mismo tanteo o comunica otro. No se validan automáticamente y ningún partido nuevo puede entrar en ese estado. Un resultado provisional de la organización sin reportes, o los reportes de un partido que la organización devolvió a `scheduled`, no habilitan a los participantes: decide la organización.
 
 La resolución administrativa es atómica: bloquea el partido, fija tanteo y ganador, y lo mueve a `validated`. Los dos reportes originales permanecen inmutables en estado `conflict`, incluidos sus autores, comentarios y tanteos, como trazabilidad del desacuerdo. El modelo actual no dispone de un campo adicional para un motivo administrativo.
 
@@ -180,9 +189,9 @@ Cada lado dispone de un único reporte inmutable por partido. En dobles, cualqui
 
 Los tanteos son enteros no negativos, no admiten empate y deben respetar el objetivo de la modalidad: 10 juegos en individuales y 12 en dobles. El comentario es opcional y tiene un máximo de 2.000 caracteres.
 
-Los estados `validated`, `cancelled`, `postponed` y `under_review` están cerrados al envío o confirmación de nuevos reportes. El proceso de envío, comparación y cambio de estado se ejecuta atómicamente para no dejar reportes o estados parciales ante un error.
+Los estados `validated`, `cancelled`, `postponed` y `under_review` están cerrados al envío o confirmación de reportes. La discrepancia sobre un partido `validated` es una operación distinta y explícita: un segundo envío simultáneo nunca se convierte en discrepancia. El proceso de envío, comparación y cambio de estado se ejecuta atómicamente para no dejar reportes o estados parciales ante un error.
 
-Mi Panel resume la intervención que corresponde al jugador en cada partido. Un partido programado sin reporte de su lado genera la acción de enviar resultado; si solo existe el reporte rival, genera la acción de confirmarlo o revisarlo desde el workflow. Cuando el partido está `under_review`, puede aparecer como aviso informativo, pero nunca como acción editable. Los estados `validated`, `cancelled` y `postponed` no generan acciones pendientes.
+Mi Panel resume la intervención que corresponde al jugador en cada partido. Un partido programado sin reportes genera la acción de introducir el resultado. Un reporte rival pendiente, anterior a R1, genera la acción de confirmarlo o revisarlo desde el workflow. Un resultado validado directamente no genera ninguna. Cuando el partido está `under_review`, puede aparecer como aviso informativo, pero nunca como acción editable. Los estados `validated`, `cancelled` y `postponed` no generan acciones pendientes.
 
 ## Resultado oficial versionado de categoría
 

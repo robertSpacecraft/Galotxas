@@ -15,6 +15,7 @@ use App\Services\VenueOccupancyService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use RuntimeException;
 use Tests\Concerns\CreatesMatchResultWorkflow;
+use Tests\Support\LegacyResultFlow;
 use Tests\TestCase;
 
 class MatchResultWorkflowTest extends TestCase
@@ -31,24 +32,27 @@ class MatchResultWorkflowTest extends TestCase
                 'home_score' => 10,
                 'away_score' => 7,
                 'comment' => 'Primer envío local',
+                'confirmed' => true,
             ]);
 
         $homeResponse
             ->assertOk()
-            ->assertJsonPath('data.match.status', 'submitted')
-            ->assertJsonPath('data.match.home_score', null)
-            ->assertJsonPath('data.match.away_score', null)
-            ->assertJsonPath('data.match.winner_entry', null)
+            ->assertJsonPath('data.match.status', 'validated')
+            ->assertJsonPath('data.match.home_score', 10)
+            ->assertJsonPath('data.match.away_score', 7)
+            ->assertJsonPath('data.match.winner_entry.id', $homeMatch->home_entry_id)
             ->assertJsonPath('data.report.side', 'home')
-            ->assertJsonPath('data.report.status', 'submitted')
+            ->assertJsonPath('data.report.status', 'validated')
             ->assertJsonPath('data.report.comment', 'Primer envío local');
 
         $this->assertDatabaseHas('game_matches', [
             'id' => $homeMatch->id,
-            'status' => 'submitted',
-            'home_score' => null,
-            'away_score' => null,
-            'winner_entry_id' => null,
+            'status' => 'validated',
+            'home_score' => 10,
+            'away_score' => 7,
+            'winner_entry_id' => $homeMatch->home_entry_id,
+            'submitted_by' => $homePlayer->user_id,
+            'validated_by' => $homePlayer->user_id,
         ]);
 
         [$awayMatch, , $awayPlayer] = $this->createSinglesResultMatch();
@@ -57,12 +61,14 @@ class MatchResultWorkflowTest extends TestCase
             ->postJson("/api/v1/matches/{$awayMatch->id}/submit-result", [
                 'home_score' => 6,
                 'away_score' => 10,
+                'confirmed' => true,
             ]);
 
         $awayResponse
             ->assertOk()
-            ->assertJsonPath('data.match.status', 'submitted')
+            ->assertJsonPath('data.match.status', 'validated')
             ->assertJsonPath('data.report.side', 'away')
+            ->assertJsonPath('data.match.winner_entry.id', $awayMatch->away_entry_id)
             ->assertJsonPath('data.report.comment', null);
     }
 
@@ -128,13 +134,7 @@ class MatchResultWorkflowTest extends TestCase
         [$match, $homePlayer] = $this->createSinglesResultMatch();
         $endpoint = "/api/v1/matches/{$match->id}/submit-result";
 
-        $this->actingAs($homePlayer->user)
-            ->postJson($endpoint, [
-                'home_score' => 10,
-                'away_score' => 7,
-                'comment' => 'Reporte original',
-            ])
-            ->assertOk();
+        LegacyResultFlow::pending($match, $homePlayer->user, 10, 7, 'Reporte original');
 
         $this->actingAs($homePlayer->user)
             ->postJson($endpoint, [
@@ -159,12 +159,7 @@ class MatchResultWorkflowTest extends TestCase
     {
         [$match, $homePlayer, $awayPlayer] = $this->createSinglesResultMatch();
 
-        $this->actingAs($homePlayer->user)
-            ->postJson("/api/v1/matches/{$match->id}/submit-result", [
-                'home_score' => 10,
-                'away_score' => 7,
-            ])
-            ->assertOk();
+        LegacyResultFlow::pending($match, $homePlayer->user, 10, 7);
 
         $this->actingAs($homePlayer->user)
             ->postJson("/api/v1/matches/{$match->id}/confirm-result")
@@ -198,12 +193,7 @@ class MatchResultWorkflowTest extends TestCase
     {
         [$match, $homePlayer, $awayPlayer] = $this->createSinglesResultMatch();
 
-        $this->actingAs($homePlayer->user)
-            ->postJson("/api/v1/matches/{$match->id}/submit-result", [
-                'home_score' => 10,
-                'away_score' => 7,
-            ])
-            ->assertOk();
+        LegacyResultFlow::pending($match, $homePlayer->user, 10, 7);
 
         $response = $this->actingAs($awayPlayer->user)
             ->postJson("/api/v1/matches/{$match->id}/confirm-result", [
@@ -246,13 +236,7 @@ class MatchResultWorkflowTest extends TestCase
     {
         [$match, $homePlayer, $awayPlayer] = $this->createSinglesResultMatch();
 
-        $this->actingAs($homePlayer->user)
-            ->postJson("/api/v1/matches/{$match->id}/submit-result", [
-                'home_score' => 10,
-                'away_score' => 7,
-                'comment' => 'Versión local',
-            ])
-            ->assertOk();
+        LegacyResultFlow::pending($match, $homePlayer->user, 10, 7, 'Versión local');
 
         $response = $this->actingAs($awayPlayer->user)
             ->postJson("/api/v1/matches/{$match->id}/submit-result", [
@@ -334,7 +318,7 @@ class MatchResultWorkflowTest extends TestCase
     public function test_confirmation_rolls_back_report_and_status_changes_when_winner_resolution_fails(): void
     {
         [$match, $homePlayer, $awayPlayer] = $this->createSinglesResultMatch();
-        app(MatchResultReportService::class)->submitReport($match, $homePlayer->user, 10, 7);
+        LegacyResultFlow::pending($match, $homePlayer->user, 10, 7);
 
         $failingResultService = new class(app(CompetitionWithdrawalGuard::class), app(VenueOccupancyService::class), app(GameMatchResultRevisionWriter::class), app(MatchParticipantTransaction::class), app(MatchWritePrecondition::class)) extends MatchResultService
         {
