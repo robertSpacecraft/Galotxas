@@ -1222,16 +1222,46 @@ traducciones vinculadas sin duplicar fuentes.
 
 ### 13. 6.D — Sistema general de correo y notificaciones
 
-Se mantiene como el bloque de mayor complejidad. Reutilizará Resend, ya
-operativo como infraestructura de entrega, sin confundirlo con un sistema
-funcional completo. Orden interno recomendado:
+**Estado: diseño documentado, sin implementar.** Prioriza las notificaciones
+internas de la aplicación. Las decisiones están en
+[ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales)
+y el alcance funcional en el [documento 43](43-notifications-strategy.md).
 
-1. núcleo común de notificaciones;
-2. verificación de registro y bienvenida;
-3. confirmación de participación;
-4. notificaciones básicas de competición;
-5. movimientos de ranking;
-6. newsletter al final.
+**Activación:** prevista tras cerrar el nuevo flujo de resultados y pendiente
+de la decisión definitiva de Roberto. Hasta entonces, 6.D conserva su posición
+en este orden. El cierre de resultados no la activa por sí solo.
+
+Fases propuestas, sin estimaciones comprometidas. Cada una requiere su propia
+autorización:
+
+1. **6.D.1 — Consolidación documental:** decisiones, alcance y cuestiones
+   pendientes, sin código.
+2. **6.D.2 — Auditoría técnica y de privacidad:** resuelve las
+   [cuestiones registradas](43-notifications-strategy.md#11-cuestiones-para-la-auditoría-6d2)
+   antes de fijar tablas, endpoints o clases.
+3. **6.D.3 — Notificaciones privadas internas:** núcleo, campana, contador,
+   historial en Mi Panel y acontecimientos prioritarios.
+4. **6.D.4 — Notificaciones públicas internas.**
+5. **6.D.5 — Recordatorios de partidas:** exige decidir antes la ejecución de
+   tareas programadas.
+6. **6.D.6 — Web Push:** exige validar la utilidad del canal y sus
+   implicaciones técnicas y jurídicas.
+
+Los movimientos de ranking, los resúmenes competitivos y otros hitos quedan
+como ampliaciones sin fase asignada.
+
+#### Correo aplazado
+
+El orden anterior de 6.D incluía estas funciones de correo. Quedan aplazadas,
+sin fase ni fecha:
+
+- verificación de registro y bienvenida;
+- confirmación de participación por correo;
+- newsletter.
+
+El correo operativo existente se conserva. Resend sigue siendo la
+infraestructura de entrega para cuando se retome, sin que ello equivalga a un
+sistema funcional completo.
 
 ## Gates transversales
 

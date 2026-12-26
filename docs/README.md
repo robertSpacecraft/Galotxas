@@ -70,6 +70,7 @@ La documentación se organiza para separar claramente:
 33. [Writers transaccionales y precondiciones administrativas — G0.3-B2.c2b etapa 2](38-result-revision-writers.md)
 34. [Protección de historia competitiva en borrados y regeneración — E6](39-competitive-history-deletion-guards.md)
 35. [Archivo administrativo preservador de categorías — DM-2](40-category-administrative-archive.md)
+36. [Sistema de notificaciones: diseño funcional y estrategia — 6.D, sin implementar](43-notifications-strategy.md)
 
 El contrato de navegación inventaría el router y los enlaces actuales y conserva
 el histórico de la arquitectura pública desde Fase 3. El contrato de Fase 7B

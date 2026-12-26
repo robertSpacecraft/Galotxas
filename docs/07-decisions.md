@@ -3723,3 +3723,43 @@ Presentación (R2):
 - **La confirmación precede solo al primer envío.** Discrepar y responder a un pendiente antiguo ya son acciones explícitas con su propio formulario.
 - **Un tanteo escrito para una operación no se traslada a otra**, aunque la recarga cambie las acciones disponibles.
 - **`<dialog>` nativo** para la ventana: aporta foco, Escape y fondo inerte sin dependencias.
+
+---
+
+# ADR-065 — Sistema de notificaciones interno, progresivo y separado por canales
+
+Estado: Aceptada como dirección. Sin implementar; la activación del bloque 6.D está pendiente de Roberto.
+
+Fecha: 2026-12-26
+
+Contexto:
+- Los participantes solo conocen los cambios que les afectan si entran a consultarlos. ADR-064 dejó sin aviso al rival (D4).
+- El orden anterior de 6.D mezclaba correo, avisos de competición y newsletter en una sola secuencia.
+- Producción funciona con cola síncrona, sin worker ni scheduler.
+
+Decisión:
+- Construir progresivamente notificaciones públicas y privadas, distinguiendo tres canales: interno, Web Push y correo.
+- Priorizar el canal interno. Web Push es una ampliación futura y no se anticipa su infraestructura.
+- Dejar el correo nuevo fuera del alcance inicial y conservar los usos operativos existentes.
+- Mantener Laravel como fuente de verdad, sobre MariaDB, React y la API autenticada actual. Aprovechar Laravel Notifications y su canal de base de datos cuando resulten adecuados.
+- Generar avisos solo por acontecimientos efectivos del dominio, sin duplicados y nunca desde operaciones fallidas o revertidas.
+- Impedir que un fallo de entrega comprometa una operación deportiva.
+- Separar la generación del acontecimiento de su distribución por canales.
+- Apoyar los avisos públicos en las fuentes existentes, según su publicación efectiva, sin copiar contenido ni crear innecesariamente una fila por usuario.
+- Restringir cada notificación privada a su destinatario y a los permisos vigentes del recurso.
+- No reutilizar la autorización de identidad pública deportiva como autorización para notificar.
+- Separar comunicaciones operativas y promocionales, con base jurídica propia.
+
+Alternativas descartadas para el inicio:
+- Redis, WebSockets o polling continuo: añaden infraestructura o carga sin una necesidad demostrada de tiempo real.
+- Firebase, aplicaciones nativas o plataformas comerciales: introducen terceros antes de validar el canal.
+- Un motor genérico de reglas: anticipa una complejidad que los casos previstos no justifican.
+- Empezar por el correo: exige resolver antes consentimiento, preferencias y entrega.
+- Incluir los movimientos de ranking: su volumen puede generar ruido.
+
+Consecuencias:
+- 6.D se reordena y sus funciones de correo quedan aplazadas en el roadmap.
+- Tablas, endpoints, clases y destinatarios quedan abiertos hasta la auditoría 6.D.2.
+- Los avisos que dependen del paso del tiempo exigen decidir antes cómo se ejecutan.
+- La revisión de los textos legales es requisito previo cuando corresponda.
+- El alcance, las restricciones técnicas y las cuestiones pendientes viven en el [documento 43](43-notifications-strategy.md).

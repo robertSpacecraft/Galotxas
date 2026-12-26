@@ -205,5 +205,8 @@ bloqueantes y tareas del entorno local.
   siguen en los [documentos 33](33-responsive-backfill-runner.md),
   [34](34-responsive-backfill-apply-design.md) y
   [35](35-responsive-backfill-reconciliation.md).
+- **6.D, notificaciones:** bloque futuro, solo documentado y sin activar.
+  [Diseño](43-notifications-strategy.md) y
+  [fases](06-roadmap.md#13-6d--sistema-general-de-correo-y-notificaciones).
 
 El usuario y ChatGPT gestionan Git y publican los checkpoints. Las reglas de trabajo, traspaso y Git viven en [AGENTS.md](../AGENTS.md).
