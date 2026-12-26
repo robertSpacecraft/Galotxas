@@ -227,6 +227,13 @@
 
 .disputeButton {
   margin: 0.75rem 0 1rem;
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.12);
+  color: #fcd34d;
+}
+
+.disputeButton:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.24);
 }
 
 .notice .secondaryButton {

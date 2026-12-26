@@ -12076,3 +12076,55 @@ campeonato. Ahora lo oculta al terminar, como ya hacía `cup`. Ninguna aserción
   las respuestas HTTP, no contra un servidor con aquel código.
 - jsdom no implementa la apertura modal de `<dialog>`: Vitest usa un sustituto de prueba y
   el foco y Escape reales se comprueban en Playwright.
+
+---
+
+## R3 — Aceptación funcional local
+
+Realizada el 2026-12-26 sobre `feature/direct-match-results@66a3197`, en el entorno local de
+desarrollo con datos sintéticos. **Resultado: satisfactoria**, con dos ajustes menores de UX.
+
+### Pruebas manuales
+
+Las realizó Roberto desde la interfaz, en una Liga individual de cuatro jugadores y seis
+partidos creada con el generador ordinario:
+
+- cancelación del envío;
+- validación directa por el lado local y por el visitante;
+- consulta del resultado por el rival, sin confirmación pendiente;
+- discrepancia y estado `under_review`;
+- resolución administrativa conservando el primer tanteo y aceptando el alternativo;
+- actualización de las clasificaciones.
+
+**Cubierto solo por pruebas automáticas:** resolución con un tercer tanteo, envíos
+simultáneos, tanteos no válidos, recarga fallida, respuesta incierta, dobles, pendientes
+antiguos y contrato anterior a R1. Los registros [R1](#r1--validación-directa-de-resultados) y
+[R2](#r2--frontend-de-la-validación-directa) detallan su cobertura.
+
+### Ajustes de UX
+
+- **R3-UX-01.** «Comunicar discrepancia» usa un estilo secundario ámbar. No cambia ningún
+  otro botón.
+- **R3-UX-02.** Con el workflow actualizado se muestra un único aviso, el del estado del
+  partido. El mensaje de la API queda para lo que ese estado no cubre: envíos pendientes con
+  el backend anterior y recargas fallidas. No hay aviso verde mientras se envía una discrepancia.
+
+### Pruebas automáticas de los ajustes
+
+| Comprobación | Resultado |
+| --- | --- |
+| `npm run test:run` | **877 pruebas PASS** en 100 archivos |
+| `npm run lint` y `npm run build` | PASS |
+| `npm run e2e -- mvp-smoke.spec.js cup.spec.js` | **24 / 24 PASS** |
+
+El contraste se midió en Chromium sobre la pantalla real. El frontend solo tiene tema oscuro:
+con el sistema en claro o en oscuro los valores son idénticos.
+
+| Estado del botón | Texto y fondo | Borde y entorno |
+| --- | ---: | ---: |
+| Normal y foco | 9,80:1 | 8,09:1 |
+| Hover | 7,54:1 | 8,09:1 |
+| Deshabilitado | 5,07:1 | 4,11:1 |
+
+El foco conserva el contorno azul común. No se repite el E2E completo: sus tres fallos ajenos
+constan en R2.

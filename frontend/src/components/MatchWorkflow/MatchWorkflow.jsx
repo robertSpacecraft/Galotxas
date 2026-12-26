@@ -120,6 +120,12 @@ export const MatchWorkflow = ({ matchId, onMatchChange }) => {
   // El contrato anterior a R1 no informa de `can_dispute`: allí el primer envío queda pendiente.
   const validatesDirectly = typeof workflow.can_dispute === 'boolean';
   const isValidated = matchStatus === 'validated' && !resolution;
+  const isUnderReview = matchStatus === 'under_review';
+  // Mientras se discrepa, el resultado anterior deja de anunciarse como válido.
+  const showValidated = !stale && isValidated && !(actionLoading && workflow.can_dispute === true);
+  const showUnderReview = !stale && isUnderReview;
+  // El estado recargado ya informa del desenlace: el mensaje de la API solo se muestra si aquel no lo cubre.
+  const showMessage = message && !actionLoading && (stale || !(isValidated || isUnderReview));
   const hasScore = isValidated && Number.isInteger(match?.home_score) && Number.isInteger(match?.away_score);
   const blockedReason = blockedReasonLabels[workflow.blocked_reason] || null;
   const showBlockedReason = blockedReason
@@ -213,7 +219,15 @@ export const MatchWorkflow = ({ matchId, onMatchChange }) => {
       </div>
 
       {error ? <div className={styles.error} role="alert">{error}</div> : null}
-      {message ? <div className={styles.success} role="status">{message}</div> : null}
+      <div role="status">
+        {showMessage ? <div className={styles.success}>{message}</div> : null}
+        {showUnderReview ? (
+          <div className={styles.noticeReview}>
+            Hay una discrepancia entre reportes. El partido queda pendiente de resolución administrativa.
+          </div>
+        ) : null}
+        {showValidated ? <div className={styles.noticeSuccess}>Resultado validado.</div> : null}
+      </div>
 
       {stale ? (
         <div className={styles.notice}>
@@ -232,16 +246,6 @@ export const MatchWorkflow = ({ matchId, onMatchChange }) => {
             <div className={styles.notice}>
               Solo los participantes del partido pueden gestionar el resultado desde esta pantalla.
             </div>
-          ) : null}
-
-          {matchStatus === 'under_review' ? (
-            <div className={styles.noticeReview}>
-              Hay una discrepancia entre reportes. El partido queda pendiente de resolución administrativa.
-            </div>
-          ) : null}
-
-          {isValidated ? (
-            <div className={styles.noticeSuccess}>Resultado validado.</div>
           ) : null}
 
           {hasScore ? (

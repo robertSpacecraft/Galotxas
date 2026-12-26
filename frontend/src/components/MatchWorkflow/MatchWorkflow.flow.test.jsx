@@ -164,7 +164,8 @@ describe('MatchWorkflow: flujo de resultados', () => {
         home_score: 10, away_score: 7, comment: 'Buen partido', confirmed: true,
       });
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      expect(screen.getByRole('status')).toHaveTextContent('Resultado validado correctamente.');
+      expect(screen.getByRole('status')).toHaveTextContent(/^Resultado validado\.$/);
+      expect(screen.queryByText('Resultado validado correctamente.')).not.toBeInTheDocument();
       const registered = screen.getByRole('heading', { name: 'Resultado registrado' }).parentElement;
       expect(registered).toHaveTextContent('Local10Visitante7');
       expect(onMatchChange).toHaveBeenLastCalledWith(validatedOwn.match);
@@ -288,6 +289,43 @@ describe('MatchWorkflow: flujo de resultados', () => {
       expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
     });
 
+    it('never shows a green notice while a dispute is sent and leaves only the review one', async () => {
+      workflowReturns(disputable);
+      let respond;
+      let reload;
+      api.post.mockReturnValue(new Promise((resolve) => { respond = resolve; }));
+      const user = await renderWorkflow();
+      const status = screen.getByRole('status');
+      expect(status).toHaveTextContent(/^Resultado validado\.$/);
+      await click(user, 'Comunicar discrepancia');
+      await fill(user, 7, 10);
+      await click(user, 'Enviar discrepancia');
+      expect(status).toBeEmptyDOMElement();
+
+      api.get.mockReturnValueOnce(new Promise((resolve) => { reload = resolve; }));
+      await act(async () => respond(accepted('Se ha detectado una discrepancia. El partido queda en revisión.', underReview)));
+      expect(api.get).toHaveBeenCalledTimes(2);
+      expect(status).toBeEmptyDOMElement();
+
+      await act(async () => reload({ data: { data: underReview } }));
+      expect(status).toHaveTextContent(
+        /^Hay una discrepancia entre reportes\. El partido queda pendiente de resolución administrativa\.$/,
+      );
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('announces the kept result again when the dispute is rejected', async () => {
+      workflowReturns(disputable, disputable);
+      api.post.mockRejectedValue(rejected(422, 'El tanteo debe ser distinto.'));
+      const user = await renderWorkflow();
+      await click(user, 'Comunicar discrepancia');
+      await fill(user, 10, 7);
+      await click(user, 'Enviar discrepancia');
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('El tanteo debe ser distinto.');
+      expect(screen.getByRole('status')).toHaveTextContent(/^Resultado validado\.$/);
+    });
+
     it('discards the dispute form on cancel and returns the focus', async () => {
       workflowReturns(disputable);
       const user = await renderWorkflow();
@@ -381,6 +419,7 @@ describe('MatchWorkflow: flujo de resultados', () => {
       await click(user, 'Confirmar resultado');
 
       expect(await screen.findByText('Pendiente de confirmación')).toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent(/^Resultado enviado correctamente\. Pendiente de validación por el rival\.$/);
       expect(screen.queryByText('Resultado validado.')).not.toBeInTheDocument();
       expect(screen.queryByRole('heading', { name: 'Resultado registrado' })).not.toBeInTheDocument();
       expect(screen.getByText('Ya has enviado tu resultado para este partido.')).toBeInTheDocument();
