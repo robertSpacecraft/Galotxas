@@ -22,6 +22,7 @@ use App\Services\LeagueCompetition\LeagueOfficialSourceV2;
 use App\Services\LeagueCompetition\LeagueProvenance;
 use App\Services\LeagueCompetition\LoadLeagueCompetitionSource;
 use App\Services\LeagueCompetition\VerifyLeagueOfficialResult;
+use App\Services\LeagueCompetition\VerifyLeagueOfficialSportV2;
 use App\Services\MatchResultReportService;
 use App\Services\MatchResultService;
 use App\Services\MatchScoreRulesService;
@@ -36,11 +37,13 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Ramsey\Uuid\Uuid;
 use RuntimeException;
 use Tests\Support\AdministrativeMatchPrecondition;
 use Tests\Support\AncestorConcurrencyPdo;
 use Tests\Support\AncestorRaceTestCase;
+use Tests\Support\LegacyResultFlow;
 use Throwable;
 
 class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
@@ -239,6 +242,43 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
         $this->assertSame([10, 10], array_column($fixture['state']['reports'], 'home_score'));
         $this->assertSame([8, 8], array_column($fixture['state']['reports'], 'away_score'));
         $this->assertSame($f['players'][0]->id + $f['players'][1]->id, array_sum(array_column($fixture['state']['reports'], 'player_id')));
+    }
+
+    #[TestWith(['direct', ['report_submitted'], ['validated'], [10, 8], ['score', 'winner', 'report', 'origin', 'event']])]
+    #[TestWith(['dispute', ['report_submitted', 'reports_disagreed', 'conflict_resolved'], ['conflict', 'conflict'], [8, 10], ['score', 'origin', 'event', 'agreement']])]
+    public function test_direct_validation_and_resolved_dispute_are_official_evidence(string $scenario, array $events, array $reports, array $score, array $forgeries): void
+    {
+        $f = $this->completedLeague($scenario);
+        $result = app(OfficializeLeagueResultService::class)->officialize($f['category']->id, $f['admin']);
+        $payload = app(VerifyLeagueOfficialResult::class)->verify($result->id, LeagueOfficialSourceV2::SCHEMA)['payload'];
+        $fixture = $payload['fixtures'][0];
+        $this->assertSame($events, array_column($fixture['revisions'], 'event'));
+        $this->assertSame($reports, array_column($fixture['state']['reports'], 'status'));
+        $this->assertSame($score, [$fixture['state']['home_score'], $fixture['state']['away_score']]);
+
+        $verifier = app(VerifyLeagueOfficialSportV2::class);
+        $verifier->verify($payload);
+        foreach ($forgeries as $case) {
+            $forged = $payload;
+            $revisions = $payload['fixtures'][0]['revisions'];
+            match ($case) {
+                'score' => $revisions[0]['after']['home_score'] = 11,
+                'winner' => $revisions[0]['after']['winner_entry_id'] = $fixture['away_entry_id'],
+                'report' => $revisions[0]['after']['reports'][0]['status'] = 'submitted',
+                'origin' => $revisions[0]['before']['status'] = 'postponed',
+                'event' => $revisions[0]['event'] = 'reports_agreed',
+                'agreement' => $revisions[1]['event'] = 'reports_agreed',
+            };
+            $forged['fixtures'][0]['revisions'] = $revisions;
+            try {
+                $verifier->verify($forged);
+            } catch (OfficialResultSourceIntegrityException) {
+                $this->addToAssertionCount(1);
+
+                continue;
+            }
+            $this->fail('Se aceptó una revisión falsificada: '.$case);
+        }
     }
 
     public function test_archive_cause_survives_reactivation_and_later_officialization(): void
@@ -807,7 +847,7 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
             $f = $this->writerFixture($scenario === 'doubles' ? 'doubles' : 'singles', false);
             $category = $f['category'];
             Venue::factory()->create(['court_number' => 3]);
-            if (in_array($scenario, ['singles', 'doubles', 'precalendar', 'tie', 'reports', 'archive', 'odd'], true)) {
+            if (in_array($scenario, ['singles', 'doubles', 'precalendar', 'tie', 'reports', 'direct', 'dispute', 'archive', 'odd'], true)) {
                 $prune = in_array($scenario, ['precalendar', 'tie', 'odd'], true) ? [3] : [2, 3];
                 foreach ($prune as $index) {
                     $f['entries'][$index]->delete();
@@ -835,10 +875,20 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
             $genuine = false;
             $legacy = [];
             foreach (GameMatch::orderBy('id')->get() as $match) {
-                if ($scenario === 'reports') {
+                if (in_array($scenario, ['direct', 'dispute'], true)) {
                     $reports = app(MatchResultReportService::class);
-                    $reports->submitReport($match, $match->homeEntry->player->user, 10, 8);
-                    $reports->submitReport($match->fresh(), $match->awayEntry->player->user, 10, 8);
+                    $reports->submitReport($match, $match->homeEntry->player->user, 10, 8, confirmed: true);
+                    if ($scenario === 'dispute') {
+                        $reports->disputeResult($match, $match->awayEntry->player->user, 8, 10);
+                        app(MatchResultService::class)->resolveConflict($match->fresh(), 8, 10, $f['admin'],
+                            writePrecondition: AdministrativeMatchPrecondition::for($match));
+                    }
+
+                    continue;
+                }
+                if ($scenario === 'reports') {
+                    LegacyResultFlow::report($match, $match->homeEntry->player->user, 10, 8);
+                    LegacyResultFlow::report($match->fresh(), $match->awayEntry->player->user, 10, 8);
 
                     continue;
                 }

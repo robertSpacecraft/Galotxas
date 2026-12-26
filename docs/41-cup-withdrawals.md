@@ -454,9 +454,12 @@ Liga ni deshace fronteras deportivas: tras una reapertura,
 
 `OfficialResultMutationGuard::classifyMatchImpact` clasifica el tercer
 puesto como decisivo cuando la Copa vigente de la categoría es v2, con el
-bloqueo de la categoría tomado. En v1 el tercer puesto sigue editable. Con
+bloqueo de la categoría tomado. En v1 el tercer puesto sigue editable, porque no
+forma parte de la versión emitida, y por eso la discrepancia de
+[R1](07-decisions.md#adr-064--validación-directa-de-resultados-y-discrepancia-explícita-r1)
+también se admite en él. Con
 una versión v2 vigente quedan bloqueados ambas semifinales, final y tercer
-puesto (reportes, validación, corrección, reset y resolución de
+puesto (reportes, discrepancias, validación, corrección, reset y resolución de
 reprogramaciones mediante `lockAndGuardMatch`), la generación D10 y el
 borrado D09. Las retiradas de Copa se rechazan por `cup_already_official` y,
 tras reabrir, por `cup_official_history`. El borrado directo y ancestral y la

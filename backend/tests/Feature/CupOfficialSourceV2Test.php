@@ -12,15 +12,19 @@ use App\Services\CupCompetition\PrepareCupOfficialEvidenceV2;
 use App\Services\CupCompetition\VerifyCupOfficialSourceV2;
 use App\Services\GenerateCupService;
 use App\Services\MatchResultReportService;
+use App\Services\MatchResultService;
 use App\Services\PublicPlayerIdentityService;
 use App\Services\ResultRevisionCanonicalJson as Json;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesAccreditedCupFixture;
 use Tests\Concerns\CreatesOfficialCupFixture;
+use Tests\Support\AdministrativeMatchPrecondition;
+use Tests\Support\LegacyResultFlow;
 use Tests\TestCase;
 
 class CupOfficialSourceV2Test extends TestCase
@@ -149,9 +153,8 @@ class CupOfficialSourceV2Test extends TestCase
     public function test_reconstructs_a_result_validated_by_matching_reports(): void
     {
         [$category, $admin, $first, $second] = $this->accreditedCup();
-        $reports = app(MatchResultReportService::class);
-        $reports->submitReport($first, $first->homeEntry->player->user, 10, 4);
-        $reports->submitReport($first->fresh(), $first->awayEntry->player->user, 10, 4);
+        LegacyResultFlow::report($first, $first->homeEntry->player->user, 10, 4);
+        LegacyResultFlow::report($first, $first->awayEntry->player->user, 10, 4);
         $this->cupResult($category, $second, $admin);
         app(GenerateCupService::class)->generateFinalsFromAccreditedDraw($category);
         $this->cupResult($category, $this->cupFixtures($category, 'final')[0], $admin);
@@ -165,6 +168,35 @@ class CupOfficialSourceV2Test extends TestCase
 
         $payload['fixtures'][0]['state']['reports'][0]['player_id'] = $historical['state']['reports'][1]['player_id'];
         $this->rejects($payload, 'Revisiones históricas');
+    }
+
+    #[TestWith([false, ['report_submitted'], 'validated'])]
+    #[TestWith([true, ['report_submitted', 'reports_disagreed', 'conflict_resolved'], 'conflict'])]
+    public function test_reconstructs_direct_validation_and_resolved_dispute(bool $dispute, array $events, string $status): void
+    {
+        [$category, $admin, $first, $second] = $this->accreditedCup();
+        $reports = app(MatchResultReportService::class);
+        $reports->submitReport($first, $first->homeEntry->player->user, 10, 4, confirmed: true);
+        if ($dispute) {
+            $reports->disputeResult($first, $first->awayEntry->player->user, 4, 10);
+            app(MatchResultService::class)->resolveConflict($first->fresh(), 10, 4, $admin,
+                writePrecondition: AdministrativeMatchPrecondition::for($first));
+        }
+        $this->cupResult($category, $second, $admin);
+        app(GenerateCupService::class)->generateFinalsFromAccreditedDraw($category);
+        [$final] = $this->cupFixtures($category, 'final');
+        $reports->submitReport($final, $final->awayEntry->player->user, 4, 10, confirmed: true);
+        $this->cupResult($category, $this->cupFixtures($category, 'third_place')[0], $admin);
+        $payload = $this->prepare($category, $admin)['verified']['payload'];
+        $semifinal = $payload['fixtures'][0];
+        $this->assertSame(['validated', 10, 4], [$semifinal['state']['status'],
+            $semifinal['state']['home_score'], $semifinal['state']['away_score']]);
+        $this->assertCount(count($events), $semifinal['revisions']);
+        $this->assertSame($events, DB::table('game_match_result_revisions')->where('game_match_id', $first->id)->orderBy('revision_sequence')->pluck('event_kind')->all());
+        $this->assertSame([$status], array_values(array_unique(array_column($semifinal['state']['reports'], 'status'))));
+
+        // The rival's dispute is closed: the finals already derive from this semifinal.
+        $this->assertThrows(fn () => $reports->disputeResult($first->fresh(), $first->awayEntry->player->user, 4, 10), \InvalidArgumentException::class);
     }
 
     private function prepare(Category $category, User $admin): array

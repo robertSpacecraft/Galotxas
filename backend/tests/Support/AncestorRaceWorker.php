@@ -293,7 +293,7 @@ try {
         match ($operation) {
             'cup-reschedule' => app(MatchRescheduleRequestService::class)->submitRequest($match, $user,
                 $payload['date'], '20:00', $match->venue_id),
-            'cup-report' => app(MatchResultReportService::class)->submitReport($match, $user, 10, 4),
+            'cup-report' => app(MatchResultReportService::class)->submitReport($match, $user, 10, 4, confirmed: true),
             'cup-validate' => app(MatchResultService::class)->validateExistingResult($match, $user, $payload['write_precondition']),
             'cup-score' => app(MatchResultService::class)->updateFromAdmin($match, $payload['category'],
                 CarbonImmutable::parse($match->getRawOriginal('scheduled_date')), $match->venue_id, $payload['status'],

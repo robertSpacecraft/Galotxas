@@ -1159,7 +1159,11 @@ winner_entry_id, reports`. Cada reporte contiene `id, side, player_id,
 home_score, away_score, status`. Una revisión contiene `id, sequence,
 manifest_id, event, before, after, withdrawal_id, archive_event_id,
 report_id` y conserva así incluso una atribución con proyección deportiva
-idéntica. La causa de cancelación es nula o contiene `id, withdrawal_id,
+idéntica. Desde R1, `report_submitted` admite además la validación directa: desde
+el estado inicial vacío hasta `validated`, con un único reporte `validated` cuyo
+tanteo coincide con el del partido. `reports_disagreed` admite partir de
+`validated` solo si la revisión anterior es esa validación directa. El esquema,
+los documentos emitidos y sus digests no cambian. La causa de cancelación es nula o contiene `id, withdrawal_id,
 observation_id, action, previous` con el estado deportivo anterior.
 
 El digest relativo a este documento excluye nombres, autorizaciones,

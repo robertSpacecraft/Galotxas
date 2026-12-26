@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Exceptions\OfficialResultMutationBlockedException;
 use App\Models\GameMatch;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -23,27 +25,51 @@ class CompetitionWithdrawalGuard
         // Never lock a match before its category. Withdrawal confirm owns the
         // same mutex and cannot pass us between these reads and the write.
         $locked = $this->officialGuard->lockAndGuardMatch($match, $guardOfficialResults);
-        $this->assertEntriesWritable([$locked->home_entry_id, $locked->away_entry_id]);
-        $this->assertMatchesReplaceable([$locked->id], cup: $locked->round->type === 'cup');
-        if ($locked->round->type === 'cup' && $locked->round->stage === 'semifinal'
-            && DB::table('cup_draw_sources')->where('semifinal_round_id', $locked->round_id)->lockForUpdate()->first(['id']) !== null
-            && DB::table('rounds')->where('category_id', $locked->round->category_id)->where('type', 'cup')->where('phase', 'cup')
-                ->whereIn('stage', ['final', 'third_place'])->orderBy('id')->lockForUpdate()->first(['id']) !== null) {
-            throw new InvalidArgumentException('Las fases posteriores ya conservan el cuadro derivado de esta semifinal.');
-        }
+        $this->assertMatchWritable($locked);
 
         return $locked;
     }
 
-    /** Caller holds the owning categories and competition rows, before entries/evidence. */
-    public function assertEntriesWritable(iterable $entryIds): void
+    /** The guards of lockAndGuardMatch() without locks, for a read that offers a write. */
+    public function allowsMatchForRead(GameMatch $match): bool
     {
-        $this->locks->assertInsideTransaction();
+        try {
+            $this->officialGuard->assertMatchAllowedForRead($match);
+            $this->assertMatchWritable($match, lock: false);
+        } catch (InvalidArgumentException|OfficialResultMutationBlockedException) {
+            return false;
+        }
+
+        return true;
+    }
+
+    private function assertMatchWritable(GameMatch $match, bool $lock = true): void
+    {
+        $this->assertEntriesWritable([$match->home_entry_id, $match->away_entry_id], $lock);
+        $this->assertMatchesReplaceable([$match->id], cup: $match->round->type === 'cup', lock: $lock);
+        if ($match->round->type === 'cup' && $match->round->stage === 'semifinal'
+            && $this->current(DB::table('cup_draw_sources')->where('semifinal_round_id', $match->round_id), $lock)->first(['id']) !== null
+            && $this->current(DB::table('rounds')->where('category_id', $match->round->category_id)->where('type', 'cup')->where('phase', 'cup')
+                ->whereIn('stage', ['final', 'third_place'])->orderBy('id'), $lock)->first(['id']) !== null) {
+            throw new InvalidArgumentException('Las fases posteriores ya conservan el cuadro derivado de esta semifinal.');
+        }
+    }
+
+    private function current(Builder $query, bool $lock): Builder
+    {
+        return $lock ? $query->lockForUpdate() : $query;
+    }
+
+    /** Caller holds the owning categories and competition rows, before entries/evidence. */
+    public function assertEntriesWritable(iterable $entryIds, bool $lock = true): void
+    {
+        if ($lock) {
+            $this->locks->assertInsideTransaction();
+        }
         $ids = collect($entryIds)->unique()->sort()->values()->all();
-        $entries = DB::table('category_entries')->whereIn('id', $ids)
-            ->orderBy('id')->lockForUpdate()->get();
-        $withdrawals = DB::table('category_entry_withdrawals')->whereIn('category_entry_id', $ids)
-            ->orderBy('id')->lockForUpdate()->get(['id']);
+        $entries = $this->current(DB::table('category_entries')->whereIn('id', $ids)->orderBy('id'), $lock)->get();
+        $withdrawals = $this->current(DB::table('category_entry_withdrawals')->whereIn('category_entry_id', $ids)
+            ->orderBy('id'), $lock)->get(['id']);
 
         if ($entries->contains('status', CategoryEntryService::WITHDRAWN) || $withdrawals->isNotEmpty()) {
             throw new InvalidArgumentException('La retirada de un participante protege este partido y su historial.');
@@ -51,16 +77,18 @@ class CompetitionWithdrawalGuard
     }
 
     /** Evidence protects even an inconsistent match whose live entries/status were changed. */
-    public function assertMatchesReplaceable(iterable $matchIds, bool $cup = false): void
+    public function assertMatchesReplaceable(iterable $matchIds, bool $cup = false, bool $lock = true): void
     {
-        $this->locks->assertInsideTransaction();
+        if ($lock) {
+            $this->locks->assertInsideTransaction();
+        }
         $ids = collect($matchIds)->all();
-        if (DB::table('category_entry_withdrawal_matches')->whereIn('game_match_id', $ids)
-            ->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) {
+        if ($this->current(DB::table('category_entry_withdrawal_matches')->whereIn('game_match_id', $ids)
+            ->orderBy('id'), $lock)->get(['id'])->isNotEmpty()) {
             throw new InvalidArgumentException(self::PROTECTED_MATCH);
         }
-        if ($cup && (DB::table('cup_withdrawals')->whereIn('source_game_match_id', $ids)->orderBy('id')->lockForUpdate()->first(['id']) !== null
-            || DB::table('cup_withdrawal_resolutions')->whereIn('game_match_id', $ids)->orderBy('id')->lockForUpdate()->first(['id']) !== null)) {
+        if ($cup && ($this->current(DB::table('cup_withdrawals')->whereIn('source_game_match_id', $ids)->orderBy('id'), $lock)->first(['id']) !== null
+            || $this->current(DB::table('cup_withdrawal_resolutions')->whereIn('game_match_id', $ids)->orderBy('id'), $lock)->first(['id']) !== null)) {
             throw new InvalidArgumentException(self::PROTECTED_CUP_MATCH);
         }
     }

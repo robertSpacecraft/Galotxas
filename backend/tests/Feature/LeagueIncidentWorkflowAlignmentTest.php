@@ -19,6 +19,7 @@ use Laravel\Sanctum\Sanctum;
 use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesOfficialLeagueFixture;
 use Tests\Support\AdministrativeMatchPrecondition;
+use Tests\Support\LegacyResultFlow;
 use Tests\TestCase;
 
 /**
@@ -60,10 +61,10 @@ final class LeagueIncidentWorkflowAlignmentTest extends TestCase
         $this->assertSame('submit_result', collect($this->getJson('/api/v1/me/matches/pending-actions')->json('data'))
             ->firstWhere('match.id', $match->id)['type']);
         $target = app(MatchResultService::class)->getTargetScore($match);
-        $this->postJson("/api/v1/matches/{$match->id}/submit-result", ['home_score' => $target, 'away_score' => 3])->assertOk();
+        $this->postJson("/api/v1/matches/{$match->id}/submit-result", ['home_score' => $target, 'away_score' => 3, 'confirmed' => true])->assertOk();
         Sanctum::actingAs($away);
-        $this->getJson("/api/v1/matches/{$match->id}/workflow")->assertOk()->assertJsonPath('data.workflow.can_report', true);
-        $this->postJson("/api/v1/matches/{$match->id}/confirm-result")->assertOk();
+        $this->getJson("/api/v1/matches/{$match->id}/workflow")->assertOk()->assertJsonPath('data.workflow.can_report', false)
+            ->assertJsonPath('data.workflow.can_dispute', true);
         $this->assertSame('validated', $match->fresh()->status->value);
         $this->assertSame($evidence['league_incident_resolutions'], $this->evidence()['league_incident_resolutions']);
         $this->assertSame($evidence['match_reschedule_requests'], $this->evidence()['match_reschedule_requests']);
@@ -74,7 +75,7 @@ final class LeagueIncidentWorkflowAlignmentTest extends TestCase
         $f = $this->league();
         $match = $f['match'];
         [$home, $away] = [$match->homeEntry->player->user, $match->awayEntry->player->user];
-        app(MatchResultReportService::class)->submitReport($match, $home, 10, 4, self::COMMENT);
+        LegacyResultFlow::report($match, $home, 10, 4, self::COMMENT);
         $this->adminResult($f['category'], $match->fresh(), $f['admin'], 'scheduled');
         $this->resolve($f, $match, 'result_report');
         $evidence = $this->evidence();
@@ -101,7 +102,7 @@ final class LeagueIncidentWorkflowAlignmentTest extends TestCase
         [$category, $admin, $match] = [$f['category'], $f['admin'], $f['match']];
         $entry = $match->home_entry_id;
         [$home, $away] = [$match->homeEntry->player->user, $match->awayEntry->player->user];
-        app(MatchResultReportService::class)->submitReport($match, $home, 10, 4, self::COMMENT);
+        LegacyResultFlow::report($match, $home, 10, 4, self::COMMENT);
         $this->adminResult($category, $match->fresh(), $admin, 'scheduled');
         $this->resolve($f, $match, 'result_report');
 
@@ -110,7 +111,7 @@ final class LeagueIncidentWorkflowAlignmentTest extends TestCase
             ->where(fn ($query) => $query->where('home_entry_id', $entry)->orWhere('away_entry_id', $entry))->orderBy('id')->firstOrFail();
         $target = app(MatchResultService::class)->getTargetScore($annulled);
         foreach ([$annulled->homeEntry->player->user, $annulled->awayEntry->player->user] as $user) {
-            app(MatchResultReportService::class)->submitReport($annulled->fresh(), $user, $target, 2, self::COMMENT.' anulado');
+            LegacyResultFlow::report($annulled->fresh(), $user, $target, 2, self::COMMENT.' anulado');
         }
         $this->assertSame('validated', $annulled->fresh()->status->value);
 

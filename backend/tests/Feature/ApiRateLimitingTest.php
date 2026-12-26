@@ -83,9 +83,9 @@ class ApiRateLimitingTest extends TestCase
                 ->assertUnprocessable();
         }
 
-        for ($attempt = 1; $attempt <= 5; $attempt++) {
+        foreach (['confirm-result', 'dispute-result', 'confirm-result', 'dispute-result', 'dispute-result'] as $endpoint) {
             $this->withToken($token)
-                ->postJson("/api/v1/matches/{$match->id}/confirm-result", [])
+                ->postJson("/api/v1/matches/{$match->id}/{$endpoint}", [])
                 ->assertUnprocessable();
         }
 

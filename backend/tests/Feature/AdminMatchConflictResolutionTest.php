@@ -32,10 +32,11 @@ class AdminMatchConflictResolutionTest extends TestCase
                 'home_score' => 10,
                 'away_score' => 7,
                 'comment' => 'Versión local para admin',
+                'confirmed' => true,
             ])
             ->assertOk();
         $this->actingAs($awayPlayer->user)
-            ->postJson("/api/v1/matches/{$match->id}/submit-result", [
+            ->postJson("/api/v1/matches/{$match->id}/dispute-result", [
                 'home_score' => 6,
                 'away_score' => 10,
                 'comment' => 'Versión visitante para admin',
@@ -401,10 +402,11 @@ class AdminMatchConflictResolutionTest extends TestCase
                 'home_score' => 12,
                 'away_score' => 8,
                 'comment' => 'Versión del equipo local',
+                'confirmed' => true,
             ])
             ->assertOk();
         $this->actingAs($awayPlayers[0]->user)
-            ->postJson("/api/v1/matches/{$match->id}/submit-result", [
+            ->postJson("/api/v1/matches/{$match->id}/dispute-result", [
                 'home_score' => 7,
                 'away_score' => 12,
                 'comment' => 'Versión del equipo visitante',
@@ -452,10 +454,11 @@ class AdminMatchConflictResolutionTest extends TestCase
                 'home_score' => 10,
                 'away_score' => 7,
                 'comment' => $homeComment,
+                'confirmed' => true,
             ])
             ->assertOk();
         $this->actingAs($awayPlayer->user)
-            ->postJson("/api/v1/matches/{$match->id}/submit-result", [
+            ->postJson("/api/v1/matches/{$match->id}/dispute-result", [
                 'home_score' => 6,
                 'away_score' => 10,
                 'comment' => $awayComment,

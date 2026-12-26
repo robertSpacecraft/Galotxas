@@ -11,7 +11,6 @@ use App\Models\Round;
 use App\Models\Season;
 use App\Models\Team;
 use App\Models\User;
-use App\Services\MatchResultReportService;
 use App\Services\Ranking\BuildAllTimeRankingService;
 use App\Services\Ranking\BuildCategoryRankingService;
 use App\Services\Ranking\BuildChampionshipRankingService;
@@ -22,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\CreatesWithdrawalWriterFixtures;
+use Tests\Support\LegacyResultFlow;
 use Tests\TestCase;
 
 class RankingServicesTest extends TestCase
@@ -435,9 +435,8 @@ class RankingServicesTest extends TestCase
             }));
         $expectedChampionship = $this->rankingValues(app(BuildChampionshipRankingService::class)->build($f['category']->championship));
 
-        $reports = app(MatchResultReportService::class);
-        $reports->submitReport($f['match'], $f['players'][$home]->user, $target, $loserScore);
-        $reports->submitReport($f['match'], $f['players'][$away]->user, $target, $loserScore);
+        LegacyResultFlow::report($f['match'], $f['players'][$home]->user, $target, $loserScore);
+        LegacyResultFlow::report($f['match'], $f['players'][$away]->user, $target, $loserScore);
         $genuineResult = $f['match']->fresh()->getRawOriginal();
         $season = $this->rankingValues(app(BuildSeasonRankingService::class)->build($f['category']->championship->season));
         $allTime = $this->rankingValues(app(BuildAllTimeRankingService::class)->build());
@@ -478,9 +477,8 @@ class RankingServicesTest extends TestCase
         $target = $type === 'doubles' ? 12 : 10;
         $home = $withdrawnHome ? 0 : 1;
         $away = $withdrawnHome ? 1 : 0;
-        $reports = app(MatchResultReportService::class);
-        $reports->submitReport($f['match'], $f['players'][$home]->user, $target, 8);
-        $reports->submitReport($f['match'], $f['players'][$away]->user, $target, 8);
+        LegacyResultFlow::report($f['match'], $f['players'][$home]->user, $target, 8);
+        LegacyResultFlow::report($f['match'], $f['players'][$away]->user, $target, 8);
         $season = $this->rankingValues(app(BuildSeasonRankingService::class)->build($f['category']->championship->season));
         $allTime = $this->rankingValues(app(BuildAllTimeRankingService::class)->build());
         $this->withdraw($this->withdrawalPayload($f));
@@ -528,9 +526,8 @@ class RankingServicesTest extends TestCase
         $f = $this->writerFixture($type);
         if ($legacy) {
             $target = $type === 'doubles' ? 12 : 10;
-            $reports = app(MatchResultReportService::class);
-            $reports->submitReport($f['match'], $f['players'][0]->user, $target, 0);
-            $reports->submitReport($f['match'], $f['players'][1]->user, $target, 0);
+            LegacyResultFlow::report($f['match'], $f['players'][0]->user, $target, 0);
+            LegacyResultFlow::report($f['match'], $f['players'][1]->user, $target, 0);
         }
         $this->withdraw($this->withdrawalPayload($f, $legacy ? [$f['match']->id] : []));
         $before = $this->writerSnapshot();

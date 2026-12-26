@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\MatchResultReport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesMatchResultWorkflow;
+use Tests\Support\LegacyResultFlow;
 use Tests\TestCase;
 
 class DoublesMatchResultWorkflowTest extends TestCase
@@ -12,18 +13,12 @@ class DoublesMatchResultWorkflowTest extends TestCase
     use CreatesMatchResultWorkflow;
     use RefreshDatabase;
 
-    public function test_any_team_member_can_report_but_only_one_report_is_allowed_per_side(): void
+    public function test_historical_pending_report_of_a_pair_admits_one_report_per_side(): void
     {
         [$match, $homePlayers, $awayPlayers] = $this->createDoublesResultMatch();
 
-        $this->actingAs($homePlayers[1]->user)
-            ->postJson("/api/v1/matches/{$match->id}/submit-result", [
-                'home_score' => 12,
-                'away_score' => 8,
-                'comment' => 'Enviado por la pareja local',
-            ])
-            ->assertOk()
-            ->assertJsonPath('data.report.side', 'home');
+        $report = LegacyResultFlow::pending($match, $homePlayers[1]->user, 12, 8, 'Enviado por la pareja local');
+        $this->assertSame('home', $report->side->value);
 
         $this->actingAs($homePlayers[0]->user)
             ->postJson("/api/v1/matches/{$match->id}/submit-result", [

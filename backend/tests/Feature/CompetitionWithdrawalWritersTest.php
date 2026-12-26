@@ -23,6 +23,7 @@ use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesWithdrawalWriterFixtures;
 use Tests\Support\AdministrativeMatchPrecondition;
 use Tests\Support\CompetitionWriterActions;
+use Tests\Support\LegacyResultFlow;
 use Tests\TestCase;
 
 class CompetitionWithdrawalWritersTest extends TestCase
@@ -38,9 +39,8 @@ class CompetitionWithdrawalWritersTest extends TestCase
         $target = app(MatchResultService::class)->getTargetScore($f['match']);
         // Use real report services to create genuine historical result/authorship.
         if ($history !== 'not_played') {
-            $reports = app(MatchResultReportService::class);
-            $reports->submitReport($f['match'], $f['players'][0]->user, $target, 0);
-            $reports->submitReport($f['match'], $f['players'][1]->user, $target, 0);
+            LegacyResultFlow::report($f['match'], $f['players'][0]->user, $target, 0);
+            LegacyResultFlow::report($f['match'], $f['players'][1]->user, $target, 0);
         }
         $original = $f['match']->fresh()->getRawOriginal();
         $legacy = $history === 'legacy_annulled' ? [$f['match']->id] : [];
@@ -240,7 +240,7 @@ class CompetitionWithdrawalWritersTest extends TestCase
         $before = $this->writerSnapshot();
         try {
             if ($operation === 'report') {
-                app(MatchResultReportService::class)->submitReport($f['match'], $user, 10, 0);
+                app(MatchResultReportService::class)->submitReport($f['match'], $user, 10, 0, confirmed: true);
             } else {
                 app(MatchRescheduleRequestService::class)->submitRequest($f['match'], $user, '2027-07-03', '18:00', $f['venue']->id);
             }

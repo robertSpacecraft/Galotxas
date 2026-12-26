@@ -361,7 +361,7 @@ class CompetitiveHistoryConcurrencyTest extends TestCase
         [$worker,$directory,$requester] = $this->start(['action' => 'evaluate', 'category' => $f['category']->id]);
         try {
             $this->waiting($monitor, $requester, $id);
-            app(MatchResultReportService::class)->submitReport($f['match'], $f['players'][0]->user, 10, 0);
+            app(MatchResultReportService::class)->submitReport($f['match'], $f['players'][0]->user, 10, 0, confirmed: true);
             DB::commit();
         } finally {
             if (DB::transactionLevel() > 0) {

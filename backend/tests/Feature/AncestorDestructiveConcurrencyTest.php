@@ -75,8 +75,8 @@ class AncestorDestructiveConcurrencyTest extends AncestorRaceTestCase
             $f['match']->update(['home_score' => 10, 'away_score' => 0, 'status' => 'submitted',
                 'submitted_by' => $f['players'][0]->user_id]);
         } elseif ($operation === 'conflict') {
-            app(MatchResultReportService::class)->submitReport($f['match'], $f['players'][0]->user, 10, 0);
-            app(MatchResultReportService::class)->submitReport($f['match'], $f['players'][1]->user, 0, 10);
+            app(MatchResultReportService::class)->submitReport($f['match'], $f['players'][0]->user, 10, 0, confirmed: true);
+            app(MatchResultReportService::class)->disputeResult($f['match'], $f['players'][1]->user, 0, 10);
         } elseif ($operation === 'confirm') {
             app(MatchRescheduleRequestService::class)->submitRequest($f['match'], $f['players'][0]->user, '2027-07-03', '18:00', $f['venue']->id);
         } elseif ($operation === 'withdraw') {

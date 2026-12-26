@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesMatchResultWorkflow;
 use Tests\Support\AdministrativeMatchPrecondition;
+use Tests\Support\LegacyResultFlow;
 use Tests\TestCase;
 
 class CupResultWorkflowTest extends TestCase
@@ -56,17 +57,11 @@ class CupResultWorkflowTest extends TestCase
             ->assertSee('value="validated" selected', false);
     }
 
-    public function test_matching_participant_reports_validate_a_cup_result_visible_in_admin(): void
+    public function test_historical_matching_participant_reports_validate_a_cup_result_visible_in_admin(): void
     {
         [$match, $homePlayer, $awayPlayer] = $this->createCupResultMatch();
 
-        $this->actingAs($homePlayer->user)
-            ->postJson("/api/v1/matches/{$match->id}/submit-result", [
-                'home_score' => 10,
-                'away_score' => 8,
-            ])
-            ->assertOk()
-            ->assertJsonPath('data.match.status', 'submitted');
+        LegacyResultFlow::pending($match, $homePlayer->user, 10, 8);
 
         $this->actingAs($awayPlayer->user)
             ->postJson("/api/v1/matches/{$match->id}/confirm-result")
@@ -94,10 +89,11 @@ class CupResultWorkflowTest extends TestCase
             ->postJson("/api/v1/matches/{$match->id}/submit-result", [
                 'home_score' => 10,
                 'away_score' => 7,
+                'confirmed' => true,
             ])
             ->assertOk();
         $this->actingAs($awayPlayer->user)
-            ->postJson("/api/v1/matches/{$match->id}/submit-result", [
+            ->postJson("/api/v1/matches/{$match->id}/dispute-result", [
                 'home_score' => 6,
                 'away_score' => 10,
             ])

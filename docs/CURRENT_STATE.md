@@ -1,5 +1,24 @@
 # Estado actual del proyecto
 
+## Validación directa de resultados
+
+**R1 (backend, API y trazabilidad) y R2 (frontend) cerrados y aprobados** en `80f3ebf` y
+`66a3197`, en la rama `feature/direct-match-results`. **La aceptación funcional local R3 es
+satisfactoria (2026-12-26)**; sus dos ajustes de UX están validados, pendientes de revisión y
+sin commit. Un participante valida directamente el primer resultado y el lado contrario puede
+discrepar. Sin migraciones.
+
+- Decisión: [ADR-064](07-decisions.md#adr-064--validación-directa-de-resultados-y-discrepancia-explícita-r1).
+- Dominio: [gestión de resultados](01-domain.md#6-gestión-de-resultados).
+- Contrato para el frontend: [API](03-api-contract.md).
+- Diario y límite de rollback: [writers de revisiones](38-result-revision-writers.md#formas-admitidas-desde-r1).
+- Pruebas: [registro R1](05-testing.md#r1--validación-directa-de-resultados),
+  [registro R2](05-testing.md#r2--frontend-de-la-validación-directa) y
+  [aceptación R3](05-testing.md#r3--aceptación-funcional-local).
+
+**No publicar R1 sin R2.** El frontend publicado no envía `confirmed`, así que contra este
+backend no puede introducir resultados. El de R2 funciona también con el backend publicado.
+
 ## Retiradas de jugadores
 
 **Objetivo vigente: gestionar retiradas desde la aplicación sin perder historia
@@ -160,6 +179,9 @@ y el [registro de pruebas](05-testing.md#retiradas-estado-de-validación)
 delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
+
+**Auditoría global, integración y publicación coordinada de R1 y R2**, tras la revisión de R3. Sin iniciar.
+[Alcance y dependencias](06-roadmap.md#simplificación-futura-de-reportes-de-resultado).
 
 **No hay ningún bloque de retiradas autorizado.** Lo que queda está en los
 [pendientes tras G0.5f](06-roadmap.md#pendientes-tras-g05f): decisiones de producto, mejoras no

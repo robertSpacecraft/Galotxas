@@ -13,6 +13,7 @@ use App\Models\Season;
 use App\Models\Team;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\LegacyResultFlow;
 use Tests\TestCase;
 
 class MatchWorkflowSecurityTest extends TestCase
@@ -121,11 +122,12 @@ class MatchWorkflowSecurityTest extends TestCase
                 'home_score' => 10,
                 'away_score' => 7,
                 'comment' => 'Resultado comunicado por el local',
+                'confirmed' => true,
             ]);
 
         $response
             ->assertOk()
-            ->assertJsonPath('data.match.status', 'submitted')
+            ->assertJsonPath('data.match.status', 'validated')
             ->assertJsonPath('data.report.side', 'home')
             ->assertJsonPath('data.report.comment', 'Resultado comunicado por el local')
             ->assertJsonMissingPath('data.match.result_reports')
@@ -164,13 +166,7 @@ class MatchWorkflowSecurityTest extends TestCase
     {
         [$match, $homePlayer, $awayPlayer] = $this->createSinglesMatch();
 
-        $this->actingAs($homePlayer->user)
-            ->postJson("/api/v1/matches/{$match->id}/submit-result", [
-                'home_score' => 10,
-                'away_score' => 7,
-                'comment' => 'Primer reporte',
-            ])
-            ->assertOk();
+        LegacyResultFlow::pending($match, $homePlayer->user, 10, 7, 'Primer reporte');
 
         $response = $this->actingAs($awayPlayer->user)
             ->postJson("/api/v1/matches/{$match->id}/confirm-result");
@@ -200,12 +196,7 @@ class MatchWorkflowSecurityTest extends TestCase
         [$match, $homePlayer] = $this->createSinglesMatch();
         $outsider = $this->createPlayer('confirm-outsider@example.com');
 
-        $this->actingAs($homePlayer->user)
-            ->postJson("/api/v1/matches/{$match->id}/submit-result", [
-                'home_score' => 10,
-                'away_score' => 7,
-            ])
-            ->assertOk();
+        LegacyResultFlow::pending($match, $homePlayer->user, 10, 7);
 
         $this->actingAs($outsider->user)
             ->postJson("/api/v1/matches/{$match->id}/confirm-result")
