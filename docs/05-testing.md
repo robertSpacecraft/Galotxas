@@ -12128,3 +12128,31 @@ con el sistema en claro o en oscuro los valores son idénticos.
 
 El foco conserva el contorno azul común. No se repite el E2E completo: sus tres fallos ajenos
 constan en R2.
+
+---
+
+## R5 — Publicación y cierre
+
+Validación directa de resultados desplegada en producción el 2026-12-26. ChatGPT verificó los
+despliegues; este registro no repite suites ni añade pruebas.
+
+| Hito | Commit |
+| --- | --- |
+| Candidato aceptado (R3) | `2826b8e` |
+| Frontend compatible en staging, antes que el backend | `521252b` |
+| Integración completa en `develop` | `e68d00d` |
+| Producción | `9dcc672` |
+
+| Servicio en producción | Estado | Despliegue |
+| --- | --- | --- |
+| Vercel | READY | `dpl_9sLt253xGyhoHdp8GA62iGEf7R83` |
+| Railway | SUCCESS | `f0c1c75d-85ad-4708-a296-455f6185b180` |
+
+- Ambos servicios desplegaron `9dcc672`, sin diferencias de archivos con `2826b8e`.
+- Sin migraciones.
+- En producción se publicó todo en un único merge. Vercel terminó antes que Railway, el orden
+  compatible, pero ese orden no estaba garantizado.
+
+**Límites.** No constan pruebas funcionales en producción: READY y SUCCESS acreditan el
+despliegue, no el recorrido. Los [tres fallos E2E ajenos](#r2--frontend-de-la-validación-directa)
+siguen como deuda técnica conocida.

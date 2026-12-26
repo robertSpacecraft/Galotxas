@@ -1644,10 +1644,20 @@ distintas:
 | Superficie | Trigger y acción | Evidencia | Riesgo, responsable y límite objetivo |
 |---|---|---|---|
 | Frontend Vercel | Defecto crítico sólo cliente: promover el deployment inmutable anterior y repetir smoke. | Hash/deployment anterior, hora, rutas y resultado del smoke. | Incompatibilidad con API o caché; operación con revisión frontend, 30 min. |
-| Backend Railway | Error crítico de API/admin: redeploy anterior sólo si sigue siendo compatible con el esquema; si no, forward fix. | Hash/deployment, `migrate:status`, logs saneados y smoke. | Código anterior incompatible; operación + responsable técnico, 60 min. |
+| Backend Railway | Error crítico de API/admin: redeploy anterior sólo si sigue siendo compatible con el esquema **y con los datos ya escritos**; si no, forward fix. | Hash/deployment, `migrate:status`, logs saneados y smoke. | Código anterior incompatible; operación + responsable técnico, 60 min. |
 | DB sin migración | Corrupción o borrado: congelar escrituras, preservar el estado actual, restaurar primero en destino aislado y decidir cutover. | Snapshot/dump/checksum, conteos, RPO perdido y RTO observado. | Pérdida de cambios posteriores y sesiones/tokens revividos; decisión conjunta, objetivo 4 h. |
 | DB tras migración forward-only | Priorizar release compatible o migración correctiva. Sólo ante daño irreversible coordinar artefacto anterior con restore del dump lógico predeploy. Nunca ejecutar `migrate:rollback` por reflejo. | Matriz código/esquema, dump lógico predeploy, migraciones y aprobación. | Pérdida de escrituras posteriores; técnico + operación + producto, decisión durante la ventana y recuperación objetivo 4–8 h. |
 | Media | Objeto ausente/corrupto: restaurar sólo la versión afectada desde la copia independiente y reconciliarla con su key DB. | Inventario, SHA-256 si existe, tipo, privacidad y serving Laravel. | Desalineación DB/objeto o exposición; operación + dueño editorial/privacidad, objetivo 4 h por objeto. |
+
+**Backend desde `9dcc672` (validación directa).** No cambió el esquema, pero no se debe
+volver a un backend anterior: en cuanto existe una validación directa, aquel código rechaza
+su cadena de revisiones. Recuperar siempre avanzando
+([límite](38-result-revision-writers.md#formas-admitidas-desde-r1)). Volver al frontend
+anterior tampoco sirve: no puede introducir resultados contra este backend.
+
+**Orden entre servicios.** Un único merge a `main` lanza Vercel y Railway a la vez y no
+garantiza cuál termina antes. Si el orden importa, publicar primero la parte compatible en un
+merge propio y esperar a que esté activa.
 
 `php artisan down` se usa sólo cuando una migración incompatible o una
 intervención exige bloquear escrituras. `/up` continúa disponible para la
