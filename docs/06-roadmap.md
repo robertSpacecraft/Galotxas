@@ -1005,15 +1005,17 @@ Decisión de producto aprobada el 2026-12-14 para un bloque posterior al cierre
 de retiradas.
 
 - **R0, análisis:** cerrado con GO y decisiones D1–D9 aprobadas.
-- **R1, backend, API y trazabilidad:** implementado y validado en local el
-  2026-12-26, pendiente de revisión. [ADR-064](07-decisions.md) y
+- **R1, backend, API y trazabilidad:** cerrado y aprobado el 2026-12-26
+  (`80f3ebf`). [ADR-064](07-decisions.md) y
   [validación](05-testing.md#r1--validación-directa-de-resultados).
-- **R2, frontend:** pendiente. Depende del
-  [contrato de R1](03-api-contract.md): enviar `confirmed`, ofrecer la
-  discrepancia con `can_dispute` y mostrar `organization_required`. Durante la
-  publicación coordinada debe ser compatible con el backend anterior, que no
-  devuelve `can_dispute` y deja el primer envío en `submitted`. Incluye adaptar
-  el recorrido Playwright del flujo de dos pasos.
+- **R2, frontend:** implementado y validado en local el 2026-12-26, pendiente de
+  revisión. Consume el [contrato de R1](03-api-contract.md) y sigue siendo
+  compatible con el backend anterior.
+  [Validación](05-testing.md#r2--frontend-de-la-validación-directa).
+- **R3, siguiente bloque:** pendiente y sin iniciar. Auditoría global,
+  integración y publicación coordinada. El frontend de R2 funciona con ambos
+  backends y el anterior no funciona con R1: publicar primero el frontend evita
+  una ventana sin envío de resultados.
 
 No se avisa al rival de un resultado validado: queda fuera de R1 (D4).
 

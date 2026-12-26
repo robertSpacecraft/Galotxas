@@ -1,7 +1,8 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMatchWorkflow } from '../../hooks/useMatchWorkflow';
+import { installDialogPolyfill } from '../../test/dialog';
 import { renderWithProviders } from '../../test/renderWithProviders';
 import { MatchWorkflow } from './MatchWorkflow';
 
@@ -20,6 +21,7 @@ const createHookState = (overrides = {}) => {
   const baseWorkflow = {
     participates: true,
     can_report: true,
+    can_dispute: false,
     blocked_reason: null,
     match_status: 'scheduled',
     my_report: null,
@@ -31,11 +33,13 @@ const createHookState = (overrides = {}) => {
     match,
     loading: false,
     actionLoading: false,
+    stale: false,
     error: null,
     message: null,
     fetchWorkflow: vi.fn(),
     submitResult: vi.fn().mockResolvedValue(true),
     confirmResult: vi.fn().mockResolvedValue(true),
+    disputeResult: vi.fn().mockResolvedValue(true),
     ...stateOverrides,
     workflow: workflowOverrides
       ? { ...baseWorkflow, ...workflowOverrides }
@@ -44,6 +48,8 @@ const createHookState = (overrides = {}) => {
 };
 
 describe('MatchWorkflow', () => {
+  beforeAll(installDialogPolyfill);
+
   beforeEach(() => {
     useMatchWorkflow.mockReturnValue(createHookState());
   });
@@ -120,7 +126,8 @@ describe('MatchWorkflow', () => {
     }));
     rerender(<MatchWorkflow matchId="25" />);
 
-    expect(screen.getByText('Resultado validado oficialmente.')).toBeInTheDocument();
+    expect(screen.getByText('Resultado validado.')).toBeInTheDocument();
+    expect(screen.queryByText(/oficial/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Enviar resultado' })).not.toBeInTheDocument();
   });
 
@@ -177,7 +184,7 @@ describe('MatchWorkflow', () => {
     expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
   });
 
-  it('submits numeric scores and a null optional comment', async () => {
+  it('submits numeric scores and a null optional comment only after confirming', async () => {
     const user = userEvent.setup();
     const hookState = createHookState();
     useMatchWorkflow.mockReturnValue(hookState);
@@ -187,12 +194,15 @@ describe('MatchWorkflow', () => {
     await user.type(screen.getByRole('spinbutton', { name: 'Local' }), '10');
     await user.type(screen.getByRole('spinbutton', { name: 'Visitante' }), '7');
     await user.click(screen.getByRole('button', { name: 'Enviar resultado' }));
+    expect(hookState.submitResult).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Confirmar resultado' }));
 
     await waitFor(() => {
       expect(hookState.submitResult).toHaveBeenCalledWith({
         home_score: 10,
         away_score: 7,
         comment: null,
+        confirmed: true,
       });
     });
   });

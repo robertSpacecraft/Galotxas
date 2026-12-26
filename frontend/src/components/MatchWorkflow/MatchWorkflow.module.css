@@ -72,18 +72,20 @@
   font-size: 1rem;
 }
 
-.reportScore {
-  margin: 0 0 0.4rem;
-  color: var(--brand-primary);
-  font-size: 1.8rem;
-  font-weight: 800;
+.title:focus {
+  outline: none;
 }
 
 .reportMeta,
+.reportState,
 .comment {
   margin: 0;
   color: var(--text-secondary);
   font-size: 0.9rem;
+}
+
+.reportState {
+  margin-top: 0.75rem;
 }
 
 .comment {
@@ -181,7 +183,8 @@
 }
 
 .submitButton,
-.confirmButton {
+.confirmButton,
+.secondaryButton {
   border: 0;
   border-radius: 8px;
   color: #ffffff;
@@ -201,10 +204,33 @@
   background: var(--success);
 }
 
+.secondaryButton {
+  border: 1px solid var(--surface-border);
+  background: transparent;
+}
+
+.submitButton:focus-visible,
+.confirmButton:focus-visible,
+.secondaryButton:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
 .submitButton:disabled,
-.confirmButton:disabled {
+.confirmButton:disabled,
+.secondaryButton:disabled,
+.submitButton[aria-disabled='true'],
+.secondaryButton[aria-disabled='true'] {
   cursor: not-allowed;
   opacity: 0.65;
+}
+
+.disputeButton {
+  margin: 0.75rem 0 1rem;
+}
+
+.notice .secondaryButton {
+  margin-top: 0.75rem;
 }
 
 @media (max-width: 720px) {

@@ -12035,3 +12035,44 @@ Resultado: **111 pruebas y 1.201 aserciones PASS**, 24,97 s,
   resultados de `e2e/mvp-smoke.spec.js` sigue el flujo de dos pasos y **debe fallar contra
   este backend** hasta que R2 lo adapte.
 - Sin acceso a staging ni a producción, y sin pruebas sobre la base de desarrollo.
+
+---
+
+## R2 — Frontend de la validación directa
+
+Ejecutado el 2026-12-26 en local, sobre `feature/direct-match-results@80f3ebf` con los
+cambios de R2 sin commit. Contrato: [API](03-api-contract.md). El backend no cambia.
+
+| Comprobación | Resultado |
+| --- | --- |
+| `npm run test:run` | **875 pruebas PASS** en 100 archivos |
+| `npm run lint` | PASS |
+| `npm run build` | PASS |
+| `npm run e2e -- league-withdrawal.spec.js mvp-smoke.spec.js` | **22 / 22 PASS** |
+| `npm run e2e` (completo, 86 pruebas) | **83 PASS y 3 FAIL ajenos a R2**. No está en verde. |
+
+**Los tres fallos** corresponden a specs obsoletos que ya constaban en J2 y que R2 no
+modifica: `cms-navigation` (el menú abierto tapa «Crear bloque»), `profile-photo` (la
+respuesta incluye `width` y `height`) y `sponsors` (espera PNG y recibe WebP).
+
+**Aislamiento entre specs.** En la primera ejecución completa, `mvp-smoke` falló en su
+primer paso y dejó 20 pruebas sin ejecutar: `league-withdrawal` mantenía público su
+campeonato. Ahora lo oculta al terminar, como ya hacía `cup`. Ninguna aserción se rebaja.
+
+### Escenarios
+
+- **`MatchWorkflow.flow.test.jsx`** usa el hook y el servicio reales y simula solo HTTP:
+  confirmación sin escritura, cancelación y Escape, envío único con `confirmed`,
+  discrepancia sin él, lados sin opción, pendientes antiguos, contrato anterior a R1,
+  `422`, `409`, falta de respuesta, recarga fallida y resultado resuelto.
+- **`mvp-smoke.spec.js`** recorre en Chromium la validación directa con teclado y a 320 px,
+  la consulta del rival, la discrepancia, la resolución en Blade y la clasificación en
+  cada paso: el partido puntúa, deja de puntuar en revisión y vuelve con el tanteo resuelto.
+- **`cup.spec.js`** usa el flujo nuevo en las semifinales de Copa v1.
+
+### Límites
+
+- La compatibilidad con el backend anterior y los pendientes antiguos se prueba simulando
+  las respuestas HTTP, no contra un servidor con aquel código.
+- jsdom no implementa la apertura modal de `<dialog>`: Vitest usa un sustituto de prueba y
+  el foco y Escape reales se comprueban en Playwright.

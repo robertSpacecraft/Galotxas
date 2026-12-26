@@ -181,6 +181,8 @@ Cambiar solo la fecha o la pista no la impide.
 
 El autor no puede corregir su propio resultado: la rectificación corresponde a la organización.
 
+**Presentación.** Antes de enviar el primer resultado, la pantalla del partido pide confirmarlo mostrando participantes y tanteo. Con el partido validado muestra el resultado registrado y, aparte, las declaraciones originales como histórico: tras una resolución administrativa pueden no coincidir. La interfaz habla de «resultado validado», nunca de resultado oficial, porque la oficialización es otra operación.
+
 **Compatibilidad histórica.** Los reportes que ya estaban pendientes antes de R1 (partido `submitted`, un único reporte del rival y ningún resultado) terminan por el flujo anterior: el rival confirma el mismo tanteo o comunica otro. No se validan automáticamente y ningún partido nuevo puede entrar en ese estado. Un resultado provisional de la organización sin reportes, o los reportes de un partido que la organización devolvió a `scheduled`, no habilitan a los participantes: decide la organización.
 
 La resolución administrativa es atómica: bloquea el partido, fija tanteo y ganador, y lo mueve a `validated`. Los dos reportes originales permanecen inmutables en estado `conflict`, incluidos sus autores, comentarios y tanteos, como trazabilidad del desacuerdo. El modelo actual no dispone de un campo adicional para un motivo administrativo.

@@ -1106,6 +1106,15 @@ Con `can_dispute: true`, `blocked_reason` conserva `match_closed`, porque sigue 
 
 React consume este contrato desde la pantalla `/matches/{id}`. El frontend solo representa estados y acciones disponibles; la validación deportiva del tanteo, la confirmación automática y la detección de conflicto pertenecen al backend.
 
+Consumo desde R2:
+
+- el primer envío pasa siempre por una ventana de confirmación y viaja con `confirmed: true`; la respuesta a un pendiente antiguo y `dispute-result` nunca lo incluyen;
+- la discrepancia se ofrece solo con `can_dispute: true`, aunque `blocked_reason` sea `match_closed`;
+- tras cada escritura, aceptada o rechazada, se vuelve a pedir `workflow`. No hay reintentos automáticos de una escritura rechazada ni se convierte en otra operación. Si la recarga falla, se retiran las acciones hasta actualizar;
+- sin respuesta o con un `5xx`, se avisa de que el resultado de la operación es desconocido.
+
+**Compatibilidad temporal con el backend anterior a R1.** Allí `can_dispute` no existe: no se ofrece discrepar y la confirmación avisa de que el resultado quedará pendiente. Ese backend ignora `confirmed`, de modo que, si ambos lados envían su primer resultado a la vez, conserva su comportamiento de entonces y trata el segundo como respuesta al primero. Desaparece al publicar R1.
+
 La respuesta limitada para un usuario autenticado ajeno permite mantener el detalle público y mostrar el mensaje de que solo los participantes pueden gestionar el resultado, sin convertir una consulta pública válida en un cierre de sesión frontend.
 
 Cuando un participante introduce el primer resultado, su reporte y el partido quedan `validated`, y la respuesta ya incluye tanteo y ganador. Cada lado solo puede crear un reporte y no puede sobrescribirlo; en dobles, el reporte de un miembro bloquea también a su compañero. De dos envíos simultáneos solo se acepta uno; el otro recibe `422` y nunca abre una discrepancia.

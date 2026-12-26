@@ -56,6 +56,25 @@ const fillScore = async (page, homeScore, awayScore) => {
   await page.getByRole('spinbutton', { name: 'Pilotari E2E 2' }).fill(String(awayScore));
 };
 
+const watchResultWrites = (page) => {
+  const writes = [];
+  page.on('request', (request) => {
+    const operation = request.url().match(/\/matches\/\d+\/((?:submit|confirm|dispute)-result)$/)?.[1];
+    if (request.method() === 'POST' && operation) {
+      writes.push({ operation, body: request.postDataJSON() });
+    }
+  });
+
+  return writes;
+};
+
+const expectStandings = async (page, categoryPath, expected) => {
+  const response = await page.request.get(`${adminBaseURL}/api/v1${categoryPath}/standings`);
+  expect(response.ok()).toBe(true);
+  const row = (await response.json()).data.find((item) => item.public_display_name === 'Pilotari E2E 1');
+  expect(row).toMatchObject(expected);
+};
+
 test.describe.serial('smoke narrativo del MVP', () => {
   let confirmationMatchPath;
   let reviewMatchPath;
@@ -832,54 +851,108 @@ test.describe.serial('smoke narrativo del MVP', () => {
     assertNoConsoleErrors();
   });
 
-  test('resultado coincidente, validación oficial y desaparición de la acción', async ({ page }) => {
+  test('un participante valida directamente el resultado tras confirmarlo', async ({ page }) => {
     const assertNoConsoleErrors = watchCriticalConsoleErrors(page);
+    const writes = watchResultWrites(page);
 
     await login(page, credentials.player1);
     await page.goto(confirmationMatchPath);
     await expect(page.getByRole('heading', { name: 'Enviar resultado' })).toBeVisible();
     await fillScore(page, 10, 7);
-    await page.getByRole('button', { name: 'Enviar resultado' }).click();
-    await expect(page.getByText('Estado del flujo: Pendiente de confirmación')).toBeVisible();
+    const submit = page.getByRole('button', { name: 'Enviar resultado' });
+    const dialog = page.getByRole('dialog', { name: 'Confirma el resultado' });
 
-    await logout(page);
-    await login(page, credentials.player2);
-    await page.getByRole('link', { name: 'Confirmar resultado' }).click();
-    await expect(page).toHaveURL(confirmationMatchPath);
-    await page.getByRole('button', { name: 'Confirmar este resultado' }).click();
+    // Recorrido con teclado: el foco queda en la ventana y vuelve a su origen.
+    await submit.press('Enter');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText('Pilotari E2E 1').locator('..')).toContainText('10');
+    await expect(dialog.getByText('Pilotari E2E 2').locator('..')).toContainText('7');
+    await expect(dialog).toContainText('El resultado quedará validado al confirmarlo');
+    await expect(dialog.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button', { name: 'Confirmar resultado' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(submit).not.toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(submit).toBeFocused();
 
-    await expect(page.getByText('Resultado validado oficialmente.')).toBeVisible();
-    const officialScore = page.getByLabel('Pilotari E2E 1 contra Pilotari E2E 2');
-    await expect(officialScore).toContainText('10');
-    await expect(officialScore).toContainText('7');
+    await submit.click();
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('spinbutton', { name: 'Pilotari E2E 1' })).toHaveValue('10');
+    await expect(page.getByRole('spinbutton', { name: 'Pilotari E2E 2' })).toHaveValue('7');
+    expect(writes).toEqual([]);
 
-    await page.goto('/player');
-    await expect(page.getByLabel('1 acciones pendientes')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Confirmar resultado' })).toHaveCount(0);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await submit.click();
+    const box = await dialog.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+    await dialog.getByRole('button', { name: 'Confirmar resultado' }).click();
+
+    await expect(page.getByText('Resultado validado.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Gestión del resultado' })).toBeFocused();
+    const score = page.getByLabel('Pilotari E2E 1 contra Pilotari E2E 2');
+    await expect(score).toContainText('10');
+    await expect(score).toContainText('7');
+    await expect(page.getByRole('button', { name: 'Comunicar discrepancia' })).toHaveCount(0);
+    expect(writes).toEqual([{
+      operation: 'submit-result',
+      body: { home_score: 10, away_score: 7, comment: null, confirmed: true },
+    }]);
+    await expectStandings(page, publicCategoryPath, { played: 1, wins: 1, games_diff: 3 });
 
     assertNoConsoleErrors();
   });
 
-  test('resultado discrepante queda en revisión sin formulario editable', async ({ page }) => {
+  test('el rival consulta el resultado validado sin confirmaciones pendientes', async ({ page }) => {
     const assertNoConsoleErrors = watchCriticalConsoleErrors(page);
+    const writes = watchResultWrites(page);
+
+    await login(page, credentials.player2);
+    await expect(page.getByLabel('1 acciones pendientes')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Confirmar resultado' })).toHaveCount(0);
+
+    await page.goto(confirmationMatchPath);
+    await expect(page.getByRole('heading', { name: 'Resultado registrado' }).locator('..')).toContainText('10');
+    await expect(page.getByRole('button', { name: /Confirmar/ })).toHaveCount(0);
+    await expect(page.getByRole('spinbutton')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Comunicar discrepancia' })).toBeVisible();
+    expect(writes).toEqual([]);
+
+    assertNoConsoleErrors();
+  });
+
+  test('la discrepancia explícita deja el partido en revisión sin formulario editable', async ({ page }) => {
+    const assertNoConsoleErrors = watchCriticalConsoleErrors(page);
+    const writes = watchResultWrites(page);
 
     await login(page, credentials.player1);
     await expect(page.getByLabel('1 acciones pendientes')).toBeVisible();
     await page.getByRole('link', { name: 'Enviar resultado' }).click();
+    await expect(page).toHaveURL(/\/matches\/\d+$/);
+    reviewMatchPath = new URL(page.url()).pathname;
     await fillScore(page, 10, 6);
     await page.getByRole('button', { name: 'Enviar resultado' }).click();
-    await expect(page.getByText('Estado del flujo: Pendiente de confirmación')).toBeVisible();
+    await page.getByRole('button', { name: 'Confirmar resultado' }).click();
+    await expect(page.getByText('Resultado validado.', { exact: true })).toBeVisible();
+    await expectStandings(page, publicCategoryPath, { played: 2, wins: 2, games_diff: 7 });
 
     await logout(page);
     await login(page, credentials.player2);
-    await page.getByRole('link', { name: 'Confirmar resultado' }).click();
-    reviewMatchPath = new URL(page.url()).pathname;
-    await expect(page.getByRole('heading', { name: 'Reportar una discrepancia' })).toBeVisible();
+    await expect(page.getByLabel('0 acciones pendientes')).toBeVisible();
+    await page.goto(reviewMatchPath);
+    await page.getByRole('button', { name: 'Comunicar discrepancia' }).click();
+    await expect(page.getByRole('spinbutton', { name: 'Pilotari E2E 1' })).toBeFocused();
     await fillScore(page, 7, 10);
     await page.getByRole('button', { name: 'Enviar discrepancia' }).click();
 
     await expect(page.getByText('Estado del flujo: En revisión')).toBeVisible();
     await expect(page.getByText(/Hay una discrepancia entre reportes/)).toBeVisible();
+    expect(writes.map(({ operation }) => operation)).toEqual(['submit-result', 'dispute-result']);
+    expect(writes[1].body).toEqual({ home_score: 7, away_score: 10, comment: null });
+    await expectStandings(page, publicCategoryPath, { played: 1, wins: 1, games_diff: 3 });
 
     await page.goto('/player');
     await expect(page.getByLabel('1 acciones pendientes')).toBeVisible();
@@ -887,7 +960,7 @@ test.describe.serial('smoke narrativo del MVP', () => {
     await page.getByRole('link', { name: 'Ver revisión' }).click();
     await expect(page.getByText(/Hay una discrepancia entre reportes/)).toBeVisible();
     await expect(page.getByRole('spinbutton')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /Enviar resultado|Enviar discrepancia|Confirmar este resultado/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Enviar resultado|Enviar discrepancia|Confirmar|Comunicar discrepancia/ })).toHaveCount(0);
 
     assertNoConsoleErrors();
   });
@@ -939,7 +1012,23 @@ test.describe.serial('smoke narrativo del MVP', () => {
     const officialScore = page.getByLabel('Pilotari E2E 1 contra Pilotari E2E 2');
     await expect(officialScore).toContainText('10');
     await expect(officialScore).toContainText('8');
+    await expectStandings(page, publicCategoryPath, { played: 2, wins: 2, games_diff: 5 });
     expect(remoteRequests).toEqual([]);
+  });
+
+  test('el resultado resuelto se distingue de las declaraciones originales', async ({ page }) => {
+    const assertNoConsoleErrors = watchCriticalConsoleErrors(page);
+
+    await login(page, credentials.player2);
+    await page.goto(reviewMatchPath);
+    const registered = page.getByRole('heading', { name: 'Resultado registrado' }).locator('..');
+    await expect(registered).toContainText('10');
+    await expect(registered).toContainText('8');
+    await expect(page.getByText('Declaración original: Pilotari E2E 1 10 - 6 Pilotari E2E 2')).toBeVisible();
+    await expect(page.getByText('Declaración original: Pilotari E2E 1 7 - 10 Pilotari E2E 2')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Comunicar discrepancia' })).toHaveCount(0);
+
+    assertNoConsoleErrors();
   });
 
   test('el ranking refleja el resultado validado sin escala incorrecta ni NaN', async ({ page }) => {

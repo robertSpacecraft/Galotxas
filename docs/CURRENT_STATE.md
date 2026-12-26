@@ -2,19 +2,20 @@
 
 ## Validación directa de resultados
 
-**R1 implementado y validado en local el 2026-12-26**, en la rama
-`feature/direct-match-results` desde `15543e0`, pendiente de revisión y sin commit.
-Un participante valida directamente el primer resultado y el lado contrario puede
-discrepar. Alcance: backend, API y trazabilidad, sin migraciones ni cambios en React.
+**R1 (backend, API y trazabilidad) cerrado y aprobado** en `80f3ebf`. **R2 (frontend)
+implementado y validado en local el 2026-12-26** sobre ese commit, en la rama
+`feature/direct-match-results`, pendiente de revisión y sin commit. Un participante valida
+directamente el primer resultado y el lado contrario puede discrepar. Sin migraciones.
 
 - Decisión: [ADR-064](07-decisions.md#adr-064--validación-directa-de-resultados-y-discrepancia-explícita-r1).
 - Dominio: [gestión de resultados](01-domain.md#6-gestión-de-resultados).
 - Contrato para el frontend: [API](03-api-contract.md).
 - Diario y límite de rollback: [writers de revisiones](38-result-revision-writers.md#formas-admitidas-desde-r1).
-- Pruebas: [registro R1](05-testing.md#r1--validación-directa-de-resultados).
+- Pruebas: [registro R1](05-testing.md#r1--validación-directa-de-resultados) y
+  [registro R2](05-testing.md#r2--frontend-de-la-validación-directa).
 
-**No publicar R1 sin R2.** El frontend actual no envía `confirmed`, así que contra este
-backend no puede introducir resultados.
+**No publicar R1 sin R2.** El frontend publicado no envía `confirmed`, así que contra este
+backend no puede introducir resultados. El de R2 funciona también con el backend publicado.
 
 ## Retiradas de jugadores
 
@@ -177,7 +178,7 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**R2: frontend de la validación directa**, tras la revisión de R1.
+**R3: auditoría global y publicación coordinada de R1 y R2**, tras la revisión de R2. Sin iniciar.
 [Alcance y dependencias](06-roadmap.md#simplificación-futura-de-reportes-de-resultado).
 
 **No hay ningún bloque de retiradas autorizado.** Lo que queda está en los

@@ -9,6 +9,7 @@ import { PendingMatchActions } from '../components/PendingMatchActions/PendingMa
 import { ProfilePhotoCard } from '../features/profilePhoto/ProfilePhotoCard';
 import { PlayerProfileEditor } from '../features/playerProfile/PlayerProfileEditor';
 import { accountProfileNotice } from '../features/legal/formNoticeRepository';
+import { getMatchStatusLabel } from './Competition/competitionPresentation';
 import styles from './Dashboard.module.css';
 
 const registrationStatusLabels = {
@@ -267,7 +268,7 @@ export default function Dashboard() {
                         <h3 className={styles.calendarDateTitle}>{formatCalendarDate(day.date)}</h3>
                         <div className={styles.matchesGrid}>
                             {day.matches.map(match => (
-                                <MatchCard key={match.id} match={match} />
+                                <MatchCard key={match.id} match={match} translateStatus={getMatchStatusLabel} />
                             ))}
                         </div>
                     </div>
@@ -672,7 +673,7 @@ export default function Dashboard() {
                     ) : matches.length > 0 ? (
                         <div className={styles.matchesGrid}>
                             {matches.map(match => (
-                                <MatchCard key={match.id} match={match} />
+                                <MatchCard key={match.id} match={match} translateStatus={getMatchStatusLabel} />
                             ))}
                         </div>
                     ) : (

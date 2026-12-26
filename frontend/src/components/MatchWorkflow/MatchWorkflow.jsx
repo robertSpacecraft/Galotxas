@@ -1,6 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMatchWorkflow } from '../../hooks/useMatchWorkflow';
 import { getMatchResolutionLabel } from '../../pages/Competition/competitionPresentation';
+import { ResultConfirmDialog } from './ResultConfirmDialog';
+import { ResultReport } from './ResultReport';
+import { ResultScoreForm } from './ResultScoreForm';
+import { ScoreComparison } from './ScoreComparison';
 import styles from './MatchWorkflow.module.css';
 
 const statusLabels = {
@@ -21,6 +25,7 @@ const blockedReasonLabels = {
   under_review: 'El partido está en revisión por discrepancia de resultados.',
   already_reported_by_you: 'Ya has enviado tu resultado para este partido.',
   already_reported_by_teammate: 'Tu pareja ya ha enviado un resultado para este partido.',
+  organization_required: 'El resultado de este partido lo debe establecer la organización. No puedes introducirlo ni confirmarlo desde aquí.',
 };
 
 const getEntryName = (entry) => {
@@ -43,16 +48,6 @@ const getEntryName = (entry) => {
 
 const getStatusLabel = (status) => statusLabels[status] || status || 'Desconocido';
 
-const getReportTitle = (report, match) => {
-  if (!report?.side) {
-    return 'Resultado reportado';
-  }
-
-  return report.side === 'home'
-    ? getEntryName(match?.home_entry)
-    : getEntryName(match?.away_entry);
-};
-
 const hasValidScores = (homeScore, awayScore) => {
   if (homeScore === '' || awayScore === '') {
     return false;
@@ -67,25 +62,30 @@ const hasValidScores = (homeScore, awayScore) => {
     && parsedAway >= 0;
 };
 
+const emptyForm = { home_score: '', away_score: '', comment: '' };
+
 export const MatchWorkflow = ({ matchId, onMatchChange }) => {
   const {
     match,
     workflow,
     loading,
     actionLoading,
+    stale,
     error,
     message,
     fetchWorkflow,
     submitResult,
     confirmResult,
+    disputeResult,
   } = useMatchWorkflow(matchId);
 
-  const [formParams, setFormParams] = useState({
-    home_score: '',
-    away_score: '',
-    comment: '',
-  });
+  const [form, setForm] = useState({ action: null, values: emptyForm });
   const [formError, setFormError] = useState(null);
+  const [pendingResult, setPendingResult] = useState(null);
+  const [disputeOpen, setDisputeOpen] = useState(false);
+  const [settledActions, setSettledActions] = useState(0);
+  const titleRef = useRef(null);
+  const disputeButtonRef = useRef(null);
 
   useEffect(() => {
     fetchWorkflow();
@@ -97,192 +97,256 @@ export const MatchWorkflow = ({ matchId, onMatchChange }) => {
     }
   }, [match, onMatchChange]);
 
-  const handleChange = (event) => {
-    const { name, value } = event.target;
-    setFormParams((current) => ({ ...current, [name]: value }));
-    setFormError(null);
-  };
-
-  const handleReportSubmit = async (event) => {
-    event.preventDefault();
-
-    if (!hasValidScores(formParams.home_score, formParams.away_score)) {
-      setFormError('Indica tanteos válidos para ambos participantes.');
-      return;
+  // El control que inició la operación puede haber desaparecido.
+  useEffect(() => {
+    if (settledActions > 0) {
+      titleRef.current?.focus();
     }
-
-    const success = await submitResult({
-      home_score: Number(formParams.home_score),
-      away_score: Number(formParams.away_score),
-      comment: formParams.comment.trim() || null,
-    });
-
-    if (success) {
-      setFormParams({ home_score: '', away_score: '', comment: '' });
-    }
-  };
-
-  const handleConfirm = async () => {
-    await confirmResult(formParams.comment.trim() || null);
-  };
+  }, [settledActions]);
 
   if (loading) {
-    return <div className={styles.stateMessage}>Cargando gestión del resultado...</div>;
+    return <div className={styles.stateMessage} role="status">Cargando gestión del resultado...</div>;
   }
 
   if (!workflow) {
     return <div className={styles.stateMessage}>No se ha podido iniciar la gestión del resultado.</div>;
   }
 
-  const matchStatus = workflow.match_status;
-  const canConfirmOppositeReport = workflow.can_report && workflow.opposite_report;
+  const homeName = getEntryName(match?.home_entry);
+  const awayName = getEntryName(match?.away_entry);
+  const resolution = getMatchResolutionLabel(match);
+  const matchStatus = stale ? match?.status ?? workflow.match_status : workflow.match_status;
+  const { my_report: myReport, opposite_report: oppositeReport, same_side_report_by_teammate: teammateReport } = workflow;
+  // El contrato anterior a R1 no informa de `can_dispute`: allí el primer envío queda pendiente.
+  const validatesDirectly = typeof workflow.can_dispute === 'boolean';
+  const isValidated = matchStatus === 'validated' && !resolution;
+  const hasScore = isValidated && Number.isInteger(match?.home_score) && Number.isInteger(match?.away_score);
   const blockedReason = blockedReasonLabels[workflow.blocked_reason] || null;
   const showBlockedReason = blockedReason
     && matchStatus !== 'validated'
     && matchStatus !== 'under_review';
 
+  let action = null;
+  if (workflow.can_report) {
+    action = oppositeReport ? 'answer' : 'establish';
+  } else if (workflow.can_dispute === true) {
+    action = 'dispute';
+  }
+
+  // Un tanteo escrito para una operación nunca se traslada a otra distinta.
+  const values = form.action === action ? form.values : emptyForm;
+
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+    setForm({ action, values: { ...values, [name]: value } });
+    setFormError(null);
+  };
+
+  const runAction = async (operation) => {
+    setFormError(null);
+    const accepted = await operation();
+
+    setPendingResult(null);
+    if (accepted) {
+      setForm({ action: null, values: emptyForm });
+      setDisputeOpen(false);
+    }
+    setSettledActions((current) => current + 1);
+  };
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+
+    if (!hasValidScores(values.home_score, values.away_score)) {
+      setFormError('Indica tanteos válidos para ambos participantes.');
+      return;
+    }
+
+    const result = {
+      home_score: Number(values.home_score),
+      away_score: Number(values.away_score),
+      comment: values.comment.trim() || null,
+    };
+
+    if (action === 'establish') {
+      setFormError(null);
+      setPendingResult(result);
+    } else if (action === 'answer') {
+      runAction(() => submitResult(result));
+    } else if (action === 'dispute') {
+      runAction(() => disputeResult(result));
+    }
+  };
+
+  const handleRefresh = async () => {
+    await fetchWorkflow();
+    setSettledActions((current) => current + 1);
+  };
+
+  const closeDispute = () => {
+    setDisputeOpen(false);
+    setFormError(null);
+    setForm({ action: null, values: emptyForm });
+    disputeButtonRef.current?.focus();
+  };
+
+  const formProps = {
+    homeName,
+    awayName,
+    values,
+    error: formError,
+    busy: actionLoading,
+    onChange: handleChange,
+    onSubmit: handleSubmit,
+  };
+  const reportProps = { homeName, awayName, historical: isValidated };
+
   return (
     <section className={styles.container} aria-labelledby="match-workflow-title">
       <div className={styles.header}>
         <div>
-          <h2 id="match-workflow-title" className={styles.title}>Gestión del resultado</h2>
+          <h2 id="match-workflow-title" ref={titleRef} tabIndex={-1} className={styles.title}>Gestión del resultado</h2>
           <p className={styles.subtitle}>
-            Estado del flujo: <strong>{getMatchResolutionLabel(match) ?? getStatusLabel(matchStatus)}</strong>
+            Estado del flujo: <strong>{resolution ?? getStatusLabel(matchStatus)}</strong>
           </p>
         </div>
       </div>
 
-      {error ? <div className={styles.error}>{error}</div> : null}
-      {formError ? <div className={styles.error}>{formError}</div> : null}
-      {message ? <div className={styles.success}>{message}</div> : null}
+      {error ? <div className={styles.error} role="alert">{error}</div> : null}
+      {message ? <div className={styles.success} role="status">{message}</div> : null}
 
-      {!workflow.participates ? (
+      {stale ? (
         <div className={styles.notice}>
-          Solo los participantes del partido pueden enviar o confirmar resultados desde esta pantalla.
-        </div>
-      ) : null}
-
-      {matchStatus === 'under_review' ? (
-        <div className={styles.noticeReview}>
-          Hay una discrepancia entre reportes. El partido queda pendiente de resolución administrativa.
-        </div>
-      ) : null}
-
-      {matchStatus === 'validated' ? (
-        <div className={styles.noticeSuccess}>
-          Resultado validado oficialmente.
-        </div>
-      ) : null}
-
-      {workflow.my_report ? (
-        <div className={styles.reportBox}>
-          <h3 className={styles.reportTitle}>Tu reporte</h3>
-          <p className={styles.reportScore}>
-            {workflow.my_report.home_score} - {workflow.my_report.away_score}
+          <p>
+            {message
+              ? 'La operación se ha registrado, pero no se ha podido actualizar esta pantalla. No hace falta que la repitas.'
+              : 'No se ha podido actualizar el estado del partido.'}
           </p>
-          <p className={styles.reportMeta}>
-            Estado: {getStatusLabel(workflow.my_report.status)}
-          </p>
-        </div>
-      ) : null}
-
-      {workflow.same_side_report_by_teammate ? (
-        <div className={styles.notice}>
-          Tu lado ya ha enviado un reporte para este partido.
-        </div>
-      ) : null}
-
-      {workflow.opposite_report ? (
-        <div className={styles.reportBox}>
-          <h3 className={styles.reportTitle}>
-            Reporte de {getReportTitle(workflow.opposite_report, match)}
-          </h3>
-          <div className={styles.scoreComparison}>
-            <div className={styles.scoreItem}>
-              <span>{getEntryName(match?.home_entry)}</span>
-              <strong>{workflow.opposite_report.home_score}</strong>
-            </div>
-            <div className={styles.scoreItem}>
-              <span>{getEntryName(match?.away_entry)}</span>
-              <strong>{workflow.opposite_report.away_score}</strong>
-            </div>
-          </div>
-          {workflow.opposite_report.comment ? (
-            <p className={styles.comment}>{workflow.opposite_report.comment}</p>
-          ) : null}
-          {canConfirmOppositeReport ? (
-            <button
-              type="button"
-              className={styles.confirmButton}
-              onClick={handleConfirm}
-              disabled={actionLoading}
-            >
-              {actionLoading ? 'Confirmando...' : 'Confirmar este resultado'}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
-      {workflow.can_report ? (
-        <form className={styles.form} onSubmit={handleReportSubmit}>
-          <div className={styles.formIntro}>
-            <h3 className={styles.formTitle}>
-              {workflow.opposite_report ? 'Reportar una discrepancia' : 'Enviar resultado'}
-            </h3>
-            <p>
-              El backend validará el tanteo oficial y decidirá si queda pendiente, confirmado o en revisión.
-            </p>
-          </div>
-
-          <div className={styles.scoreFields}>
-            <label className={styles.fieldGroup}>
-              <span>{getEntryName(match?.home_entry)}</span>
-              <input
-                type="number"
-                name="home_score"
-                min="0"
-                required
-                className={styles.input}
-                value={formParams.home_score}
-                onChange={handleChange}
-              />
-            </label>
-
-            <label className={styles.fieldGroup}>
-              <span>{getEntryName(match?.away_entry)}</span>
-              <input
-                type="number"
-                name="away_score"
-                min="0"
-                required
-                className={styles.input}
-                value={formParams.away_score}
-                onChange={handleChange}
-              />
-            </label>
-          </div>
-
-          <label className={styles.fieldGroup}>
-            <span>Comentario opcional</span>
-            <textarea
-              name="comment"
-              className={styles.textarea}
-              value={formParams.comment}
-              onChange={handleChange}
-              placeholder="Añade una observación si hace falta"
-            />
-          </label>
-
-          <button
-            type="submit"
-            className={styles.submitButton}
-            disabled={actionLoading}
-          >
-            {actionLoading ? 'Enviando...' : workflow.opposite_report ? 'Enviar discrepancia' : 'Enviar resultado'}
+          <button type="button" className={styles.secondaryButton} onClick={handleRefresh}>
+            Actualizar estado
           </button>
-        </form>
-      ) : showBlockedReason ? (
-        <div className={styles.notice}>{blockedReason}</div>
+        </div>
+      ) : (
+        <>
+          {!workflow.participates ? (
+            <div className={styles.notice}>
+              Solo los participantes del partido pueden gestionar el resultado desde esta pantalla.
+            </div>
+          ) : null}
+
+          {matchStatus === 'under_review' ? (
+            <div className={styles.noticeReview}>
+              Hay una discrepancia entre reportes. El partido queda pendiente de resolución administrativa.
+            </div>
+          ) : null}
+
+          {isValidated ? (
+            <div className={styles.noticeSuccess}>Resultado validado.</div>
+          ) : null}
+
+          {hasScore ? (
+            <div className={styles.reportBox}>
+              <h3 className={styles.reportTitle}>Resultado registrado</h3>
+              <ScoreComparison
+                homeName={homeName}
+                awayName={awayName}
+                homeScore={match.home_score}
+                awayScore={match.away_score}
+              />
+            </div>
+          ) : null}
+
+          {myReport ? <ResultReport title="Tu reporte" report={myReport} {...reportProps} /> : null}
+
+          {teammateReport ? (
+            <ResultReport title="Reporte de tu pareja" report={teammateReport} {...reportProps} />
+          ) : null}
+
+          {oppositeReport ? (
+            <ResultReport
+              title={`Reporte de ${oppositeReport.side === 'home' ? homeName : awayName}`}
+              report={oppositeReport}
+              {...reportProps}
+            >
+              {action === 'answer' ? (
+                <button
+                  type="button"
+                  className={styles.confirmButton}
+                  onClick={() => runAction(() => confirmResult(values.comment.trim() || null))}
+                  disabled={actionLoading}
+                >
+                  {actionLoading ? 'Enviando...' : 'Confirmar este resultado'}
+                </button>
+              ) : null}
+            </ResultReport>
+          ) : null}
+
+          {action === 'establish' ? (
+            <ResultScoreForm
+              {...formProps}
+              title="Enviar resultado"
+              description="Introduce el tanteo final. Podrás revisarlo antes de confirmarlo."
+              submitLabel="Enviar resultado"
+            />
+          ) : null}
+
+          {action === 'answer' ? (
+            <ResultScoreForm
+              {...formProps}
+              title="Reportar una discrepancia"
+              description="Si no estás de acuerdo con el resultado comunicado, indica el tanteo que consideras correcto."
+              submitLabel="Enviar discrepancia"
+            />
+          ) : null}
+
+          {action === 'dispute' ? (
+            <>
+              {!disputeOpen ? (
+                <p className={styles.reportMeta}>
+                  Si el resultado no es correcto, puedes comunicarlo. No tienes que confirmar nada si estás de acuerdo.
+                </p>
+              ) : null}
+              <button
+                type="button"
+                ref={disputeButtonRef}
+                className={`${styles.secondaryButton} ${styles.disputeButton}`}
+                aria-expanded={disputeOpen}
+                disabled={actionLoading}
+                onClick={() => (disputeOpen ? closeDispute() : setDisputeOpen(true))}
+              >
+                Comunicar discrepancia
+              </button>
+              {disputeOpen ? (
+                <ResultScoreForm
+                  {...formProps}
+                  autoFocus
+                  title="Indica el tanteo correcto"
+                  description="El partido quedará en revisión, sin resultado, hasta que la administración gestione la incidencia."
+                  submitLabel="Enviar discrepancia"
+                  onCancel={closeDispute}
+                />
+              ) : null}
+            </>
+          ) : null}
+
+          {action === null && showBlockedReason ? (
+            <div className={styles.notice}>{blockedReason}</div>
+          ) : null}
+        </>
+      )}
+
+      {pendingResult ? (
+        <ResultConfirmDialog
+          homeName={homeName}
+          awayName={awayName}
+          result={pendingResult}
+          busy={actionLoading}
+          description={validatesDirectly
+            ? 'El resultado quedará validado al confirmarlo y no podrás modificarlo. Más adelante, el lado contrario podrá comunicar una discrepancia si no está de acuerdo.'
+            : 'El resultado quedará pendiente hasta que el lado contrario lo confirme o comunique otro. No podrás modificarlo.'}
+          onCancel={() => setPendingResult(null)}
+          onConfirm={() => runAction(() => submitResult({ ...pendingResult, confirmed: true }))}
+        />
       ) : null}
     </section>
   );

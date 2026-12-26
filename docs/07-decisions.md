@@ -3680,7 +3680,7 @@ Implementado y validado localmente en G0.4. El contrato técnico vive en el
 
 # ADR-064 — Validación directa de resultados y discrepancia explícita (R1)
 
-Estado: Aceptada. Decisiones D1–D9 aprobadas por el usuario. Implementación local de backend y API; frontend en R2.
+Estado: Aceptada. Decisiones D1–D9 aprobadas por el usuario. Backend y API en R1; frontend en R2.
 
 Fecha: 2026-12-26
 
@@ -3717,3 +3717,9 @@ Consecuencias:
 - Validar un partido sigue sin oficializar una Liga o una Copa.
 - **Rollback limitado.** Desde la primera validación directa persistida, el código anterior no reconoce la transición y rechaza la cadena. La recuperación conserva lectores compatibles y avanza; no se vuelve al código anterior ni se reescribe el diario.
 - R2 debe ser compatible con el backend anterior durante la publicación coordinada. Entre la publicación de R1 y la de R2, el frontend anterior no puede introducir resultados: recibe el `422` de confirmación.
+
+Presentación (R2):
+- **La capacidad se lee del contrato.** La ausencia de `can_dispute` identifica al backend anterior. No hay versiones ni flags.
+- **La confirmación precede solo al primer envío.** Discrepar y responder a un pendiente antiguo ya son acciones explícitas con su propio formulario.
+- **Un tanteo escrito para una operación no se traslada a otra**, aunque la recarga cambie las acciones disponibles.
+- **`<dialog>` nativo** para la ventana: aporta foco, Escape y fondo inerte sin dependencias.
