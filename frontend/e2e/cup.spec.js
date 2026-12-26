@@ -179,6 +179,12 @@ const fillResult = async (page, homeName, awayName, homeScore, awayScore) => {
   await page.getByRole('spinbutton', { name: awayName }).fill(String(awayScore));
 };
 
+const confirmResult = async (page) => {
+  await page.getByRole('button', { name: 'Enviar resultado' }).click();
+  await page.getByRole('button', { name: 'Confirmar resultado' }).click();
+  await expect(page.getByText('Resultado validado.', { exact: true })).toBeVisible();
+};
+
 test('conserva el cuadro histórico de Copa v1 y publica su campeón', async ({ page, request, baseURL }) => {
   test.setTimeout(180_000);
 
@@ -227,25 +233,24 @@ test('conserva el cuadro histórico de Copa v1 y publica su campeón', async ({ 
     await loginPlayer(page, users.first);
     await page.goto(`/matches/${matchingSemifinal.id}`);
     await fillResult(page, names.first, names.fourth, 10, 7);
-    await page.getByRole('button', { name: 'Enviar resultado' }).click();
-    await expect(page.getByText('Estado del flujo: Pendiente de confirmación')).toBeVisible();
+    await confirmResult(page);
     await logoutPlayer(page);
 
     await loginPlayer(page, users.fourth);
     await page.goto(`/matches/${matchingSemifinal.id}`);
-    await page.getByRole('button', { name: 'Confirmar este resultado' }).click();
-    await expect(page.getByText('Resultado validado oficialmente.')).toBeVisible();
+    await expect(page.getByText('Resultado validado.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Confirmar/ })).toHaveCount(0);
     await logoutPlayer(page);
 
     await loginPlayer(page, users.second);
     await page.goto(`/matches/${conflictingSemifinal.id}`);
     await fillResult(page, names.second, names.third, 10, 6);
-    await page.getByRole('button', { name: 'Enviar resultado' }).click();
-    await expect(page.getByText('Estado del flujo: Pendiente de confirmación')).toBeVisible();
+    await confirmResult(page);
     await logoutPlayer(page);
 
     await loginPlayer(page, users.third);
     await page.goto(`/matches/${conflictingSemifinal.id}`);
+    await page.getByRole('button', { name: 'Comunicar discrepancia' }).click();
     await fillResult(page, names.second, names.third, 7, 10);
     await page.getByRole('button', { name: 'Enviar discrepancia' }).click();
     await expect(page.getByText('Estado del flujo: En revisión')).toBeVisible();

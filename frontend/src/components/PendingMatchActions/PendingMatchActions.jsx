@@ -9,7 +9,7 @@ const actionLabels = {
 };
 
 const actionDescriptions = {
-  submit_result: 'El partido todavía no tiene ningún reporte.',
+  submit_result: 'El partido todavía no tiene resultado.',
   confirm_result: 'El lado rival ha enviado un resultado pendiente de tu revisión.',
   under_review: 'Existe una discrepancia pendiente de resolución administrativa.',
 };

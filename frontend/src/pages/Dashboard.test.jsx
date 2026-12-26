@@ -94,8 +94,10 @@ describe('Dashboard', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Mis Partidos' }));
     expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(screen.getByText('Programado')).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'Calendario' }));
     expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(screen.getByText('Programado')).toBeInTheDocument();
     expect(screen.getByText(heading)).toBeInTheDocument();
   });
 

@@ -28,4 +28,9 @@ export const matchesService = {
     const response = await api.post(`/matches/${matchId}/confirm-result`, body);
     return response.data;
   },
+
+  disputeResult: async (matchId, result) => {
+    const response = await api.post(`/matches/${matchId}/dispute-result`, result);
+    return response.data;
+  },
 };

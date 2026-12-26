@@ -42,33 +42,38 @@ const getFixture = async (request, origin) => {
   return { championship, category, session };
 };
 
-const publish = async (request, { championship, category, session }) => {
+const setVisibility = async (request, { championship, category, session }, isPublic) => {
   const patch = async (path, data) => {
     const response = await request.patch(`${backendBaseURL}/api/v1/admin/${path}`, { headers: session.headers('PATCH'), data });
     expect(response.ok()).toBe(true);
   };
-  await patch(`championships/${championship.id}`, {
+  const updateChampionship = () => patch(`championships/${championship.id}`, {
     season_id: championship.season_id,
     name: championship.name,
     description: championship.description,
     type: championship.type,
     status: championship.status,
-    is_public: true,
+    is_public: isPublic,
     start_date: championship.start_date,
     end_date: championship.end_date,
     registration_status: championship.registration_status,
     registration_starts_at: championship.registration_starts_at,
     registration_ends_at: championship.registration_ends_at,
   });
-  await patch(`categories/${category.id}`, {
+  const updateCategory = () => patch(`categories/${category.id}`, {
     name: category.name,
     description: category.description,
     level: category.level,
     gender: category.gender,
     age_group: category.age_group,
     status: category.status,
-    is_public: true,
+    is_public: isPublic,
   });
+
+  // La categoría solo puede ser pública dentro de un campeonato público.
+  for (const update of isPublic ? [updateChampionship, updateCategory] : [updateCategory, updateChampionship]) {
+    await update();
+  }
 };
 
 const leagueSchedule = async (request, categoryId) => {
@@ -83,7 +88,7 @@ test('registra una retirada de Liga desde Blade y React la presenta sin datos in
   const fixture = await getFixture(request, new URL(baseURL).origin);
   const { category } = fixture;
   const adminUrl = `${backendBaseURL}/admin/categories/${category.id}`;
-  await publish(request, fixture);
+  await setVisibility(request, fixture, true);
   await loginAdmin(page);
 
   // A genuine result is preserved: the first round is validated before the withdrawal.
@@ -128,4 +133,7 @@ test('registra una retirada de Liga desde Blade y React la presenta sin datos in
     expect(match.league_withdrawal.outcome).toBe('not_played');
   }
   expect(JSON.stringify(schedule)).not.toContain(privateReason);
+
+  // Las especificaciones posteriores parten de un ranking histórico vacío.
+  await setVisibility(request, fixture, false);
 });
