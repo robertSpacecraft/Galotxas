@@ -1018,6 +1018,8 @@ de retiradas.
   [Registro](05-testing.md#r3--aceptación-funcional-local).
 - **Publicación:** completada en staging y producción el 2026-12-26.
   [Registro](05-testing.md#r5--publicación-y-cierre).
+- **Auditoría global:** GO, realizada después del despliegue.
+  [Dictamen y defectos no bloqueantes](05-testing.md#auditoría-global-retrospectiva).
 - **Deuda técnica conocida:** los specs E2E `cms-navigation`, `profile-photo` y
   `sponsors` están obsoletos y fallan por causas
   [ajenas a este bloque](05-testing.md#r2--frontend-de-la-validación-directa).

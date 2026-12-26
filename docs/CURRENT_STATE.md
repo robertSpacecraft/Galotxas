@@ -17,7 +17,10 @@ discrepar. Sin migraciones.
 
 **No volver a un backend anterior a `9dcc672`.** La recuperación es solo hacia delante
 ([runbook](27-production-readiness-and-deployment-runbook.md#runbook-de-rollback-y-maintenance)).
-No constan pruebas funcionales en producción.
+La validación funcional en producción queda pendiente de los primeros resultados reales.
+
+La [auditoría global](05-testing.md#auditoría-global-retrospectiva) dio GO, pero se hizo
+**después del despliegue**, por una desviación del procedimiento.
 
 ## Retiradas de jugadores
 

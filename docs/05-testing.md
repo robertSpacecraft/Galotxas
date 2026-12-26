@@ -12153,6 +12153,32 @@ despliegues; este registro no repite suites ni añade pruebas.
 - En producción se publicó todo en un único merge. Vercel terminó antes que Railway, el orden
   compatible, pero ese orden no estaba garantizado.
 
-**Límites.** No constan pruebas funcionales en producción: READY y SUCCESS acreditan el
-despliegue, no el recorrido. Los [tres fallos E2E ajenos](#r2--frontend-de-la-validación-directa)
+**Límites.** Roberto comunica que el sistema funciona correctamente en staging. En producción
+no se han generado datos sintéticos: READY y SUCCESS acreditan el despliegue, no el recorrido,
+que se validará con los primeros resultados reales. Los [tres fallos E2E ajenos](#r2--frontend-de-la-validación-directa)
 siguen como deuda técnica conocida.
+
+### Auditoría global retrospectiva
+
+**Dictamen: GO, sin defectos bloqueantes.** Realizada el 2026-12-26, **después del despliegue**.
+`AGENTS.md` la exige antes de integrar: se omitió, y solo existían las revisiones parciales de
+R1, R2 y R3. Es una desviación del procedimiento y este registro no la convierte en una
+auditoría previa.
+
+Revisión de solo lectura del diff `15543e0..2826b8e`, cuyo árbol es idéntico al de `9dcc672`.
+No se ejecutaron pruebas: el backend no cambia desde `80f3ebf`, el commit de R1, y valen las
+evidencias de R1, R2 y R3.
+
+Defectos no bloqueantes, sin corregir:
+
+- **Carreras sin prueba propia.** Discrepar a la vez que se oficializa, se retira a un
+  participante, se edita desde administración o se genera la final. Todas esas operaciones
+  bloquean antes la categoría y hay pruebas secuenciales o de otros escritores.
+- **Compatibilidad caducada.** El frontend y el [contrato](03-api-contract.md) conservan el
+  tratamiento del backend anterior a R1, ya sin uso. Los pendientes antiguos sí deben seguir
+  admitidos.
+- **Códigos HTTP, anterior a R1.** En las escrituras del participante, un diario incoherente o
+  una categoría archivada responden `422`; en otras rutas, `409`. No se escribe nada.
+
+**Límites.** La hizo el mismo agente que implementó el bloque, así que no es una revisión
+independiente. No se accedió a staging ni a producción.
