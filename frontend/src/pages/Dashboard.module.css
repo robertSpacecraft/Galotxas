@@ -450,3 +450,8 @@
     background: rgba(148, 163, 184, 0.14);
     color: #cbd5e1;
 }
+
+.highlightedRegistration {
+    outline: 2px solid var(--brand-primary);
+    outline-offset: 2px;
+}

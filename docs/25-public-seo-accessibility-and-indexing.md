@@ -40,7 +40,7 @@ mapas de rutas de Escuela y Club. No se deducen destinos a partir del Navbar.
 | Legal | `/legal/aviso-legal`, `/legal/privacidad`, `/legal/cookies` | 3 |
 | Competición dinámica | `/torneos`, `/torneos/:championshipId`, `/categories/:categoryId`, `/categories/:categoryId/standings`, `/categories/:categoryId/schedule`, `/matches/:matchId`, `/rankings` | 7 formas |
 | CMS legado | `/contenidos`, `/contenidos/:slug`, `/nosotros` | 3 formas |
-| Cuenta | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/player` | 5 |
+| Cuenta | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/player`, `/player/notificaciones` | 6 |
 | Token | `/public-identity/confirm` | 1 |
 | Fallback | `*` | cualquier ruta no reconocida |
 
@@ -58,7 +58,7 @@ Aplica estas seis categorías:
 | `INDEXABLE_CANONICAL` | Inicio, Competición principal, Aprende a jugar, Manual, los 40 documentos Knowledge vigentes, Escuela, las cuatro rutas Club y las tres legales |
 | `INDEXABLE_ALIAS` | `/nosotros` y los cuatro slugs institucionales exactos bajo `/contenidos` |
 | `NOINDEX_PUBLIC` | rutas deportivas dinámicas, Rankings, índice CMS y cualquier página CMS genérica no adoptada como alias |
-| `NOINDEX_PRIVATE` | login, registro, recuperación, restablecimiento y Mi Panel |
+| `NOINDEX_PRIVATE` | login, registro, recuperación, restablecimiento, Mi Panel y notificaciones |
 | `TOKEN_OR_TRANSIENT` | confirmación de identidad pública |
 | `NOT_FOUND` | wildcard, incluidas `/aprende`, `/club`, `/glosario` y rutas Knowledge inexistentes tras resolver el documento |
 

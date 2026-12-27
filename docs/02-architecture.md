@@ -857,6 +857,18 @@ Los servicios viven en `App\Services`. `NotificationDispatcher` usa `DB::afterCo
 
 Cada entrega abre una transacción breve que bloquea la fila de la cuenta, primero sin esperar. Las cuentas bloqueadas se reintentan al final y comparten un máximo de unos cinco segundos por operación, no por destinatario. El bloqueo serializa la entrega con el borrado o la desactivación de la cuenta, y `created_at` sigue el orden de confirmación.
 
+El frontend vive en `frontend/src/features/notifications/`:
+
+| Pieza | Responsabilidad |
+|---|---|
+| `notificationsService.js` | Los cuatro endpoints personales |
+| `NotificationsProvider` | Contador y lecturas de la sesión, compartidos por campana, panel e historial. Se reinicia con cada sesión y descarta respuestas tardías |
+| `useNotificationPage` | Carga de una página. Cada vista tiene su propio listado |
+| `notificationPresentation.js` | Textos y destinos, sin JSX |
+| `NotificationBell`, `NotificationPanel`, `NotificationsPage` | Vistas. La apertura del panel la gobierna `Navbar`, como en sus otros desplegables |
+
+`navigation/accountRoutes.js` reúne las rutas de cuenta y las pestañas admitidas de Mi Panel. `MatchDetails` se vuelve a montar al cambiar de usuario, y solo recurre al `workflow` autenticado cuando el detalle público responde `404` ([A4](43-notifications-strategy.md#1217-implementación-de-6d3-c)).
+
 ---
 
 # 8. Organización del frontend

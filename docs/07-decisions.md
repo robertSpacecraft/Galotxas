@@ -3728,7 +3728,7 @@ Presentación (R2):
 
 # ADR-065 — Sistema de notificaciones interno, progresivo y separado por canales
 
-Estado: Aceptada. Completada tras la auditoría 6.D.2. Avisos privados implementados en 6.D.3-a y 6.D.3-b, sin desplegar.
+Estado: Aceptada. Completada tras la auditoría 6.D.2. Avisos privados e interfaz implementados en 6.D.3, sin desplegar.
 
 Fecha: 2026-12-26, ampliada el 2026-12-27
 

@@ -70,7 +70,7 @@ describe('public SEO assets', () => {
 
   it('runs the complete offline SEO gate', () => {
     expect(checkPublicSeo({ environment: {}, ...artifacts })).toEqual({
-      declaredRoutes: 27,
+      declaredRoutes: 28,
       sitemapEntries: 53,
       indexingEnabled: false,
     });

@@ -1,6 +1,6 @@
 # Sistema de notificaciones — Diseño funcional y estrategia (6.D)
 
-**Estado: 6.D.3-a y 6.D.3-b implementados en local, sin desplegar. El resto, sin implementar.**
+**Estado: notificaciones privadas (6.D.3) implementadas en local, sin desplegar. El resto, sin implementar.**
 Este documento no autoriza a iniciar las fases pendientes.
 
 - Decisiones duraderas: [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales).
@@ -225,7 +225,7 @@ Se conservan como se plantearon. Su resolución está en
 **Estado: auditoría cerrada. Decisiones aprobadas por Roberto y ChatGPT el
 2026-12-27.** Las [decisiones](#1211-decisiones-aprobadas) son definitivas. El
 diseño técnico de 12.5 a 12.8 es la propuesta de partida. Lo construido hasta ahora
-está en [12.15](#1215-implementación-de-6d3-a) y [12.16](#1216-implementación-de-6d3-b).
+está en [12.15](#1215-implementación-de-6d3-a), [12.16](#1216-implementación-de-6d3-b) y [12.17](#1217-implementación-de-6d3-c).
 
 Auditado el 2026-12-26 por lectura de código sobre `442a47b`, sin ejecutar tests
 ni acceder a staging o producción. Las rutas de backend son relativas a
@@ -255,7 +255,7 @@ Defectos o límites comprobados en el código:
 | H6 | `is_public` no tiene fecha de publicación | Solo existen `created_at` y `updated_at` | No se puede fechar «campeonato publicado» con fiabilidad |
 | H7 | Las fechas de inscripción se introducen sin zona y se interpretan en UTC | `StoreChampionshipRequest`, `config/app.php:69` y `Championship::registrationIsOpen()` | El cierre real se produce una o dos horas después de la hora de Madrid prevista. Afecta a «próximo cierre» |
 
-H2 y H7 son anteriores a este bloque. H2 se corrige en 6.D.3 (A4). H7 queda
+H2 y H7 son anteriores a este bloque. H2 se corrigió en 6.D.3-c (A4). H7 queda
 registrado como [defecto separado](06-roadmap.md#zona-horaria-de-los-plazos-de-inscripción).
 
 ### 12.3. Acontecimientos privados y destinatarios
@@ -536,8 +536,8 @@ Clasificación de la auditoría con el resultado aprobado. Ninguna queda como
 
 ### 12.13. Plan aprobado
 
-6.D.3-a y 6.D.3-b están implementados en local. Los demás no están iniciados y cada uno
-se autoriza por separado.
+Los tres sub-bloques de 6.D.3 están implementados en local. Los de 6.D.4 no están iniciados
+y cada uno se autoriza por separado.
 
 | Sub-bloque | Contenido | Capas y archivos previstos | Depende de |
 |---|---|---|---|
@@ -642,7 +642,6 @@ editor de partidos también puede dejarlo provisional, programado, aplazado o ca
   operación no avisa: ya no resuelve una discrepancia.
 - La migración nueva deja `withdrawals:migrate` bloqueado, como exige su lista cerrada.
   Ya se ejecutó en los dos entornos ([runbook](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate)).
-- El enlace a partidas no públicas se corrige en 6.D.3-c (A4).
 
 ### 12.16. Implementación de 6.D.3-b
 
@@ -682,6 +681,8 @@ inactiva.
 
 **Entrega colectiva.** La primera pasada no espera por ninguna cuenta bloqueada. Después,
 todas las bloqueadas **comparten** unos cinco segundos en total, sea cual sea su número.
+Desde 6.D.3-c también comparten esa espera las categorías de una misma generación de Liga y
+las fases de una misma generación de Copa.
 Quien siga bloqueado pierde el aviso, con registro. La aprobación masiva se entrega como
 un solo lote. Sustituye a la espera por destinatario de 6.D.3-a.
 
@@ -701,3 +702,51 @@ pendientes de J2.
 - La aprobación masiva aprueba las solicitudes pendientes al empezar. Si otra persona
   rechaza una en ese instante, puede quedar aprobada y generar los dos avisos. Es el
   comportamiento anterior y no se ha cambiado.
+
+### 12.17. Implementación de 6.D.3-c
+
+**Implementado y validado en local el 2026-12-27. Sin desplegar, sin endpoints ni
+migraciones nuevos.** La activación en producción sigue sujeta a J1, J2 y J3.
+[Pruebas](05-testing.md#6d3-c--interfaz-de-notificaciones-y-partidos-propios) y
+[organización del frontend](02-architecture.md#notificaciones-internas-6d3).
+
+**Experiencia**
+
+- **Campana:** en la zona de cuenta, visible sin abrir el menú también en móvil. Muestra
+  solo los avisos sin leer, hasta «99+», y ningún número si son cero. Es independiente de
+  las acciones pendientes de Mi Panel.
+- **Panel:** los seis avisos más recientes, «Marcar todas como leídas» y el enlace al
+  historial. Se cierra con Escape, al pulsar fuera, al abrir el menú o al navegar. En móvil
+  ocupa el ancho de la cabecera.
+- **Historial:** `/player/notificaciones`, privado y no indexable, con la paginación de la API.
+- **Leído o no:** se distingue por el texto «Sin leer», el peso del título y el fondo, no
+  solo por el color.
+
+**Comportamiento**
+
+- **Contador:** se pide al confirmar la sesión, al cargar un listado y tras marcar un aviso.
+  Al navegar o volver a la aplicación se actualiza como mucho una vez por minuto. No hay
+  consultas periódicas.
+- **Lectura:** abrir el destino marca el aviso sin esperar a la respuesta. Un aviso sin
+  destino se marca con su botón. Leer un aviso no resuelve ninguna acción deportiva.
+- **Marcar todas:** el límite es el aviso más reciente que ha mostrado esa vista, con su
+  `created_at` original. Los posteriores siguen sin leer.
+- **Textos:** están reunidos en `notificationPresentation.js`, preparados para ADR-046. Solo
+  una resolución `validated` habla de resultado validado. Un tipo desconocido o un recurso no
+  disponible muestra un texto genérico.
+- **Mi Panel:** la pestaña activa está en la URL (`?tab=`), con una lista cerrada de valores.
+  El aviso de inscripción destaca la solicitud, y su enlace recarga los datos.
+- **Privacidad:** los avisos solo están en memoria. Al cerrar sesión o cambiar de cuenta se
+  descartan, junto con cualquier respuesta pendiente.
+
+**A4, partidos propios no públicos.** `MatchDetails` pide siempre el detalle público. Solo si
+responde `404` y hay sesión confirmada, usa el `workflow` autenticado, que ya comprobaba la
+participación. El endpoint público no cambia. En ese caso se vuelve a «Mis Partidos», y los
+metadatos de la página no incluyen datos del partido.
+
+**Limitaciones**
+
+- Un partido propio no público necesita una petición pública previa, que el navegador anota
+  como `404` en su consola.
+- Un historial abierto no incorpora los avisos nuevos hasta recargarlo o abrir el panel.
+- Otra pestaña no se entera de una lectura hasta su siguiente actualización.

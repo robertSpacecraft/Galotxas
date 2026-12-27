@@ -1222,12 +1222,12 @@ traducciones vinculadas sin duplicar fuentes.
 
 ### 13. 6.D — Sistema general de correo y notificaciones
 
-**Estado: 6.D.3-a y 6.D.3-b implementados en local, sin desplegar.** Prioriza las
+**Estado: 6.D.3 implementado en local, sin desplegar.** Prioriza las
 notificaciones internas de la aplicación. Las decisiones están en
 [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales)
 y el alcance funcional en el [documento 43](43-notifications-strategy.md).
 
-**Siguiente bloque: 6.D.3-c**, sin iniciar. Cada fase requiere su propia
+**Siguiente bloque: 6.D.4-a**, sin iniciar. Cada fase requiere su propia
 autorización de inicio:
 
 1. **6.D.1 — Consolidación documental:** cerrada el 2026-12-26.
@@ -1239,15 +1239,15 @@ autorización de inicio:
      Aceptado.
    - **6.D.3-b:** restantes acontecimientos privados aprobados y limpieza manual.
      Implementado y [validado en local](05-testing.md#6d3-b--acontecimientos-privados-y-retención)
+     el 2026-12-27. Aceptado.
+   - **6.D.3-c:** campana, contador, panel, historial personal y acceso a partidos propios
+     no públicos. Implementado y
+     [validado en local](05-testing.md#6d3-c--interfaz-de-notificaciones-y-partidos-propios)
      el 2026-12-27, pendiente de revisión.
-   - **6.D.3-c:** campana, contador, panel e historial personal.
 4. **6.D.4 — Notificaciones públicas internas:**
    - **6.D.4-a:** novedades públicas, backend. Resuelve la falta de fecha de
      publicación de campeonatos.
    - **6.D.4-b:** novedades públicas, frontend.
-
-El acceso de los participantes al detalle de sus partidas no públicas se corrige
-dentro de 6.D.3.
 
 **Requisito previo a producción:** validar la base jurídica, la retención propuesta
 de seis meses, los avisos a cuentas de menores y los textos legales.

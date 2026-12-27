@@ -31,23 +31,39 @@ class CompetitionNotifier
             (int) $actor->id);
     }
 
-    /** @param  list<int>  $previousEntryIds  entries that already had a calendar before this generation */
-    public function leagueCalendarAvailable(int $categoryId, array $previousEntryIds, ?User $actor): void
+    /**
+     * One event per category, delivered together so one generation waits once.
+     *
+     * @param  array<int, list<int>>  $previousEntryIds  by category: entries that already had a calendar before this generation
+     */
+    public function leagueCalendarsAvailable(array $previousEntryIds, ?User $actor): void
     {
-        $this->dispatcher->afterCommit(NotificationType::LEAGUE_CALENDAR_AVAILABLE, 'league-calendar:'.$categoryId,
-            ['category_id' => $categoryId],
-            fn (): Collection => $this->newlyDrawn($categoryId, 'league', null, $previousEntryIds),
-            $actor === null ? null : (int) $actor->id);
+        $events = [];
+        foreach ($previousEntryIds as $categoryId => $previous) {
+            $events['league-calendar:'.$categoryId] = [
+                'data' => ['category_id' => $categoryId],
+                'recipients' => fn (): Collection => $this->newlyDrawn($categoryId, 'league', null, $previous),
+            ];
+        }
+        $this->dispatcher->afterCommitBatch(NotificationType::LEAGUE_CALENDAR_AVAILABLE, $events, $actor === null ? null : (int) $actor->id);
     }
 
-    /** @param  list<int>  $previousEntryIds  entries already drawn in the replaced fixtures of this phase */
-    public function cupPhaseGenerated(int $categoryId, string $stage, array $previousEntryIds, ?User $actor): void
+    /**
+     * One event per phase, delivered together so one generation waits once.
+     *
+     * @param  array<string, list<int>>  $previousEntryIds  by stage: entries already drawn in the replaced fixtures
+     */
+    public function cupPhasesGenerated(int $categoryId, array $previousEntryIds, ?User $actor): void
     {
-        $this->dispatcher->afterCommit(NotificationType::CUP_PHASE_QUALIFIED, "cup-phase:{$categoryId}:{$stage}",
-            ['category_id' => $categoryId, 'stage' => $stage],
-            fn (): Collection => $this->newlyDrawn($categoryId, 'cup', $stage,
-                [...$previousEntryIds, ...$this->withdrawnFromCurrentCup($categoryId)]),
-            $actor === null ? null : (int) $actor->id);
+        $events = [];
+        foreach ($previousEntryIds as $stage => $previous) {
+            $events["cup-phase:{$categoryId}:{$stage}"] = [
+                'data' => ['category_id' => $categoryId, 'stage' => $stage],
+                'recipients' => fn (): Collection => $this->newlyDrawn($categoryId, 'cup', $stage,
+                    [...$previous, ...$this->withdrawnFromCurrentCup($categoryId)]),
+            ];
+        }
+        $this->dispatcher->afterCommitBatch(NotificationType::CUP_PHASE_QUALIFIED, $events, $actor === null ? null : (int) $actor->id);
     }
 
     /**

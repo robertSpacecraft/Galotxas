@@ -183,8 +183,8 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**Notificaciones:** revisar 6.D.3-b y, después, iniciar **6.D.3-c** (interfaz React y acceso a
-partidas no públicas).
+**Notificaciones:** revisar 6.D.3-c y, después, iniciar **6.D.4-a** (novedades públicas,
+backend).
 
 **No hay ningún bloque de resultados pendiente.** Queda como deuda técnica la puesta al día de
 [tres specs E2E obsoletos](06-roadmap.md#simplificación-futura-de-reportes-de-resultado).
@@ -208,11 +208,12 @@ bloqueantes y tareas del entorno local.
   siguen en los [documentos 33](33-responsive-backfill-runner.md),
   [34](34-responsive-backfill-apply-design.md) y
   [35](35-responsive-backfill-reconciliation.md).
-- **6.D, notificaciones:** 6.D.3-a y 6.D.3-b implementados y validados en local el 2026-12-27, sin
-  desplegar. Incluye una migración nueva y no tiene interfaz React todavía.
+- **6.D, notificaciones:** privadas (6.D.3) implementadas y validadas en local el 2026-12-27,
+  sin desplegar. Incluyen una migración nueva y la interfaz React.
   Antes de producción faltan las validaciones jurídicas J1 a J3.
-  [Implementación](43-notifications-strategy.md#1216-implementación-de-6d3-b),
-  [pruebas](05-testing.md#6d3-b--acontecimientos-privados-y-retención),
+  [Interfaz](43-notifications-strategy.md#1217-implementación-de-6d3-c),
+  [acontecimientos](43-notifications-strategy.md#1216-implementación-de-6d3-b),
+  [pruebas](05-testing.md#6d3-c--interfaz-de-notificaciones-y-partidos-propios),
   [Decisiones](43-notifications-strategy.md#1211-decisiones-aprobadas),
   [diseño](43-notifications-strategy.md) y
   [fases](06-roadmap.md#13-6d--sistema-general-de-correo-y-notificaciones).

@@ -93,6 +93,7 @@ test.describe('SEO, indexación y accesibilidad pública', () => {
       '/forgot-password',
       '/reset-password',
       '/player',
+      '/player/notificaciones',
     ]) {
       await page.goto(pathname);
       await expect(page.locator('meta[name="robots"]'))

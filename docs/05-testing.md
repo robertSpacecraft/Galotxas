@@ -12267,3 +12267,41 @@ En la base local solo se ejecutó el simulacro de `notifications:purge`.
 
 **Límites.** No hay prueba de carga con categorías grandes ni recorrido E2E, porque aún no
 existe interfaz.
+
+---
+
+## 6.D.3-c — Interfaz de notificaciones y partidos propios
+
+Validado en local el 2026-12-27. No se ejecutó la regresión completa de backend ni de E2E, ni
+se accedió a staging o producción.
+
+| Ejecución | Resultado |
+| --- | --- |
+| Vitest, suite completa de frontend | 103 archivos, 919 pruebas, PASS |
+| Backend dirigido: 24 clases de notificaciones, generación de Liga y Copa, `workflow` y concurrencia | 645 pruebas, 19694 aserciones, PASS |
+| Playwright: siete specs relacionados, sobre el entorno aislado `galotxas-e2e` | 54 pruebas, PASS |
+| ESLint, build de producción y `seo:check` (28 rutas, 53 URLs en el sitemap) | PASS |
+
+En la primera pasada de E2E falló `notifications.spec.js`, porque esperaba libre un partido que
+`league-withdrawal.spec.js` ya había validado. Ahora elige cualquier rival disponible.
+
+**Qué cubren:**
+
+- **Interfaz:** los diez tipos, contextos y destinos nulos, tipos desconocidos, los cuatro estados
+  de carga, teclado y foco, marcado individual y global con microsegundos, clics repetidos, fallos,
+  paginación y ausencia de consultas periódicas.
+- **Sesión:** ninguna consulta sin sesión confirmada, y descarte de datos y respuestas tardías al
+  salir o cambiar de cuenta.
+- **A4:** participante, no participante, visitante, partido público, cierre de sesión con el partido
+  abierto y envío de un resultado.
+- **Entrega colectiva:** una generación con una cuenta bloqueada en cada categoría o fase tarda unos
+  cinco segundos, no diez.
+- **Recorrido real (`notifications.spec.js`):** un participante registra el resultado de un partido no
+  público; su rival recibe el aviso, abre el partido y ve bajar el contador.
+
+**Comprobación visual:** cabecera, panel e historial a 320, 360, 768 y 1440 px, sin
+desbordamientos y con controles de al menos 44 px en el panel. A 320 px la cabecera se
+mantiene en una fila.
+
+**Límites.** Solo Chromium. No se probó con lector de pantalla ni en dispositivos reales. El
+resto de specs E2E no se ejecutó.

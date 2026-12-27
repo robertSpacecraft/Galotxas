@@ -226,6 +226,55 @@ class CompetitionNotificationTest extends TestCase
         $this->assertDatabaseCount('category_entry_withdrawals', 1);
     }
 
+    public function test_one_league_generation_shares_the_wait_between_its_categories(): void
+    {
+        $f = $this->writerFixture(withMatch: false);
+        $sibling = $this->writerFixture(withMatch: false);
+        $sibling['category']->update(['championship_id' => $f['category']->championship_id]);
+        $all = [$this->accountsOf($f['entries']), $this->accountsOf($sibling['entries'])];
+        // One blocked account in each category: two separate waits would take about ten seconds.
+        $seconds = $this->secondsWithBlocked([$all[0][0], $all[1][0]], fn () => $this->generate($f));
+
+        $this->assertLessThan(8, $seconds);
+        $this->assertDatabaseCount('league_generation_manifests', 2);
+        $this->assertDelivered([self::CALENDAR => [...array_slice($all[0], 1), ...array_slice($all[1], 1)]]);
+    }
+
+    public function test_one_cup_generation_shares_the_wait_between_its_phases(): void
+    {
+        [$category, $admin] = $this->accreditedCup();
+        foreach ($this->cupFixtures($category, 'semifinal') as $match) {
+            $this->cupResult($category, $match, $admin);
+        }
+        DB::table('notifications')->delete();
+        [$first, $second] = $this->cupFixtures($category, 'semifinal');
+        // Two entries of the same semifinal always meet in different phases.
+        $blocked = $this->accountsOf(CategoryEntry::query()->whereKey([$first->home_entry_id, $first->away_entry_id])->get());
+        $others = $this->accountsOf(CategoryEntry::query()->whereKey([$second->home_entry_id, $second->away_entry_id])->get());
+        $seconds = $this->secondsWithBlocked($blocked, fn () => app(GenerateCupService::class)->generateFinals($category, $admin));
+
+        $this->assertLessThan(8, $seconds);
+        $this->assertCount(1, $this->cupFixtures($category, 'final'));
+        $this->assertCount(1, $this->cupFixtures($category, 'third_place'));
+        $this->assertDelivered([self::PHASE => $others]);
+        $this->assertSame(['final', 'third_place'], DB::table('notifications')->pluck('data')
+            ->map(fn ($data) => json_decode($data, true)['stage'])->sort()->values()->all());
+    }
+
+    /** @param  list<int>  $blocked */
+    private function secondsWithBlocked(array $blocked, callable $operation): float
+    {
+        $blocker = $this->blockAccounts($blocked);
+        try {
+            $start = hrtime(true);
+            $operation();
+
+            return (hrtime(true) - $start) / 1_000_000_000;
+        } finally {
+            $blocker->rollBack();
+        }
+    }
+
     /** @param  array<string, list<int>>  $expected  user ids by stage */
     private function assertPhases(int $categoryId, array $expected): void
     {

@@ -1136,8 +1136,8 @@ Los errores de validación y de regla de dominio se devuelven con estado `422` y
 
 ### Notificaciones personales (6.D.3)
 
-Avisos internos del usuario autenticado. Implementado en local, sin desplegar ni
-consumidor React todavía. Exige las mismas condiciones que el resto de `/me/*`: `401`
+Avisos internos del usuario autenticado. Implementado en local, sin desplegar.
+Exige las mismas condiciones que el resto de `/me/*`: `401`
 sin sesión y `403` con la cuenta inactiva. Todas las respuestas llevan
 `Cache-Control: no-store`.
 
@@ -1203,8 +1203,9 @@ reciente al más antiguo, con el identificador como desempate:
 - `context` y `target` son `null` si el recurso ya no existe o el usuario ya no tiene
   acceso a él. Una categoría archivada retira el del calendario. El consumidor muestra entonces un texto genérico según `type`. El
   mismo tratamiento vale para un `type` que no conozca.
-- `target` identifica el recurso, no una URL. El detalle público de un partido de una
-  categoría no pública sigue respondiendo `404` hasta 6.D.3-c.
+- `target` identifica el recurso, no una URL. `GET /matches/{id}` responde `404` en
+  una categoría no pública, también a sus participantes. Ellos obtienen el detalle con
+  `GET /matches/{id}/workflow`.
 
 `GET /me/notifications/unread-count` devuelve `{"unread_count": 1}` en `data` y cuenta
 sobre el mismo conjunto que el listado.

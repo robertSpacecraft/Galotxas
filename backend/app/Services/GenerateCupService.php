@@ -407,9 +407,7 @@ class GenerateCupService
             }
             throw $failure;
         }
-        foreach ($phases as $stage => $previousEntryIds) {
-            $this->notifier->cupPhaseGenerated($categoryId, $stage, $previousEntryIds, $actor);
-        }
+        $this->notifier->cupPhasesGenerated($categoryId, $phases, $actor);
     }
 
     private function assertIds(array $actual, array $expected): void

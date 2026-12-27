@@ -151,9 +151,7 @@ class GenerateLeagueScheduleService
             }
             throw $failure;
         }
-        foreach ($calendars as $categoryId => $previousEntryIds) {
-            $this->notifier->leagueCalendarAvailable($categoryId, $previousEntryIds, $actor);
-        }
+        $this->notifier->leagueCalendarsAvailable($calendars, $actor);
 
         return $result;
     }
