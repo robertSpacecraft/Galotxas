@@ -1,9 +1,19 @@
+import { useEffect } from 'react';
 import { ClubUpdateItem } from './ClubUpdateItem';
 import { useClubUpdates } from './useClubUpdates';
+import { useNotifications } from './useNotifications';
 import styles from './NotificationPanel.module.css';
 
 export const ClubUpdatesSection = ({ onNavigate }) => {
   const { status, items, reload } = useClubUpdates();
+  const { confirmClubUpdates, refreshIndicators } = useNotifications();
+
+  // La referencia es la novedad más reciente mostrada: lo publicado después sigue pendiente.
+  useEffect(() => {
+    if (status === 'content') void confirmClubUpdates(items[0]?.occurred_at);
+    // Nada que confirmar: lo que encendió el punto ya no está disponible.
+    if (status === 'empty') void refreshIndicators();
+  }, [confirmClubUpdates, items, refreshIndicators, status]);
 
   return (
     <div className={styles.content}>

@@ -34,6 +34,16 @@
   color: var(--notification-accent);
 }
 
+.tabDot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: 0.35rem;
+  border-radius: 50%;
+  background: var(--notification-danger);
+  vertical-align: middle;
+}
+
 .activeTab {
   border-bottom-color: var(--notification-accent);
   color: var(--notification-accent);

@@ -9,6 +9,7 @@ use App\Models\CategoryOfficialResult;
 use App\Models\Championship;
 use App\Models\NewsArticle;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -39,9 +40,48 @@ class PublicUpdatesService
             ->take(self::LIMIT)->values()->all());
     }
 
+    /** Whether anything public right now happened after $since, or anything at all without it. */
+    public function existsAfter(?CarbonImmutable $since): bool
+    {
+        foreach ([
+            [$this->publishedNews(), 'published_at'],
+            [$this->publishedChampionships(), 'published_at'],
+            [$this->publishedCategories(), 'published_at'],
+            [$this->currentOfficialResults(), 'officialized_at'],
+        ] as [$source, $date]) {
+            if ($source->when($since, fn (Builder $query) => $query->where($date, '>', $since))->exists()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** The four sources, shared by the listing and the indicator so that they cannot diverge. */
+    private function publishedNews(): Builder
+    {
+        return NewsArticle::query()->effectivelyPublished();
+    }
+
+    private function publishedChampionships(): Builder
+    {
+        return Championship::query()->effectivelyPublic()->whereNotNull('published_at');
+    }
+
+    private function publishedCategories(): Builder
+    {
+        return Category::query()->effectivelyPublic()->whereNotNull('published_at');
+    }
+
+    private function currentOfficialResults(): Builder
+    {
+        return CategoryOfficialResult::query()->official()
+            ->whereHas('category', fn ($query) => $query->effectivelyPublic());
+    }
+
     private function news(): Collection
     {
-        return NewsArticle::query()->effectivelyPublished()->newestFirst()->limit(self::LIMIT)
+        return $this->publishedNews()->newestFirst()->limit(self::LIMIT)
             ->get(['id', 'slug', 'title', 'published_at'])
             ->map(fn (NewsArticle $article): array => $this->update(
                 PublicUpdateType::NEWS_PUBLISHED,
@@ -53,7 +93,7 @@ class PublicUpdatesService
 
     private function championships(): Collection
     {
-        return Championship::query()->effectivelyPublic()->whereNotNull('published_at')
+        return $this->publishedChampionships()
             ->orderByDesc('published_at')->orderByDesc('id')->limit(self::LIMIT)
             ->get(['id', 'name', 'published_at'])
             ->map(fn (Championship $championship): array => $this->update(
@@ -66,7 +106,7 @@ class PublicUpdatesService
 
     private function categories(): Collection
     {
-        return Category::query()->effectivelyPublic()->whereNotNull('published_at')
+        return $this->publishedCategories()
             ->with('championship:id,name')
             ->orderByDesc('published_at')->orderByDesc('id')->limit(self::LIMIT)
             ->get(['id', 'championship_id', 'name', 'published_at'])
@@ -78,8 +118,7 @@ class PublicUpdatesService
     /** Only the fact: no names, positions, scores, actors or reasons are read. */
     private function officialResults(): Collection
     {
-        return CategoryOfficialResult::query()->official()
-            ->whereHas('category', fn ($query) => $query->effectivelyPublic())
+        return $this->currentOfficialResults()
             ->with(['category:id,championship_id,name', 'category.championship:id,name'])
             ->orderByDesc('officialized_at')->orderByDesc('id')->limit(self::LIMIT)
             ->get(['id', 'category_id', 'competition_part', 'officialized_at'])

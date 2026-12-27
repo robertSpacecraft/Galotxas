@@ -155,7 +155,7 @@ Existe una ruta wildcard React final. Una URL no reconocida conserva Navbar y mu
 | Navbar editorial | Aprende | Aprende a jugar, Manual y reglas, Escuela | Disclosure sin ruta; activo en `/aprende-a-jugar/*` y `/escuela/*`. |
 | Navbar editorial | Club | Quiénes somos, Contacto, Federarse, Documentos | Disclosure sin ruta; activo en `/club/*`. |
 | Cuenta anónima | Iniciar sesión | `/login` | Grupo hermano, nunca activa el menú. |
-| Cuenta autenticada | Campana de notificaciones | Panel con dos secciones: «Personales» (avisos recientes e historial) y «Novedades del club» | Solo con sesión. Fuera del menú, también en móvil. Un solo desplegable abierto a la vez. Las novedades enlazan a noticia, campeonato, categoría, clasificación o Copa, sin rutas nuevas. |
+| Cuenta autenticada | Campana de notificaciones | Contador de avisos personales sin leer y punto de novedades del club pendientes, independientes. Panel con dos secciones: «Personales» (avisos recientes e historial) y «Novedades del club» | Solo con sesión. Fuera del menú, también en móvil. Un solo desplegable abierto a la vez. Las novedades enlazan a noticia, campeonato, categoría, clasificación o Copa, sin rutas nuevas. |
 | Cuenta autenticada | Mi Panel / Salir | `/player` / `logout` | Conserva saludo e identidad actual. |
 | Menú móvil | Menú | `public-navigation` | Mismo árbol, cierre total al navegar y Escape en dos niveles. |
 | Home | Ver competición / Aprender a jugar | `/competicion` / `/aprende-a-jugar` | CTAs principales. |

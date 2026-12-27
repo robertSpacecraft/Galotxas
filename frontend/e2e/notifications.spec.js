@@ -82,7 +82,9 @@ test.describe.serial('Notificaciones privadas y partidos propios no públicos', 
     await expect(page.getByRole('heading', { name: 'Resultado registrado' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Comunicar discrepancia' })).toBeVisible();
     await expect(page).toHaveTitle('Partido | Club Galotxes Monòver');
-    await expect(bell(page)).toHaveAccessibleName(before > 1 ? `Notificaciones, ${before - 1} sin leer` : 'Notificaciones');
+    await expect(bell(page)).toHaveAccessibleName(
+      before > 1 ? new RegExp(`^Notificaciones, ${before - 1} sin leer`) : /^Notificaciones(?!.*sin leer)/,
+    );
     await page.getByRole('link', { name: '← Volver a Mis Partidos' }).click();
     await expect(page.getByRole('tab', { name: 'Mis Partidos' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator(`a[href="${matchPath}"]`)).toBeVisible();
@@ -153,7 +155,7 @@ test.describe.serial('Notificaciones privadas y partidos propios no públicos', 
     await page.getByRole('main').getByRole('button', { name: 'Marcar todas como leídas' }).click();
     expect((await written).postDataJSON().until).toMatch(/\.\d{6}Z$/);
     await expect(page.getByText('No tienes notificaciones sin leer.')).toBeVisible();
-    await expect(bell(page)).toHaveAccessibleName('Notificaciones');
+    await expect(bell(page)).toHaveAccessibleName(/^Notificaciones(?!.*sin leer)/);
     await page.reload();
     await expect(page.getByText('No tienes notificaciones sin leer.')).toBeVisible();
     await expect(page.getByRole('main').getByText('Sin leer', { exact: true })).toHaveCount(0);
@@ -175,7 +177,7 @@ test.describe.serial('Notificaciones privadas y partidos propios no públicos', 
     expect((await page.request.get(`${apiBaseURL}/news`)).status()).toBe(200);
   });
 
-  test('una publicación real llega a una cuenta sin perfil de jugador y desaparece al ocultarla', async ({ page, playwright, baseURL }) => {
+  test('una publicación real llega a una cuenta sin perfil de jugador y desaparece al ocultarla', async ({ page, playwright, browser, baseURL }) => {
     const request = await playwright.request.newContext();
     const session = await createSessionApiClient(request, { apiBaseURL, origin: baseURL, email: admin.email, password });
     const write = async (method, path, data) => {
@@ -192,8 +194,20 @@ test.describe.serial('Notificaciones privadas y partidos propios no públicos', 
     const championship = await write('POST', 'championships', championshipData);
 
     await login(page, admin);
-    await bell(page).click();
+    await expect(bell(page)).toHaveAccessibleName('Notificaciones, hay novedades del club');
     const panel = page.getByRole('region', { name: 'Notificaciones' });
+    // Un fallo al confirmar no impide leer ni apaga el punto.
+    await page.route('**/api/v1/updates/seen', (route) => route.abort(), { times: 1 });
+    await bell(page).click();
+    await expect(panel.getByRole('listitem').first()).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await expect(bell(page)).toHaveAccessibleName('Notificaciones, hay novedades del club');
+    // Consultar solo las personales tampoco.
+    await panel.getByRole('tab', { name: 'Personales' }).click();
+    await page.waitForLoadState('networkidle');
+    await expect(bell(page)).toHaveAccessibleName('Notificaciones, hay novedades del club');
+    await panel.getByRole('tab', { name: 'Novedades del club' }).click();
+    await expect(bell(page)).toHaveAccessibleName('Notificaciones');
     await expect(panel.getByRole('tab', { name: 'Novedades del club' })).toHaveAttribute('aria-selected', 'true');
     const notice = panel.getByRole('listitem').filter({ hasText: championship.name });
     await expect(notice).toContainText('Fecha de publicación');
@@ -208,6 +222,16 @@ test.describe.serial('Notificaciones privadas y partidos propios no públicos', 
     expect((await reloaded).status()).toBe(200);
     await expect(panel.getByRole('status')).toHaveCount(0);
     await expect(notice).toHaveCount(0);
+    // La consulta vale en otro dispositivo, y una publicación posterior vuelve a avisar.
+    const device = await browser.newContext({ baseURL });
+    const other = await device.newPage();
+    const indicators = () => other.waitForResponse((response) => response.url().endsWith('/unread-count'));
+    const [first] = await Promise.all([indicators(), login(other, admin)]);
+    expect((await first.json()).data.has_new_club_updates).toBe(false);
+    await write('POST', 'championships', { ...championshipData, name: `Segundo ${suffix}` });
+    await Promise.all([indicators(), other.reload()]);
+    await expect(bell(other)).toHaveAccessibleName('Notificaciones, hay novedades del club');
+    await device.close();
     // El panel no guarda nada y las personales siguen a un paso.
     await panel.getByRole('tab', { name: 'Personales' }).click();
     await expect(panel.getByRole('link', { name: 'Ver todas las notificaciones' })).toBeVisible();
@@ -235,11 +259,35 @@ test.describe.serial('Notificaciones privadas y partidos propios no públicos', 
       const response = await route.fetch();
       await route.fulfill({ response, json: { message: null, data } });
     });
+    let indicators;
+    await page.route('**/api/v1/me/notifications/unread-count', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { message: null, data: indicators } });
+    });
+    await page.route('**/api/v1/updates/seen', (route) => route.abort());
+    indicators = { unread_count: 0, has_new_club_updates: false };
     await login(page, recipient);
     const panel = page.getByRole('region', { name: 'Notificaciones' });
 
     for (const [width, height] of [[320, 640], [360, 740], [768, 1024], [1440, 900]]) {
       await page.setViewportSize({ width, height });
+      let bellBox;
+      for (const [unread, hasNew, label] of [
+        [0, false, 'Notificaciones'], [0, true, 'Notificaciones, hay novedades del club'],
+        [3, false, 'Notificaciones, 3 sin leer'], [120, true, 'Notificaciones, 120 sin leer, hay novedades del club'],
+      ]) {
+        indicators = { unread_count: unread, has_new_club_updates: hasNew };
+        await page.reload();
+        await expect(bell(page)).toHaveAccessibleName(label);
+        const box = await bell(page).boundingBox();
+        bellBox ??= box;
+        expect(box).toEqual(bellBox);
+        const marks = await bell(page).locator('span').evaluateAll((spans) => spans.map((span) => span.getBoundingClientRect().toJSON()));
+        expect(marks).toHaveLength(Number(unread > 0) + Number(hasNew));
+        if (marks.length === 2) expect(marks[1].top >= marks[0].bottom || marks[1].right <= marks[0].left).toBe(true);
+        await page.screenshot({ path: testInfo.outputPath(`indicador-${unread}-${hasNew}-${width}.png`), clip: { x: 0, y: 0, width, height: 170 } });
+        await expectNoOverflow(page);
+      }
       await bell(page).focus();
       await page.keyboard.press('Enter');
       await expect(panel.getByRole('tab', { name: 'Personales' })).toHaveAttribute('aria-selected', 'true');

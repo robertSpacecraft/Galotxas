@@ -869,7 +869,7 @@ El frontend vive en `frontend/src/features/notifications/`:
 | Pieza | Responsabilidad |
 |---|---|
 | `notificationsService.js` | Los cuatro endpoints personales |
-| `NotificationsProvider` | Contador y lecturas de la sesión, compartidos por campana, panel e historial. Estado visible y operativo propios de cada sesión; descarta respuestas tardías |
+| `NotificationsProvider` | Contador personal, indicador de novedades y lecturas de la sesión, compartidos por campana, panel e historial. Estado visible y operativo propios de cada sesión; descarta respuestas tardías |
 | `useNotificationPage` | Carga de una página. Cada vista tiene su propio listado |
 | `notificationPresentation.js` | Textos y destinos, sin JSX |
 | `NotificationBell`, `NotificationPanel`, `NotificationsPage` | Vistas. La apertura del panel la gobierna `Navbar`, como en sus otros desplegables, y pertenece a la cuenta que lo abrió |
@@ -878,7 +878,9 @@ El frontend vive en `frontend/src/features/notifications/`:
 | `clubUpdatesService.js`, `useClubUpdates` | Consulta de `/updates` mientras su sección está abierta |
 | `clubUpdatePresentation.js` | Textos y destinos de las novedades, sin JSX |
 
-`NotificationPanel` monta solo la sección visible. Las dos no comparten estado ni ciclo de carga: el fallo de una no afecta a la otra. Las novedades no pasan por `NotificationsProvider`; viven en memoria mientras su sección está abierta, y cerrarla, cerrar sesión o cambiar de cuenta cancela la consulta y las descarta.
+`NotificationPanel` monta solo la sección visible. Las dos no comparten estado ni ciclo de carga: el fallo de una no afecta a la otra. La lista de novedades no pasa por `NotificationsProvider`; vive en memoria mientras su sección está abierta, y cerrarla, cerrar sesión o cambiar de cuenta cancela la consulta y la descarta.
+
+El contador personal y el indicador general llegan en la misma lectura, pero cada uno ordena sus respuestas por separado: una escritura en uno no descarta el dato del otro. La confirmación de novedades solo parte de una lista cargada en la sesión vigente, y el indicador solo se apaga con la respuesta del servidor. No usa el reintento automático tras `419` (`skipCsrfRetry`), que podría escribir con otra cuenta: renueva el token y la siguiente apertura vuelve a confirmar. El panel se cierra al terminar la sesión que lo abrió, también en el ciclo A → B → A.
 
 `navigation/accountRoutes.js` reúne las rutas de cuenta y las pestañas admitidas de Mi Panel. `MatchDetails` se vuelve a montar al cambiar de usuario, y solo recurre al `workflow` autenticado cuando el detalle público responde `404` ([A4](43-notifications-strategy.md#1217-implementación-de-6d3-c)).
 
@@ -911,6 +913,7 @@ Desde 6.D.4-b está en el grupo autenticado de la API (`RejectLegacyBearer`, `au
 |---|---|
 | `PublicUpdatesService` | Una consulta por fuente con el filtro público existente, su orden y el mismo máximo; combina, ordena y recorta |
 | `PublicUpdateType` | Nombres estables de los tipos |
+| `ClubUpdateViewService` | Referencia de consulta por cuenta e indicador de novedades pendientes |
 | `PublicUpdateResource`, `PublicUpdateController` | Serialización y `Cache-Control: no-store` |
 | `CompetitionPublication` | Único punto que asigna `is_public` y la primera `published_at` de campeonatos y categorías |
 
@@ -918,6 +921,9 @@ Desde 6.D.4-b está en el grupo autenticado de la API (`RejectLegacyBearer`, `au
 - **Coste acotado:** cuatro consultas y la carga por lotes de los padres. No crece con el contenido.
 - **Coherencia:** las lecturas comparten una transacción, para que un elemento y el nombre de su campeonato pertenezcan al mismo instante.
 - **Escritura:** `ChampionshipMutationService` y `CategoryMutationService`, comunes a Blade y a la API administrativa, llaman a `CompetitionPublication` con la fila bloqueada. No hay observers ni listeners.
+- **Referencia por cuenta:** `club_update_views` guarda una fila por cuenta, con clave primaria `user_id`, borrado en cascada y `seen_at`. Es una tabla auxiliar para no tocar `User`, que está en la huella de las guardas de calendario, ni exponer el dato al serializarlo.
+- **Escritura monótona:** una sola sentencia conserva la fecha mayor, tras bloquear la cuenta en modo compartido. El orden de bloqueo coincide con el del borrado de cuentas.
+- **Indicador ligero:** `existsAfter()` hace como máximo una comprobación de existencia por fuente, con las mismas consultas base que la lista. No carga novedades.
 - **Modelos sin cambios:** `Championship` y `Category` forman parte de la huella de `ScheduleGenerationPrerequisites`. Por eso `published_at` no tiene cast y se interpreta en UTC al leerla.
 
 Cualquier vía nueva que cambie `is_public` debe usar `CompetitionPublication`.

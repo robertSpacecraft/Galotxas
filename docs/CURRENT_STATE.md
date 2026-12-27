@@ -183,8 +183,8 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**Notificaciones:** revisar 6.D.4-b (notificaciones generales en la campana), con la validación
-manual de Roberto.
+**Notificaciones:** revisar 6.D.4-c (indicador de novedades pendientes), con la validación manual
+de Roberto. 6.D.4-b está aceptado.
 
 **Obligatorio antes de la auditoría global y de integrar en `develop`:** corregir la
 [asociación entre peticiones y sesión](06-roadmap.md#asociación-entre-peticiones-y-sesión-del-cliente)
@@ -214,12 +214,13 @@ bloqueantes y tareas del entorno local.
   [35](35-responsive-backfill-reconciliation.md).
 - **6.D, notificaciones:** privadas (6.D.3) implementadas y validadas funcionalmente en local el 2026-12-27,
   y generales (6.D.4) implementadas en local ese mismo día, sin desplegar. Las generales son para
-  cuentas activas, no para visitantes, por rectificación aprobada. Incluyen dos migraciones
+  cuentas activas, no para visitantes, por rectificación aprobada. Incluyen tres migraciones
   nuevas y la interfaz React.
   Sigue pendiente [H7](06-roadmap.md#zona-horaria-de-los-plazos-de-inscripción), la zona horaria de
   los plazos de inscripción.
   Antes de producción faltan las validaciones jurídicas J1 a J3.
-  [Generales](43-notifications-strategy.md#1220-implementación-de-6d4-b),
+  [Indicador](43-notifications-strategy.md#1221-implementación-de-6d4-c),
+  [generales](43-notifications-strategy.md#1220-implementación-de-6d4-b),
   [fecha de publicación](43-notifications-strategy.md#1219-implementación-de-6d4-a),
   [cierre de las privadas](43-notifications-strategy.md#1218-consolidación-de-6d3-d),
   [interfaz](43-notifications-strategy.md#1217-implementación-de-6d3-c),

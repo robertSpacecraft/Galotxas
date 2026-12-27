@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
+import { clubUpdatesService } from './clubUpdatesService';
 import { NotificationsContext } from './notificationsContext';
 import { notificationsService } from './notificationsService';
 
@@ -11,28 +12,31 @@ const createSession = (userId) => ({
   token: Symbol('notifications-session'),
   userId,
   unreadCount: null,
+  hasNewClubUpdates: false,
   readAt: {},
   readUntil: null,
 });
 
-// Estado operativo de una sesión. `issued` y `applied` ordenan las lecturas del contador:
-// una respuesta anterior a la última aplicada se ignora.
+// Estado operativo de una sesión. `issued` ordena las lecturas de los indicadores. Cada uno
+// tiene su `applied`: ignora las respuestas anteriores a la última que le vale, y una
+// escritura en uno no descarta las lecturas del otro.
 const createOperations = (token) => ({
   token,
   issued: 0,
-  applied: 0,
+  applied: { personal: 0, club: 0 },
+  confirmations: { issued: 0, applied: 0 },
   refreshedAt: null,
   writing: new Set(),
 });
 
-// Las lecturas del contador pedidas antes de una escritura ya no son fiables.
-const discardEarlierCounts = (operations) => {
+// Tras una escritura, las lecturas de su indicador pedidas antes ya no son fiables.
+const discardEarlierReads = (operations, indicator) => {
   operations.issued += 1;
-  operations.applied = operations.issued;
+  operations.applied[indicator] = operations.issued;
 };
 
 /**
- * Única fuente del contador y de las lecturas hechas en esta sesión. Los listados
+ * Única fuente de los indicadores y de las lecturas hechas en esta sesión. Los listados
  * viven en cada vista. Solo memoria: nada se guarda en el navegador.
  */
 export const NotificationsProvider = ({ children }) => {
@@ -62,7 +66,7 @@ export const NotificationsProvider = ({ children }) => {
     setSession((current) => (current.token === token ? { ...current, ...change(current) } : current));
   }, [token]);
 
-  const refreshUnreadCount = useCallback(async () => {
+  const refreshIndicators = useCallback(async () => {
     const operations = getOperations();
 
     if (!operations) return;
@@ -72,12 +76,18 @@ export const NotificationsProvider = ({ children }) => {
     const request = operations.issued;
 
     try {
-      const unreadCount = await notificationsService.getUnreadCount();
+      const { unreadCount, hasNewClubUpdates } = await notificationsService.getIndicators();
+      const change = {};
 
-      if (request > operations.applied) {
-        operations.applied = request;
-        updateSession(() => ({ unreadCount }));
+      if (request > operations.applied.personal) {
+        operations.applied.personal = request;
+        change.unreadCount = unreadCount;
       }
+      if (request > operations.applied.club) {
+        operations.applied.club = request;
+        change.hasNewClubUpdates = hasNewClubUpdates;
+      }
+      updateSession(() => change);
     } catch {
       // Dato auxiliar: se conserva el último valor. El cliente API trata la sesión caducada.
     }
@@ -91,13 +101,13 @@ export const NotificationsProvider = ({ children }) => {
     const { refreshedAt } = operations;
 
     if (refreshedAt === null || performance.now() - refreshedAt >= PASSIVE_REFRESH_INTERVAL_MS) {
-      void refreshUnreadCount();
+      void refreshIndicators();
     }
-  }, [getOperations, refreshUnreadCount]);
+  }, [getOperations, refreshIndicators]);
 
   useEffect(() => {
-    void refreshUnreadCount();
-  }, [refreshUnreadCount]);
+    void refreshIndicators();
+  }, [refreshIndicators]);
 
   useEffect(() => {
     refreshPassively();
@@ -129,7 +139,7 @@ export const NotificationsProvider = ({ children }) => {
 
     try {
       const response = await request();
-      discardEarlierCounts(operations);
+      discardEarlierReads(operations, 'personal');
       updateSession((current) => apply(current, response));
 
       return true;
@@ -147,10 +157,10 @@ export const NotificationsProvider = ({ children }) => {
       (current, updated) => ({ readAt: { ...current.readAt, [id]: updated.read_at } }),
     );
 
-    if (marked) void refreshUnreadCount();
+    if (marked) void refreshIndicators();
 
     return marked;
-  }, [refreshUnreadCount, write]);
+  }, [refreshIndicators, write]);
 
   const markAllAsRead = useCallback((until) => write(
     'all',
@@ -161,16 +171,42 @@ export const NotificationsProvider = ({ children }) => {
     }),
   ), [write]);
 
+  // El punto solo se apaga con la respuesta del servidor. Si falla, sigue encendido y la
+  // siguiente apertura de la sección vuelve a confirmar.
+  const confirmClubUpdates = useCallback(async (until) => {
+    const operations = getOperations();
+
+    if (!operations) return;
+
+    const { confirmations } = operations;
+    confirmations.issued += 1;
+    const confirmation = confirmations.issued;
+
+    try {
+      const hasNewClubUpdates = await clubUpdatesService.confirmSeen(until);
+
+      if (confirmation > confirmations.applied) {
+        confirmations.applied = confirmation;
+        discardEarlierReads(operations, 'club');
+        updateSession(() => ({ hasNewClubUpdates }));
+      }
+    } catch {
+      // Dato auxiliar: no interrumpe la consulta de las novedades.
+    }
+  }, [getOperations, updateSession]);
+
   const value = useMemo(() => ({
     unreadCount: session.unreadCount,
+    hasNewClubUpdates: session.hasNewClubUpdates,
     // `created_at` tiene siempre el mismo formato UTC con seis decimales: se compara como texto.
     isRead: ({ id, read_at: readAt, created_at: createdAt }) => Boolean(
       readAt || session.readAt[id] || (session.readUntil && createdAt <= session.readUntil),
     ),
-    refreshUnreadCount,
+    refreshIndicators,
     markAsRead,
     markAllAsRead,
-  }), [markAllAsRead, markAsRead, refreshUnreadCount, session]);
+    confirmClubUpdates,
+  }), [confirmClubUpdates, markAllAsRead, markAsRead, refreshIndicators, session]);
 
   return (
     <NotificationsContext.Provider value={value}>

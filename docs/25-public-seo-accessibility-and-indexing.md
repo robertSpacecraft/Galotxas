@@ -228,7 +228,9 @@ foco con Escape. No crean `/aprende` ni `/club`.
 
 El panel de la campana, solo con sesión, sigue ese patrón. Su selector «Personales» /
 «Novedades del club» es un `tablist`: un único punto de tabulación, con flechas, Inicio y Fin.
-El nombre de la campana incluye solo los avisos personales sin leer. No añade rutas ni
+El nombre de la campana enuncia los avisos personales sin leer y, aparte, si hay novedades del
+club; la pestaña añade «sin consultar». El punto se distingue del contador por forma y posición,
+no solo por color. No añade rutas ni
 superficie indexable.
 
 ## 29. Teclado

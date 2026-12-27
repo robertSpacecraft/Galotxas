@@ -39,12 +39,22 @@ export const Navbar = () => {
   const [navigationState, setNavigationState] = useState(
     closedNavigationState(location.pathname),
   );
-  // El panel de avisos pertenece a la cuenta que lo abrió: no se reabre solo para otra.
-  const isCurrentState = navigationState.pathname === location.pathname && (
-    navigationState.disclosureId !== NOTIFICATIONS_DISCLOSURE || navigationState.accountId === user?.id
-  );
-  const currentState = isCurrentState ? navigationState : closedNavigationState(location.pathname);
+  const currentState = navigationState.pathname === location.pathname
+    ? navigationState
+    : closedNavigationState(location.pathname);
   const { menuOpen: isMenuOpen, disclosureId: openDisclosureId } = currentState;
+  const accountId = user?.id ?? null;
+  const [panelAccountId, setPanelAccountId] = useState(accountId);
+
+  // El panel de avisos se cierra con su sesión: no se reabre solo para otra cuenta, ni al
+  // volver a la misma.
+  if (panelAccountId !== accountId) {
+    setPanelAccountId(accountId);
+    if (openDisclosureId === NOTIFICATIONS_DISCLOSURE) {
+      setNavigationState(closedNavigationState(location.pathname));
+    }
+  }
+
   const activeItem = getActivePublicNavigationItem(location.pathname, composedNavigation);
   const visibleNavigation = getVisiblePublicNavigation(composedNavigation);
 
@@ -124,7 +134,6 @@ export const Navbar = () => {
     pathname: location.pathname,
     menuOpen: false,
     disclosureId: openDisclosureId === NOTIFICATIONS_DISCLOSURE ? null : NOTIFICATIONS_DISCLOSURE,
-    accountId: user?.id,
   });
 
   const handleLogout = async () => {

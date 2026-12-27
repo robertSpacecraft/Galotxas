@@ -5,7 +5,8 @@
 **Terminología vigente desde 6.D.4-b.** «Generales» sustituye a «públicas» y «personales» a
 «privadas». Las generales se reservan a cuentas activas; un visitante no tiene campana. El
 [apartado 12.20](#1220-implementación-de-6d4-b) prevalece sobre cualquier mención anterior al
-acceso anónimo, que se conserva como historia.
+acceso anónimo, y el [12.21](#1221-implementación-de-6d4-c) sobre la ausencia de indicador para las
+generales. Lo anterior se conserva como historia.
 
 Este documento no autoriza a iniciar las fases pendientes.
 
@@ -470,6 +471,8 @@ No es un dictamen jurídico.
 - No se copian datos de terceros: se guardan referencias. El aviso de retirada sí
   comunica la situación de otra persona a toda la categoría.
 - El tratamiento añadido es el historial de avisos y su momento de lectura.
+- Desde 6.D.4-c se guarda además, por cuenta, la fecha de la última novedad mostrada. No
+  registra qué se abrió y se elimina con la cuenta. Debe incluirse en la validación J3.
 - La campana usa la sesión existente: no necesita cookies, almacenamiento local
   ni service worker.
 
@@ -558,6 +561,7 @@ Los sub-bloques de 6.D.3 y 6.D.4 están implementados en local.
 | 6.D.3-d | Consolidación: aislamiento entre cuentas y validación funcional | `NotificationsProvider`, `AuthContext`, `ProtectedRoute`, `TournamentDetail.jsx` | 6.D.3-c |
 | 6.D.4-a | Novedades públicas, backend. Resuelve H6 | Servicio de consulta, controlador, Resource y contrato | Ninguna técnica. «Próximo cierre» exige corregir H7 |
 | 6.D.4-b | Novedades públicas, frontend | `features/notifications/`, `Navbar` | 6.D.3-c, 6.D.4-a |
+| 6.D.4-c | Indicador de novedades pendientes | Tabla auxiliar, `ClubUpdateViewService`, `NotificationsProvider`, campana | 6.D.4-b |
 
 **Esfuerzo orientativo.** Tiempo de un agente como el que firma esta auditoría,
 con tests dirigidos: 30 a 60 minutos para 6.D.3-a y para 6.D.3-c, 45 a 90 para
@@ -889,3 +893,42 @@ Siguen pendientes la
 [asociación entre peticiones y sesión](06-roadmap.md#asociación-entre-peticiones-y-sesión-del-cliente),
 obligatoria antes de la auditoría global y de integrar en `develop`; H7; y J1, J2 y J3, previas a
 producción.
+
+### 12.21. Implementación de 6.D.4-c
+
+**Indicador de novedades generales pendientes, implementado y validado en local el 2026-12-27.**
+[Pruebas](05-testing.md#6d4-c--indicador-de-novedades-pendientes) y
+[contrato](03-api-contract.md#novedades-públicas-6d4-a).
+
+Roberto validó 6.D.4-b y detectó que una noticia nueva no se advertía desde la campana. Aprobó
+[una excepción acotada](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales):
+una sola referencia de consulta por cuenta, sin lectura por novedad.
+
+| Pendiente | Campana | Sección inicial |
+|---|---|---|
+| Nada | Sin indicador | Según perfil, como antes |
+| Solo generales | Punto sin número | Novedades del club |
+| Solo personales | Contador | Personales |
+| Ambas | Contador y punto | Personales |
+
+El punto aparece también en la pestaña «Novedades del club».
+
+**Cuándo se apaga.** Al mostrarse la lista, la interfaz confirma la fecha de la primera novedad y
+el servidor responde si queda algo posterior. Abrir la campana, ver las personales o un fallo de
+carga o de confirmación no lo apagan. La siguiente apertura de la sección lo reintenta.
+
+**Cuándo se enciende.** Se actualiza con el contador: al iniciar sesión, al abrir la campana y, como
+mucho una vez por minuto, al navegar o volver a la pestaña. Vale para todos los dispositivos.
+
+**Semántica temporal.** Las cinco fuentes tienen precisión de segundos. La referencia incluye su
+segundo completo, porque excluirlo dejaría el punto encendido tras consultar.
+
+**Limitaciones de la referencia única.** Son excepcionales y no ocultan contenido: la novedad está
+en la lista, pero no enciende el punto si:
+
+- se publica en el mismo segundo que la más reciente ya mostrada, después de cargarla;
+- su operación tarda en confirmarse, y entretanto se consulta otra novedad de fecha posterior;
+- estaba oculta al consultar y reaparece con una fecha original anterior a la referencia.
+
+Las noticias y resultados oficiales anteriores encienden el punto en la primera sesión de cada
+cuenta, hasta que consulte la sección.

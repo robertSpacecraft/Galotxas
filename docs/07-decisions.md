@@ -3767,6 +3767,13 @@ Rectificación aprobada por Roberto (2026-12-27, 6.D.4-b):
 - **Visitantes:** no tienen campana ni acceso a `GET /api/v1/updates`. Esto sustituye el acceso anónimo previsto en 6.D.2 e implementado en 6.D.4-a, que no llegó a desplegarse.
 - **Sin cambios:** el contenido público de la web sigue accesible sin cuenta. Las generales siguen sin copias, filas por usuario, lectura, contador ni historial.
 
+Modificación acotada aprobada por Roberto (2026-12-27, 6.D.4-c):
+- **Motivo:** al validar 6.D.4-b publicó una noticia y nada en la campana lo indicaba. Había que abrir la sección para descubrirlo.
+- **Decisión:** un indicador sin número, basado en una única referencia temporal por cuenta: la fecha de la novedad más reciente que se le ha mostrado.
+- **Única excepción:** siguen sin existir lectura por novedad, filas por acontecimiento, contador e historial de las generales. Tampoco se guarda nada en el navegador.
+- **Persistencia:** tabla auxiliar con una fila por cuenta. Se descartó una columna en `users` porque obliga a revisar un modelo protegido por las guardas de calendario y expone el dato al serializar la cuenta.
+- **Empates:** la referencia incluye su segundo completo, la precisión de las cinco fuentes. ADR-066 no cambia.
+
 Los textos anteriores a esta fecha conservan los términos «públicas» y «privadas».
 
 Alternativas descartadas para el inicio:

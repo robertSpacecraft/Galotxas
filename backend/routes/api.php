@@ -164,7 +164,9 @@ Route::prefix('v1')->group(function () {
             ->middleware('throttle:notifications.mutations');
 
         // Club news for every active account; the announced resources stay public.
-        Route::get('/updates', PublicUpdateController::class);
+        Route::get('/updates', [PublicUpdateController::class, 'index']);
+        Route::post('/updates/seen', [PublicUpdateController::class, 'markSeen'])
+            ->middleware('throttle:notifications.mutations');
 
         // Player match flow
         Route::get('/matches/{gameMatch}/workflow', [MatchController::class, 'workflow']);

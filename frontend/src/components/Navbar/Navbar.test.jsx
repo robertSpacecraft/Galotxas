@@ -12,7 +12,7 @@ vi.mock('../../features/cmsNavigation/useCmsNavigation', () => ({
 }));
 
 vi.mock('../../features/notifications/useNotifications', () => ({
-  useNotifications: () => ({ unreadCount: 3, isRead: () => true, refreshUnreadCount: vi.fn() }),
+  useNotifications: () => ({ unreadCount: 3, isRead: () => true, refreshIndicators: vi.fn() }),
 }));
 
 vi.mock('../../features/notifications/notificationsService', () => ({

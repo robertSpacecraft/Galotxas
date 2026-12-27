@@ -165,8 +165,15 @@ Una novedad es la proyección de algo que es público ahora: una noticia efectiv
 | Usuario registrado activo | Sí | Según destinatario |
 | Usuario con perfil de jugador | Sí | Según destinatario |
 
-- **Generales:** las novedades anteriores, iguales para todas las cuentas activas. No tienen lectura, contador ni historial.
+- **Generales:** las novedades anteriores, iguales para todas las cuentas activas. No tienen lectura individual, contador ni historial.
 - **Personales:** avisos dirigidos a quienes afecta un acontecimiento. Dependen de sus reglas de destinatarios, no de tener perfil de jugador.
+
+Una cuenta tiene **novedades pendientes** si hay alguna vigente posterior a la más reciente que se le ha mostrado. Se guarda esa única fecha por cuenta, no una lectura por novedad:
+
+- sin consulta previa, cualquier novedad vigente está pendiente;
+- mostrar «Novedades del club» las da todas por consultadas, sin abrirlas una a una; la referencia nunca retrocede;
+- republicar algo con una fecha ya consultada no vuelve a avisar; oficializar de nuevo un resultado reabierto sí, porque es otro acontecimiento;
+- es independiente de los avisos personales y de su lectura.
 
 Solo se reserva a las cuentas el servicio que reúne las novedades. Las noticias, competiciones, calendarios y resultados anunciados siguen siendo públicos sin cuenta ([ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales)).
 

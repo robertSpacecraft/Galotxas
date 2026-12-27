@@ -189,6 +189,7 @@ Las rutas restantes de esta tabla exigen conjuntamente una identidad autenticada
 |---|---|---|
 | `GET` | `/me` | `MeResource` |
 | `GET` | `/updates` | colección `PublicUpdateResource`, máximo 20 ([contrato](#novedades-públicas-6d4-a)) |
+| `POST` | `/updates/seen` | confirma la consulta de novedades de la propia cuenta |
 | `GET` | `/me/player-profile` | `PlayerProfileResource` |
 | `POST` | `/me/player-profile` | `PlayerProfileResource` |
 | `PATCH` | `/me/player-profile` | `PlayerProfileResource`; payload cerrado de apodo, mano dominante, licencia, nacimiento y soporte heredado de notas |
@@ -1208,8 +1209,15 @@ reciente al más antiguo, con el identificador como desempate:
   una categoría no pública, también a sus participantes. Ellos obtienen el detalle con
   `GET /matches/{id}/workflow`.
 
-`GET /me/notifications/unread-count` devuelve `{"unread_count": 1}` en `data` y cuenta
-sobre el mismo conjunto que el listado.
+`GET /me/notifications/unread-count` devuelve en `data` los dos indicadores de la campana:
+
+```json
+{ "unread_count": 1, "has_new_club_updates": true }
+```
+
+`unread_count` cuenta sobre el mismo conjunto que el listado. `has_new_club_updates`, añadido en
+6.D.4-c, indica si hay [novedades](#novedades-públicas-6d4-a) que la cuenta no ha consultado. Son
+independientes y no se suman. Las demás respuestas de este apartado no cambian.
 
 `PATCH /me/notifications/{id}/read` es idempotente y conserva la primera fecha de
 lectura. Un identificador ajeno, inexistente o mal formado recibe el mismo `404`.
@@ -1225,7 +1233,7 @@ Marca las no leídas creadas hasta ese instante **incluido** y devuelve las que 
 Lo que llegue después sigue sin leer. `until` debe reenviarse **sin modificar**: un
 `Date` de JavaScript pierde los microsegundos y otro formato recibe `422`.
 
-Las dos escrituras comparten un límite de 60 por minuto y usuario (`429`). Las lecturas
+Las dos escrituras y `POST /updates/seen` comparten un límite de 60 por minuto y usuario (`429`). Las lecturas
 no consumen esa cuota. Marcar como leído no resuelve ninguna acción pendiente.
 
 ### Reprogramación de partidos
@@ -1878,6 +1886,17 @@ cambia, y los recursos anunciados siguen siendo públicos en sus propios endpoin
 - **Identidad:** un elemento no tiene identificador propio. `type` y `target` lo distinguen
   dentro de una respuesta.
 - Un consumidor debe tolerar los `type` que no conozca, con un texto genérico u omitiéndolos.
+- **Confirmar la consulta, desde 6.D.4-c:** `POST /api/v1/updates/seen` con `until`, el
+  `occurred_at` del primer elemento mostrado y **sin modificar** (`422` en otro formato):
+
+  ```json
+  { "until": "2026-10-04T10:00:00.000000Z" }
+  ```
+
+  Responde `{"has_new_club_updates": false}` en `data`, o `true` si queda algo posterior, por
+  ejemplo publicado entre la carga y la confirmación. Afecta solo a la cuenta autenticada, es
+  idempotente y nunca retrocede. Una fecha futura se limita al instante actual. Consultar la
+  lista no confirma nada por sí solo.
 - No incluye inscripciones, por el [defecto de zona horaria H7](06-roadmap.md#zona-horaria-de-los-plazos-de-inscripción).
 
 ### Identidad pública desde 7D.2B y 7D.2C2A

@@ -6,13 +6,15 @@ import styles from './NotificationBell.module.css';
 const PANEL_ID = 'notifications-panel';
 const TITLE_ID = 'notifications-panel-title';
 
-const getLabel = (unreadCount) => (
-  unreadCount > 0 ? `Notificaciones, ${unreadCount} sin leer` : 'Notificaciones'
-);
+const getLabel = (unreadCount, hasNewClubUpdates) => [
+  'Notificaciones',
+  unreadCount > 0 ? `${unreadCount} sin leer` : null,
+  hasNewClubUpdates ? 'hay novedades del club' : null,
+].filter(Boolean).join(', ');
 
 /** La apertura la gobierna `Navbar`, como en el resto de sus desplegables. */
 export const NotificationBell = ({ containerRef, triggerRef, isOpen, onToggle, onClose }) => {
-  const { unreadCount } = useNotifications();
+  const { unreadCount, hasNewClubUpdates } = useNotifications();
   const { pathname } = useLocation();
 
   const handleNavigate = (path) => {
@@ -29,7 +31,7 @@ export const NotificationBell = ({ containerRef, triggerRef, isOpen, onToggle, o
         type="button"
         ref={triggerRef}
         className={styles.trigger}
-        aria-label={getLabel(unreadCount)}
+        aria-label={getLabel(unreadCount, hasNewClubUpdates)}
         aria-expanded={isOpen}
         aria-controls={PANEL_ID}
         onClick={onToggle}
@@ -41,6 +43,7 @@ export const NotificationBell = ({ containerRef, triggerRef, isOpen, onToggle, o
         {unreadCount > 0 ? (
           <span className={styles.count} aria-hidden="true">{unreadCount > 99 ? '99+' : unreadCount}</span>
         ) : null}
+        {hasNewClubUpdates ? <span className={styles.dot} aria-hidden="true" /> : null}
       </button>
       <section id={PANEL_ID} aria-labelledby={TITLE_ID} className={styles.panel} hidden={!isOpen}>
         {isOpen ? <NotificationPanel titleId={TITLE_ID} onNavigate={handleNavigate} /> : null}

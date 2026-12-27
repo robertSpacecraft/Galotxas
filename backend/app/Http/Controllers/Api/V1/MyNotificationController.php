@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\MarkAllNotificationsReadRequest;
 use App\Http\Resources\UserNotificationResource;
+use App\Services\ClubUpdateViewService;
 use App\Services\Notifications\NotificationContextResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,9 +42,13 @@ class MyNotificationController extends Controller
         )->header('Cache-Control', 'no-store');
     }
 
-    public function unreadCount(Request $request): JsonResponse
+    /** Both bell indicators in one read. They are independent: nothing here adds them up. */
+    public function unreadCount(Request $request, ClubUpdateViewService $views): JsonResponse
     {
-        return $this->unreadCountResponse($request);
+        return $this->successResponse([
+            'unread_count' => $request->user()->unreadNotifications()->count(),
+            'has_new_club_updates' => $views->hasNew($request->user()),
+        ])->header('Cache-Control', 'no-store');
     }
 
     public function markAsRead(Request $request, string $id): JsonResponse
@@ -67,11 +72,6 @@ class MyNotificationController extends Controller
             ->where('created_at', '<=', $request->limit()->format('Y-m-d H:i:s.u'))
             ->update(['read_at' => now()]);
 
-        return $this->unreadCountResponse($request);
-    }
-
-    private function unreadCountResponse(Request $request): JsonResponse
-    {
         return $this->successResponse(['unread_count' => $request->user()->unreadNotifications()->count()])
             ->header('Cache-Control', 'no-store');
     }

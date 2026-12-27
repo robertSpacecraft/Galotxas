@@ -1227,7 +1227,7 @@ notificaciones internas de la aplicación. Las decisiones están en
 [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales)
 y el alcance funcional en el [documento 43](43-notifications-strategy.md).
 
-**Siguiente paso:** validación manual de 6.D.4-b por Roberto y, después, el bloque de
+**Siguiente paso:** validación manual de 6.D.4-c por Roberto y, después, el bloque de
 [asociación entre peticiones y sesión](#asociación-entre-peticiones-y-sesión-del-cliente). Cada fase
 requiere su propia autorización de inicio:
 
@@ -1257,7 +1257,11 @@ requiere su propia autorización de inicio:
      [rectificación aprobada](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales),
      y sección «Novedades del club» en la campana. Implementado y
      [validado en local](05-testing.md#6d4-b--notificaciones-generales-en-la-campana) el
-     2026-12-27. Pendiente de revisión y de validación manual.
+     2026-12-27. Aceptado, con validación funcional de Roberto.
+   - **6.D.4-c:** indicador de novedades generales pendientes, con una referencia de consulta
+     por cuenta. Surge de esa validación. Implementado y
+     [validado en local](05-testing.md#6d4-c--indicador-de-novedades-pendientes) el 2026-12-27.
+     Pendiente de revisión y de validación manual.
 
 **Requisito obligatorio antes de la auditoría global y de integrar en `develop`:**
 corregir la [asociación entre peticiones y sesión](#asociación-entre-peticiones-y-sesión-del-cliente).

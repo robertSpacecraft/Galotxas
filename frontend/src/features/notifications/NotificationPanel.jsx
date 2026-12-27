@@ -19,17 +19,22 @@ const getTabId = (section) => `notifications-tab-${section}`;
 /** Se monta al abrir la campana. Solo la sección visible está montada y consulta datos. */
 export const NotificationPanel = ({ titleId, onNavigate }) => {
   const { user } = useAuth();
-  const { unreadCount, refreshUnreadCount } = useNotifications();
-  // Se decide al abrir: un contador que llega después no mueve a quien ya está leyendo.
-  const [initialSection] = useState(() => (unreadCount > 0 || user?.player ? PERSONAL : CLUB));
+  const { unreadCount, hasNewClubUpdates, refreshIndicators } = useNotifications();
+  // Se decide al abrir: un indicador que llega después no mueve a quien ya está leyendo.
+  const [initialSection] = useState(() => {
+    if (unreadCount > 0) return PERSONAL;
+    if (hasNewClubUpdates) return CLUB;
+
+    return user?.player ? PERSONAL : CLUB;
+  });
   const [active, setActive] = useState(initialSection);
   const titleRef = useRef(null);
   const tabRefs = useRef({});
 
-  // Abrir la campana actualiza el contador. La sección personal ya lo hace al cargar.
+  // Abrir la campana actualiza los indicadores. La sección personal ya lo hace al cargar.
   useEffect(() => {
-    if (initialSection === CLUB) void refreshUnreadCount();
-  }, [initialSection, refreshUnreadCount]);
+    if (initialSection === CLUB) void refreshIndicators();
+  }, [initialSection, refreshIndicators]);
 
   const handleKeyDown = (event) => {
     const next = {
@@ -58,6 +63,7 @@ export const NotificationPanel = ({ titleId, onNavigate }) => {
               type="button"
               id={getTabId(id)}
               role="tab"
+              aria-label={id === CLUB && hasNewClubUpdates ? `${label}, sin consultar` : undefined}
               aria-selected={active === id}
               aria-controls={active === id ? PANEL_ID : undefined}
               tabIndex={active === id ? 0 : -1}
@@ -66,6 +72,9 @@ export const NotificationPanel = ({ titleId, onNavigate }) => {
               onKeyDown={handleKeyDown}
             >
               {label}
+              {id === CLUB && hasNewClubUpdates ? (
+                <span className={styles.tabDot} aria-hidden="true" />
+              ) : null}
             </button>
           ))}
         </div>

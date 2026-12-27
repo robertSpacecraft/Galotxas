@@ -255,7 +255,7 @@ class MyNotificationsApiTest extends TestCase
         $this->assertSame($missing->getContent(), $this->patchJson(self::URL.'/no-es-un-uuid/read')->assertNotFound()->getContent());
         $this->assertNull(DB::table('notifications')->where('id', $foreign)->value('read_at'));
 
-        $this->getJson(self::URL.'/unread-count')->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertExactJson(['message' => null, 'data' => ['unread_count' => 1]]);
+        $this->getJson(self::URL.'/unread-count')->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertExactJson(['message' => null, 'data' => ['unread_count' => 1, 'has_new_club_updates' => false]]);
         $read = $this->patchJson(self::URL."/{$own}/read")->assertOk()->assertJsonPath('data.target.id', $f['match']->id)->json('data.read_at');
         $this->assertNotNull($read);
         $this->travel(1)->hours();

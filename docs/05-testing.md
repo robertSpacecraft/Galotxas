@@ -12384,7 +12384,8 @@ oficialización y reapertura se recorre con Liga.
 
 Validado en local el 2026-12-27. Aplica la rectificación que reserva las novedades a cuentas
 activas. No se ejecutó la regresión integral, reservada para el cierre global, ni se accedió a
-staging o producción. Pendiente de revisión y de la validación manual de Roberto.
+staging o producción. Aceptado, con validación funcional de Roberto,
+que detectó la falta de un aviso visible y originó [6.D.4-c](#6d4-c--indicador-de-novedades-pendientes).
 
 | Ejecución | Resultado |
 | --- | --- |
@@ -12411,3 +12412,42 @@ Hallazgos corregidos durante la validación:
 **Límites:** los veinte elementos y los resultados oficiales del E2E usan una respuesta simulada.
 `SchoolEnrollmentForm.test.jsx`, ajeno a este bloque, falló una vez con la suite, ESLint y el build
 ejecutándose a la vez. Pasó en la suite completa y en cinco repeticiones sin esa carga.
+
+## 6.D.4-c — Indicador de novedades pendientes
+
+Validado en local el 2026-12-27. No se ejecutó la regresión integral, reservada para el cierre
+global, ni se accedió a staging o producción. Pendiente de revisión y de la validación manual de
+Roberto.
+
+| Ejecución | Resultado |
+| --- | --- |
+| Backend dirigido, 84 clases: novedades, visibilidad, noticias, resultados oficiales, calendarios y sus guardas, notificaciones, borrado de cuentas y migraciones | 1396 pruebas, 18 615 aserciones, PASS |
+| Vitest, suite completa de frontend | 105 archivos, 990 pruebas, PASS |
+| Playwright: sesión, Mi Panel, retirada, `mvp-smoke`, navegación, noticias, notificaciones y SEO | 59 pruebas, PASS |
+| `php -l`, Pint, ESLint, build de producción y `seo:check` | PASS |
+
+`ClubUpdateViewTest` cubre:
+
+- `401` y `403`, fechas modificadas o inválidas, y cuentas con y sin perfil de jugador;
+- ausencia de referencia y de novedades, y activación por cada una de las cinco fuentes;
+- noticia programada, ocultación, republicación, reapertura y nueva oficialización;
+- publicación entre la carga y la confirmación, empate en el mismo segundo y fecha futura;
+- confirmaciones simultáneas reales en ambos órdenes, sin retroceso;
+- independencia de otras cuentas y de los avisos personales, y número de consultas acotado;
+- borrado de la cuenta, también con una confirmación en espera;
+- migración aplicada, revertida y vuelta a aplicar con cuentas existentes, que no cambian.
+
+**Interfaz:** los cuatro estados, sección inicial, confirmación solo tras una carga correcta, fallos
+de carga y de confirmación, respuestas tardías o desordenadas, cambio de cuenta y `419` sin
+repetición de la escritura.
+
+**E2E:** con publicaciones reales, el punto aparece, resiste un fallo de confirmación y la consulta
+de las personales, se apaga al consultar las novedades, sigue apagado en otro dispositivo y vuelve
+tras otra publicación.
+
+**Visual:** los cuatro estados a 320, 360, 768 y 1440 px, sin solapes entre contador y punto ni
+desplazamiento de la campana.
+
+Hallazgo corregido: con el panel abierto, volver a la misma cuenta (A → B → A) lo reabría solo.
+
+**Límite:** la revisión visual usa indicadores simulados.

@@ -15,8 +15,8 @@ describe('notificationsService', () => {
     await expect(notificationsService.getPage(2, { signal })).resolves.toEqual({ items: [{ id: 'a' }], meta: { last_page: 2 } });
     expect(api.get).toHaveBeenLastCalledWith('/me/notifications', { params: { page: 2 }, signal });
 
-    api.get.mockResolvedValueOnce({ data: { data: { unread_count: 4 } } });
-    await expect(notificationsService.getUnreadCount()).resolves.toBe(4);
+    api.get.mockResolvedValueOnce({ data: { data: { unread_count: 4, has_new_club_updates: true } } });
+    await expect(notificationsService.getIndicators()).resolves.toEqual({ unreadCount: 4, hasNewClubUpdates: true });
     expect(api.get).toHaveBeenLastCalledWith('/me/notifications/unread-count');
 
     api.patch.mockResolvedValueOnce({ data: { data: { id: 'a', read_at: 'x' } } });

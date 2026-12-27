@@ -9,10 +9,12 @@ export const notificationsService = {
     return { items: response.data.data, meta: response.data.meta };
   },
 
-  getUnreadCount: async () => {
+  // Avisos personales sin leer y si hay novedades generales sin consultar.
+  getIndicators: async () => {
     const response = await api.get(`${BASE_PATH}/unread-count`);
+    const { unread_count: unreadCount, has_new_club_updates: hasNewClubUpdates } = response.data.data;
 
-    return response.data.data.unread_count;
+    return { unreadCount, hasNewClubUpdates: hasNewClubUpdates === true };
   },
 
   markAsRead: async (id) => {
