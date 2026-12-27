@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import api, { refreshSpaCsrfToken } from '../api/client';
+import api, { refreshSpaCsrfToken, requestSpaCsrfToken } from '../api/client';
 import {
   AUTH_EVENT_SESSION_CHANGED,
   AUTH_EVENT_SESSION_ENDED,
@@ -17,13 +17,40 @@ import { meService } from '../api/me';
 import { useAuth } from '../hooks/useAuth';
 import { AuthProvider } from './AuthContext';
 
+// La comprobación de /me que acompaña a cada token CSRF repite la última respuesta, para que
+// `getMe` describa solo las demás. El ciclo completo se prueba en sessionIsolation.test.jsx.
+const { getMe, server } = vi.hoisted(() => ({
+  getMe: vi.fn(),
+  server: { lastMe: null, verifying: false },
+}));
+
 vi.mock('../api/client', () => ({
   default: {
-    get: vi.fn(),
+    get: (...args) => {
+      if (server.verifying) {
+        server.verifying = false;
+
+        return server.lastMe;
+      }
+      server.lastMe = getMe(...args);
+
+      return server.lastMe;
+    },
     post: vi.fn(),
   },
   refreshSpaCsrfToken: vi.fn(),
+  requestSpaCsrfToken: vi.fn(),
 }));
+
+const primeCsrf = () => {
+  server.verifying = false;
+  requestSpaCsrfToken.mockReset();
+  requestSpaCsrfToken.mockImplementation(async () => {
+    server.verifying = true;
+
+    return 'primed-csrf';
+  });
+};
 
 const channels = [];
 
@@ -168,8 +195,9 @@ describe('AuthProvider cookie-session bootstrap', () => {
     channels.length = 0;
     vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
     resetSessionState();
-    api.get.mockReset();
+    getMe.mockReset();
     api.post.mockReset();
+    primeCsrf();
     refreshSpaCsrfToken.mockReset();
     refreshSpaCsrfToken.mockResolvedValue('primed-csrf');
     meService.updatePlayerProfile.mockReset();
@@ -182,31 +210,32 @@ describe('AuthProvider cookie-session bootstrap', () => {
   });
 
   it('starts anonymously when /me returns 401, without bootstrapping CSRF', async () => {
-    api.get.mockRejectedValue(unauthenticated());
+    getMe.mockRejectedValue(unauthenticated());
 
     renderAuthProvider();
 
     expect(await screen.findByTestId('auth-state')).toHaveTextContent('anónima');
-    expect(api.get).toHaveBeenCalledWith('/me', { sessionMode: true });
-    expect(refreshSpaCsrfToken).not.toHaveBeenCalled();
+    expect(getMe).toHaveBeenCalledWith('/me', { sessionMode: true });
+    expect(requestSpaCsrfToken).not.toHaveBeenCalled();
     expect(isSessionExpected()).toBe(false);
   });
 
   it('restores the user from the cookie through /me and primes CSRF before leaving the loading state', async () => {
-    api.get.mockResolvedValue(meResponse('Perfil restaurado'));
+    getMe.mockResolvedValue(meResponse('Perfil restaurado'));
 
     renderAuthProvider();
 
     expect(await screen.findByTestId('auth-state')).toHaveTextContent('autenticada');
     expect(screen.getByTestId('auth-name')).toHaveTextContent('Perfil restaurado');
-    expect(refreshSpaCsrfToken).toHaveBeenCalledOnce();
+    expect(requestSpaCsrfToken).toHaveBeenCalledOnce();
+    await waitFor(() => expect(getCsrfToken()).toBe('primed-csrf'));
     expect(isSessionExpected()).toBe(true);
     expect(localStorage).toHaveLength(0);
     expect(sessionStorage).toHaveLength(0);
   });
 
   it('exposes no token and derives authentication from the user', async () => {
-    api.get.mockResolvedValue(meResponse());
+    getMe.mockResolvedValue(meResponse());
 
     renderAuthProvider();
 
@@ -218,7 +247,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
   it('cleans legacy storage before the bootstrap and never sends or reuses the legacy token', async () => {
     localStorage.setItem('token', 'legacy-token');
     localStorage.setItem('user', JSON.stringify({ email: 'legacy@example.test' }));
-    api.get.mockImplementation(() => {
+    getMe.mockImplementation(() => {
       expect(localStorage).toHaveLength(0);
 
       return Promise.reject(unauthenticated());
@@ -228,26 +257,26 @@ describe('AuthProvider cookie-session bootstrap', () => {
 
     expect(await screen.findByTestId('auth-state')).toHaveTextContent('anónima');
     expect(axios.post).not.toHaveBeenCalled();
-    expect(JSON.stringify(api.get.mock.calls)).not.toContain('legacy-token');
+    expect(JSON.stringify(getMe.mock.calls)).not.toContain('legacy-token');
     expect(localStorage).toHaveLength(0);
   });
 
   it('stays anonymous after the inactive-user 403', async () => {
-    api.get.mockRejectedValue({
+    getMe.mockRejectedValue({
       response: { status: 403, data: { message: 'El usuario está inactivo.' } },
     });
 
     renderAuthProvider();
 
     expect(await screen.findByTestId('auth-state')).toHaveTextContent('anónima');
-    expect(refreshSpaCsrfToken).not.toHaveBeenCalled();
+    expect(requestSpaCsrfToken).not.toHaveBeenCalled();
     expect(isSessionExpected()).toBe(false);
   });
 
   it('reports a recoverable failure instead of pretending the server said anonymous on 5xx or network errors', async () => {
     const browserUser = userEvent.setup();
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    api.get
+    getMe
       .mockRejectedValueOnce({ response: { status: 500, data: { email: 'private@example.test' } } })
       .mockResolvedValueOnce(meResponse('Recuperada'));
 
@@ -266,7 +295,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
 
   it('logs in through CSRF bootstrap and the session endpoint, storing no credential', async () => {
     const browserUser = userEvent.setup();
-    api.get.mockRejectedValue(unauthenticated());
+    getMe.mockRejectedValue(unauthenticated());
     api.post.mockResolvedValue(sessionPayload('Login correcto', 'login-csrf'));
 
     renderAuthProvider();
@@ -289,7 +318,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
 
   it('registers through the session endpoint and keeps the new CSRF token in memory', async () => {
     const browserUser = userEvent.setup();
-    api.get.mockRejectedValue(unauthenticated());
+    getMe.mockRejectedValue(unauthenticated());
     api.post.mockResolvedValue(sessionPayload('Registrada', 'register-csrf'));
 
     renderAuthProvider();
@@ -308,7 +337,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
 
   it('creates the player profile with the registered session', async () => {
     const browserUser = userEvent.setup();
-    api.get.mockRejectedValue(unauthenticated());
+    getMe.mockRejectedValue(unauthenticated());
     api.post
       .mockResolvedValueOnce(sessionPayload('Registrada'))
       .mockResolvedValueOnce({ data: { data: { id: 9, nickname: 'Alias creado' } } });
@@ -325,7 +354,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
   it('does not store a session when login is rejected', async () => {
     const browserUser = userEvent.setup();
     const failure = { response: { status: 401, data: { message: 'Credenciales incorrectas.' } } };
-    api.get.mockRejectedValue(unauthenticated());
+    getMe.mockRejectedValue(unauthenticated());
     api.post.mockRejectedValue(failure);
     const AttemptProbe = () => {
       const { login } = useAuth();
@@ -343,7 +372,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
 
   it('logs out through the session endpoint, clears memory and notifies other tabs', async () => {
     const browserUser = userEvent.setup();
-    api.get.mockResolvedValue(meResponse());
+    getMe.mockResolvedValue(meResponse());
     api.post.mockResolvedValue({ data: { data: { csrf_token: 'after-logout' } } });
 
     renderAuthProvider();
@@ -362,7 +391,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
 
   it('becomes anonymous when logout finds the session already expired', async () => {
     const browserUser = userEvent.setup();
-    api.get.mockResolvedValue(meResponse());
+    getMe.mockResolvedValue(meResponse());
     api.post.mockRejectedValue({ response: { status: 401 } });
 
     renderAuthProvider();
@@ -375,7 +404,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
   it('does not claim a server logout after a connectivity failure', async () => {
     const browserUser = userEvent.setup();
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    api.get.mockResolvedValue(meResponse());
+    getMe.mockResolvedValue(meResponse());
     api.post.mockRejectedValue(new Error('Network Error'));
 
     renderAuthProvider();
@@ -388,13 +417,13 @@ describe('AuthProvider cookie-session bootstrap', () => {
     expect(channels.flatMap((channel) => channel.sent)).toHaveLength(0);
   });
 
-  it.each([401, 419])('becomes anonymous when the API client announces an invalid session (HTTP %s)', async (status) => {
-    api.get.mockResolvedValue(meResponse());
+  it('becomes anonymous when the API client announces an invalid session', async () => {
+    getMe.mockResolvedValue(meResponse());
 
     renderAuthProvider();
     expect(await screen.findByTestId('auth-state')).toHaveTextContent('autenticada');
     act(() => {
-      window.dispatchEvent(new CustomEvent(AUTH_SESSION_CLEARED_EVENT, { detail: { reason: `http-${status}` } }));
+      window.dispatchEvent(new CustomEvent(AUTH_SESSION_CLEARED_EVENT, { detail: { reason: 'http-401' } }));
     });
 
     expect(screen.getByTestId('auth-state')).toHaveTextContent('anónima');
@@ -402,7 +431,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
 
   it('becomes anonymous and drops the session after a password reset', async () => {
     const browserUser = userEvent.setup();
-    api.get.mockResolvedValue(meResponse());
+    getMe.mockResolvedValue(meResponse());
     api.post.mockResolvedValue({ data: { message: 'ok' } });
 
     renderAuthProvider();
@@ -411,24 +440,25 @@ describe('AuthProvider cookie-session bootstrap', () => {
 
     await waitFor(() => expect(screen.getByTestId('auth-state')).toHaveTextContent('anónima'));
     expect(api.post).toHaveBeenCalledWith('/auth/reset-password', { token: 't' });
-    expect(refreshSpaCsrfToken).toHaveBeenCalledTimes(1);
+    expect(getCsrfToken()).toBeNull();
   });
 
   describe('cross-tab synchronization', () => {
     it('becomes anonymous when another tab ends the session, without rebroadcasting', async () => {
-      api.get.mockResolvedValue(meResponse());
+      getMe.mockResolvedValue(meResponse());
 
       renderAuthProvider();
       expect(await screen.findByTestId('auth-state')).toHaveTextContent('autenticada');
-      act(() => remoteTab(AUTH_EVENT_SESSION_ENDED));
+      getMe.mockRejectedValue(unauthenticated());
+      await act(async () => remoteTab(AUTH_EVENT_SESSION_ENDED));
 
-      expect(screen.getByTestId('auth-state')).toHaveTextContent('anónima');
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('anonymous');
       expect(isSessionExpected()).toBe(false);
       expect(channels.flatMap((channel) => channel.sent).filter((m) => m.source !== 'remote-tab')).toHaveLength(0);
     });
 
     it('re-bootstraps /me when another tab changes the session, reflecting the new account', async () => {
-      api.get
+      getMe
         .mockRejectedValueOnce(unauthenticated())
         .mockResolvedValueOnce(meResponse('Otra cuenta'));
 
@@ -437,7 +467,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
       act(() => remoteTab(AUTH_EVENT_SESSION_CHANGED));
 
       expect(await screen.findByTestId('auth-name')).toHaveTextContent('Otra cuenta');
-      expect(api.get).toHaveBeenCalledTimes(2);
+      expect(getMe).toHaveBeenCalledTimes(2);
       expect(channels.flatMap((channel) => channel.sent).filter((m) => m.source !== 'remote-tab')).toHaveLength(0);
     });
 
@@ -450,7 +480,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
       };
       const otherAccount = () => sessionPayload('Cuenta nueva');
       const renderFirstAccount = async () => {
-        api.get.mockResolvedValueOnce(meResponse('Cuenta anterior'));
+        getMe.mockResolvedValueOnce(meResponse('Cuenta anterior'));
         renderAuthProvider();
         await waitFor(() => expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated'));
         expect(screen.getByTestId('auth-name')).toHaveTextContent('Cuenta anterior');
@@ -459,7 +489,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
       it('hides it at once, reports the check and then shows the new account', async () => {
         await renderFirstAccount();
         const me = deferred();
-        api.get.mockReturnValueOnce(me.promise);
+        getMe.mockReturnValueOnce(me.promise);
         act(() => remoteTab(AUTH_EVENT_SESSION_CHANGED));
 
         expect(screen.getByTestId('auth-name')).toHaveTextContent('sin perfil');
@@ -474,7 +504,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
         const browserUser = userEvent.setup();
         vi.spyOn(console, 'error').mockImplementation(() => {});
         await renderFirstAccount();
-        api.get.mockRejectedValueOnce(new Error('Network Error')).mockResolvedValueOnce(otherAccount());
+        getMe.mockRejectedValueOnce(new Error('Network Error')).mockResolvedValueOnce(otherAccount());
         await act(async () => remoteTab(AUTH_EVENT_SESSION_CHANGED));
 
         expect(screen.getByTestId('auth-name')).toHaveTextContent('sin perfil');
@@ -490,7 +520,9 @@ describe('AuthProvider cookie-session bootstrap', () => {
         const browserUser = userEvent.setup();
         await renderFirstAccount();
         const [refresh, profile, creation] = [deferred(), deferred(), deferred()];
-        api.get.mockReturnValueOnce(refresh.promise).mockResolvedValue(otherAccount());
+        getMe.mockReturnValueOnce(refresh.promise);
+        if (event === AUTH_EVENT_SESSION_ENDED) getMe.mockRejectedValue(unauthenticated());
+        else getMe.mockResolvedValue(otherAccount());
         meService.updatePlayerProfile.mockReturnValueOnce(profile.promise);
         api.post.mockReturnValueOnce(creation.promise);
         await browserUser.click(screen.getByRole('button', { name: 'Refrescar' }));
@@ -498,7 +530,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
         await browserUser.click(screen.getByRole('button', { name: 'Crear perfil' }));
 
         await act(async () => remoteTab(event));
-        const requests = api.get.mock.calls.length;
+        const requests = getMe.mock.calls.length;
         await act(async () => {
           profile.resolve({ id: 7, nickname: 'Alias anterior' });
           creation.resolve({ data: { data: { id: 7, nickname: 'Alias anterior' } } });
@@ -507,13 +539,13 @@ describe('AuthProvider cookie-session bootstrap', () => {
 
         expect(screen.getByTestId('auth-name')).toHaveTextContent(name);
         expect(screen.getByTestId('player-nickname')).toHaveTextContent(nickname);
-        expect(api.get).toHaveBeenCalledTimes(requests);
+        expect(getMe).toHaveBeenCalledTimes(requests);
       });
 
       it('ignores a photo change that belonged to it', async () => {
         await renderFirstAccount();
         const changePhotoOfFirstAccount = latestAuth.updateProfilePhoto;
-        api.get.mockResolvedValue(otherAccount());
+        getMe.mockResolvedValue(otherAccount());
         await act(async () => remoteTab(AUTH_EVENT_SESSION_CHANGED));
         act(() => changePhotoOfFirstAccount({ url: 'foto-anterior' }));
 
@@ -524,7 +556,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
       it('keeps only the latest check when the session changes twice', async () => {
         await renderFirstAccount();
         const [first, second] = [deferred(), deferred()];
-        api.get.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+        getMe.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
         act(() => remoteTab(AUTH_EVENT_SESSION_CHANGED));
         act(() => remoteTab(AUTH_EVENT_SESSION_CHANGED));
         await act(async () => second.resolve(otherAccount()));
@@ -540,7 +572,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
       ])('does not claim an anonymous session when %s', async (_, firstCheck, status) => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
         const me = deferred();
-        api.get.mockImplementationOnce(firstCheck).mockReturnValueOnce(me.promise);
+        getMe.mockImplementationOnce(firstCheck).mockReturnValueOnce(me.promise);
         renderAuthProvider();
         await waitFor(() => expect(screen.getByTestId('auth-status')).toHaveTextContent(status));
 
@@ -552,7 +584,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
 
       it('leaves an anonymous tab as it is while it checks', async () => {
         const me = deferred();
-        api.get.mockRejectedValueOnce(unauthenticated()).mockReturnValueOnce(me.promise);
+        getMe.mockRejectedValueOnce(unauthenticated()).mockReturnValueOnce(me.promise);
         renderAuthProvider();
         await waitFor(() => expect(screen.getByTestId('auth-status')).toHaveTextContent('anonymous'));
 
@@ -564,9 +596,9 @@ describe('AuthProvider cookie-session bootstrap', () => {
 
       it('is not restored by a check that was pending when the session ended', async () => {
         const me = deferred();
-        api.get.mockReturnValueOnce(me.promise);
+        getMe.mockReturnValueOnce(me.promise).mockRejectedValue(unauthenticated());
         renderAuthProvider();
-        act(() => remoteTab(AUTH_EVENT_SESSION_ENDED));
+        await act(async () => remoteTab(AUTH_EVENT_SESSION_ENDED));
         await act(async () => me.resolve(meResponse('Cuenta anterior')));
 
         expect(screen.getByTestId('auth-name')).toHaveTextContent('sin perfil');
@@ -576,7 +608,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
     });
 
     it('closes its channel on unmount', async () => {
-      api.get.mockRejectedValue(unauthenticated());
+      getMe.mockRejectedValue(unauthenticated());
 
       const { unmount } = renderAuthProvider();
       await screen.findByTestId('auth-state');
@@ -590,7 +622,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
 
   it('refreshes the in-memory profile without adding browser storage', async () => {
     const browserUser = userEvent.setup();
-    api.get
+    getMe
       .mockResolvedValueOnce(meResponse('Perfil inicial'))
       .mockResolvedValueOnce(meResponse('Perfil actualizado'));
 
@@ -604,7 +636,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
 
   it('updates only the in-memory profile photo projection', async () => {
     const browserUser = userEvent.setup();
-    api.get.mockResolvedValue(meResponse('Perfil con foto'));
+    getMe.mockResolvedValue(meResponse('Perfil con foto'));
 
     renderAuthProvider();
     expect(await screen.findByTestId('auth-state')).toHaveTextContent('autenticada');
@@ -616,7 +648,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
 
   it('updates the player projection and refreshes the full private account context', async () => {
     const browserUser = userEvent.setup();
-    api.get
+    getMe
       .mockResolvedValueOnce(meResponse('Perfil inicial'))
       .mockResolvedValueOnce(meResponse('Perfil refrescado'));
     meService.updatePlayerProfile.mockResolvedValue({ id: 7, nickname: 'Alias nuevo' });
@@ -638,7 +670,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
       profile_notice_id: 'NOTICE-ACCOUNT-PROFILE',
       profile_notice_version: '1.0.0',
     };
-    api.get.mockResolvedValue({
+    getMe.mockResolvedValue({
       data: {
         data: {
           user: {
@@ -665,13 +697,13 @@ describe('AuthProvider cookie-session bootstrap', () => {
     expect(await screen.findByTestId('player-nickname')).toHaveTextContent('Alias creado');
     expect(screen.getByTestId('profile-declaration-state')).toHaveTextContent('reconocida');
     expect(api.post).toHaveBeenCalledWith('/me/player-profile', creationPayload);
-    expect(api.get).toHaveBeenCalledOnce();
+    expect(getMe).toHaveBeenCalledOnce();
   });
 
   it('preserves the account and propagates an ordinary 403 during refresh', async () => {
     const browserUser = userEvent.setup();
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    api.get
+    getMe
       .mockResolvedValueOnce(meResponse('Perfil autorizado'))
       .mockRejectedValueOnce({
         response: {
@@ -684,7 +716,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
     expect(await screen.findByTestId('auth-state')).toHaveTextContent('autenticada');
     await browserUser.click(screen.getByRole('button', { name: 'Refrescar' }));
 
-    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(getMe).toHaveBeenCalledTimes(2));
     expect(screen.getByTestId('auth-state')).toHaveTextContent('autenticada');
     expect(screen.getByTestId('auth-name')).toHaveTextContent('Perfil autorizado');
     expect(await screen.findByTestId('refresh-outcome')).toHaveTextContent('error-403');
@@ -710,7 +742,8 @@ describe('AuthProvider restoration state', () => {
   beforeEach(() => {
     localStorage.clear();
     resetSessionState();
-    api.get.mockReset();
+    getMe.mockReset();
+    primeCsrf();
     refreshSpaCsrfToken.mockReset();
     refreshSpaCsrfToken.mockResolvedValue('csrf');
     vi.stubGlobal('BroadcastChannel', undefined);
@@ -726,7 +759,7 @@ describe('AuthProvider restoration state', () => {
 
   it('renders public content while /me is pending and settles to the confirmed result', async () => {
     let rejectMe;
-    api.get.mockReturnValue(new Promise((_, reject) => { rejectMe = reject; }));
+    getMe.mockReturnValue(new Promise((_, reject) => { rejectMe = reject; }));
 
     renderStatus();
 
@@ -741,7 +774,7 @@ describe('AuthProvider restoration state', () => {
   it('reports failed (not anonymous) on a 5xx and recovers to authenticated on retry', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const browserUser = userEvent.setup();
-    api.get
+    getMe
       .mockRejectedValueOnce({ response: { status: 503 } })
       .mockResolvedValueOnce(meResponse('Recuperada'));
 
@@ -756,7 +789,7 @@ describe('AuthProvider restoration state', () => {
   it('recovers from a network failure to confirmed anonymous on retry', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const browserUser = userEvent.setup();
-    api.get
+    getMe
       .mockRejectedValueOnce(new Error('Network Error'))
       .mockRejectedValueOnce({ response: { status: 401 } });
 

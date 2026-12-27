@@ -171,6 +171,10 @@ Bearer actuales no lo emiten de forma ordinaria.
 El token legible por JavaScript mantiene un riesgo XSS residual: este bloque no
 lo presenta como resuelto.
 
+Este apartado describe el contrato anterior. React usa hoy la cookie de sesión SPA y su
+aislamiento entre sesiones está en
+[ADR-067](07-decisions.md#adr-067--peticiones-ligadas-a-su-sesión-y-sin-reintentos-automáticos).
+
 ## 15. Sanctum
 
 `config/sanctum.php` mantiene `expiration = null`; no se inventa caducidad.

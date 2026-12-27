@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  AUTH_SESSION_CHECK_EVENT,
   AUTH_SESSION_CLEARED_EVENT,
   INACTIVE_USER_AUTH_MESSAGE,
+  SESSION_MISMATCH_MESSAGE,
   getCsrfToken,
   isSessionExpected,
   resetSessionState,
@@ -142,97 +144,112 @@ describe('SPA session API client', () => {
   });
 
   describe('HTTP 419', () => {
-    it('refreshes the CSRF token once and retries the original request with the same body', async () => {
+    const checks = vi.fn();
+
+    beforeEach(() => {
+      checks.mockClear();
+      window.addEventListener(AUTH_SESSION_CHECK_EVENT, checks);
+    });
+
+    afterEach(() => window.removeEventListener(AUTH_SESSION_CHECK_EVENT, checks));
+
+    it.each(['post', 'put', 'patch', 'delete'])('never repeats a rejected %s: it asks for a session check', async (method) => {
       setSessionExpected(true);
       setCsrfToken('stale');
-      const seen = [];
-      api.defaults.adapter = vi.fn((config) => {
-        if (config.url === '/auth/csrf') {
-          return Promise.resolve(response(config, csrfBody('fresh')));
-        }
-        seen.push({ csrf: config.headers.get('X-CSRF-TOKEN'), data: config.data });
+      const adapter = vi.fn((config) => rejected(config, 419, 'CSRF token mismatch.'));
+      api.defaults.adapter = adapter;
 
-        return seen.length === 1 ? rejected(config, 419) : Promise.resolve(response(config));
+      await expect(api[method]('/mutate')).rejects.toMatchObject({
+        response: { status: 419, data: { message: SESSION_MISMATCH_MESSAGE } },
       });
 
-      await api.post('/me/player-profile', { nickname: 'Alias' });
-
-      expect(seen).toHaveLength(2);
-      expect(seen[0].csrf).toBe('stale');
-      expect(seen[1].csrf).toBe('fresh');
-      expect(JSON.parse(seen[1].data)).toEqual({ nickname: 'Alias' });
+      expect(adapter).toHaveBeenCalledOnce();
+      expect(checks).toHaveBeenCalledOnce();
       expect(listener).not.toHaveBeenCalled();
       expect(isSessionExpected()).toBe(true);
     });
 
-    it('does not loop: a second 419 fails the request and invalidates the session', async () => {
-      setSessionExpected(true);
-      setCsrfToken('stale');
-      const adapter = vi.fn((config) => (config.url === '/auth/csrf'
-        ? Promise.resolve(response(config, csrfBody('fresh')))
-        : rejected(config, 419)));
+    it('does not treat a 419 outside session mode as a session problem', async () => {
+      const adapter = vi.fn((config) => rejected(config, 419, 'Otro motivo.'));
       api.defaults.adapter = adapter;
 
-      await expect(api.post('/mutate', {})).rejects.toMatchObject({ response: { status: 419 } });
-
-      expect(adapter.mock.calls.filter(([config]) => config.url === '/mutate')).toHaveLength(2);
-      expect(adapter.mock.calls.filter(([config]) => config.url === '/auth/csrf')).toHaveLength(1);
-      expect(listener).toHaveBeenCalledOnce();
-      expect(listener.mock.calls[0][0].detail).toEqual({ reason: 'http-419' });
-      expect(isSessionExpected()).toBe(false);
-      expect(getCsrfToken()).toBeNull();
-    });
-
-    it('never retries the CSRF endpoint itself', async () => {
-      setSessionExpected(true);
-      const adapter = vi.fn((config) => rejected(config, 419));
-      api.defaults.adapter = adapter;
-
-      await expect(refreshSpaCsrfToken()).rejects.toMatchObject({ response: { status: 419 } });
+      await expect(api.post('/contact-requests', {})).rejects.toMatchObject({ response: { data: { message: 'Otro motivo.' } } });
 
       expect(adapter).toHaveBeenCalledOnce();
+      expect(checks).not.toHaveBeenCalled();
+      expect(listener).not.toHaveBeenCalled();
     });
+  });
 
-    it('shares one CSRF refresh between concurrent 419 responses', async () => {
+  describe('responses of an earlier session', () => {
+    const startNext = (csrf) => {
+      resetSessionState();
+      setCsrfToken(csrf);
       setSessionExpected(true);
-      setCsrfToken('stale');
-      const attempts = {};
-      const adapter = vi.fn((config) => {
-        if (config.url === '/auth/csrf') {
-          return Promise.resolve(response(config, csrfBody('fresh')));
-        }
-        attempts[config.url] = (attempts[config.url] ?? 0) + 1;
+    };
 
-        return attempts[config.url] === 1 ? rejected(config, 419) : Promise.resolve(response(config));
-      });
+    it.each([
+      [401, null], [403, INACTIVE_USER_AUTH_MESSAGE], [419, null],
+    ])('a late %s changes nothing in the current one', async (status, message) => {
+      const checks = vi.fn();
+      window.addEventListener(AUTH_SESSION_CHECK_EVENT, checks);
+      startNext('csrf-a');
+      let answer;
+      const adapter = vi.fn((config) => new Promise((resolve, reject) => {
+        answer = () => rejected(config, status, message).catch(reject);
+      }));
       api.defaults.adapter = adapter;
+      const pending = expect(api.post('/mutate', {})).rejects.toMatchObject({ response: { status } });
+      startNext('csrf-b');
+      answer();
+      await pending;
 
-      await Promise.all([api.post('/a', {}), api.post('/b', {}), api.delete('/c')]);
-
-      expect(adapter.mock.calls.filter(([config]) => config.url === '/auth/csrf')).toHaveLength(1);
-      expect(attempts).toEqual({ '/a': 2, '/b': 2, '/c': 2 });
-    });
-
-    it('does not treat a 419 outside session mode as a CSRF failure', async () => {
-      const adapter = vi.fn((config) => rejected(config, 419));
-      api.defaults.adapter = adapter;
-
-      await expect(api.post('/contact-requests', {})).rejects.toMatchObject({ response: { status: 419 } });
-
+      expect(listener).not.toHaveBeenCalled();
+      expect(checks).not.toHaveBeenCalled();
       expect(adapter).toHaveBeenCalledOnce();
-      expect(listener).not.toHaveBeenCalled();
-    });
-
-    it('rejects with the original 419 without invalidating when the refresh cannot be completed', async () => {
-      setSessionExpected(true);
-      api.defaults.adapter = vi.fn((config) => (config.url === '/auth/csrf'
-        ? Promise.reject(new Error('Network Error'))
-        : rejected(config, 419)));
-
-      await expect(api.post('/mutate', {})).rejects.toMatchObject({ response: { status: 419 } });
-
-      expect(listener).not.toHaveBeenCalled();
+      expect(getCsrfToken()).toBe('csrf-b');
       expect(isSessionExpected()).toBe(true);
+      window.removeEventListener(AUTH_SESSION_CHECK_EVENT, checks);
+    });
+
+    it('binds the request to its session and token at the moment of the call', async () => {
+      startNext('csrf-a');
+      const adapter = vi.fn((config) => Promise.resolve(response(config)));
+      api.defaults.adapter = adapter;
+      const pending = api.post('/mutate', {});
+      startNext('csrf-b');
+      await pending;
+
+      expect(adapter.mock.calls[0][0].headers.get('X-CSRF-TOKEN')).toBe('csrf-a');
+    });
+
+    it('never sends a request cancelled right after asking for it', async () => {
+      const send = vi.spyOn(XMLHttpRequest.prototype, 'send').mockImplementation(() => {});
+      const controller = new AbortController();
+      const pending = api.post('/lookup', {}, { signal: controller.signal });
+      controller.abort();
+
+      await expect(pending).rejects.toMatchObject({ name: 'CanceledError' });
+      expect(send).not.toHaveBeenCalled();
+      send.mockRestore();
+    });
+
+    it('does not share a CSRF refresh between sessions, nor lets the earlier one overwrite the token', async () => {
+      const answers = [];
+      const adapter = vi.fn((config) => new Promise((resolve) => {
+        answers.push((token) => resolve(response(config, csrfBody(token))));
+      }));
+      api.defaults.adapter = adapter;
+      const first = expect(refreshSpaCsrfToken()).rejects.toThrow('La sesión ha cambiado');
+      startNext('csrf-b');
+      const second = refreshSpaCsrfToken();
+      expect(adapter).toHaveBeenCalledTimes(2);
+      answers[1]('fresh-b');
+      await second;
+      answers[0]('late-a');
+      await first;
+
+      expect(getCsrfToken()).toBe('fresh-b');
     });
   });
 

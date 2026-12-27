@@ -2861,7 +2861,7 @@ Contexto:
 
 Decisión:
 - Corte del navegador de Bearer/`localStorage` a la cookie de sesión SPA HttpOnly: `credentials: include`, `X-Galotxas-Auth-Mode: session`, `/auth/session/login|register|logout` y `/me`. Login y registro no reciben ni guardan ningún PAT, y el cliente normal no emite `Authorization`.
-- El token CSRF (no es una credencial de autenticación) se obtiene de `/auth/csrf`, se mantiene sólo en memoria y se envía como `X-CSRF-TOKEN` únicamente en peticiones mutantes. Un primer `419` refresca el CSRF una vez (refresh de vuelo único compartido por las peticiones concurrentes) y reintenta una vez; `/auth/csrf` nunca se reintenta; un segundo `419` invalida la sesión local sin bucle. `401` y el `403` de usuario inactivo invalidan; un `403` ordinario no.
+- El token CSRF (no es una credencial de autenticación) se obtiene de `/auth/csrf`, se mantiene sólo en memoria y se envía como `X-CSRF-TOKEN` únicamente en peticiones mutantes. Un primer `419` refresca el CSRF una vez (refresh de vuelo único compartido por las peticiones concurrentes) y reintenta una vez; `/auth/csrf` nunca se reintenta; un segundo `419` invalida la sesión local sin bucle (reintento e invalidación por `419` sustituidos por [ADR-067](#adr-067--peticiones-ligadas-a-su-sesión-y-sin-reintentos-automáticos)). `401` y el `403` de usuario inactivo invalidan; un `403` ordinario no.
 - Arranque con verdad del servidor: `GET /me` forzado en modo sesión. Sin cookie SPA el backend permanece sin estado y responde `401`; no se pide `/auth/csrf` ni se crea sesión anónima, y no se persiste ningún indicador de sesión.
 - Modelo de restauración de cuatro estados (`restoring`, `anonymous`, `authenticated`, `failed`). `AuthProvider` siempre renderiza sus hijos: las rutas públicas se pintan al instante. Sólo esperan `ProtectedRoute`, el área de cuenta del Navbar y Login. Un fallo de red o 5xx no se representa como anónimo confirmado y ofrece reintento.
 - Sincronización entre pestañas con `BroadcastChannel` `galotxas-auth`, que sólo transporta el tipo de evento y un identificador de pestaña: un cierre de sesión limpia las demás y un cambio de sesión provoca un nuevo `/me`; sin soporte hay consistencia eventual en la siguiente petición.
@@ -3828,3 +3828,35 @@ Consecuencias:
 - Una entidad anterior cuya primera visibilidad llegue solo al publicar su padre no se anuncia.
 - Toda vía nueva que cambie `is_public` debe pasar por `CompetitionPublication`.
 - Revertir la migración pierde las fechas registradas. No afecta a la visibilidad.
+
+## ADR-067 — Peticiones ligadas a su sesión y sin reintentos automáticos
+
+Fecha: 2026-12-27
+
+Sustituye la política de `419` del corte del navegador a la sesión SPA (5.7-J J3).
+
+Contexto:
+- Un `401` tardío de una sesión anterior cerraba la vigente.
+- Tras un `419`, el cliente renovaba el token y repetía la escritura con las cookies del momento, que podían ser de otra cuenta.
+- El aviso entre pestañas no es instantáneo ni infalible.
+- El identificador de la cuenta no distingue A → B → A.
+
+Decisión:
+- Ligar cada petición a la sesión de la pestaña en que se originó, con un objeto en memoria.
+- Descartar los efectos sobre la autenticación de las respuestas de sesiones anteriores.
+- No repetir automáticamente ninguna escritura. El `419` garantiza que no se ejecutó, y la persona usuaria la repite viendo la cuenta real.
+- Tratar el `419` como una duda, no como el final de la sesión: lo resuelve `/me`.
+- Adoptar un token solo si `/me`, preguntado después de obtenerlo, responde por la cuenta mostrada.
+- Que las demás pestañas comprueben su sesión en lugar de darla por cerrada.
+
+El backend no cambia. La garantía se apoya en que el token CSRF pertenece a una única sesión y se renueva al entrar y salir.
+
+Alternativas descartadas:
+- Repetir si coincide el identificador de la cuenta: no distingue sesiones sucesivas y exige más estado.
+- Devolver la identidad en `/auth/csrf`, o enviar en cada petición la cuenta esperada: cambia el contrato sin ser necesario.
+- Cancelar las peticiones pendientes: no revierte lo que el servidor ya ha recibido.
+
+Consecuencias:
+- En un caso poco frecuente, normalmente otra pestaña que ha vuelto a entrar, hay que repetir la acción. El formulario se conserva si la cuenta es la misma.
+- Al restaurar una sesión se hace una petición `/me` más. Los visitantes no hacen ninguna adicional.
+- Toda operación nueva que encadene peticiones debe usar `captureSession()`.

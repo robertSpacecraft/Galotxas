@@ -2,6 +2,7 @@ import { formatCompetitionDate } from '../utils/competitionDate';
 import { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { captureSession } from '../api/authSession';
 import { meService } from '../api/me';
 import { matchesService } from '../api/matches';
 import MatchCard from '../components/MatchCard';
@@ -226,6 +227,7 @@ export default function Dashboard() {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        const isSessionCurrent = captureSession();
         setError(null);
         setLoading(true);
 
@@ -249,7 +251,9 @@ export default function Dashboard() {
             filteredPlayerProfile.profile_notice_version = accountProfileNotice?.version;
             
             await createPlayerProfile(filteredPlayerProfile);
-            
+
+            if (!isSessionCurrent()) return;
+
             // Redirect back to tournament if we came from there
             if (location.state?.from) {
                 navigate(location.state.from, { replace: true });

@@ -1227,9 +1227,9 @@ notificaciones internas de la aplicación. Las decisiones están en
 [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales)
 y el alcance funcional en el [documento 43](43-notifications-strategy.md).
 
-**Siguiente paso:** validación manual de 6.D.4-c por Roberto y, después, el bloque de
-[asociación entre peticiones y sesión](#asociación-entre-peticiones-y-sesión-del-cliente). Cada fase
-requiere su propia autorización de inicio:
+**Siguiente paso:** revisión de
+[AUTH-1](#asociación-entre-peticiones-y-sesión-del-cliente) y, después, la regresión integral y la
+auditoría global. Cada fase requiere su propia autorización de inicio:
 
 1. **6.D.1 — Consolidación documental:** cerrada el 2026-12-26.
 2. **6.D.2 — Auditoría técnica y de privacidad:** cerrada el 2026-12-27, con las
@@ -1261,10 +1261,11 @@ requiere su propia autorización de inicio:
    - **6.D.4-c:** indicador de novedades generales pendientes, con una referencia de consulta
      por cuenta. Surge de esa validación. Implementado y
      [validado en local](05-testing.md#6d4-c--indicador-de-novedades-pendientes) el 2026-12-27.
-     Pendiente de revisión y de validación manual.
+     Aceptado, con validación funcional de Roberto.
 
 **Requisito obligatorio antes de la auditoría global y de integrar en `develop`:**
-corregir la [asociación entre peticiones y sesión](#asociación-entre-peticiones-y-sesión-del-cliente).
+la [asociación entre peticiones y sesión](#asociación-entre-peticiones-y-sesión-del-cliente) está
+corregida en AUTH-1, pendiente de revisión.
 
 **Requisito previo a producción:** validar la base jurídica, la retención propuesta
 de seis meses, los avisos a cuentas de menores y los textos legales.
@@ -1319,13 +1320,15 @@ Intervención necesaria, en un bloque propio:
 
 #### Asociación entre peticiones y sesión del cliente
 
-**Obligatorio antes de la auditoría global y de la integración en `develop`.** Se resuelve en un
-bloque posterior y acotado, todavía sin iniciar. No forma parte de 6.D.4. El cliente HTTP de React
-no vincula cada petición a la sesión que la originó:
+**AUTH-1, implementado y [validado en local](05-testing.md#auth-1--aislamiento-de-peticiones-por-sesión)
+el 2026-12-27.** Pendiente de revisión. Era obligatorio antes de la auditoría global y de la
+integración en `develop`. Decisión en
+[ADR-067](07-decisions.md#adr-067--peticiones-ligadas-a-su-sesión-y-sin-reintentos-automáticos).
+Corrige tres defectos del cliente HTTP de React:
 
-- un `401` tardío de una sesión anterior puede invalidar la sesión nueva;
-- el reintento tras un `419` puede ejecutar una escritura con una identidad distinta;
-- en `TournamentDetail.jsx`, una operación pendiente de una sesión de la cuenta A podría afectar a
+- un `401` tardío de una sesión anterior podía invalidar la sesión nueva;
+- el reintento tras un `419` podía ejecutar una escritura con una identidad distinta;
+- en `TournamentDetail.jsx`, una operación pendiente de una sesión de la cuenta A podía afectar a
   una sesión posterior de la misma cuenta A, tras pasar por B. El identificador de la cuenta no
   equivale al de la sesión.
 

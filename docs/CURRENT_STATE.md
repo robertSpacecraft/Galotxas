@@ -183,12 +183,13 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**Notificaciones:** revisar 6.D.4-c (indicador de novedades pendientes), con la validación manual
-de Roberto. 6.D.4-b está aceptado.
+**Notificaciones:** 6.D cerrado funcionalmente en local, con 6.D.4-c aceptado y validado por
+Roberto. H7 queda como mejora; J1, J2 y J3 son previas a producción.
 
-**Obligatorio antes de la auditoría global y de integrar en `develop`:** corregir la
+**Autenticación:** revisar AUTH-1, que corrige la
 [asociación entre peticiones y sesión](06-roadmap.md#asociación-entre-peticiones-y-sesión-del-cliente)
-del cliente React, en un bloque propio sin iniciar.
+del cliente React ([ADR-067](07-decisions.md#adr-067--peticiones-ligadas-a-su-sesión-y-sin-reintentos-automáticos)).
+Tras aceptarlo proceden la regresión integral y la auditoría global, antes de integrar en `develop`.
 
 **No hay ningún bloque de resultados pendiente.** Queda como deuda técnica la puesta al día de
 [tres specs E2E obsoletos](06-roadmap.md#simplificación-futura-de-reportes-de-resultado).

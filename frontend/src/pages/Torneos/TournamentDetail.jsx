@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { captureSession } from '../../api/authSession';
 import { championshipsService } from '../../api/championships';
 import { CompetitionCoverImage } from '../../components/Competition/CompetitionCoverImage';
 import { PageMetadata } from '../../components/PublicLanding/PageMetadata';
@@ -99,10 +100,17 @@ export const TournamentDetail = () => {
   }, [championshipId]);
 
   const checkRegistrationStatus = useCallback(async () => {
+    const isSessionCurrent = captureSession();
+
     try {
       const statusData = await championshipsService.getRegistrationStatus(championshipId);
+
+      if (!isSessionCurrent()) return;
+
       updateRegistration({ request: statusData?.request || null });
     } catch (error) {
+      if (!isSessionCurrent()) return;
+
       if (error.response?.status !== 404) {
         console.error('No se ha podido comprobar la inscripción del campeonato.');
       }
@@ -141,18 +149,25 @@ export const TournamentDetail = () => {
       return;
     }
 
+    // La cuenta no basta: tras A → B → A, lo pendiente de la primera sesión sigue sin valer.
+    const isSessionCurrent = captureSession();
     updateRegistration({ loading: true, error: null, success: false });
 
     try {
       await championshipsService.registerChampionship(championshipId);
+
+      if (!isSessionCurrent()) return;
+
       updateRegistration({ success: true });
       await checkRegistrationStatus();
     } catch (error) {
+      if (!isSessionCurrent()) return;
+
       updateRegistration({
         error: error.response?.data?.message || 'No se ha podido procesar tu inscripción.',
       });
     } finally {
-      updateRegistration({ loading: false });
+      if (isSessionCurrent()) updateRegistration({ loading: false });
     }
   };
 

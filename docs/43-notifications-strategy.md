@@ -807,14 +807,13 @@ Una pestaña anónima no se interrumpe mientras comprueba la sesión.
   campana muestra siempre los avisos vigentes. Es la estrategia prevista.
 - Si otra pestaña vuelve a entrar con la misma cuenta, la vista privada se recarga y se pierde
   un formulario sin enviar: hasta preguntar no se sabe que es la misma.
-- **Deuda:** el cliente HTTP no vincula cada petición a su sesión. Un `401` tardío de la cuenta
-  anterior puede cerrar en la interfaz la sesión nueva, y una escritura rechazada con `419`
-  se repite con la sesión vigente. Lo primero no expone datos; en lo segundo, el servidor
-  autoriza con la cuenta nueva. Además, en `TournamentDetail.jsx` una operación pendiente de una
-  sesión de la cuenta A podría afectar a otra sesión posterior de A, tras pasar por B. Es anterior
-  a 6.D. **Su corrección es
-  [obligatoria antes de la auditoría global y de integrar en `develop`](06-roadmap.md#asociación-entre-peticiones-y-sesión-del-cliente)**,
-  en un bloque propio.
+- **Deuda, resuelta en AUTH-1**
+  ([ADR-067](07-decisions.md#adr-067--peticiones-ligadas-a-su-sesión-y-sin-reintentos-automáticos)):
+  el cliente HTTP no vinculaba cada petición a su sesión. Un `401` tardío de la cuenta
+  anterior podía cerrar en la interfaz la sesión nueva, y una escritura rechazada con `419`
+  se repetía con la sesión vigente. Además, en `TournamentDetail.jsx` una operación pendiente de
+  una sesión de la cuenta A podía afectar a otra sesión posterior de A, tras pasar por B. Era
+  anterior a 6.D.
 
 ### 12.19. Implementación de 6.D.4-a
 
@@ -889,14 +888,14 @@ abrir: un contador que llega después no la cambia. No se guarda la preferencia.
 - Una publicación simultánea de un campeonato y sus categorías muestra una novedad por cada uno.
   Roberto decidirá si conviene agruparlas.
 
-Siguen pendientes la
-[asociación entre peticiones y sesión](06-roadmap.md#asociación-entre-peticiones-y-sesión-del-cliente),
-obligatoria antes de la auditoría global y de integrar en `develop`; H7; y J1, J2 y J3, previas a
-producción.
+Siguen pendientes H7, y J1, J2 y J3, previas a producción. La
+[asociación entre peticiones y sesión](06-roadmap.md#asociación-entre-peticiones-y-sesión-del-cliente)
+se resolvió después, en AUTH-1.
 
 ### 12.21. Implementación de 6.D.4-c
 
 **Indicador de novedades generales pendientes, implementado y validado en local el 2026-12-27.**
+Aceptado, con validación funcional de Roberto.
 [Pruebas](05-testing.md#6d4-c--indicador-de-novedades-pendientes) y
 [contrato](03-api-contract.md#novedades-públicas-6d4-a).
 

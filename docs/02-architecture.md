@@ -722,7 +722,24 @@ ni transmitirlos (no llama a `/auth/logout`). El estado de restauración (`resto
 `authenticated`, `failed`) permite pintar al instante el contenido público;
 sólo `ProtectedRoute`, la cuenta del Navbar y Login esperan. Un `403` ordinario
 conserva Cuenta; `401` y el `403` de usuario inactivo limpian la sesión local y
-las demás pestañas (`BroadcastChannel` `galotxas-auth`).
+piden a las demás pestañas que comprueben la suya (`BroadcastChannel` `galotxas-auth`).
+
+Desde AUTH-1 cada petición queda ligada a la sesión que la originó
+([ADR-067](07-decisions.md#adr-067--peticiones-ligadas-a-su-sesión-y-sin-reintentos-automáticos)):
+
+- `authSession.js` mantiene en memoria un objeto por sesión. Entrar, salir, restaurar o
+  recibir un aviso de otra pestaña lo sustituye, también al volver a la misma cuenta. No es
+  una credencial ni sale del navegador.
+- `client.js` lo captura, junto con el token CSRF, al hacer la petición. Una respuesta de una
+  sesión anterior se entrega a quien la pidió, pero no invalida, avisa ni renueva nada.
+- Ninguna escritura se repite automáticamente. Un `419` pide a `AuthContext` que compruebe la
+  sesión.
+- `verifySession()` pide primero el token y después `/me`, y solo lo adopta si responde la cuenta
+  mostrada. Entrar y salir renuevan el token en el servidor: si la cuenta cambia entre ambas
+  peticiones, el token obtenido ya no sirve. Si la cuenta es otra, la pestaña pasa a mostrarla.
+- Las renovaciones simultáneas de una sesión comparten petición; las de sesiones distintas, no.
+- Una operación con pasos posteriores usa `captureSession()` para no continuar si su sesión ha
+  terminado: inscripción, resultados, foto y creación del perfil.
 
 `AuthContext` identifica cada sesión con un objeto propio: una respuesta que llega
 cuando esa sesión ya no está vigente no cambia el usuario. Si otra pestaña cambia
@@ -880,7 +897,7 @@ El frontend vive en `frontend/src/features/notifications/`:
 
 `NotificationPanel` monta solo la sección visible. Las dos no comparten estado ni ciclo de carga: el fallo de una no afecta a la otra. La lista de novedades no pasa por `NotificationsProvider`; vive en memoria mientras su sección está abierta, y cerrarla, cerrar sesión o cambiar de cuenta cancela la consulta y la descarta.
 
-El contador personal y el indicador general llegan en la misma lectura, pero cada uno ordena sus respuestas por separado: una escritura en uno no descarta el dato del otro. La confirmación de novedades solo parte de una lista cargada en la sesión vigente, y el indicador solo se apaga con la respuesta del servidor. No usa el reintento automático tras `419` (`skipCsrfRetry`), que podría escribir con otra cuenta: renueva el token y la siguiente apertura vuelve a confirmar. El panel se cierra al terminar la sesión que lo abrió, también en el ciclo A → B → A.
+El contador personal y el indicador general llegan en la misma lectura, pero cada uno ordena sus respuestas por separado: una escritura en uno no descarta el dato del otro. La confirmación de novedades solo parte de una lista cargada en la sesión vigente, y el indicador solo se apaga con la respuesta del servidor. Tras un `419` no se repite: la siguiente apertura vuelve a confirmar. El panel se cierra al terminar la sesión que lo abrió, también en el ciclo A → B → A.
 
 `navigation/accountRoutes.js` reúne las rutas de cuenta y las pestañas admitidas de Mi Panel. `MatchDetails` se vuelve a montar al cambiar de usuario, y solo recurre al `workflow` autenticado cuando el detalle público responde `404` ([A4](43-notifications-strategy.md#1217-implementación-de-6d3-c)).
 

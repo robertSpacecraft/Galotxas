@@ -12416,8 +12416,7 @@ ejecutándose a la vez. Pasó en la suite completa y en cinco repeticiones sin e
 ## 6.D.4-c — Indicador de novedades pendientes
 
 Validado en local el 2026-12-27. No se ejecutó la regresión integral, reservada para el cierre
-global, ni se accedió a staging o producción. Pendiente de revisión y de la validación manual de
-Roberto.
+global, ni se accedió a staging o producción. Aceptado, con validación funcional de Roberto.
 
 | Ejecución | Resultado |
 | --- | --- |
@@ -12451,3 +12450,43 @@ desplazamiento de la campana.
 Hallazgo corregido: con el panel abierto, volver a la misma cuenta (A → B → A) lo reabría solo.
 
 **Límite:** la revisión visual usa indicadores simulados.
+
+## AUTH-1 — Aislamiento de peticiones por sesión
+
+Validado en local el 2026-12-27. Sin cambios de backend, por lo que no se ejecutaron sus pruebas.
+No se ejecutó la regresión integral, reservada para el cierre global, ni se accedió a staging o
+producción. Pendiente de revisión.
+
+| Ejecución | Resultado |
+| --- | --- |
+| Vitest, suite completa de frontend | 106 archivos, 1018 pruebas, PASS |
+| Playwright: sesión, Mi Panel, retirada, `mvp-smoke`, navegación, noticias, notificaciones, foto, identidad pública, Escuela y SEO | 73 PASS y 1 fallo previo, `profile-photo` |
+| ESLint, build de producción y `seo:check` | PASS |
+
+**Fallo previo.** `profile-photo.spec.js` conserva una aserción obsoleta, que no espera `width` y
+`height` en la respuesta. Al omitirla de forma temporal, tampoco aparece el mensaje de éxito tras la
+subida. Con el código anterior a AUTH-1 falla igual y en los mismos puntos. El cambio de este bloque
+en la subida de fotos queda cubierto solo por las pruebas unitarias.
+
+**Regresión corregida durante la validación.** Ligar la petición de forma síncrona hacía que saliera
+aunque se cancelase en el mismo instante. Lo detectó `public-identity.spec.js`, que ya pasa, y hay
+una prueba unitaria.
+
+**Reproducción previa.** Con el código anterior, un `401` tardío de A cerraba B y una escritura de A
+se repetía con el token de B. Las pruebas de inscripción A → B → A fallan con el componente original.
+
+`sessionIsolation.test.jsx` usa el cliente y `AuthProvider` reales contra un servidor simulado con
+sesión por cookies y token renovado al entrar y salir. Cubre:
+
+- `401`, `403` de cuenta inactiva y `419` tardíos, con A → B y A → B → A;
+- cookies de otra cuenta, o de otra sesión de la misma, sin aviso entre pestañas;
+- cambio de cuenta durante la renovación, entre el token y `/me`, y durante la restauración;
+- renovaciones simultáneas, fallidas y tardías;
+- cierre de sesión con operaciones pendientes, tardío, caducado o con las cookies de otra cuenta;
+- inscripción, su consulta derivada y la confirmación de novedades;
+- `403` ordinario y sesión realmente caducada.
+
+**E2E con la sesión y el CSRF reales de Laravel:** al sustituir las cookies por las de otra cuenta
+sin aviso, el servidor rechaza la escritura con `419`, no se repite, la otra sesión sigue abierta y la
+pestaña pasa a mostrarla. Un `401` tardío no cierra la cuenta nueva. El `401` y el `419` del caso
+de reintento manual son respuestas simuladas.

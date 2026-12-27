@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import { captureSession } from '../api/authSession';
 import { matchesService } from '../api/matches';
 
 const LOAD_ERROR = 'No se ha podido cargar el flujo del partido.';
@@ -52,6 +53,7 @@ export const useMatchWorkflow = (matchId) => {
       return false;
     }
 
+    const isSessionCurrent = captureSession();
     writing.current = true;
     setActionLoading(true);
     setError(null);
@@ -62,11 +64,16 @@ export const useMatchWorkflow = (matchId) => {
     try {
       const response = await request();
       accepted = true;
+
+      if (!isSessionCurrent()) return accepted;
+
       setMessage(response?.message ?? successMessage);
       if (response?.data?.match) {
         setMatch(response.data.match);
       }
     } catch (err) {
+      if (!isSessionCurrent()) return accepted;
+
       setError(getWriteError(err, errorMessage));
     }
 

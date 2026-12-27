@@ -5,6 +5,8 @@ export const CSRF_HEADER = 'X-CSRF-TOKEN';
 export const AUTH_CHANNEL_NAME = 'galotxas-auth';
 export const AUTH_EVENT_SESSION_CHANGED = 'session-changed';
 export const AUTH_EVENT_SESSION_ENDED = 'session-ended';
+export const AUTH_SESSION_CHECK_EVENT = 'galotxas:auth-session-check';
+export const SESSION_MISMATCH_MESSAGE = 'No se ha guardado nada porque tu sesión ha cambiado. Comprueba tu cuenta y vuelve a intentarlo.';
 export const INACTIVE_USER_AUTH_MESSAGE = 'El usuario está inactivo.';
 
 // Claves del contrato Bearer anterior. Sólo se usan para borrar almacenamiento obsoleto.
@@ -16,6 +18,8 @@ const SAFE_METHODS = new Set(['get', 'head', 'options']);
 // Estado de sesión sólo en memoria: ningún valor de este módulo se persiste.
 let csrfToken = null;
 let sessionExpected = false;
+// Cada sesión de esta pestaña estrena objeto: volver a la misma cuenta es otra sesión.
+let currentSession = {};
 
 export const isSafeMethod = (method) => SAFE_METHODS.has(String(method || 'get').toLowerCase());
 
@@ -35,16 +39,28 @@ export const setSessionExpected = (expected) => {
   sessionExpected = expected === true;
 };
 
-/** Olvida el estado de sesión de esta pestaña sin avisar a nadie. */
+/**
+ * Recuerda la sesión vigente al empezar una operación. La función devuelta dice si sigue
+ * siéndolo: si no, la operación no puede modificar nada ni pedir nada más.
+ */
+export const captureSession = () => {
+  const session = currentSession;
+
+  return () => session === currentSession;
+};
+
+/** Termina la sesión de esta pestaña sin avisar a nadie: lo que tenga pendiente queda obsoleto. */
 export const resetSessionState = () => {
+  currentSession = {};
   clearCsrfToken();
   setSessionExpected(false);
 };
 
+// Un 419 no está aquí: dice que el token no es de la sesión de las cookies, no que esta haya acabado.
 export const shouldInvalidateAuthSession = (error) => {
   const status = error?.response?.status;
 
-  if (status === 401 || status === 419) {
+  if (status === 401) {
     return true;
   }
 
@@ -108,14 +124,22 @@ export const subscribeAuthEvents = (handler) => {
   };
 };
 
-/** Cierra la sesión local por invalidación observada, avisa a la app y a otras pestañas. */
+/** Pide a la app que pregunte al servidor de quién es la sesión. */
+export const requestSessionCheck = () => {
+  window.dispatchEvent(new CustomEvent(AUTH_SESSION_CHECK_EVENT));
+};
+
+/**
+ * Cierra la sesión local por invalidación observada y avisa a la app. A las otras pestañas
+ * solo les pide que comprueben la suya: pueden tener ya una posterior.
+ */
 export const clearAuthSession = (reason) => {
   resetSessionState();
 
   window.dispatchEvent(new CustomEvent(AUTH_SESSION_CLEARED_EVENT, {
     detail: { reason }
   }));
-  broadcastAuthEvent(AUTH_EVENT_SESSION_ENDED);
+  broadcastAuthEvent(AUTH_EVENT_SESSION_CHANGED);
 };
 
 // --- Migración desde el contrato Bearer anterior ---

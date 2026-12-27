@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { captureSession } from '../../api/authSession';
 import { profilePhotoService } from './profilePhotoService';
 
 const renderedAvatarWidth = () => {
@@ -135,12 +136,16 @@ export const useProfilePhoto = ({ profilePhoto, onProfilePhotoChange }) => {
   }, []);
 
   const upload = useCallback(async (file) => {
+    const isSessionCurrent = captureSession();
     setIsMutating(true);
     setError(null);
     setFeedback(null);
 
     try {
       const nextProfilePhoto = await profilePhotoService.upload(file);
+
+      if (!isSessionCurrent()) return false;
+
       onProfilePhotoChange(nextProfilePhoto);
       masterOnlyReferenceRef.current = null;
 

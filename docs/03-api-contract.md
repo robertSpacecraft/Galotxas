@@ -530,12 +530,13 @@ Estrategia actual del cliente React:
 - el token CSRF devuelto por `GET /auth/csrf` (y por login, registro y logout) se mantiene sólo en memoria y se envía como `X-CSRF-TOKEN` únicamente en `POST`, `PUT`, `PATCH` y `DELETE` de sesión; no es una credencial de autenticación;
 - el cliente Axios obtiene su URL base de `VITE_API_BASE_URL`; sin variable usa el backend local durante desarrollo y `/api/v1` en producción;
 - login, registro y logout usan `POST /auth/session/login|register|logout`; no se recibe ningún PAT;
-- ante un primer `419` el cliente refresca el CSRF una vez (las peticiones concurrentes comparten el refresh) y reintenta la petición una vez; `/auth/csrf` no se reintenta y un segundo `419` invalida la sesión local sin bucle;
-- ante `401` o el `403` contractual `El usuario está inactivo.`, React borra el estado en memoria, el CSRF y la expectativa de sesión, y avisa a las demás pestañas;
+- ante un `419` el cliente **no repite** la petición: la rechaza con un mensaje comprensible, renueva el CSRF una vez (las respuestas concurrentes comparten la renovación) y confirma la cuenta con `/me` antes de adoptarlo. La persona usuaria repite la acción;
+- una respuesta de una sesión anterior de la pestaña no invalida la vigente, no renueva su token ni avisa a otras pestañas;
+- ante `401` o el `403` contractual `El usuario está inactivo.`, React borra el estado en memoria, el CSRF y la expectativa de sesión, y pide a las demás pestañas que comprueben la suya;
 - un `403` de autorización ordinario conserva la sesión y propaga el error, sin redirigir a login;
 - el estado de restauración es `restoring`, `anonymous`, `authenticated` o `failed`; un fallo de red o 5xx de `/me` es `failed` (con reintento), nunca anónimo confirmado;
-- las pestañas se sincronizan por `BroadcastChannel` `galotxas-auth` (sólo tipo de evento e identificador de pestaña); ante un cambio de sesión, la cuenta mostrada se retira antes de volver a pedir `/me`; sin soporte hay consistencia eventual en la siguiente petición;
-- un logout sin confirmación del servidor conserva la sesión local; `401`/`419` en logout dejan el estado anónimo;
+- las pestañas se sincronizan por `BroadcastChannel` `galotxas-auth` (sólo tipo de evento e identificador de pestaña); ante un cambio o un cierre de sesión, la cuenta mostrada se retira antes de volver a pedir `/me`; sin soporte hay consistencia eventual en la siguiente petición;
+- un logout sin confirmación del servidor conserva la sesión local; un `401` en logout deja el estado anónimo; tras un `419` se muestra la cuenta que confirme `/me`, y si sigue siendo la misma se avisa de que no se ha cerrado;
 - limpieza: `localStorage.token` y `localStorage.user` heredados se eliminan sin leerse, reutilizarse ni transmitirse; no se llama a `/auth/logout` ni se envía ninguna cabecera `Authorization`. El token antiguo nunca se restaura ni se canjea por una sesión.
 
 En este contrato, `401` identifica credencial ausente, inválida o revocada;

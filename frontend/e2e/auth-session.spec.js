@@ -193,34 +193,79 @@ test.describe('sesión SPA de cookie HttpOnly', () => {
     await expectNoStoredAuth(page);
   });
 
-  test('un 419 en una mutación refresca el CSRF y repite la petición una vez', async ({ page }) => {
+  test('un 419 no repite la escritura: avisa, renueva el token y basta con volver a intentarlo', async ({ page }) => {
     await uiLogin(page, player1);
-    let logoutAttempts = 0;
-    let csrfRefreshes = 0;
+    await page.waitForLoadState('networkidle');
     const logoutTokens = [];
+    let csrfRefreshes = 0;
     page.on('request', (request) => {
-      if (new URL(request.url()).pathname === '/api/v1/auth/csrf') csrfRefreshes += 1;
+      const { pathname } = new URL(request.url());
+      if (pathname === '/api/v1/auth/csrf') csrfRefreshes += 1;
+      if (pathname === '/api/v1/auth/session/logout' && request.method() === 'POST') logoutTokens.push(request.headers()['x-csrf-token']);
     });
-    await page.route('**/api/v1/auth/session/logout', async (route) => {
-      logoutAttempts += 1;
-      logoutTokens.push(route.request().headers()['x-csrf-token']);
-      if (logoutAttempts === 1) {
-        await route.fulfill({
-          status: 419,
-          contentType: 'application/json',
-          body: JSON.stringify({ message: 'CSRF token mismatch.', data: null }),
-        });
+    await page.route('**/api/v1/auth/session/logout', (route) => route.fulfill({
+      status: 419,
+      contentType: 'application/json',
+      body: JSON.stringify({ message: 'CSRF token mismatch.', data: null }),
+    }), { times: 1 });
 
-        return;
-      }
-      await route.continue();
-    });
+    await page.getByRole('button', { name: 'Salir' }).click();
+    await expect(page.getByRole('alert')).toContainText('No se ha podido cerrar la sesión');
+    await expect(page.getByText(player1.email)).toBeVisible();
+    expect(logoutTokens).toHaveLength(1);
+    expect(csrfRefreshes).toBe(1);
 
     await uiLogout(page);
-
-    expect(logoutAttempts).toBe(2);
-    expect(csrfRefreshes).toBe(1);
+    expect(logoutTokens).toHaveLength(2);
     expect(logoutTokens.every(Boolean)).toBe(true);
+  });
+
+  test('con las cookies ya de otra cuenta y sin aviso, la escritura no se ejecuta ni se repite', async ({ page, baseURL }) => {
+    await uiLogin(page, player1);
+    await page.waitForLoadState('networkidle');
+    // Comparte las cookies de la pestaña, pero no le envía ningún aviso.
+    await createSessionApiClient(page.request, {
+      apiBaseURL: `${backendBaseURL}/api/v1`, origin: new URL(baseURL).origin, ...player2,
+    });
+    const statuses = [];
+    page.on('response', (response) => {
+      if (new URL(response.url()).pathname === '/api/v1/auth/session/logout' && response.request().method() === 'POST') statuses.push(response.status());
+    });
+
+    await expect(page.getByText(player1.email)).toBeVisible();
+    await page.getByRole('button', { name: 'Salir' }).click();
+
+    await expect(page.getByText(player2.email)).toBeVisible();
+    await expect(page.getByText(player1.email)).toHaveCount(0);
+    await page.waitForLoadState('networkidle');
+    expect(statuses).toEqual([419]);
+    const me = await page.request.get(`${backendBaseURL}/api/v1/me`, { headers: sessionRequestHeaders(page) });
+    expect((await me.json()).data.user.email).toBe(player2.email);
+  });
+
+  test('un 401 tardío de la cuenta anterior no cierra la nueva', async ({ page }) => {
+    await uiLogin(page, player1);
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route('**/api/v1/me/rankings', async (route) => {
+      await gate;
+      await route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ message: 'Unauthenticated.', data: null }) });
+    }, { times: 1 });
+    await page.getByRole('tab', { name: 'Rankings' }).click();
+    await uiLogout(page);
+
+    // Sin recargar: la petición anterior sigue pendiente.
+    await signInLink(page).click();
+    await page.getByLabel('Correo Electrónico').fill(player2.email);
+    await page.getByLabel('Contraseña').fill(player2.password);
+    await page.getByRole('button', { name: 'Iniciar Sesión' }).click();
+    await expect(page.getByText(player2.email)).toBeVisible();
+    const late = page.waitForResponse((response) => response.url().endsWith('/me/rankings') && response.status() === 401);
+    release();
+    await late;
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByText(player2.email)).toBeVisible();
+    await expect(signInLink(page)).toHaveCount(0);
   });
 
   test('dos pestañas: el cierre de sesión y el cambio de cuenta se sincronizan', async ({ context }) => {
