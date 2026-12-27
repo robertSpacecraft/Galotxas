@@ -12221,3 +12221,49 @@ tabla recién creada y vacía.
 
 **Límites.** La muerte del proceso entre el commit y la entrega no se prueba: es la pérdida
 aceptada en A3. No hay prueba de carga ni recorrido E2E, porque aún no existe interfaz.
+
+---
+
+## 6.D.3-b — Acontecimientos privados y retención
+
+Validado en local el 2026-12-27 sobre MariaDB 11.4.10 aislada, con el runner oficial. No se
+ejecutó la regresión completa ni se accedió a staging o producción.
+
+| Ejecución | Resultado |
+| --- | --- |
+| Pruebas dirigidas: `MatchResultNotificationTest`, `MyNotificationsApiTest`, `RegistrationNotificationTest`, `CompetitionNotificationTest` y `PurgeNotificationsCommandTest` | 60 pruebas, 490 aserciones, PASS |
+| Regresión de los servicios afectados, primera pasada: 101 clases en cuatro partes | 2890 PASS y **12 FAIL** |
+| Cinco de las seis clases con fallos, tras corregir | 152 pruebas, 2136 aserciones, PASS |
+| 35 clases: las que usan el arnés de carreras, incluida la sexta con fallos, las del fixture de Copa y las dirigidas | 1048 pruebas, 67622 aserciones, PASS |
+
+Las ejecuciones comparten clases y no se suman. Tras la primera pasada solo cambiaron pruebas
+y documentación, no código de la aplicación.
+
+**Los 12 fallos** venían de supuestos de las pruebas:
+
+- **Vectores oficiales congelados (9).** Usan una secuencia fija de UUID y Laravel consume uno
+  por cada aviso enviado. Esos fixtures no entregan avisos; los vectores y sus digests no cambian.
+- **Transacciones de la generación de Liga (1).** La prueba acredita ahora que el primer commit
+  contiene los doce partidos y que después hay una transacción por cada uno de los ocho avisos.
+- **Archivo (1).** Al generar la categoría hermana aparecen sus cuatro avisos. Se comprueba que
+  son exactamente esos y que los anteriores no cambian.
+- **Carrera de Copa (1).** Tras borrar y regenerar, el aviso ya existía y su entrega se revierte
+  como duplicado. El arnés admite esa reversión y, a cambio, exige que no se registre ningún
+  fallo de entrega.
+
+**Qué cubren las dirigidas**, además de lo de 6.D.3-a:
+
+- **Inscripciones:** aprobar, rechazar, repetir, volver a pendiente, lote, API, concurrencia y rollback.
+- **Partidos:** aplazar y cancelar, y exclusión de cambios de fecha o pista, discrepancias, archivo y
+  retiradas.
+- **Liga y Copa:** retiradas en individual y dobles, primera disponibilidad, regeneraciones,
+  incorporaciones, operaciones fallidas y las tres fases de Copa.
+- **Entrega colectiva:** varias cuentas bloqueadas comparten una espera y no impiden las demás.
+- **API:** contexto y destino de cada tipo, privacidad de la retirada, accesos perdidos y
+  consultas constantes.
+- **Limpieza:** simulacro, confirmación, límites de fecha y coherencia con el contador.
+
+En la base local solo se ejecutó el simulacro de `notifications:purge`.
+
+**Límites.** No hay prueba de carga con categorías grandes ni recorrido E2E, porque aún no
+existe interfaz.

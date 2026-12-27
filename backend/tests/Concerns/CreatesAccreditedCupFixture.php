@@ -11,10 +11,12 @@ use App\Services\CupCompetition\CupWithdrawalService;
 use App\Services\GenerateCupService;
 use App\Services\MatchResultService;
 use App\Services\MatchWritePrecondition;
+use App\Services\Notifications\NotificationDispatcher;
 use App\Services\OfficializeLeagueResultService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Mockery;
 use Ramsey\Uuid\Uuid;
 
 trait CreatesAccreditedCupFixture
@@ -73,6 +75,8 @@ trait CreatesAccreditedCupFixture
             }
         });
         $this->travelTo(CarbonImmutable::parse('2026-12-19 10:00:00', 'UTC'));
+        // Laravel draws one global UUID per notification sent, which would shift this frozen sequence.
+        $this->app->instance(NotificationDispatcher::class, Mockery::mock(NotificationDispatcher::class)->shouldIgnoreMissing());
         $counter = 0;
         Str::createUuidsUsing(static function () use (&$counter) {
             return Uuid::fromString(sprintf('43000000-0000-4000-8000-%012d', ++$counter));

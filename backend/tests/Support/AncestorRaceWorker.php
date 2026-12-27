@@ -107,9 +107,12 @@ $disk->shouldReceive('delete')->andReturnUsing(function ($key) use ($realDisk, $
     return $realDisk->delete($key);
 });
 Storage::set('e6_ancestor_race', $disk);
-$diagnostics = [];
-Log::listen(static function ($event) use (&$diagnostics): void {
+$diagnostics = $deliveryFailures = [];
+Log::listen(static function ($event) use (&$diagnostics, &$deliveryFailures): void {
     $c = $event->context;
+    if (isset($c['event_id'], $c['type'])) {
+        $deliveryFailures[] = $c;
+    }
     if (isset($c['incident_id'], $c['outcome'])) {
         $diagnostics[] = ['incident_id' => $c['incident_id'], 'outcome' => $c['outcome'],
             'errno' => $c['databaseError'] ?? null, 'source' => $c['databaseErrorSource'] ?? null];
@@ -360,7 +363,7 @@ try {
     $outcome += ['connection' => $connection, 'pid' => getmypid(), 'http_failure' => $httpFailure,
         'physical_active_on_exit' => $pdo->inTransaction(), 'level_on_exit' => DB::transactionLevel(),
         'begins' => $pdo->begins, 'commits' => $pdo->commits, 'rollbacks' => $pdo->rollbacks,
-        'deliveries' => $notifications->deliveries,
+        'deliveries' => $notifications->deliveries, 'delivery_failures' => $deliveryFailures,
         'sql' => $pdo->sql, 'snapshots' => $pdo->snapshots, 'events' => $pdo->events, 'media_deletes' => $mediaDeletes,
         'diagnostics' => $diagnostics, 'files' => AncestorRaceState::files($payload['media_root']),
         'pending_records' => app('db.transactions')->getPendingTransactions()->count(),

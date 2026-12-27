@@ -8,11 +8,14 @@ use App\Exceptions\CategoryArchivedException;
 use App\Models\Championship;
 use App\Models\ChampionshipRegistrationRequest;
 use App\Models\User;
+use App\Services\Notifications\RegistrationNotifier;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 class ChampionshipRegistrationRequestService
 {
+    public function __construct(private readonly RegistrationNotifier $notifier) {}
+
     public function submit(
         Championship $championship,
         User $user,
@@ -82,40 +85,66 @@ class ChampionshipRegistrationRequestService
         ]);
     }
 
-    public function approve(ChampionshipRegistrationRequest $request): ChampionshipRegistrationRequest
+    public function approve(ChampionshipRegistrationRequest $request, ?User $actor = null): ChampionshipRegistrationRequest
     {
-        $request->update([
-            'status' => ChampionshipRegistrationRequestStatus::APPROVED->value,
-        ]);
-
-        return $request->fresh([
-            'championship',
-            'user',
-            'player.user',
-            'suggestedCategory',
-        ]);
+        return $this->decide($request, ChampionshipRegistrationRequestStatus::APPROVED, $actor);
     }
 
-    public function reject(ChampionshipRegistrationRequest $request): ChampionshipRegistrationRequest
+    public function reject(ChampionshipRegistrationRequest $request, ?User $actor = null): ChampionshipRegistrationRequest
     {
-        $request->update([
-            'status' => ChampionshipRegistrationRequestStatus::REJECTED->value,
-        ]);
-
-        return $request->fresh([
-            'championship',
-            'user',
-            'player.user',
-            'suggestedCategory',
-        ]);
+        return $this->decide($request, ChampionshipRegistrationRequestStatus::REJECTED, $actor);
     }
 
     public function markAsPending(ChampionshipRegistrationRequest $request): ChampionshipRegistrationRequest
     {
-        $request->update([
-            'status' => ChampionshipRegistrationRequestStatus::PENDING->value,
-        ]);
+        $this->transition($request, ChampionshipRegistrationRequestStatus::PENDING);
 
+        return $this->current($request);
+    }
+
+    /** Each request commits on its own, as before; the notifications share one delivery. */
+    public function approveAllPending(Championship $championship, ?User $actor = null): void
+    {
+        $approved = [];
+        try {
+            $pending = ChampionshipRegistrationRequest::query()->where('championship_id', $championship->id)
+                ->where('status', ChampionshipRegistrationRequestStatus::PENDING->value)->orderBy('id')->get();
+            foreach ($pending as $request) {
+                if ($this->transition($request, ChampionshipRegistrationRequestStatus::APPROVED)) {
+                    $approved[] = $request;
+                }
+            }
+        } finally {
+            // An interrupted batch still reports what it did confirm.
+            $this->notifier->decided($approved, ChampionshipRegistrationRequestStatus::APPROVED, $actor);
+        }
+    }
+
+    private function decide(ChampionshipRegistrationRequest $request, ChampionshipRegistrationRequestStatus $status, ?User $actor): ChampionshipRegistrationRequest
+    {
+        if ($this->transition($request, $status)) {
+            $this->notifier->decided([$request], $status, $actor);
+        }
+
+        return $this->current($request);
+    }
+
+    /** Whether this call changed the stored status; the row lock lets only one concurrent call say so. */
+    private function transition(ChampionshipRegistrationRequest $request, ChampionshipRegistrationRequestStatus $status): bool
+    {
+        return DB::transaction(function () use ($request, $status): bool {
+            $locked = ChampionshipRegistrationRequest::query()->lockForUpdate()->findOrFail($request->id);
+            if ($locked->status === $status) {
+                return false;
+            }
+            $locked->update(['status' => $status->value]);
+
+            return true;
+        });
+    }
+
+    private function current(ChampionshipRegistrationRequest $request): ChampionshipRegistrationRequest
+    {
         return $request->fresh([
             'championship',
             'user',

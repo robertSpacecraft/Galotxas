@@ -3728,7 +3728,7 @@ Presentación (R2):
 
 # ADR-065 — Sistema de notificaciones interno, progresivo y separado por canales
 
-Estado: Aceptada. Completada tras la auditoría 6.D.2. Implementación iniciada en 6.D.3-a, sin desplegar.
+Estado: Aceptada. Completada tras la auditoría 6.D.2. Avisos privados implementados en 6.D.3-a y 6.D.3-b, sin desplegar.
 
 Fecha: 2026-12-26, ampliada el 2026-12-27
 
@@ -3755,7 +3755,7 @@ Decisiones tras la auditoría 6.D.2 (2026-12-27):
 - **Garantía best effort:** el fallo del aviso queda aislado de la operación deportiva y se registra en el logging existente, sin información personal innecesaria. Se acepta expresamente perder un aviso si el proceso falla después del commit.
 - **Sin duplicados:** un acontecimiento produce como máximo un aviso por destinatario, también ante reintentos y concurrencia.
 - **Fuente de verdad:** el dominio y Mi Panel. Un aviso no infiere resultados ni clasificaciones, y leerlo no resuelve una acción pendiente.
-- **Destinatarios:** personas afectadas con cuenta activa, sin avisar a nadie de sus propias acciones. Una retirada en Liga se comunica a los miembros de la categoría con un único aviso y sin su motivo.
+- **Destinatarios:** personas afectadas con cuenta activa, sin avisar a nadie de sus propias acciones. Una retirada en Liga se comunica a los miembros de la categoría, incluido quien se retira, con un único aviso y sin su motivo. En categorías no públicas no se identifica a nadie ante los demás. Archivar una categoría no genera avisos.
 - **Contenido:** tipo e identificadores mínimos. El texto se compone al presentar y el acceso al recurso se comprueba al leer.
 - **Partidas no públicas:** un participante autorizado accede a la información que le corresponde, sin ampliar la API pública.
 - **Web Push y recordatorios programados:** fuera del plan activo y sin fecha. El diseño admite canales posteriores sin anticipar su infraestructura.

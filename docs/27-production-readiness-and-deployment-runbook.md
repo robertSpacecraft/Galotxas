@@ -840,6 +840,23 @@ formularios. Railway recibe logs de aplicación por `stderr`; Vercel sólo debe
 registrar la entrega estática. Los fallos de mail conservan códigos
 sanitizados, no destinatarios ni cuerpos completos.
 
+### Limpieza manual de notificaciones
+
+**No ejecutar en producción hasta validar el plazo de retención (J2).** El comando no
+tiene plazo por defecto y no debe programarse.
+
+```bash
+php artisan notifications:purge --before=AAAA-MM-DD                                 # simulacro
+php artisan notifications:purge --before=AAAA-MM-DD --confirm=PURGE-NOTIFICATIONS   # eliminación
+```
+
+Elimina las notificaciones creadas antes de las 00:00 UTC de ese día, **leídas o no**, y
+solo muestra recuentos. Antes de confirmar, comprobar la copia de seguridad y anotar el
+resultado del simulacro. Borra por lotes: si se interrumpe, se puede repetir.
+
+Purgar también elimina la protección contra duplicados de esos avisos
+([límites](43-notifications-strategy.md#1216-implementación-de-6d3-b)).
+
 ## Runbook DNS
 
 No se modifica DNS durante 7F.1. Cuando existan los proyectos:

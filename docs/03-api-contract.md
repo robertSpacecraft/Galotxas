@@ -196,7 +196,7 @@ Las rutas restantes de esta tabla exigen conjuntamente una identidad autenticada
 | `GET` | `/me/matches/pending-actions` | colección `PendingMatchActionResource` |
 | `GET` | `/me/calendar` | colección `CalendarDayResource`, con partidos en `ParticipantMatchResource` |
 | `GET` | `/me/rankings` | colección `MyRankingResource` |
-| `GET` | `/me/notifications` | colección paginada `UserNotificationResource` ([contrato](#notificaciones-personales-6d3-a)) |
+| `GET` | `/me/notifications` | colección paginada `UserNotificationResource` ([contrato](#notificaciones-personales-6d3)) |
 | `GET` | `/me/notifications/unread-count` | `unread_count` |
 | `PATCH` | `/me/notifications/{id}/read` | `UserNotificationResource` |
 | `POST` | `/me/notifications/read-all` | `unread_count` restante |
@@ -1134,7 +1134,7 @@ Solo puede actuar un participante del lado correspondiente. Un usuario sin perfi
 
 Los errores de validación y de regla de dominio se devuelven con estado `422` y un mensaje apto para mostrar al usuario; los fallos de autenticación o autorización conservan los estados HTTP establecidos por el middleware. La creación del reporte y las transiciones asociadas son atómicas.
 
-### Notificaciones personales (6.D.3-a)
+### Notificaciones personales (6.D.3)
 
 Avisos internos del usuario autenticado. Implementado en local, sin desplegar ni
 consumidor React todavía. Exige las mismas condiciones que el resto de `/me/*`: `401`
@@ -1175,14 +1175,33 @@ reciente al más antiguo, con el identificador como desempate:
 | `match.result_recorded` | Un participante ha establecido el resultado |
 | `match.result_disputed` | Hay una discrepancia y la organización debe resolverla |
 | `match.dispute_resolved` | La organización ha cerrado la discrepancia |
+| `match.postponed` | La organización ha aplazado el partido |
+| `match.cancelled` | La organización ha cancelado el partido |
+| `registration.approved` | La inscripción en un campeonato se ha aceptado |
+| `registration.rejected` | La inscripción en un campeonato se ha rechazado |
+| `league.entry_withdrawn` | Una persona o pareja se ha retirado de la Liga |
+| `league.calendar_available` | El calendario de Liga del participante está disponible |
+| `cup.phase_qualified` | El participante figura en una nueva fase de Copa |
+
+| Tipos | `context` | `target` |
+|---|---|---|
+| `match.*` | `match`, y `resolution_status` si procede | `match` |
+| `registration.*` | `registration`: `championship_name` | `championship_registration`: `id` de la solicitud, como en `/me/championship-registrations` |
+| `league.entry_withdrawn` | `withdrawal`: `own`, `participant_name`, `category_name`, `championship_name` | `category`, o `null` si la categoría no es pública |
+| `league.calendar_available` | `calendar`: `category_name`, `championship_name` | `category_calendar`: `id` de la categoría dentro de `/me/calendar` |
+| `cup.phase_qualified` | `cup`: `stage` (`semifinal`, `final` o `third_place`), y `match` vigente de esa fase | `match` |
+
+- En `league.entry_withdrawn`, `own` indica que la retirada es la del propio usuario o
+  su pareja. `participant_name` es `null` en categorías no públicas. Nunca se incluye el
+  motivo.
 
 - `context.resolution_status` solo aparece en `match.dispute_resolved`. Es el estado
   que dejó la resolución: **solo `validated` significa que hay un resultado validado**.
   `submitted`, `scheduled`, `postponed` y `cancelled` no lo acreditan.
 - Los nombres siguen la política de identidad pública. No se incluyen tanteos,
   comentarios ni quién actuó.
-- `context` y `target` son `null` si el partido ya no existe o el usuario ya no
-  participa en él. El consumidor muestra entonces un texto genérico según `type`. El
+- `context` y `target` son `null` si el recurso ya no existe o el usuario ya no tiene
+  acceso a él. Una categoría archivada retira el del calendario. El consumidor muestra entonces un texto genérico según `type`. El
   mismo tratamiento vale para un `type` que no conozca.
 - `target` identifica el recurso, no una URL. El detalle público de un partido de una
   categoría no pública sigue respondiendo `404` hasta 6.D.3-c.

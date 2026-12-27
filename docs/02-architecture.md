@@ -839,21 +839,23 @@ La interfaz Blade de conflictos entra por `Admin\MatchConflictController`: lista
 
 Los Resources específicos por contexto siguen delimitando la salida: los participantes reciben el contrato privado mínimo y los usuarios ajenos conservan únicamente el detalle público.
 
-## Notificaciones internas (6.D.3-a)
+## Notificaciones internas (6.D.3)
 
-Aplica [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales) sobre el canal `database` de Laravel. El detalle funcional vive en el [documento 43](43-notifications-strategy.md#1215-implementación-de-6d3-a).
+Aplica [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales) sobre el canal `database` de Laravel. El detalle funcional vive en el [documento 43](43-notifications-strategy.md#1216-implementación-de-6d3-b).
 
 | Pieza | Responsabilidad |
 |---|---|
 | `MatchResultReportService`, `MatchResultService` | Crean el `operation_id`, lo registran en el diario y, al volver de su transacción, llaman al notificador |
-| `Notifications\MatchResultNotifier` | Traduce el acontecimiento deportivo a tipo, datos y destinatarios |
-| `Notifications\NotificationDispatcher` | Entrega posterior al commit, exclusiones, duplicados y aislamiento de fallos. Reutilizable por otros acontecimientos |
+| `ChampionshipRegistrationRequestService` | Detecta con la fila bloqueada si el estado cambia y llama a `Notifications\RegistrationNotifier` |
+| `CategoryEntryWithdrawalService`, `GenerateLeagueScheduleService`, `GenerateCupService` | Al volver de su operación llaman a `Notifications\CompetitionNotifier`. Las dos generaciones le pasan quién figuraba en lo reemplazado |
+| `Notifications\MatchResultNotifier`, `RegistrationNotifier`, `CompetitionNotifier` | Traducen el acontecimiento a tipo, datos y destinatarios |
+| `Notifications\NotificationDispatcher` | Entrega posterior al commit, exclusiones, duplicados y aislamiento de fallos |
 | `App\Notifications\InternalNotification` | Una instancia por destinatario, con identificador determinista |
 | `Notifications\NotificationContextResolver` | Comprueba el permiso vigente y resuelve el contexto al leer |
 
-Los servicios viven en `App\Services`. `NotificationDispatcher` usa `DB::afterCommit`: una transacción exterior revertida no genera avisos. No hay observers, listeners ni entregas dentro de operaciones E6. Una operación E6 deberá llamarlo después de que su `run()` haya terminado.
+Los servicios viven en `App\Services`. `NotificationDispatcher` usa `DB::afterCommit`: una transacción exterior revertida no genera avisos. No hay observers, listeners ni entregas dentro de operaciones E6. Las operaciones E6 lo llaman cuando su `run()` ya ha terminado.
 
-Cada entrega abre una transacción breve que bloquea la fila de la cuenta, con una espera máxima de cinco segundos. Así se serializa con su borrado o desactivación y `created_at` sigue el orden de confirmación.
+Cada entrega abre una transacción breve que bloquea la fila de la cuenta, primero sin esperar. Las cuentas bloqueadas se reintentan al final y comparten un máximo de unos cinco segundos por operación, no por destinatario. El bloqueo serializa la entrega con el borrado o la desactivación de la cuenta, y `created_at` sigue el orden de confirmación.
 
 ---
 

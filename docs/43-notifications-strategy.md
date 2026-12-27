@@ -1,6 +1,6 @@
 # Sistema de notificaciones — Diseño funcional y estrategia (6.D)
 
-**Estado: 6.D.3-a implementado en local, sin desplegar. El resto, sin implementar.**
+**Estado: 6.D.3-a y 6.D.3-b implementados en local, sin desplegar. El resto, sin implementar.**
 Este documento no autoriza a iniciar las fases pendientes.
 
 - Decisiones duraderas: [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales).
@@ -225,7 +225,7 @@ Se conservan como se plantearon. Su resolución está en
 **Estado: auditoría cerrada. Decisiones aprobadas por Roberto y ChatGPT el
 2026-12-27.** Las [decisiones](#1211-decisiones-aprobadas) son definitivas. El
 diseño técnico de 12.5 a 12.8 es la propuesta de partida. Lo construido hasta ahora
-está en [12.15](#1215-implementación-de-6d3-a).
+está en [12.15](#1215-implementación-de-6d3-a) y [12.16](#1216-implementación-de-6d3-b).
 
 Auditado el 2026-12-26 por lectura de código sobre `442a47b`, sin ejecutar tests
 ni acceder a staging o producción. Las rutas de backend son relativas a
@@ -288,15 +288,10 @@ notificaciones no calcula posiciones ni ganadores. Si se regenera la misma fase,
 quien ya recibió el aviso no recibe otro.
 
 **Calendario.** El dominio no tiene un acto único de publicación y
-`changeComposition()` regenera la Liga al añadir o quitar participantes. Criterio
-técnico propuesto, por confirmar al iniciar 6.D.3-b:
-
-- está disponible cuando existe y la categoría es efectivamente pública;
-- se comprueba tras generar y al hacer visible la categoría, el campeonato o la
-  temporada (`CategoryMutationService`, `ChampionshipMutationService` y
-  `SeasonService`);
-- cada persona recibe como máximo un aviso por categoría, por lo que las
-  regeneraciones son silenciosas y solo se avisa a quien se incorpora después.
+`changeComposition()` regenera la Liga al añadir o quitar participantes. Se avisa
+cuando el calendario existe y el participante puede consultarlo en Mi Panel, aunque
+la categoría no sea pública (D1). Las regeneraciones son silenciosas para quien ya lo
+tenía.
 
 #### Aplazados
 
@@ -305,7 +300,7 @@ técnico propuesto, por confirmar al iniciar 6.D.3-b:
 | Solicitud y confirmación de cambio de fecha | `MatchRescheduleRequestService`. Reenviar una propuesta actualiza la misma fila, así que su `id` no basta como clave | Se incorporan con la evolución de 5.7-D (H1) |
 | Cambio de fecha o pista por la organización | `MatchResultService::updateFromAdmin()` | Los ajustes son frecuentes al preparar un campeonato y no hay necesidad suficiente |
 | Cierre administrativo de incidencias | `LeagueIncidentResolutionService::resolve()`, solo Liga y Blade | Fuera del alcance. Su `reason` es interno y no debe publicarse |
-| Aplazamiento masivo al archivar | `CategoryArchiveService::release()`, operación E6 | Sin decisión expresa. No se implementa mientras no se decida |
+| Aplazamiento masivo al archivar | `CategoryArchiveService::release()`, operación E6 | No avisa (D4) |
 | Retiradas y renuncias en Copa | `CupWithdrawalService` y `CupRenunciationService` | El alcance aprobado cubre solo la retirada en Liga |
 
 #### Reglas comunes de destinatarios
@@ -501,14 +496,15 @@ Aprobadas por Roberto y ChatGPT el 2026-12-27.
 | A7 | **Campeonatos (H6):** la fecha de publicación se resuelve en 6.D.4, sin anticipar migraciones |
 | A8 | **Zona horaria (H7):** debe corregirse antes de introducir avisos que dependan de los plazos |
 
-Cuestiones que no impiden 6.D.3-a y deben cerrarse al iniciar 6.D.3-b:
+Decisiones de 6.D.3-b, aprobadas el 2026-12-27. Cierran las cuestiones que dejó
+abiertas la auditoría:
 
-- criterio de disponibilidad del calendario propuesto en 12.3;
-- si la persona o pareja retirada recibe también el aviso. Se propone que no;
-- qué muestra el aviso de retirada en una categoría no pública, donde un miembro
-  no puede consultar hoy las partidas de los demás. Se propone no nombrar a quien
-  se retira;
-- si avisa el aplazamiento masivo al archivar. Mientras tanto, no avisa.
+| # | Decisión |
+|---|---|
+| D1 | **Calendario:** se avisa cuando está disponible por primera vez para el participante, también en categorías no públicas. No se repite al regenerar y sí se avisa a quien se incorpora |
+| D2 | **Quién se retira:** recibe también el aviso, igual que los dos miembros de una pareja, salvo que ejecutaran ellos la operación |
+| D3 | **Privacidad de la retirada:** un único aviso por retirada y destinatario, sin motivo. En categorías públicas se nombra según la identidad pública vigente; en las no públicas no se identifica a nadie ante los demás |
+| D4 | **Archivo de categorías:** no genera avisos. Una comunicación agregada queda como mejora futura |
 
 ### 12.12. Resolución de las 20 cuestiones
 
@@ -518,9 +514,9 @@ Clasificación de la auditoría con el resultado aprobado. Ninguna queda como
 | # | Clasificación | Resultado |
 |---|---|---|
 | 1 | Decisión de producto | Aprobada (A1) |
-| 2 | Decisión de producto | Aprobada: `postponed` y `cancelled`, y un único aviso por retirada de Liga. Archivo, por decidir |
+| 2 | Decisión de producto | Aprobada: `postponed` y `cancelled`, y un único aviso por retirada de Liga. El archivo no avisa (D4) |
 | 3 | Aplazada | Se incorpora con 5.7-D (A5) |
-| 4 | Decisión de producto | Aprobado avisar de la disponibilidad efectiva (A2). Criterio técnico por confirmar en 6.D.3-b |
+| 4 | Decisión de producto | Aprobado avisar de la disponibilidad efectiva (A2), con el criterio de D1 |
 | 5 | Resuelta técnicamente | Inserción de semifinales, final o tercer puesto. Incluida en el alcance (A2) |
 | 6 | Resuelta técnicamente | Lo público desaparece por consulta; lo privado se conserva y muestra el estado vigente |
 | 7 | Decisión de producto | Propuesta para 6.D.4: noticias, sin fuente nueva |
@@ -540,13 +536,13 @@ Clasificación de la auditoría con el resultado aprobado. Ninguna queda como
 
 ### 12.13. Plan aprobado
 
-6.D.3-a está implementado en local. Las demás no están iniciadas y cada una se
-autoriza por separado.
+6.D.3-a y 6.D.3-b están implementados en local. Los demás no están iniciados y cada uno
+se autoriza por separado.
 
 | Sub-bloque | Contenido | Capas y archivos previstos | Depende de |
 |---|---|---|---|
 | 6.D.3-a | Núcleo, avisos de resultado, discrepancia y resolución, y API personal | Migración estándar; `Notifications/`; servicio notificador; `MatchResultReportService`, `MatchResultService`; borrado de usuario; controlador, Resource, rutas y contrato | — |
-| 6.D.3-b | Aplazamiento, cancelación, retirada, inscripciones, calendario, clasificación y gestión de retención | Los servicios de 12.3; transacción y bloqueo en `ChampionshipRegistrationRequestService` (H3); comando de limpieza | 6.D.3-a y cuestiones de 12.11 |
+| 6.D.3-b | Aplazamiento, cancelación, retirada, inscripciones, calendario, clasificación y gestión de retención | Los servicios de 12.3; transacción y bloqueo en `ChampionshipRegistrationRequestService` (H3); comando de limpieza | 6.D.3-a |
 | 6.D.3-c | Campana, contador, panel, historial y acceso a partidas no públicas (A4) | `features/notifications/`, `Navbar`, `App.jsx`, `seoManifest.js`, `MatchDetails.jsx` | 6.D.3-a |
 | 6.D.4-a | Novedades públicas, backend. Resuelve H6 | Servicio de consulta, controlador, Resource y contrato | Ninguna técnica. «Próximo cierre» exige corregir H7 |
 | 6.D.4-b | Novedades públicas, frontend | `features/notifications/`, `Navbar` | 6.D.3-c, 6.D.4-a |
@@ -610,8 +606,8 @@ para la auditoría global previa a la integración.
 
 **Implementado y validado en local el 2026-12-27. Sin desplegar.** La activación en
 producción sigue sujeta a J1, J2 y J3. [Pruebas](05-testing.md#6d3-a--núcleo-de-notificaciones),
-[arquitectura](02-architecture.md#notificaciones-internas-6d3-a) y
-[contrato API](03-api-contract.md#notificaciones-personales-6d3-a).
+[arquitectura](02-architecture.md#notificaciones-internas-6d3) y
+[contrato API](03-api-contract.md#notificaciones-personales-6d3).
 
 **Acontecimientos cubiertos**
 
@@ -640,11 +636,68 @@ editor de partidos también puede dejarlo provisional, programado, aplazado o ca
 **Limitaciones**
 
 - Si el proceso muere tras el commit, el aviso se pierde (A3).
-- La entrega es síncrona. Si la fila de la cuenta está bloqueada, la respuesta puede
-  esperar hasta cinco segundos por destinatario y ese aviso se descarta con registro.
+- La entrega es síncrona y una cuenta bloqueada retrasa la respuesta, con el límite de
+  [12.16](#1216-implementación-de-6d3-b).
 - Si la organización deja el resultado provisional y lo valida después, la segunda
   operación no avisa: ya no resuelve una discrepancia.
-- No hay retención ni limpieza hasta 6.D.3-b.
 - La migración nueva deja `withdrawals:migrate` bloqueado, como exige su lista cerrada.
   Ya se ejecutó en los dos entornos ([runbook](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate)).
 - El enlace a partidas no públicas se corrige en 6.D.3-c (A4).
+
+### 12.16. Implementación de 6.D.3-b
+
+**Implementado y validado en local el 2026-12-27. Sin desplegar ni migraciones nuevas.**
+La activación en producción sigue sujeta a J1, J2 y J3.
+[Pruebas](05-testing.md#6d3-b--acontecimientos-privados-y-retención),
+[arquitectura](02-architecture.md#notificaciones-internas-6d3) y
+[contrato API](03-api-contract.md#notificaciones-personales-6d3).
+
+**Acontecimientos cubiertos.** Nadie recibe avisos de su propia acción ni con la cuenta
+inactiva.
+
+| Tipo | Se genera cuando | Recibe | Identidad |
+|---|---|---|---|
+| `registration.approved`, `registration.rejected` | El estado guardado cambia de verdad, por Blade (individual o masivo) o API | Solicitante | Una nueva por transición |
+| `match.postponed`, `match.cancelled` | El editor administrativo cambia el estado deportivo | Participantes | `operation_id` del diario |
+| `league.entry_withdrawn` | Se registra una retirada en Liga | Inscripciones aprobadas de la categoría y quien se retira | Retirada |
+| `league.calendar_available` | Se genera o regenera la Liga | Quien figura en el calendario y no figuraba en el reemplazado | Categoría |
+| `cup.phase_qualified` | Se insertan semifinales, final o tercer puesto | Quien figura en la fase y no figuraba en la reemplazada | Categoría y fase |
+
+**Precisiones**
+
+- **Inscripciones (H3).** El cambio de estado se decide con la fila bloqueada: de dos
+  aprobaciones simultáneas solo una es una transición. Como cada transición se detecta una
+  sola vez, basta una identidad nueva; el estado o la hora podrían confundir dos distintas.
+- **Discrepancias.** Si la resolución deja el partido aplazado o cancelado, solo se envía
+  `match.dispute_resolved`, que ya incluye el estado.
+- **Miembros de la categoría.** Son sus inscripciones aprobadas. No cuentan las pendientes,
+  las retiradas con anterioridad ni quien está registrado en dobles sin pareja.
+- **Copa.** Quien se ha retirado del cuadro vigente no recibe el aviso aunque su
+  enfrentamiento figure en la fase. Su rival sí.
+- **Calendario y Copa.** Dentro de la operación solo se anota quién figuraba antes. Por eso
+  no hay avisos retroactivos de calendarios anteriores a esta función.
+- **Contexto.** Se comprueba al leer. En Copa se muestra el partido vigente de la fase, no
+  el que existía al avisar. El calendario deja de mostrarse si la categoría se archiva,
+  como en Mi Panel.
+
+**Entrega colectiva.** La primera pasada no espera por ninguna cuenta bloqueada. Después,
+todas las bloqueadas **comparten** unos cinco segundos en total, sea cual sea su número.
+Quien siga bloqueado pierde el aviso, con registro. La aprobación masiva se entrega como
+un solo lote. Sustituye a la espera por destinatario de 6.D.3-a.
+
+**Retención.** `notifications:purge` elimina a mano las anteriores a una fecha, leídas o no
+([operación](27-production-readiness-and-deployment-runbook.md#limpieza-manual-de-notificaciones)).
+Simula por defecto, no tiene plazo predefinido y no está programado. Los seis meses siguen
+pendientes de J2.
+
+**Limitaciones**
+
+- Purgar un aviso elimina también su protección contra duplicados. Ni una retirada repetida
+  ni una regeneración directa lo reenvían, porque lo impide el dominio. Sí podría repetirse
+  si, tras la purga, se elimina la Copa y se vuelve a generar, o si alguien sale de la Liga
+  y se incorpora de nuevo.
+- Si falla el primer aviso de calendario o de fase, una regeneración no lo recupera.
+- Quien deja de estar clasificado al regenerar una fase conserva el aviso, sin contexto.
+- La aprobación masiva aprueba las solicitudes pendientes al empezar. Si otra persona
+  rechaza una en ese instante, puede quedar aprobada y generar los dos avisos. Es el
+  comportamiento anterior y no se ha cambiado.

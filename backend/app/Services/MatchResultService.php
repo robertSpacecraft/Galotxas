@@ -123,7 +123,7 @@ class MatchResultService
         ?string $writePrecondition = null,
     ): GameMatch {
         $operationId = (string) Str::uuid();
-        $disputeResolved = false;
+        $disputeResolved = $statusChanged = false;
         $updated = $this->transaction->run(function () use (
             $match,
             $expectedCategoryId,
@@ -136,6 +136,7 @@ class MatchResultService
             $writePrecondition,
             $operationId,
             &$disputeResolved,
+            &$statusChanged,
         ): GameMatch {
             $lockedMatch = $this->mutationGuard->lockAndGuardMatch($match);
 
@@ -227,12 +228,15 @@ class MatchResultService
                 ], $operationId);
                 $disputeResolved = $before['status'] === GameMatchStatus::UNDER_REVIEW->value
                     && $status !== GameMatchStatus::UNDER_REVIEW->value;
+                $statusChanged = $before['status'] !== $status;
             }
 
             return $lockedMatch;
         }, exclusiveRoot: true);
         if ($disputeResolved) {
             $this->notifier->disputeResolved((int) $updated->id, $operationId, $admin, GameMatchStatus::from($status));
+        } elseif ($statusChanged) {
+            $this->notifier->statusChanged((int) $updated->id, $operationId, $admin, GameMatchStatus::from($status));
         }
 
         return $updated;

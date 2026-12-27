@@ -2,14 +2,12 @@
 
 namespace Tests\Feature;
 
-use App\Enums\NotificationType;
 use App\Models\GameMatch;
 use App\Models\Player;
 use App\Models\User;
 use App\Notifications\InternalNotification;
 use App\Services\MatchResultReportService;
 use App\Services\MatchResultService;
-use App\Services\Notifications\NotificationDispatcher;
 use App\Services\ProfilePhotoService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
@@ -17,20 +15,19 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
-use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
-use Symfony\Component\Process\Process;
+use Tests\Concerns\AssertsNotifications;
 use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesWithdrawalWriterFixtures;
 use Tests\Support\AdministrativeMatchPrecondition;
 use Tests\Support\LegacyResultFlow;
-use Tests\Support\MonotonicDeadline;
 use Tests\TestCase;
 
 /** 6.D.3-a: generation, recipients and guarantees. Truncation keeps every commit real. */
 class MatchResultNotificationTest extends TestCase
 {
+    use AssertsNotifications;
     use CleansTruncatedDatabase;
     use CreatesWithdrawalWriterFixtures;
     use DatabaseTruncation;
@@ -94,14 +91,39 @@ class MatchResultNotificationTest extends TestCase
         $this->assertSame([$status], DB::table('notifications')->pluck('data')->map(fn ($data) => json_decode($data, true)['resolution_status'])->unique()->all());
     }
 
+    #[DataProvider('types')]
+    public function test_postponing_and_cancelling_notify_only_the_effective_transition(string $type): void
+    {
+        $f = $this->writerFixture($type);
+        $all = $this->participants($f);
+        $this->edit($f, 'postponed');
+        $this->assertDelivered(['match.postponed' => $all]);
+        // Same state again, also with another date.
+        $this->edit($f, 'postponed');
+        $this->edit($f, 'postponed', date: '2027-07-05 17:00:00');
+        $this->assertDelivered(['match.postponed' => $all]);
+
+        $this->edit($f, 'cancelled');
+        $this->assertDelivered(['match.postponed' => $all, 'match.cancelled' => $all]);
+        $operation = DB::table('game_match_result_revisions')->orderByDesc('revision_sequence')->value('operation_id');
+        $row = DB::table('notifications')->where('type', 'match.cancelled')->where('notifiable_id', $all[0])->sole();
+        $this->assertSame(InternalNotification::idFor($operation, $all[0]), $row->id);
+        $this->assertSame(['version' => 1, 'match_id' => $f['match']->id], json_decode($row->data, true));
+
+        // Postponing again after rescheduling is a new event.
+        $this->edit($f, 'scheduled');
+        $this->edit($f, 'postponed');
+        $this->assertDelivered(['match.postponed' => [...$all, ...$all], 'match.cancelled' => $all]);
+    }
+
     public function test_events_out_of_scope_do_not_notify(): void
     {
         $f = $this->writerFixture();
         $this->edit($f, 'scheduled', date: '2027-07-05 17:00:00');
-        $this->edit($f, 'postponed');
         $this->edit($f, 'validated', 10, 3);
         $this->edit($f, 'validated', 10, 4);
-        $this->edit($f, 'cancelled');
+        $this->edit($f, 'submitted', 10, 4);
+        $this->edit($f, 'scheduled');
         $this->assertDatabaseCount('notifications', 0);
     }
 
@@ -224,11 +246,7 @@ class MatchResultNotificationTest extends TestCase
     public function test_concurrent_deliveries_of_the_same_event_store_one_notification(): void
     {
         $user = User::factory()->create(['active' => true]);
-        $workers = $this->raceAgainst($user, 2, fn () => null);
-        foreach ($workers as $worker) {
-            $this->assertSame(0, $worker->getExitCode(), $worker->getErrorOutput());
-            $this->assertStringContainsString('done', $worker->getOutput());
-        }
+        $this->raceFor('users', $user->id, ['event' => 'carrera', 'user' => $user->id], 2, fn () => null);
         $this->assertSame([$user->id], DB::table('notifications')->pluck('notifiable_id')->all());
     }
 
@@ -236,9 +254,8 @@ class MatchResultNotificationTest extends TestCase
     {
         foreach (['delete', 'deactivate'] as $change) {
             $user = User::factory()->create(['active' => true]);
-            [$worker] = $this->raceAgainst($user, 1, fn () => $change === 'delete'
+            $this->raceFor('users', $user->id, ['event' => 'carrera', 'user' => $user->id], 1, fn () => $change === 'delete'
                 ? $user->delete() : $user->update(['active' => false]));
-            $this->assertStringContainsString('done', $worker->getOutput(), $worker->getErrorOutput());
             $this->assertDatabaseCount('notifications', 0);
         }
         $this->deliver('cuenta inexistente', 999999);
@@ -248,9 +265,7 @@ class MatchResultNotificationTest extends TestCase
     public function test_a_blocked_account_does_not_hold_the_response_indefinitely(): void
     {
         $user = User::factory()->create(['active' => true]);
-        $blocker = new PDO('mysql:host=test-db;dbname=galotxas_testing', 'root', 'root_test');
-        $blocker->beginTransaction();
-        $blocker->query("SELECT id FROM users WHERE id = {$user->id} FOR UPDATE")->fetchAll();
+        $blocker = $this->blockAccounts([$user->id]);
         Log::spy();
         $start = hrtime(true);
         $this->deliver('bloqueada', $user->id);
@@ -280,42 +295,6 @@ class MatchResultNotificationTest extends TestCase
         $this->actingAs(User::factory()->admin()->create())->delete(route('admin.users.destroy', $player->user_id));
         $this->assertDatabaseHas('users', ['id' => $player->user_id]);
         $this->assertDatabaseHas('notifications', ['notifiable_id' => $player->user_id]);
-    }
-
-    /** Workers block on the account row, as real deliveries would, until $change commits. @return list<Process> */
-    private function raceAgainst(User $user, int $count, callable $change): array
-    {
-        DB::beginTransaction();
-        User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
-        $monitor = new PDO('mysql:host=test-db;dbname=galotxas_testing', 'root', 'root_test');
-        $workers = [];
-        for ($i = 0; $i < $count; $i++) {
-            $worker = new Process([PHP_BINARY, base_path('tests/Support/NotificationRaceWorker.php'),
-                json_encode(['event' => 'carrera', 'user' => $user->id], JSON_THROW_ON_ERROR)], base_path());
-            $worker->setTimeout(20);
-            $worker->start();
-            $workers[] = $worker;
-        }
-        $deadline = MonotonicDeadline::start(10);
-        do {
-            usleep(150000);
-            $connections = array_filter(array_map(fn (Process $worker): int => (int) $worker->getOutput(), $workers));
-            $waiting = count($connections) < $count ? 0 : (int) $monitor->query('SELECT COUNT(DISTINCT t.trx_mysql_thread_id) FROM information_schema.INNODB_LOCK_WAITS w
-                JOIN information_schema.INNODB_TRX t ON t.trx_id = w.requesting_trx_id WHERE t.trx_mysql_thread_id IN ('.implode(',', $connections).')')->fetchColumn();
-        } while ($waiting < $count && $deadline->isBefore());
-        $this->assertSame($count, $waiting, 'Los workers debían esperar por la fila de la cuenta.');
-        $change();
-        DB::commit();
-        foreach ($workers as $worker) {
-            $worker->wait();
-        }
-
-        return $workers;
-    }
-
-    private function deliver(string $event, int $userId): void
-    {
-        app(NotificationDispatcher::class)->afterCommit(NotificationType::MATCH_RESULT_RECORDED, $event, ['match_id' => 1], fn () => [$userId]);
     }
 
     private function disputed(string $type = 'singles'): array
@@ -352,13 +331,5 @@ class MatchResultNotificationTest extends TestCase
 
         return collect([$match->homeEntry, $match->awayEntry])
             ->flatMap(fn ($entry) => $entry->team?->players ?? [$entry->player])->pluck('user_id')->sort()->values()->all();
-    }
-
-    /** @param  array<string, array<int>>  $expected  user ids by type */
-    private function assertDelivered(array $expected): void
-    {
-        $sort = fn ($ids) => collect($ids)->map(fn ($id) => (int) $id)->sort()->values()->all();
-        $actual = DB::table('notifications')->get()->groupBy('type')->map(fn ($rows) => $sort($rows->pluck('notifiable_id')))->sortKeys()->all();
-        $this->assertSame(collect($expected)->map($sort)->sortKeys()->all(), $actual);
     }
 }

@@ -15,6 +15,7 @@ use App\Services\LeagueCompetition\LeagueProvenance;
 use App\Services\LeagueIncident\LeagueIncidentEvidence;
 use App\Services\LeagueCompetition\LeagueSnapshotProjection;
 use App\Services\LeagueCompetition\LeagueWithdrawalObservation;
+use App\Services\Notifications\CompetitionNotifier;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +42,7 @@ class CategoryEntryWithdrawalService
         private readonly MatchParticipantTransaction $transaction,
         private readonly LeagueProvenance $provenance,
         private readonly LeagueWithdrawalObservation $observations,
+        private readonly CompetitionNotifier $notifier,
     ) {}
 
     /** Establish the observed boundary as a separate authorized operation before preview. */
@@ -121,7 +123,7 @@ class CategoryEntryWithdrawalService
         $confirmedNotPlayedIds = $this->ids($confirmedNotPlayedIds);
         $legacyAnnulledIds = $this->ids($legacyAnnulledIds);
 
-        return $this->transaction->run(function () use ($categoryId, $entryId, $actor, $reason, $expectedDigest, $confirmedNotPlayedIds, $affectedPlayerId, $legacyAnnulledIds, $attestPastOrUndatedNotPlayed, $confirmationVersion): CategoryEntryWithdrawal {
+        $confirmed = $this->transaction->run(function () use ($categoryId, $entryId, $actor, $reason, $expectedDigest, $confirmedNotPlayedIds, $affectedPlayerId, $legacyAnnulledIds, $attestPastOrUndatedNotPlayed, $confirmationVersion): CategoryEntryWithdrawal {
             $category = new Category;
             $category->id = $categoryId;
             $this->entries->lockForParticipantMutation($category);
@@ -234,6 +236,12 @@ class CategoryEntryWithdrawalService
 
             return $withdrawal;
         });
+        // An exact retry returns the stored record and is not a new event.
+        if ($confirmed->wasRecentlyCreated) {
+            $this->notifier->leagueEntryWithdrawn($confirmed, $categoryId, $actor);
+        }
+
+        return $confirmed;
     }
 
     private function analyse(array $state, int $entryId, ?int $affectedPlayerId, array $legacyIds, CarbonImmutable $asOf, bool $lock): array

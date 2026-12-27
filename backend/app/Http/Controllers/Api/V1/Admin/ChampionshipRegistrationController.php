@@ -46,8 +46,8 @@ class ChampionshipRegistrationController extends Controller
         $status = $request->validated()['status'];
 
         $updated = $status === 'approved'
-            ? $service->approve($registrationRequest)
-            : $service->reject($registrationRequest);
+            ? $service->approve($registrationRequest, $request->user())
+            : $service->reject($registrationRequest, $request->user());
 
         return $this->successResponse(
             new ChampionshipRegistrationRequestResource($updated),

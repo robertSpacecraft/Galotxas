@@ -1222,13 +1222,12 @@ traducciones vinculadas sin duplicar fuentes.
 
 ### 13. 6.D — Sistema general de correo y notificaciones
 
-**Estado: 6.D.3-a implementado en local, sin desplegar.** Prioriza las
+**Estado: 6.D.3-a y 6.D.3-b implementados en local, sin desplegar.** Prioriza las
 notificaciones internas de la aplicación. Las decisiones están en
 [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales)
 y el alcance funcional en el [documento 43](43-notifications-strategy.md).
 
-**Siguiente bloque: 6.D.3-b**, sin iniciar. Debe cerrar antes las
-[cuestiones pendientes](43-notifications-strategy.md#1211-decisiones-aprobadas). Cada fase requiere su propia
+**Siguiente bloque: 6.D.3-c**, sin iniciar. Cada fase requiere su propia
 autorización de inicio:
 
 1. **6.D.1 — Consolidación documental:** cerrada el 2026-12-26.
@@ -1236,10 +1235,11 @@ autorización de inicio:
    [decisiones aprobadas](43-notifications-strategy.md#1211-decisiones-aprobadas).
 3. **6.D.3 — Notificaciones privadas internas:**
    - **6.D.3-a:** núcleo, avisos de resultados y API personal. Implementado y
-     [validado en local](05-testing.md#6d3-a--núcleo-de-notificaciones) el 2026-12-27,
-     pendiente de revisión.
-   - **6.D.3-b:** restantes acontecimientos privados aprobados y gestión de
-     retención.
+     [validado en local](05-testing.md#6d3-a--núcleo-de-notificaciones) el 2026-12-27.
+     Aceptado.
+   - **6.D.3-b:** restantes acontecimientos privados aprobados y limpieza manual.
+     Implementado y [validado en local](05-testing.md#6d3-b--acontecimientos-privados-y-retención)
+     el 2026-12-27, pendiente de revisión.
    - **6.D.3-c:** campana, contador, panel e historial personal.
 4. **6.D.4 — Notificaciones públicas internas:**
    - **6.D.4-a:** novedades públicas, backend. Resuelve la falta de fecha de

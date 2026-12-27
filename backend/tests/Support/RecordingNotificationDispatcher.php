@@ -4,7 +4,6 @@ namespace Tests\Support;
 
 use App\Enums\NotificationType;
 use App\Services\Notifications\NotificationDispatcher;
-use Closure;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -18,14 +17,14 @@ class RecordingNotificationDispatcher extends NotificationDispatcher
 
     public function __construct(private readonly AncestorConcurrencyPdo $pdo) {}
 
-    public function afterCommit(NotificationType $type, string $eventId, array $data, Closure $recipients, ?int $actorId = null): void
+    public function afterCommitBatch(NotificationType $type, array $events, ?int $actorId = null): void
     {
         $start = [];
         DB::afterCommit(function () use (&$start): void {
             $start = [$this->pdo->begins, $this->pdo->commits, $this->pdo->rollbacks, count($this->pdo->events),
                 count($this->pdo->snapshots), $this->pdo->inTransaction()];
         });
-        parent::afterCommit($type, $eventId, $data, $recipients, $actorId);
+        parent::afterCommitBatch($type, $events, $actorId);
         DB::afterCommit(function () use (&$start, $type): void {
             [$begins, $commits, $rollbacks, $events, $snapshots, $physical] = $start;
             $this->deliveries[] = ['type' => $type->value, 'physical_on_start' => $physical,

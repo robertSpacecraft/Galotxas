@@ -292,11 +292,13 @@ abstract class AncestorRaceTestCase extends TestCase
         $this->assertSame(0, $result['level_on_exit']);
         $this->assertSame(0, $result['pending_records']);
         $this->assertSame(0, $result['committed_records']);
+        $this->assertSame([], $result['delivery_failures']);
         foreach ($result['deliveries'] as $delivery) {
-            // ADR-065 A3: only after the operation's own physical COMMIT, and complete.
+            // ADR-065 A3: only after the operation's own physical COMMIT, and complete. Without
+            // recorded failures, a rollback is a notice that this account already had.
             $this->assertFalse($delivery['physical_on_start']);
             $this->assertSame('commit_ack', $delivery['previous_event']);
-            $this->assertSame([$delivery['begins'], 0], [$delivery['commits'], $delivery['rollbacks']]);
+            $this->assertSame($delivery['begins'], $delivery['commits'] + $delivery['rollbacks']);
         }
 
         return $result;

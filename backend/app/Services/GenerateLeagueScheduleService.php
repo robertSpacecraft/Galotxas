@@ -26,6 +26,7 @@ use App\Services\CompetitionHistory\ScheduleGenerationPrerequisites;
 use App\Services\LeagueCompetition\LeagueProvenance;
 use App\Services\LeagueCompetition\LeagueSnapshotProjection;
 use App\Services\LeagueCompetition\LeagueWithdrawalObservation;
+use App\Services\Notifications\CompetitionNotifier;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
@@ -64,6 +65,7 @@ class GenerateLeagueScheduleService
         private readonly LeagueWithdrawalObservation $observations,
         private readonly CategoryEntryService $entries,
         private readonly MatchParticipantTransaction $participantTransaction,
+        private readonly CompetitionNotifier $notifier,
     ) {}
 
     public function generate(Championship $championship, ?User $actor = null): void
@@ -129,11 +131,13 @@ class GenerateLeagueScheduleService
             throw CompetitionTransactionFailureException::beforeStart($failure);
         }
         $lookupFailure = null;
+        // Category => entries that already had a calendar. Stays empty unless a calendar is replaced.
+        $calendars = [];
         try {
-            return $this->transaction->run(function (CompetitionTransactionContext $tx) use ($championshipId, $scope, &$lookupFailure, $actor, $target, $change, $registration, $newPlayerIds) {
+            $result = $this->transaction->run(function (CompetitionTransactionContext $tx) use ($championshipId, $scope, &$lookupFailure, $actor, $target, $change, $registration, $newPlayerIds, &$calendars) {
                 return $this->occupancy->withConflictTranslation(
-                    function () use ($tx, $championshipId, $scope, &$lookupFailure, $actor, $target, $change, $registration, $newPlayerIds) {
-                        return $this->replace($tx, $championshipId, $scope, $lookupFailure, $actor, $target, $change, $registration, $newPlayerIds);
+                    function () use ($tx, $championshipId, $scope, &$lookupFailure, $actor, $target, $change, $registration, $newPlayerIds, &$calendars) {
+                        return $this->replace($tx, $championshipId, $scope, $lookupFailure, $actor, $target, $change, $registration, $newPlayerIds, $calendars);
                     }
                 );
             }, reportPreflightFailure: true);
@@ -147,6 +151,11 @@ class GenerateLeagueScheduleService
             }
             throw $failure;
         }
+        foreach ($calendars as $categoryId => $previousEntryIds) {
+            $this->notifier->leagueCalendarAvailable($categoryId, $previousEntryIds, $actor);
+        }
+
+        return $result;
     }
 
     /** Consume provenance at the immediate HTTP boundary, once and by identity. */
@@ -161,7 +170,7 @@ class GenerateLeagueScheduleService
             && isset($requiredRoots[Championship::class]) && $failure->getIds() === [$requiredRoots[Championship::class]];
     }
 
-    private function replace(CompetitionTransactionContext $tx, int $championshipId, CompetitionDestructionScope $scope, ?ModelNotFoundException &$lookupFailure, ?User $actor, ?int $target, ?callable $change, bool $registration, array $newPlayerIds): mixed
+    private function replace(CompetitionTransactionContext $tx, int $championshipId, CompetitionDestructionScope $scope, ?ModelNotFoundException &$lookupFailure, ?User $actor, ?int $target, ?callable $change, bool $registration, array $newPlayerIds, array &$calendars): mixed
     {
         // No reader hint may precede this ancestral prefix.
         try {
@@ -388,6 +397,10 @@ class GenerateLeagueScheduleService
                 throw new CompetitionScopeIntegrityException('generation_run_not_persisted');
             }
             $this->provenance->assertRun($current);
+        }
+        foreach ($ids as $id) {
+            $replaced = $matches->whereIn('round_id', $rounds->where('category_id', $id)->modelKeys());
+            $calendars[$id] = $replaced->pluck('home_entry_id')->merge($replaced->pluck('away_entry_id'))->filter()->unique()->values()->all();
         }
 
         return $result;

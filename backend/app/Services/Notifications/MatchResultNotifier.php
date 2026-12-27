@@ -4,12 +4,11 @@ namespace App\Services\Notifications;
 
 use App\Enums\GameMatchStatus;
 use App\Enums\NotificationType;
-use App\Models\CategoryEntry;
 use App\Models\GameMatch;
 use App\Models\User;
 use Illuminate\Support\Collection;
 
-/** Result events. Their identity is the operation_id of the journal revision. */
+/** Result and administrative status events. Their identity is the operation_id of the journal revision. */
 class MatchResultNotifier
 {
     public function __construct(private readonly NotificationDispatcher $dispatcher) {}
@@ -30,6 +29,19 @@ class MatchResultNotifier
         $this->notify(NotificationType::MATCH_DISPUTE_RESOLVED, $matchId, $operationId, $actor, ['resolution_status' => $status->value]);
     }
 
+    /** Administrative transition outside a dispute, which already reports the state it leaves. */
+    public function statusChanged(int $matchId, string $operationId, User $actor, GameMatchStatus $status): void
+    {
+        $type = match ($status) {
+            GameMatchStatus::POSTPONED => NotificationType::MATCH_POSTPONED,
+            GameMatchStatus::CANCELLED => NotificationType::MATCH_CANCELLED,
+            default => null,
+        };
+        if ($type !== null) {
+            $this->notify($type, $matchId, $operationId, $actor);
+        }
+    }
+
     /** @param  array<string, string>  $extra */
     private function notify(NotificationType $type, int $matchId, string $operationId, User $actor, array $extra = []): void
     {
@@ -40,14 +52,9 @@ class MatchResultNotifier
     /** @return Collection<int, int> */
     private function participantUserIds(int $matchId): Collection
     {
-        $match = GameMatch::query()
-            ->with(['homeEntry.player', 'homeEntry.team.players', 'awayEntry.player', 'awayEntry.team.players'])
-            ->find($matchId);
+        $match = GameMatch::query()->with(['homeEntry' => fn ($query) => $query->with(EntryAccounts::RELATIONS),
+            'awayEntry' => fn ($query) => $query->with(EntryAccounts::RELATIONS)])->find($matchId);
 
-        return collect([$match?->homeEntry, $match?->awayEntry])->filter()
-            ->flatMap(fn (CategoryEntry $entry): Collection => $entry->entry_type === 'team'
-                ? collect($entry->team?->players)
-                : collect([$entry->player])->filter())
-            ->pluck('user_id');
+        return EntryAccounts::userIds([$match?->homeEntry, $match?->awayEntry]);
     }
 }
