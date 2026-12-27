@@ -872,7 +872,13 @@ El frontend vive en `frontend/src/features/notifications/`:
 | `NotificationsProvider` | Contador y lecturas de la sesión, compartidos por campana, panel e historial. Estado visible y operativo propios de cada sesión; descarta respuestas tardías |
 | `useNotificationPage` | Carga de una página. Cada vista tiene su propio listado |
 | `notificationPresentation.js` | Textos y destinos, sin JSX |
-| `NotificationBell`, `NotificationPanel`, `NotificationsPage` | Vistas. La apertura del panel la gobierna `Navbar`, como en sus otros desplegables |
+| `NotificationBell`, `NotificationPanel`, `NotificationsPage` | Vistas. La apertura del panel la gobierna `Navbar`, como en sus otros desplegables, y pertenece a la cuenta que lo abrió |
+| `PersonalNotificationsSection` | Sección personal del panel: avisos recientes, lectura y enlace al historial |
+| `ClubUpdatesSection`, `ClubUpdateItem` | Sección «Novedades del club» |
+| `clubUpdatesService.js`, `useClubUpdates` | Consulta de `/updates` mientras su sección está abierta |
+| `clubUpdatePresentation.js` | Textos y destinos de las novedades, sin JSX |
+
+`NotificationPanel` monta solo la sección visible. Las dos no comparten estado ni ciclo de carga: el fallo de una no afecta a la otra. Las novedades no pasan por `NotificationsProvider`; viven en memoria mientras su sección está abierta, y cerrarla, cerrar sesión o cambiar de cuenta cancela la consulta y las descarta.
 
 `navigation/accountRoutes.js` reúne las rutas de cuenta y las pestañas admitidas de Mi Panel. `MatchDetails` se vuelve a montar al cambiar de usuario, y solo recurre al `workflow` autenticado cuando el detalle público responde `404` ([A4](43-notifications-strategy.md#1217-implementación-de-6d3-c)).
 
@@ -897,7 +903,9 @@ Mi Panel consulta `GET /api/v1/me/matches/pending-actions` al montar el Dashboar
 
 ## Novedades públicas (6.D.4-a)
 
-`GET /api/v1/updates` es una lectura sobre las fuentes existentes, sin tabla propia, caché ni relación con las notificaciones privadas ([ADR-066](07-decisions.md#adr-066--fecha-de-primera-publicación-y-novedades-públicas-por-consulta)).
+`GET /api/v1/updates` es una lectura sobre las fuentes existentes, sin tabla propia, caché ni relación con las notificaciones personales ([ADR-066](07-decisions.md#adr-066--fecha-de-primera-publicación-y-novedades-públicas-por-consulta)).
+
+Desde 6.D.4-b está en el grupo autenticado de la API (`RejectLegacyBearer`, `auth:sanctum`, `EnsureUserIsActive`). La cuenta solo abre el acceso: el controlador no la consulta y la respuesta es la misma para todas. Las clases conservan el nombre `Public…` porque describe sus fuentes, que siguen siendo públicas.
 
 | Pieza | Responsabilidad |
 |---|---|

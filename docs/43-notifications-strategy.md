@@ -1,6 +1,12 @@
 # Sistema de notificaciones — Diseño funcional y estrategia (6.D)
 
-**Estado: notificaciones privadas (6.D.3) y backend de novedades públicas (6.D.4-a) implementados y validados en local, sin desplegar. El resto, sin implementar.**
+**Estado: notificaciones personales (6.D.3) y generales (6.D.4) implementadas y validadas en local, sin desplegar. El resto, sin implementar.**
+
+**Terminología vigente desde 6.D.4-b.** «Generales» sustituye a «públicas» y «personales» a
+«privadas». Las generales se reservan a cuentas activas; un visitante no tiene campana. El
+[apartado 12.20](#1220-implementación-de-6d4-b) prevalece sobre cualquier mención anterior al
+acceso anónimo, que se conserva como historia.
+
 Este documento no autoriza a iniciar las fases pendientes.
 
 - Decisiones duraderas: [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales).
@@ -37,6 +43,9 @@ Comprobado en el código el 2026-12-26, antes de implementar:
 | Correo electrónico | Fuera del alcance inicial |
 
 ## 3. Notificaciones públicas
+
+Hoy, **notificaciones generales**: para todas las cuentas activas, sean o no jugadores
+([rectificación](#1220-implementación-de-6d4-b)).
 
 Se apoyan en las fuentes de verdad existentes. No copian contenido editorial ni
 generan sin necesidad una fila por usuario.
@@ -197,6 +206,7 @@ Se conservan como se plantearon. Su resolución está en
 8. Relación entre notificaciones y `pending-actions`, para no mostrar dos
    contadores contradictorios.
 9. Avisos públicos para visitantes sin cuenta y forma de registrar su lectura.
+   Sustituida: los visitantes no reciben avisos ([12.20](#1220-implementación-de-6d4-b)).
 
 ### Arquitectura
 
@@ -401,7 +411,7 @@ Los endpoints personales van en el grupo autenticado existente
 | `GET /api/v1/me/notifications/unread-count` | Solo el número |
 | `PATCH /api/v1/me/notifications/{id}/read` | Idempotente |
 | `POST /api/v1/me/notifications/read-all` | Hasta el instante indicado, para no marcar avisos aún no vistos |
-| `GET /api/v1/updates` | Novedades públicas, sin sesión y con un máximo fijo |
+| `GET /api/v1/updates` | Novedades generales, con un máximo fijo. Propuesto sin sesión; exige cuenta activa desde 6.D.4-b |
 
 - Toda consulta parte de `$request->user()->notifications()`. Un aviso ajeno
   responde 404, igual que uno inexistente.
@@ -429,7 +439,7 @@ Los endpoints personales van en el grupo autenticado existente
   pestaña con un intervalo mínimo de 60 segundos, al abrir el panel y al marcar
   como leído. Sin temporizadores.
 - **Público.** Mismas novedades con o sin sesión, sin contador ni registro de
-  lectura. No se guarda ningún identificador ni preferencia en el navegador.
+  lectura. Sustituido en 6.D.4-b: solo con sesión. No se guarda ningún identificador ni preferencia en el navegador.
 - **Patrón de código.** Servicio, contrato y hook, como `features/news/`, con
   estados de carga, error, vacío y contenido.
 
@@ -523,7 +533,7 @@ Clasificación de la auditoría con el resultado aprobado. Ninguna queda como
 | 6 | Resuelta técnicamente | Lo público desaparece por consulta; lo privado se conserva y muestra el estado vigente |
 | 7 | Decisión de producto | Propuesta para 6.D.4: noticias, sin fuente nueva |
 | 8 | Resuelta técnicamente | Contadores separados |
-| 9 | Resuelta técnicamente | Mismas novedades para todos, sin registro de lectura |
+| 9 | Sustituida en 6.D.4-b | Mismas novedades para todas las cuentas activas, sin registro de lectura |
 | 10 | Resuelta técnicamente | Notificador explícito tras `run()` con `DB::afterCommit` |
 | 11 | Decisión de producto | Aprobada: se acepta la pérdida residual (A3) |
 | 12 | Resuelta técnicamente | UUIDv5 en la clave primaria |
@@ -538,8 +548,7 @@ Clasificación de la auditoría con el resultado aprobado. Ninguna queda como
 
 ### 12.13. Plan aprobado
 
-Los cuatro sub-bloques de 6.D.3 y 6.D.4-a están implementados en local. 6.D.4-b no está iniciado
-y requiere su propia autorización.
+Los sub-bloques de 6.D.3 y 6.D.4 están implementados en local.
 
 | Sub-bloque | Contenido | Capas y archivos previstos | Depende de |
 |---|---|---|---|
@@ -600,7 +609,10 @@ información; si se retoman, conviene valorarlos juntos.
 
 6.D.4 se acepta si las novedades respetan la visibilidad efectiva, una noticia
 programada aparece al llegar su hora, un resultado reabierto desaparece y no se
-crea ninguna fila por usuario ni almacenamiento en el navegador.
+crea ninguna fila por usuario ni almacenamiento en el navegador. Desde la
+rectificación de 6.D.4-b, además: un visitante no ve la campana ni origina
+peticiones, toda cuenta activa recibe lo mismo, el contador y la lectura son solo
+personales y los recursos anunciados siguen siendo públicos.
 
 Se ejecutan tests dirigidos en cada sub-bloque. La regresión completa se reserva
 para la auditoría global previa a la integración.
@@ -828,7 +840,7 @@ Liga y Copa. Los comunicados del club son noticias. No crea filas, contadores ni
 **Limitaciones**
 
 - Publicar a la vez un campeonato y varias categorías produce una novedad por cada una. Agruparlas
-  es una decisión de presentación de 6.D.4-b.
+  queda a la valoración visual de Roberto.
 - Los resultados oficiales y las noticias anteriores conservan su fecha real, por lo que sí
   aparecen desde el primer día, en su posición cronológica. No hay límite de antigüedad.
 - Una noticia se programa en UTC, como indica su formulario.
@@ -836,3 +848,44 @@ Liga y Copa. Los comunicados del club son noticias. No crea filas, contadores ni
   [H7](06-roadmap.md#zona-horaria-de-los-plazos-de-inscripción).
 
 J1, J2 y J3 siguen siendo condiciones previas a producción.
+
+### 12.20. Implementación de 6.D.4-b
+
+**Notificaciones generales en la campana, implementadas y validadas en local el 2026-12-27.** Sin
+migraciones, tablas ni rutas nuevas, y sin cambios en las reglas de destinatarios.
+[Pruebas](05-testing.md#6d4-b--notificaciones-generales-en-la-campana).
+
+**Rectificación aprobada por Roberto**
+([ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales)).
+Las novedades se dirigen a la comunidad registrada, no a cualquier visitante:
+
+| Perfil | Campana | Generales | Personales | Sección inicial |
+|---|---|---|---|---|
+| Visitante | No | No | No | — |
+| Cuenta activa sin perfil de jugador | Sí | Sí | Según destinatario | Novedades del club |
+| Cuenta activa con perfil de jugador | Sí | Sí | Según destinatario | Personales |
+
+Con avisos personales sin leer, cualquier cuenta empieza en «Personales». La sección se decide al
+abrir: un contador que llega después no la cambia. No se guarda la preferencia.
+
+**Novedades del club**
+
+- Muestra las novedades recibidas, hasta 20, con título, contexto, fecha y enlace. La fecha se
+  rotula como de publicación u oficialización, para no confundirla con una fecha deportiva.
+- No tiene lectura, «Sin leer», contador ni historial. Todo eso es de la sección personal.
+- Se consulta al abrir su sección. No se consulta al navegar ni periódicamente.
+- Un resultado de Liga enlaza a la clasificación y uno de Copa a su página, que ya muestran el
+  resultado oficial.
+- Un tipo desconocido muestra «Novedad del club». Un destino inválido se muestra sin enlace.
+
+**Limitaciones**
+
+- Con el panel abierto no se refleja una ocultación hasta volver a abrirlo. El enlace lleva
+  entonces a la página habitual de recurso no disponible.
+- Una publicación simultánea de un campeonato y sus categorías muestra una novedad por cada uno.
+  Roberto decidirá si conviene agruparlas.
+
+Siguen pendientes la
+[asociación entre peticiones y sesión](06-roadmap.md#asociación-entre-peticiones-y-sesión-del-cliente),
+obligatoria antes de la auditoría global y de integrar en `develop`; H7; y J1, J2 y J3, previas a
+producción.

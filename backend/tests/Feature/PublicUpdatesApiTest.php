@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\CategoryOfficialResult;
 use App\Models\Championship;
 use App\Models\NewsArticle;
+use App\Models\Player;
 use App\Models\Season;
 use App\Models\User;
 use App\Services\NewsArticleService;
@@ -22,7 +23,7 @@ use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesOfficialLeagueFixture;
 use Tests\TestCase;
 
-/** 6.D.4-a: public updates are a projection of what is public right now. */
+/** 6.D.4: public updates are a projection of what is public right now, served to every active account. */
 class PublicUpdatesApiTest extends TestCase
 {
     use CleansTruncatedDatabase;
@@ -39,13 +40,16 @@ class PublicUpdatesApiTest extends TestCase
 
     private const CUP = 'cup.result_officialized';
 
+    private User $reader;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->travelTo('2026-10-01 10:00:00');
+        $this->reader = User::factory()->create(['active' => true]);
     }
 
-    public function test_the_contract_is_minimal_and_identical_with_or_without_a_session(): void
+    public function test_the_contract_is_minimal_and_identical_for_every_active_account(): void
     {
         $category = $this->publishedBranch();
         NewsArticle::factory()->create(['title' => 'Comunicado del club', 'slug' => 'comunicado', 'excerpt' => 'Extracto interno',
@@ -66,11 +70,14 @@ class PublicUpdatesApiTest extends TestCase
             ['type' => self::LEAGUE, 'occurred_at' => '2026-09-28T08:00:00.000000Z', 'context' => $names, 'target' => $target],
         ]];
 
-        $anonymous = $this->updates();
-        $this->assertSame($expected, $anonymous->json());
-        $this->assertStringContainsString('no-store', $anonymous->headers->get('Cache-Control'));
-        foreach ([User::factory()->create(['active' => true]), User::factory()->admin()->create(['active' => true])] as $user) {
-            $this->assertSame($anonymous->getContent(), $this->actingAs($user)->getJson('/api/v1/updates')->assertOk()->getContent());
+        $this->assertFalse($this->reader->player()->exists());
+        $response = $this->updates();
+        $this->assertSame($expected, $response->json());
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $player = Player::factory()->create()->user;
+        $player->forceFill(['active' => true])->save();
+        foreach ([$player, User::factory()->admin()->create(['active' => true])] as $user) {
+            $this->assertSame($response->getContent(), $this->actingAs($user)->getJson('/api/v1/updates')->assertOk()->getContent());
         }
         // Every announced target opens for a visitor.
         $this->app['auth']->forgetGuards();
@@ -78,6 +85,20 @@ class PublicUpdatesApiTest extends TestCase
             $this->getJson('/api/v1/'.$path)->assertOk();
         }
         $this->assertDatabaseCount('notifications', 0);
+    }
+
+    public function test_visitors_and_inactive_accounts_are_rejected_while_the_public_resources_stay_open(): void
+    {
+        $category = $this->publishedBranch();
+        NewsArticle::factory()->create(['title' => 'Comunicado', 'slug' => 'comunicado', 'status' => 'published', 'published_at' => now()]);
+
+        $this->assertStringNotContainsString('Comunicado', $this->getJson('/api/v1/updates')->assertUnauthorized()->getContent());
+        foreach (['news', 'news/comunicado', 'championships', 'championships/'.$category->championship_id, 'categories/'.$category->id] as $path) {
+            $this->getJson('/api/v1/'.$path)->assertOk();
+        }
+
+        $inactive = User::factory()->create(['active' => false]);
+        $this->actingAs($inactive)->getJson('/api/v1/updates')->assertForbidden()->assertJsonPath('data', null);
     }
 
     public function test_news_follow_their_effective_publication(): void
@@ -270,9 +291,7 @@ class PublicUpdatesApiTest extends TestCase
 
     private function updates(): TestResponse
     {
-        $this->app['auth']->forgetGuards();
-
-        return $this->getJson('/api/v1/updates')->assertOk();
+        return $this->actingAs($this->reader)->getJson('/api/v1/updates')->assertOk();
     }
 
     /** @return list<string> */

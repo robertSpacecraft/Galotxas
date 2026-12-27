@@ -155,7 +155,20 @@ Crear, editar y publicar son hechos distintos. `published_at`, en campeonatos y 
 
 ### Novedades públicas
 
-Una novedad es la proyección de algo que es público ahora: una noticia efectivamente publicada, un campeonato o una categoría con fecha de publicación, o un resultado oficial vigente de Liga o Copa. No se guarda ni se dirige a nadie, y desaparece cuando su origen deja de ser público o se reabre. Validar un partido no es oficializar un resultado y no genera novedad. Los comunicados del club son noticias.
+Una novedad es la proyección de algo que es público ahora: una noticia efectivamente publicada, un campeonato o una categoría con fecha de publicación, o un resultado oficial vigente de Liga o Copa. No se guarda ni se dirige a nadie en particular, y desaparece cuando su origen deja de ser público o se reabre. Validar un partido no es oficializar un resultado y no genera novedad. Los comunicados del club son noticias.
+
+### Notificaciones generales y personales
+
+| Perfil | Generales | Personales |
+|---|---|---|
+| Visitante sin sesión | No | No |
+| Usuario registrado activo | Sí | Según destinatario |
+| Usuario con perfil de jugador | Sí | Según destinatario |
+
+- **Generales:** las novedades anteriores, iguales para todas las cuentas activas. No tienen lectura, contador ni historial.
+- **Personales:** avisos dirigidos a quienes afecta un acontecimiento. Dependen de sus reglas de destinatarios, no de tener perfil de jugador.
+
+Solo se reserva a las cuentas el servicio que reúne las novedades. Las noticias, competiciones, calendarios y resultados anunciados siguen siendo públicos sin cuenta ([ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales)).
 
 ## Portadas opcionales de competición
 

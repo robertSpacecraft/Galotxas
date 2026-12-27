@@ -155,7 +155,7 @@ Existe una ruta wildcard React final. Una URL no reconocida conserva Navbar y mu
 | Navbar editorial | Aprende | Aprende a jugar, Manual y reglas, Escuela | Disclosure sin ruta; activo en `/aprende-a-jugar/*` y `/escuela/*`. |
 | Navbar editorial | Club | Quiénes somos, Contacto, Federarse, Documentos | Disclosure sin ruta; activo en `/club/*`. |
 | Cuenta anónima | Iniciar sesión | `/login` | Grupo hermano, nunca activa el menú. |
-| Cuenta autenticada | Campana de notificaciones | Panel de avisos recientes e historial | Fuera del menú, también en móvil. Un solo desplegable abierto a la vez. |
+| Cuenta autenticada | Campana de notificaciones | Panel con dos secciones: «Personales» (avisos recientes e historial) y «Novedades del club» | Solo con sesión. Fuera del menú, también en móvil. Un solo desplegable abierto a la vez. Las novedades enlazan a noticia, campeonato, categoría, clasificación o Copa, sin rutas nuevas. |
 | Cuenta autenticada | Mi Panel / Salir | `/player` / `logout` | Conserva saludo e identidad actual. |
 | Menú móvil | Menú | `public-navigation` | Mismo árbol, cierre total al navegar y Escape en dos niveles. |
 | Home | Ver competición / Aprender a jugar | `/competicion` / `/aprende-a-jugar` | CTAs principales. |
@@ -477,6 +477,8 @@ redimensiona, procesa o amplía el fichero en el cliente.
 Navbar muestra sus dos enlaces en una sola fila por encima de 1024 px y activa el menú colapsable a 1024 px. A 640 px oculta visualmente la palabra “Menú”, conservando el nombre accesible. La cuenta queda fuera de la lista colapsable. El logo mide 140 px en escritorio, 100 px en tablet y 80 px en móvil.
 
 Playwright cubre 320, 375, 768, 1024, 1280 y 1440 px con una identidad deliberadamente larga. No detecta desbordamiento horizontal ni solapamiento entre los grupos visibles del Navbar. La futura implementación de los disclosures Aprende/Club deberá repetir esta matriz.
+
+El panel de la campana se comprueba a 320, 360, 768 y 1440 px en sus dos secciones: cabe entero en la ventana, su lista se desplaza dentro y sus controles miden al menos 44 px de alto.
 
 Fase 4C repite esa matriz en landing, listado de Torneos, campeonato, categoría, standings, schedule, partido y Rankings. Las tablas conservan su overflow dentro del contenedor sin provocar overflow documental; tarjetas, acciones y textos largos se adaptan hasta 320 px. El E2E comprueba además foco visible y una ampliación visual del 200 % en la navegación de categoría.
 

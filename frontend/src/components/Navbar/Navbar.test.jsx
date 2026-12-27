@@ -96,7 +96,7 @@ describe('Navbar', () => {
     expect(await screen.findByRole('region', { name: 'Notificaciones' })).toBeVisible();
     expect(await screen.findByText('No tienes notificaciones.')).toBeInTheDocument();
     await user.tab();
-    expect(screen.getByRole('link', { name: 'Ver todas las notificaciones' })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: 'Personales' })).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(bell).toHaveAttribute('aria-expanded', 'false');
     expect(bell).toHaveFocus();

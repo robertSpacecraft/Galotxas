@@ -121,8 +121,6 @@ Route::prefix('v1')->group(function () {
         ->whereNumber('width')->name('api.v1.news.image.variant');
     Route::get('/news/{slug}', [NewsArticleController::class, 'show']);
 
-    Route::get('/updates', PublicUpdateController::class);
-
     Route::prefix('public-identity/confirmation')->group(function () {
         Route::post('/lookup', [PublicIdentityConfirmationController::class, 'lookup'])
             ->middleware('throttle:public-identity-token-lookup');
@@ -164,6 +162,9 @@ Route::prefix('v1')->group(function () {
             ->middleware('throttle:notifications.mutations');
         Route::post('/me/notifications/read-all', [MyNotificationController::class, 'markAllAsRead'])
             ->middleware('throttle:notifications.mutations');
+
+        // Club news for every active account; the announced resources stay public.
+        Route::get('/updates', PublicUpdateController::class);
 
         // Player match flow
         Route::get('/matches/{gameMatch}/workflow', [MatchController::class, 'workflow']);

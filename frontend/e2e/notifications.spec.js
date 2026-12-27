@@ -8,6 +8,8 @@ const password = 'E2E-password-123!';
 const categoryName = 'Liga retirada E2E';
 const actor = { email: 'cup-player2.e2e@example.test', name: 'Pilotari Copa E2E 2' };
 const outsider = { email: 'player1.e2e@example.test' };
+// Cuenta activa sin perfil de jugador.
+const admin = { email: 'admin.e2e@example.test' };
 
 // El rival depende de los partidos que otras especificaciones ya hayan cerrado.
 let recipient;
@@ -155,6 +157,117 @@ test.describe.serial('Notificaciones privadas y partidos propios no públicos', 
     await page.reload();
     await expect(page.getByText('No tienes notificaciones sin leer.')).toBeVisible();
     await expect(page.getByRole('main').getByText('Sin leer', { exact: true })).toHaveCount(0);
+  });
+
+  test('un visitante no ve la campana ni consulta avisos, pero sí el contenido público', async ({ page }) => {
+    const requests = [];
+    page.on('request', (request) => {
+      if (/\/api\/v1\/(updates|me\/notifications)/.test(request.url())) requests.push(request.url());
+    });
+    for (const path of ['/', '/noticias', '/torneos']) {
+      await page.goto(path);
+      await expect(page.getByRole('link', { name: 'Iniciar sesión' })).toBeVisible();
+      await expect(bell(page)).toHaveCount(0);
+      await page.waitForLoadState('networkidle');
+    }
+    expect(requests).toEqual([]);
+    expect((await page.request.get(`${apiBaseURL}/updates`, { headers: { Accept: 'application/json' } })).status()).toBe(401);
+    expect((await page.request.get(`${apiBaseURL}/news`)).status()).toBe(200);
+  });
+
+  test('una publicación real llega a una cuenta sin perfil de jugador y desaparece al ocultarla', async ({ page, playwright, baseURL }) => {
+    const request = await playwright.request.newContext();
+    const session = await createSessionApiClient(request, { apiBaseURL, origin: baseURL, email: admin.email, password });
+    const write = async (method, path, data) => {
+      const response = await request.fetch(`${apiBaseURL}/admin/${path}`, { method, headers: session.headers(method), data });
+      expect(response.ok()).toBe(true);
+
+      return (await response.json()).data;
+    };
+    const suffix = Date.now();
+    const season = await write('POST', 'seasons', { name: `Temporada ${suffix}`, status: 'planned', is_public: true });
+    const championshipData = {
+      season_id: season.id, name: `Trofeo ${suffix}`, type: 'singles', status: 'pending', registration_status: 'closed', is_public: true,
+    };
+    const championship = await write('POST', 'championships', championshipData);
+
+    await login(page, admin);
+    await bell(page).click();
+    const panel = page.getByRole('region', { name: 'Notificaciones' });
+    await expect(panel.getByRole('tab', { name: 'Novedades del club' })).toHaveAttribute('aria-selected', 'true');
+    const notice = panel.getByRole('listitem').filter({ hasText: championship.name });
+    await expect(notice).toContainText('Fecha de publicación');
+    await notice.getByRole('link', { name: 'Nuevo campeonato' }).click();
+    await expect(page).toHaveURL(new RegExp(`/torneos/${championship.id}$`));
+    await expect(panel).toBeHidden();
+    await expect(page.getByRole('heading', { name: championship.name })).toBeVisible();
+
+    await write('PUT', `championships/${championship.id}`, { ...championshipData, is_public: false });
+    const reloaded = page.waitForResponse((response) => response.url().endsWith('/api/v1/updates'));
+    await bell(page).click();
+    expect((await reloaded).status()).toBe(200);
+    await expect(panel.getByRole('status')).toHaveCount(0);
+    await expect(notice).toHaveCount(0);
+    // El panel no guarda nada y las personales siguen a un paso.
+    await panel.getByRole('tab', { name: 'Personales' }).click();
+    await expect(panel.getByRole('link', { name: 'Ver todas las notificaciones' })).toBeVisible();
+    await expectNoStoredAuth(page);
+    await request.dispose();
+  });
+
+  test('las veinte novedades de los cinco tipos se adaptan, se recorren con teclado y enlazan', async ({ page }, testInfo) => {
+    const long = 'Campeonato autonómico de galotxas por parejas mixtas, edición conmemorativa';
+    const context = { category_name: 'Primera', championship_name: long };
+    const target = { type: 'category', id: 1 };
+    const kinds = [
+      ['news.published', { title: 'Comunicado: horarios de la cancha en agosto' }, { type: 'news', slug: 'comunicado' }, '/noticias/comunicado'],
+      ['championship.published', { championship_name: long }, { type: 'championship', id: 1 }, '/torneos/1'],
+      ['category.published', context, target, '/categories/1'],
+      ['league.result_officialized', context, target, '/categories/1/standings'],
+      ['cup.result_officialized', context, target, '/categories/1/cup'],
+    ];
+    const data = Array.from({ length: 20 }, (_, index) => {
+      const [type, itemContext, itemTarget] = kinds[index % kinds.length];
+
+      return { type, occurred_at: '2026-10-02T09:00:00.000000Z', context: itemContext, target: itemTarget };
+    });
+    await page.route('**/api/v1/updates', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { message: null, data } });
+    });
+    await login(page, recipient);
+    const panel = page.getByRole('region', { name: 'Notificaciones' });
+
+    for (const [width, height] of [[320, 640], [360, 740], [768, 1024], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      await bell(page).focus();
+      await page.keyboard.press('Enter');
+      await expect(panel.getByRole('tab', { name: 'Personales' })).toHaveAttribute('aria-selected', 'true');
+      await page.screenshot({ path: testInfo.outputPath(`personales-${width}.png`) });
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('ArrowRight');
+      await expect(panel.getByRole('tab', { name: 'Novedades del club' })).toBeFocused();
+      await expect(panel.getByRole('listitem')).toHaveCount(20);
+      await expect(panel).toBeInViewport({ ratio: 1 });
+      await expectNoOverflow(page);
+      expect(await panel.locator('a, button').evaluateAll((controls) => (
+        controls.filter((control) => control.getBoundingClientRect().height < 44).map(({ textContent }) => textContent)
+      ))).toEqual([]);
+      await page.screenshot({ path: testInfo.outputPath(`novedades-${width}.png`) });
+      await panel.getByRole('link').last().focus();
+      await expect(panel.getByRole('link').last()).toBeInViewport();
+      await page.keyboard.press('Escape');
+      await expect(panel).toBeHidden();
+      await expect(bell(page)).toBeFocused();
+    }
+
+    for (const [index, [, , , path]] of kinds.entries()) {
+      await bell(page).click();
+      await panel.getByRole('tab', { name: 'Novedades del club' }).click();
+      await panel.getByRole('listitem').nth(index).getByRole('link').click();
+      await expect(page).toHaveURL(new RegExp(`${path}$`));
+      await expect(panel).toBeHidden();
+    }
   });
 
   test('ni un visitante ni otra cuenta acceden al partido no público', async ({ page }) => {

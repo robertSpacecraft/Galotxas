@@ -1222,13 +1222,14 @@ traducciones vinculadas sin duplicar fuentes.
 
 ### 13. 6.D — Sistema general de correo y notificaciones
 
-**Estado: 6.D.3 y 6.D.4-a implementados y validados en local, sin desplegar.** Prioriza las
+**Estado: 6.D.3 y 6.D.4 implementados y validados en local, sin desplegar.** Prioriza las
 notificaciones internas de la aplicación. Las decisiones están en
 [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales)
 y el alcance funcional en el [documento 43](43-notifications-strategy.md).
 
-**Siguiente bloque: 6.D.4-b**, sin iniciar. Cada fase requiere su propia
-autorización de inicio:
+**Siguiente paso:** validación manual de 6.D.4-b por Roberto y, después, el bloque de
+[asociación entre peticiones y sesión](#asociación-entre-peticiones-y-sesión-del-cliente). Cada fase
+requiere su propia autorización de inicio:
 
 1. **6.D.1 — Consolidación documental:** cerrada el 2026-12-26.
 2. **6.D.2 — Auditoría técnica y de privacidad:** cerrada el 2026-12-27, con las
@@ -1247,12 +1248,16 @@ autorización de inicio:
    - **6.D.3-d:** aislamiento entre cuentas y cierre del bloque privado, con la
      [validación funcional](05-testing.md#6d3-d--consolidación-de-notificaciones-privadas)
      de Roberto, el 2026-12-27. Aceptado.
-4. **6.D.4 — Notificaciones públicas internas:**
+4. **6.D.4 — Notificaciones generales internas** (antes, «públicas»)**:**
    - **6.D.4-a:** novedades públicas, backend, con la fecha de publicación de
      campeonatos y categorías (H6). Implementado y
      [validado en local](05-testing.md#6d4-a--novedades-públicas-backend) el 2026-12-27.
-     Pendiente de revisión.
-   - **6.D.4-b:** novedades públicas, frontend.
+     Aceptado.
+   - **6.D.4-b:** acceso reservado a cuentas activas, por
+     [rectificación aprobada](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales),
+     y sección «Novedades del club» en la campana. Implementado y
+     [validado en local](05-testing.md#6d4-b--notificaciones-generales-en-la-campana) el
+     2026-12-27. Pendiente de revisión y de validación manual.
 
 **Requisito obligatorio antes de la auditoría global y de integrar en `develop`:**
 corregir la [asociación entre peticiones y sesión](#asociación-entre-peticiones-y-sesión-del-cliente).

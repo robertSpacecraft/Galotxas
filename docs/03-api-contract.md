@@ -102,7 +102,6 @@ El inventario siguiente corresponde a `backend/routes/api.php` y a la salida de 
 | `GET` | `/sponsors` | colección efectiva de `PublicSponsorResource` |
 | `GET` | `/sponsors/{sponsor}/logo` | logo efectivo por ruta estable; binario local o redirect temporal |
 | `GET` | `/sponsors/{sponsor}/logo/{width}` | variante efectiva validada por manifest |
-| `GET` | `/updates` | colección `PublicUpdateResource`, máximo 20 ([contrato](#novedades-públicas-6d4-a)) |
 | `GET` | `/news/{slug}/image` | portada de noticia efectiva por ruta estable |
 | `GET` | `/news/{slug}/image/{width}` | variante de noticia validada por manifest |
 | `GET` | `/seasons/{season}/ranking` | colección `ChampionshipRankingResource` |
@@ -189,6 +188,7 @@ Las rutas restantes de esta tabla exigen conjuntamente una identidad autenticada
 | Método | Ruta | Salida principal |
 |---|---|---|
 | `GET` | `/me` | `MeResource` |
+| `GET` | `/updates` | colección `PublicUpdateResource`, máximo 20 ([contrato](#novedades-públicas-6d4-a)) |
 | `GET` | `/me/player-profile` | `PlayerProfileResource` |
 | `POST` | `/me/player-profile` | `PlayerProfileResource` |
 | `PATCH` | `/me/player-profile` | `PlayerProfileResource`; payload cerrado de apodo, mano dominante, licencia, nacimiento y soporte heredado de notas |
@@ -1833,9 +1833,13 @@ persistida. No existe endpoint por ID ni endpoint público de borradores.
 ### Novedades públicas (6.D.4-a)
 
 `GET /api/v1/updates` devuelve lo más reciente que es público en este momento. No admite
-parámetros, no requiere sesión y responde lo mismo con ella o sin ella. Devuelve como máximo 20
-elementos, sin paginación ni `meta`, con `Cache-Control: no-store`. Sin novedades responde
-`200` y `data: []`.
+parámetros. Devuelve como máximo 20 elementos, sin paginación ni `meta`, con
+`Cache-Control: no-store`. Sin novedades responde `200` y `data: []`.
+
+**Acceso, desde 6.D.4-b:** exige sesión y cuenta activa, como `/me/*`: `401` sin sesión y `403`
+con la cuenta inactiva. Todas las cuentas activas reciben lo mismo, con o sin perfil de jugador.
+Sustituye al acceso anónimo de 6.D.4-a, que no llegó a desplegarse. El resto del contrato no
+cambia, y los recursos anunciados siguen siendo públicos en sus propios endpoints.
 
 ```json
 {
@@ -1873,7 +1877,7 @@ elementos, sin paginación ni `meta`, con `Cache-Control: no-store`. Sin novedad
   posiciones, marcadores, quién oficializó ni motivos. Una reapertura los retira.
 - **Identidad:** un elemento no tiene identificador propio. `type` y `target` lo distinguen
   dentro de una respuesta.
-- Un consumidor debe ignorar los `type` que no conozca.
+- Un consumidor debe tolerar los `type` que no conozca, con un texto genérico u omitiéndolos.
 - No incluye inscripciones, por el [defecto de zona horaria H7](06-roadmap.md#zona-horaria-de-los-plazos-de-inscripción).
 
 ### Identidad pública desde 7D.2B y 7D.2C2A

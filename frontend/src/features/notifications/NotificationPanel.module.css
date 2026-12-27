@@ -1,12 +1,6 @@
 .header {
-  display: flex;
   flex: 0 0 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.25rem 0.75rem;
-  min-height: 60px;
-  padding: 0.5rem 1rem;
+  padding: 0.6rem 1rem 0;
   border-bottom: 1px solid var(--notification-border);
 }
 
@@ -14,6 +8,52 @@
   color: var(--notification-title);
   font-size: 1.1rem;
   font-weight: 800;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-left: -0.5rem;
+}
+
+.tab {
+  min-height: 44px;
+  margin-bottom: -1px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  padding: 0.25rem 0.5rem;
+  background: transparent;
+  color: var(--notification-muted);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--notification-accent);
+}
+
+.activeTab {
+  border-bottom-color: var(--notification-accent);
+  color: var(--notification-accent);
+  font-weight: 800;
+}
+
+.section {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.toolbar {
+  flex: 0 0 auto;
+  padding: 0.4rem 1rem;
+  border-bottom: 1px solid var(--notification-border);
+}
+
+.toolbar:empty {
+  display: none;
 }
 
 .content {
@@ -73,6 +113,8 @@
 }
 
 .title:focus-visible,
+.tab:focus-visible,
+.section:focus-visible,
 .retry:focus-visible,
 .historyLink:focus-visible {
   outline: 3px solid var(--notification-accent);

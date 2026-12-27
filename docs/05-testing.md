@@ -12350,7 +12350,7 @@ su primera ejecución falló por la propia prueba: borraba la cookie con peticio
 ## 6.D.4-a — Novedades públicas, backend
 
 Validado en local el 2026-12-27, sobre MariaDB aislada. No se ejecutó la regresión integral,
-reservada para el cierre global, ni se accedió a staging o producción. Pendiente de revisión.
+reservada para el cierre global, ni se accedió a staging o producción. Aceptado tras su revisión.
 
 | Ejecución | Resultado |
 | --- | --- |
@@ -12359,7 +12359,8 @@ reservada para el cierre global, ni se accedió a staging o producción. Pendien
 
 `PublicUpdatesApiTest` cubre:
 
-- contrato exacto, respuesta idéntica para visitante, usuario y administrador, y destinos accesibles;
+- contrato exacto, respuesta idéntica para visitante, usuario y administrador, y destinos accesibles
+  (el acceso del visitante se sustituyó en [6.D.4-b](#6d4-b--notificaciones-generales-en-la-campana));
 - noticia en borrador, programada un segundo antes y al llegar su hora, retirada, republicada y
   eliminada;
 - fecha de primera publicación desde Blade y API administrativa, sin cambios al editar, ocultar o
@@ -12378,3 +12379,35 @@ migraciones protegidas.
 
 **Límite:** la Copa oficial y los empates se prueban con registros de fábrica. El ciclo real de
 oficialización y reapertura se recorre con Liga.
+
+## 6.D.4-b — Notificaciones generales en la campana
+
+Validado en local el 2026-12-27. Aplica la rectificación que reserva las novedades a cuentas
+activas. No se ejecutó la regresión integral, reservada para el cierre global, ni se accedió a
+staging o producción. Pendiente de revisión y de la validación manual de Roberto.
+
+| Ejecución | Resultado |
+| --- | --- |
+| Backend dirigido: novedades, noticias, visibilidad, sesión y notificaciones personales | 110 pruebas, 943 aserciones, PASS |
+| Vitest, suite completa de frontend | 105 archivos, 967 pruebas, PASS |
+| Playwright: sesión, Mi Panel, retirada, `mvp-smoke`, navegación, noticias, notificaciones y SEO | 59 pruebas, PASS |
+| `php -l`, Pint, ESLint, build de producción y `seo:check` | PASS |
+
+- **Acceso:** `401` para visitantes, `403` para cuentas inactivas y respuesta idéntica para cuentas
+  sin perfil de jugador, con él y de administración. Las noticias, el campeonato y la categoría
+  anunciados siguen abiertos sin cuenta. Las demás aserciones de 6.D.4-a se conservan.
+- **Interfaz:** sección inicial por perfil y por avisos sin leer, independencia de las dos cargas,
+  contador y lectura solo personales, los cinco tipos, datos incompletos o inválidos, reapertura,
+  teclado, cierre de sesión y cambio de cuenta con el panel abierto.
+- **E2E:** un visitante no ve la campana ni origina peticiones de avisos. Un campeonato publicado
+  de verdad llega a una cuenta sin perfil de jugador y desaparece al ocultarlo.
+- **Visual:** 320, 360, 768 y 1440 px, con 20 novedades y nombres largos.
+
+Hallazgos corregidos durante la validación:
+
+- al cambiar de cuenta con el panel abierto, se reabría solo para la cuenta nueva;
+- el contorno de foco pisaba el texto de las pestañas.
+
+**Límites:** los veinte elementos y los resultados oficiales del E2E usan una respuesta simulada.
+`SchoolEnrollmentForm.test.jsx`, ajeno a este bloque, falló una vez con la suite, ESLint y el build
+ejecutándose a la vez. Pasó en la suite completa y en cinco repeticiones sin esa carga.

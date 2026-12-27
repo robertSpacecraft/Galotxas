@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Navbar } from '../../components/Navbar/Navbar';
 import { AuthContext } from '../../context/authContext';
 import NotificationsPage from './NotificationsPage';
+import { clubUpdatesService } from './clubUpdatesService';
 import { NotificationsProvider } from './NotificationsProvider';
 import { notificationsService } from './notificationsService';
 
@@ -12,6 +13,7 @@ vi.mock('../cmsNavigation/useCmsNavigation', () => ({ useCmsNavigation: () => []
 vi.mock('./notificationsService', () => ({
   notificationsService: { getPage: vi.fn(), getUnreadCount: vi.fn(), markAsRead: vi.fn(), markAllAsRead: vi.fn() },
 }));
+vi.mock('./clubUpdatesService', () => ({ clubUpdatesService: { getLatest: vi.fn() } }));
 
 const notification = (id, overrides = {}) => ({
   id,
@@ -23,7 +25,7 @@ const notification = (id, overrides = {}) => ({
   ...overrides,
 });
 const pageOf = (items, meta = {}) => ({ items, meta: { current_page: 1, last_page: 1, per_page: 20, total: items.length, ...meta } });
-const signedIn = (id) => ({ user: { id, name: `Usuario ${id}` }, isAuthenticated: true, authStatus: 'authenticated', logout: vi.fn() });
+const signedIn = (id, player = { id }) => ({ user: { id, name: `Usuario ${id}`, player }, isAuthenticated: true, authStatus: 'authenticated', logout: vi.fn() });
 const anonymous = { user: null, isAuthenticated: false, authStatus: 'anonymous', logout: vi.fn() };
 const deferred = () => {
   let settle;
@@ -91,6 +93,7 @@ describe('notificaciones personales', () => {
     expect(await screen.findByRole('button', { name: 'Notificaciones, 2 sin leer' })).toBeInTheDocument();
     expect(notificationsService.getUnreadCount).toHaveBeenCalledOnce();
     expect(notificationsService.getPage).not.toHaveBeenCalled();
+    expect(clubUpdatesService.getLatest).not.toHaveBeenCalled();
   });
 
   it('no muestra indicador con cero avisos ni si falla el contador', async () => {
@@ -374,4 +377,168 @@ describe('notificaciones personales', () => {
       expect({ ...localStorage, ...sessionStorage }).toEqual({});
     },
   );
+});
+
+describe('novedades del club en la campana', () => {
+  const update = (id, overrides = {}) => ({
+    type: 'category.published',
+    occurred_at: '2026-10-02T09:00:00.000000Z',
+    context: { category_name: `Categoría ${id}`, championship_name: 'Liga' },
+    target: { type: 'category', id },
+    ...overrides,
+  });
+  const clubTab = () => screen.getByRole('tab', { name: 'Novedades del club' });
+  const personalTab = () => screen.getByRole('tab', { name: 'Personales' });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    notificationsService.getUnreadCount.mockResolvedValue(0);
+    notificationsService.getPage.mockResolvedValue(pageOf([]));
+    clubUpdatesService.getLatest.mockResolvedValue([update(1)]);
+  });
+
+  it.each([
+    ['sin perfil de jugador', null, 0, 'club'],
+    ['con perfil de jugador', { id: 1 }, 0, 'personal'],
+    ['sin perfil y con avisos personales sin leer', null, 2, 'personal'],
+  ])('%s abre la sección que le interesa y consulta solo esa', async (_, player, unread, expected) => {
+    const user = userEvent.setup();
+    notificationsService.getUnreadCount.mockResolvedValue(unread);
+    renderApp(signedIn(1, player));
+    await act(async () => {});
+    await openPanel(user);
+    const [selected, other] = expected === 'club' ? [clubTab(), personalTab()] : [personalTab(), clubTab()];
+    expect(selected).toHaveAttribute('aria-selected', 'true');
+    expect(other).toHaveAttribute('aria-selected', 'false');
+    expect(clubUpdatesService.getLatest).toHaveBeenCalledTimes(expected === 'club' ? 1 : 0);
+    expect(notificationsService.getPage).toHaveBeenCalledTimes(expected === 'club' ? 0 : 1);
+    // Abrir la campana actualiza el contador una vez en los dos casos.
+    expect(notificationsService.getUnreadCount).toHaveBeenCalledTimes(2);
+
+    await user.click(other);
+    expect(other).toHaveAttribute('aria-selected', 'true');
+    expect(clubUpdatesService.getLatest).toHaveBeenCalledOnce();
+    expect(notificationsService.getPage).toHaveBeenCalledOnce();
+  });
+
+  it('un contador que llega con el panel abierto no cambia de sección', async () => {
+    const user = userEvent.setup();
+    const count = deferred();
+    notificationsService.getUnreadCount.mockReturnValue(count.promise);
+    renderApp(signedIn(1, null));
+    const panel = await openPanel(user);
+    await act(async () => count.resolve(3));
+    expect(bell()).toHaveAccessibleName('Notificaciones, 3 sin leer');
+    expect(clubTab()).toHaveAttribute('aria-selected', 'true');
+    expect(within(panel).getByText('Liga · Categoría 1')).toBeInTheDocument();
+  });
+
+  it('las novedades no se cuentan ni se marcan, y muestran las veinte recibidas', async () => {
+    const user = userEvent.setup();
+    clubUpdatesService.getLatest.mockResolvedValue(Array.from({ length: 20 }, (_, index) => update(index + 1)));
+    renderApp(signedIn(1, null));
+    const panel = await openPanel(user);
+    expect(await within(panel).findAllByRole('listitem')).toHaveLength(20);
+    expect(bell()).toHaveAccessibleName('Notificaciones');
+    expect(within(panel).queryByText('Sin leer')).not.toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: /[Mm]arcar/ })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole('link', { name: 'Ver todas las notificaciones' })).not.toBeInTheDocument();
+
+    const [link] = within(panel).getAllByRole('link', { name: 'Nueva categoría' });
+    expect(link).toHaveAccessibleDescription('Liga · Categoría 1');
+    await user.click(link);
+    expect(screen.getByRole('status', { name: 'ruta' })).toHaveTextContent('/categories/1');
+    expect(bell()).toHaveAttribute('aria-expanded', 'false');
+    expect(notificationsService.markAsRead).not.toHaveBeenCalled();
+    expect(notificationsService.markAllAsRead).not.toHaveBeenCalled();
+  });
+
+  it('cada sección falla, reintenta y queda vacía sin afectar a la otra', async () => {
+    const user = userEvent.setup();
+    const slow = deferred();
+    notificationsService.getPage.mockRejectedValue(new Error('red'));
+    clubUpdatesService.getLatest.mockReturnValueOnce(slow.promise).mockResolvedValueOnce([]);
+    renderApp(signedIn(1));
+    const panel = await openPanel(user);
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('No se han podido cargar tus notificaciones.');
+    await user.click(clubTab());
+    expect(within(panel).queryByRole('alert')).not.toBeInTheDocument();
+    expect(within(panel).getByRole('status')).toHaveTextContent('Cargando novedades');
+    await act(async () => slow.reject(new Error('red')));
+    expect(within(panel).getByRole('alert')).toHaveTextContent('No se han podido cargar las novedades del club.');
+    await user.click(within(panel).getByRole('button', { name: 'Reintentar' }));
+    expect(await within(panel).findByText('No hay novedades del club.')).toBeInTheDocument();
+  });
+
+  it('reabrir consulta de nuevo y lo retirado desaparece; navegar no consulta', async () => {
+    const user = userEvent.setup();
+    clubUpdatesService.getLatest.mockResolvedValueOnce([update(1), update(2)]).mockResolvedValueOnce([update(2)]);
+    renderApp(signedIn(1, null));
+    const panel = await openPanel(user);
+    expect(await within(panel).findAllByRole('listitem')).toHaveLength(2);
+    await user.click(bell());
+    await user.click(screen.getByRole('link', { name: 'Otra ruta' }));
+    expect(clubUpdatesService.getLatest).toHaveBeenCalledOnce();
+    await openPanel(user);
+    expect(await screen.findByText('Liga · Categoría 2')).toBeInTheDocument();
+    expect(screen.queryByText('Liga · Categoría 1')).not.toBeInTheDocument();
+  });
+
+  it('el selector se maneja con flechas, Inicio y Fin, y Escape devuelve el foco', async () => {
+    const user = userEvent.setup();
+    renderApp(signedIn(1));
+    await openPanel(user);
+    await user.tab();
+    expect(personalTab()).toHaveFocus();
+    for (const [key, tab] of [['{ArrowRight}', clubTab], ['{ArrowRight}', personalTab], ['{ArrowLeft}', clubTab], ['{Home}', personalTab], ['{End}', clubTab]]) {
+      await user.keyboard(key);
+      expect(tab()).toHaveFocus();
+      expect(tab()).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tabpanel')).toHaveAccessibleName(tab().textContent);
+    }
+    await user.tab();
+    expect(screen.getByRole('tabpanel')).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(bell()).toHaveFocus();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+  });
+
+  it.each([['cerrar sesión', anonymous], ['cambiar de cuenta', signedIn(2, null)]])(
+    'al %s con el panel abierto descarta la consulta pendiente', async (_, next) => {
+      const user = userEvent.setup();
+      const late = deferred();
+      clubUpdatesService.getLatest.mockReturnValueOnce(late.promise).mockResolvedValue([update(2)]);
+      const { signAs } = renderApp(signedIn(1, null));
+      await openPanel(user);
+      const [{ signal }] = clubUpdatesService.getLatest.mock.calls[0];
+      await act(async () => signAs({ ...anonymous, authStatus: 'restoring' }));
+      await act(async () => signAs(next));
+      expect(signal.aborted).toBe(true);
+      await act(async () => late.resolve([update(1)]));
+      expect(screen.queryByText('Liga · Categoría 1')).not.toBeInTheDocument();
+      expect(clubUpdatesService.getLatest).toHaveBeenCalledOnce();
+
+      if (next === anonymous) {
+        expect(screen.queryByRole('button', { name: /^Notificaciones/ })).not.toBeInTheDocument();
+      } else {
+        expect(bell()).toHaveAttribute('aria-expanded', 'false');
+        await user.click(bell());
+        expect(await screen.findByText('Liga · Categoría 2')).toBeInTheDocument();
+      }
+      expect({ ...localStorage, ...sessionStorage }).toEqual({});
+    },
+  );
+
+  it('al restaurar la misma cuenta descarta lo pendiente y vuelve a consultar', async () => {
+    const user = userEvent.setup();
+    const late = deferred();
+    clubUpdatesService.getLatest.mockReturnValueOnce(late.promise).mockResolvedValue([update(2)]);
+    const { signAs } = renderApp(signedIn(1, null));
+    await openPanel(user);
+    await act(async () => signAs({ ...anonymous, authStatus: 'restoring' }));
+    await act(async () => signAs(signedIn(1, null)));
+    await act(async () => late.resolve([update(1)]));
+    expect(screen.getByText('Liga · Categoría 2')).toBeInTheDocument();
+    expect(screen.queryByText('Liga · Categoría 1')).not.toBeInTheDocument();
+  });
 });

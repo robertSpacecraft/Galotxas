@@ -226,6 +226,11 @@ Aprende y Club continúan como botones reales, con `aria-expanded`, panel
 relacionado, exclusión mutua, cierre exterior, cierre al navegar y retorno de
 foco con Escape. No crean `/aprende` ni `/club`.
 
+El panel de la campana, solo con sesión, sigue ese patrón. Su selector «Personales» /
+«Novedades del club» es un `tablist`: un único punto de tabulación, con flechas, Inicio y Fin.
+El nombre de la campana incluye solo los avisos personales sin leer. No añade rutas ni
+superficie indexable.
+
 ## 29. Teclado
 
 Skip link, navegación, disclosures, CTAs, formularios y enlaces usan controles

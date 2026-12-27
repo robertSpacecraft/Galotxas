@@ -3728,9 +3728,9 @@ Presentación (R2):
 
 # ADR-065 — Sistema de notificaciones interno, progresivo y separado por canales
 
-Estado: Aceptada. Completada tras la auditoría 6.D.2. Avisos privados e interfaz implementados y validados en local en 6.D.3, y novedades públicas de backend en 6.D.4-a ([ADR-066](#adr-066--fecha-de-primera-publicación-y-novedades-públicas-por-consulta)), sin desplegar.
+Estado: Aceptada. Completada tras la auditoría 6.D.2. Avisos privados e interfaz implementados y validados en local en 6.D.3, y notificaciones generales en 6.D.4 ([ADR-066](#adr-066--fecha-de-primera-publicación-y-novedades-públicas-por-consulta)), sin desplegar.
 
-Fecha: 2026-12-26, ampliada el 2026-12-27
+Fecha: 2026-12-26, ampliada y rectificada el 2026-12-27
 
 Contexto:
 - Los participantes solo conocen los cambios que les afectan si entran a consultarlos. ADR-064 dejó sin aviso al rival (D4).
@@ -3760,6 +3760,15 @@ Decisiones tras la auditoría 6.D.2 (2026-12-27):
 - **Partidas no públicas:** un participante autorizado accede a la información que le corresponde, sin ampliar la API pública.
 - **Web Push y recordatorios programados:** fuera del plan activo y sin fecha. El diseño admite canales posteriores sin anticipar su infraestructura.
 
+Rectificación aprobada por Roberto (2026-12-27, 6.D.4-b):
+- **Motivo:** «públicas» se había interpretado como dirigidas a cualquier visitante. La intención era distinguir lo que interesa a toda la comunidad registrada de lo que afecta a personas concretas.
+- **Generales:** disponibles para todas las cuentas activas, sean o no jugadores. Sustituyen a las «públicas».
+- **Personales:** dirigidas a usuarios concretos según el acontecimiento. Sustituyen a las «privadas» y no dependen de tener perfil de jugador.
+- **Visitantes:** no tienen campana ni acceso a `GET /api/v1/updates`. Esto sustituye el acceso anónimo previsto en 6.D.2 e implementado en 6.D.4-a, que no llegó a desplegarse.
+- **Sin cambios:** el contenido público de la web sigue accesible sin cuenta. Las generales siguen sin copias, filas por usuario, lectura, contador ni historial.
+
+Los textos anteriores a esta fecha conservan los términos «públicas» y «privadas».
+
 Alternativas descartadas para el inicio:
 - Redis, WebSockets o polling continuo: añaden infraestructura o carga sin una necesidad demostrada de tiempo real.
 - Firebase, aplicaciones nativas o plataformas comerciales: introducen terceros antes de validar el canal.
@@ -3780,7 +3789,7 @@ Consecuencias:
 
 # ADR-066 — Fecha de primera publicación y novedades públicas por consulta
 
-Estado: Aplicada en local en 6.D.4-a, pendiente de revisión. Sin desplegar.
+Estado: Aceptada. Aplicada en local en 6.D.4-a, sin desplegar. La rectificación de ADR-065 reserva la consulta a cuentas activas y no altera esta decisión: las fuentes, su fecha y su visibilidad son las mismas.
 
 Fecha: 2026-12-27
 
