@@ -3728,9 +3728,9 @@ Presentación (R2):
 
 # ADR-065 — Sistema de notificaciones interno, progresivo y separado por canales
 
-Estado: Aceptada como dirección. Sin implementar; la activación del bloque 6.D está pendiente de Roberto.
+Estado: Aceptada. Sin implementar. Completada tras la auditoría 6.D.2.
 
-Fecha: 2026-12-26
+Fecha: 2026-12-26, ampliada el 2026-12-27
 
 Contexto:
 - Los participantes solo conocen los cambios que les afectan si entran a consultarlos. ADR-064 dejó sin aviso al rival (D4).
@@ -3750,16 +3750,28 @@ Decisión:
 - No reutilizar la autorización de identidad pública deportiva como autorización para notificar.
 - Separar comunicaciones operativas y promocionales, con base jurídica propia.
 
+Decisiones tras la auditoría 6.D.2 (2026-12-27):
+- **Generación:** una llamada explícita posterior a la confirmación definitiva de la operación. Sin observers ni eventos de Eloquent, y nunca dentro de operaciones E6.
+- **Garantía best effort:** el fallo del aviso queda aislado de la operación deportiva y se registra en el logging existente, sin información personal innecesaria. Se acepta expresamente perder un aviso si el proceso falla después del commit.
+- **Sin duplicados:** un acontecimiento produce como máximo un aviso por destinatario, también ante reintentos y concurrencia.
+- **Fuente de verdad:** el dominio y Mi Panel. Un aviso no infiere resultados ni clasificaciones, y leerlo no resuelve una acción pendiente.
+- **Destinatarios:** personas afectadas con cuenta activa, sin avisar a nadie de sus propias acciones. Una retirada en Liga se comunica a los miembros de la categoría con un único aviso y sin su motivo.
+- **Contenido:** tipo e identificadores mínimos. El texto se compone al presentar y el acceso al recurso se comprueba al leer.
+- **Partidas no públicas:** un participante autorizado accede a la información que le corresponde, sin ampliar la API pública.
+- **Web Push y recordatorios programados:** fuera del plan activo y sin fecha. El diseño admite canales posteriores sin anticipar su infraestructura.
+
 Alternativas descartadas para el inicio:
 - Redis, WebSockets o polling continuo: añaden infraestructura o carga sin una necesidad demostrada de tiempo real.
 - Firebase, aplicaciones nativas o plataformas comerciales: introducen terceros antes de validar el canal.
+- Guardar el aviso dentro de la transacción deportiva: un fallo del aviso revertiría la operación.
+- Transactional outbox, broker, colas persistentes o recuperación automática: su coste no se justifica frente a la pérdida ocasional aceptada.
 - Un motor genérico de reglas: anticipa una complejidad que los casos previstos no justifican.
 - Empezar por el correo: exige resolver antes consentimiento, preferencias y entrega.
 - Incluir los movimientos de ranking: su volumen puede generar ruido.
 
 Consecuencias:
 - 6.D se reordena y sus funciones de correo quedan aplazadas en el roadmap.
-- Tablas, endpoints, clases y destinatarios quedan abiertos hasta la auditoría 6.D.2.
-- Los avisos que dependen del paso del tiempo exigen decidir antes cómo se ejecutan.
-- La revisión de los textos legales es requisito previo cuando corresponda.
-- El alcance, las restricciones técnicas y las cuestiones pendientes viven en el [documento 43](43-notifications-strategy.md).
+- La activación en producción exige validar antes la base jurídica, la retención, los avisos a menores y los textos legales.
+- Retomar recordatorios exige decidir antes cómo se ejecutan las tareas programadas.
+- Los avisos de reprogramación dependen de la evolución de 5.7-D.
+- El alcance, la matriz de acontecimientos, el diseño técnico propuesto y las cuestiones pendientes viven en el [documento 43](43-notifications-strategy.md).

@@ -1,12 +1,15 @@
 # Sistema de notificaciones — Diseño funcional y estrategia (6.D)
 
-**Estado: diseño aprobado, nada implementado.** Este documento no acredita
+**Estado: auditoría 6.D.2 cerrada y alcance aprobado; nada implementado.** Este documento no acredita
 ninguna funcionalidad existente ni autoriza su implementación.
 
 - Decisiones duraderas: [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales).
 - Fases y activación: [bloque 6.D del roadmap](06-roadmap.md#13-6d--sistema-general-de-correo-y-notificaciones).
 - Aquí: alcance funcional, criterios, restricciones detectadas y cuestiones
   pendientes.
+- El [apartado 12](#12-conclusiones-de-la-auditoría-6d2) recoge la auditoría 6.D.2
+  y las decisiones aprobadas el 2026-12-27. Prevalece sobre los apartados
+  anteriores si hay diferencias.
 
 ## 1. Punto de partida
 
@@ -30,7 +33,7 @@ Comprobado en el código el 2026-12-26:
 | Canal | Situación prevista |
 |---|---|
 | Interno (in-app) | Prioritario. Primer alcance |
-| Web Push | Ampliación futura, sujeta a validar su utilidad |
+| Web Push | Ampliación futura, sin fecha ni fase |
 | Correo electrónico | Fuera del alcance inicial |
 
 ## 3. Notificaciones públicas
@@ -41,27 +44,30 @@ generan sin necesidad una fila por usuario.
 | Acontecimiento | Fuente actual | Observación |
 |---|---|---|
 | Publicación de noticias | `NewsArticle` | Lo programado se hace visible al llegar `published_at`, sin que se ejecute ninguna operación |
-| Publicación de campeonatos y categorías | `is_public` | La visibilidad efectiva depende también de los padres ([ADR-027](07-decisions.md#adr-027--visibilidad-explícita-y-jerárquica-de-la-competición)). Crear no es publicar |
+| Publicación de campeonatos y categorías | `is_public` | No se guarda la fecha de publicación (H6). La visibilidad efectiva depende también de los padres ([ADR-027](07-decisions.md#adr-027--visibilidad-explícita-y-jerárquica-de-la-competición)). Crear no es publicar |
 | Apertura y próximo cierre de inscripciones | Estado y fechas de inscripción de `Championship` | Dependen del paso del tiempo |
 | Publicación de resultados oficiales | Resultado oficial de Liga o Copa | Exige categoría visible. Puede reabrirse. Validar un partido no es oficializar |
-| Comunicados relevantes del club | Sin fuente específica | Ver [cuestiones pendientes](#11-cuestiones-para-la-auditoría-6d2) |
+| Comunicados relevantes del club | Sin fuente específica | Propuesta: `NewsArticle` ([12.4](#124-novedades-públicas)) |
 
 ## 4. Notificaciones privadas
 
-### Prioritarias
+### Alcance inicial aprobado
 
 | Acontecimiento | Situación en el dominio actual |
 |---|---|
 | Resultado introducido por el rival | Validación directa ([ADR-064](07-decisions.md#adr-064--validación-directa-de-resultados-y-discrepancia-explícita-r1)). Hoy no hay aviso (D4) |
 | Incidencia sobre un resultado y su resolución | Discrepancia y resolución administrativa |
-| Solicitud de cambio de fecha y su resolución | Existen confirmación del rival y cierre administrativo. No existe el rechazo por el rival |
-| Suspensión o cancelación de una partida | Existen `postponed` y `cancelled`. No existe un estado «suspendida» |
+| Aplazamiento o cancelación de una partida | Estados `postponed` y `cancelled` |
+| Retirada en Liga | Retirada administrativa de una entrada. Un único aviso por retirada |
 | Aceptación o rechazo de una inscripción | Estados `approved` y `rejected`. Una solicitud puede volver a `pending` |
-| Publicación del calendario | No hay un acto de publicación: el calendario generado es visible si la categoría lo es |
+| Disponibilidad efectiva del calendario | No hay un acto de publicación: el calendario generado es visible si la categoría lo es |
 | Clasificación para una nueva fase | La clasificación se materializa al generar semifinales, final o tercer puesto |
 
 ### Ampliaciones
 
+- Solicitud y confirmación de cambios de fecha entre jugadores, ligadas a la
+  evolución de 5.7-D.
+- Cambios de fecha o pista hechos por la organización.
 - Recordatorios de partidas programadas ([apartado 7](#7-recordatorios)).
 - Resúmenes competitivos y otros hitos deportivos.
 - Cambios de posición en rankings: aplazados por su volumen, su complejidad y
@@ -69,9 +75,8 @@ generan sin necesidad una fila por usuario.
 
 ### Destinatarios
 
-La auditoría fijará los destinatarios de cada acontecimiento, incluidos los
-integrantes de parejas y equipos, según los permisos, estados y relaciones
-reales. Una notificación nunca amplía lo que su destinatario puede consultar.
+Los destinatarios aprobados figuran en
+[12.3](#123-acontecimientos-privados-y-destinatarios). Una notificación nunca amplía lo que su destinatario puede consultar.
 
 ## 5. Experiencia de usuario
 
@@ -114,7 +119,8 @@ Leer una notificación no resuelve la acción pendiente a la que se refiere.
 
 ## 7. Recordatorios
 
-Avisos previos a partidas programadas. Deben respetar:
+Ampliación futura, sin fecha. Son avisos previos a partidas programadas. Deben
+respetar:
 
 - la fecha y el estado vigentes en el momento del envío;
 - aplazamientos, cancelaciones y retiradas;
@@ -128,7 +134,7 @@ de tareas programadas.
 
 ## 8. Web Push
 
-Ampliación futura mediante estándares web, con:
+Ampliación futura, sin fecha, mediante estándares web, con:
 
 - suscripción por dispositivo y autorización voluntaria;
 - preferencias por tipo de comunicación;
@@ -164,12 +170,14 @@ declara que la web no incorpora service workers, algo que Web Push cambiaría.
 
 - Redis, WebSockets, Firebase, aplicaciones nativas, motores genéricos de
   reglas y plataformas comerciales de notificaciones.
-- Tablas, endpoints y clases definitivos.
 - Tareas programadas y refactorizaciones anticipadas.
 - Cambios en reglas deportivas o flujos vigentes.
 - Correo nuevo. Lo aplazado consta en el [roadmap](06-roadmap.md#correo-aplazado).
 
 ## 11. Cuestiones para la auditoría 6.D.2
+
+Se conservan como se plantearon. Su resolución está en
+[12.12](#1212-resolución-de-las-20-cuestiones).
 
 ### Dominio y producto
 
@@ -211,3 +219,388 @@ declara que la web no incorpora service workers, algo que Web Push cambiaría.
 18. Base jurídica de cada tipo de aviso y cuáles admiten desactivación.
 19. Avisos a menores y, en su caso, a sus representantes.
 20. Plazos de retención y textos legales que deben actualizarse antes de activar.
+
+## 12. Conclusiones de la auditoría 6.D.2
+
+**Estado: auditoría cerrada. Decisiones aprobadas por Roberto y ChatGPT el
+2026-12-27.** Las [decisiones](#1211-decisiones-aprobadas) son definitivas. El
+diseño técnico es la propuesta de partida para implementar: tablas, endpoints y
+clases no existen todavía y el contrato API vigente no cambia.
+
+Auditado el 2026-12-26 por lectura de código sobre `442a47b`, sin ejecutar tests
+ni acceder a staging o producción. Las rutas de backend son relativas a
+`backend/app/` y las de React a `frontend/src/`.
+
+### 12.1. Dictamen
+
+**GO para iniciar 6.D.3-a**, en un bloque propio. La auditoría dio GO
+condicionado y las decisiones que lo condicionaban, A1 a A4, están aprobadas. No
+se ha encontrado ningún bloqueo técnico: el canal interno funciona con la
+infraestructura actual, sin worker, scheduler ni dependencias nuevas.
+
+Activar en producción exige además la validación jurídica J1 a J3 de
+[12.10](#1210-privacidad).
+
+### 12.2. Hallazgos
+
+Defectos o límites comprobados en el código:
+
+| # | Hallazgo | Evidencia | Consecuencia |
+|---|---|---|---|
+| H1 | React no tiene interfaz para proponer ni confirmar cambios de fecha. Solo existe la API | `api/matches.js` no llama a `request-reschedule` ni a `confirm-reschedule`. Pendiente en 5.7-D del [roadmap](06-roadmap.md) | Un aviso de solicitud llevaría a una página donde no se puede responder. Depende de 5.7-D |
+| H2 | Un participante recibe 404 al abrir un partido de una categoría no pública | `pages/MatchDetails.jsx` carga `GET /matches/{id}`; `MatchController::show()` exige `isEffectivelyPublic()`. En cambio, `workflow()` sí admite al participante | El enlace del aviso fallaría y el rival no podría discrepar. Ya afecta a los enlaces de `PendingMatchActions` |
+| H3 | Aprobar o rechazar una inscripción no comprueba el estado previo ni usa transacción o bloqueo | `Services/ChampionshipRegistrationRequestService.php:85-125` | Repetir la aprobación repetiría el aviso. Hay que detectar la transición real |
+| H4 | Una discrepancia puede resolverse por dos vías | `MatchResultService::resolveConflict()` y `updateFromAdmin()`, que registra `admin_set_result` | Integrar solo la primera dejaría resoluciones sin aviso |
+| H5 | Cambiar solo la fecha o la pista desde Blade no deja revisión en el diario | `GameMatchResultRevisionWriter::classify()` devuelve `null` | No hay identificador previo para deduplicar. Queda fuera del alcance inicial |
+| H6 | `is_public` no tiene fecha de publicación | Solo existen `created_at` y `updated_at` | No se puede fechar «campeonato publicado» con fiabilidad |
+| H7 | Las fechas de inscripción se introducen sin zona y se interpretan en UTC | `StoreChampionshipRequest`, `config/app.php:69` y `Championship::registrationIsOpen()` | El cierre real se produce una o dos horas después de la hora de Madrid prevista. Afecta a «próximo cierre» |
+
+H2 y H7 son anteriores a este bloque. H2 se corrige en 6.D.3 (A4). H7 queda
+registrado como [defecto separado](06-roadmap.md#zona-horaria-de-los-plazos-de-inscripción).
+
+### 12.3. Acontecimientos privados y destinatarios
+
+«Diario» es la tabla `game_match_result_revisions`, inmutable y con
+`operation_id` por operación.
+
+#### Alcance inicial aprobado
+
+| Acontecimiento | Punto de escritura | Qué lo acredita | Destinatarios | Clave estable propuesta |
+|---|---|---|---|---|
+| Resultado introducido | `MatchResultReportService::submitReport()`. Solo API/React | Revisión `report_submitted` (o `reports_agreed` en el flujo antiguo); partido `validated` | Rival y compañero del autor | `operation_id` |
+| Discrepancia | `MatchResultReportService::disputeResult()`, y `submitReport()` en el flujo antiguo. Solo API/React | Revisión `reports_disagreed`; partido `under_review` | Participantes, salvo quien la presenta | `operation_id` |
+| Resolución de la discrepancia | `MatchResultService::resolveConflict()` (Blade y API) y `updateFromAdmin()` (Blade) | Salida de `under_review` por cualquiera de las dos vías | Participantes | `operation_id` |
+| Aplazamiento o cancelación | `MatchResultService::updateFromAdmin()`. Solo Blade | Transición a `postponed` o `cancelled` | Participantes | `operation_id` |
+| Retirada en Liga | `CategoryEntryWithdrawalService::confirm()`. Solo Blade | Fila de `CategoryEntryWithdrawal` | Miembros de la categoría | Retirada |
+| Inscripción aprobada o rechazada | `approve()` y `reject()` (Blade, incluida la aprobación masiva, y API) | Transición efectiva de `status` | Usuario solicitante | Solicitud, estado y momento de la transición |
+| Calendario disponible | `GenerateLeagueScheduleService`, después de `run()`. Ver más abajo | Calendario generado y efectivamente disponible | Participantes de la categoría | Categoría |
+| Clasificación para una fase | `GenerateCupService`, después de `run()`. Solo Blade | Partidos insertados de semifinal, final o tercer puesto | Participantes clasificados | Categoría y fase |
+
+La clave se combina siempre con el usuario.
+
+**Retirada.** Un único aviso por retirada y destinatario; en dobles, la retirada
+de la pareja es un solo acontecimiento. Las partidas que cancela no generan
+avisos propios. No incluye el motivo. El nombre de quien se retira se resuelve al
+leer, con la política de identidad pública.
+
+**Clasificación.** Se toma de los partidos que inserta el dominio. El sistema de
+notificaciones no calcula posiciones ni ganadores. Si se regenera la misma fase,
+quien ya recibió el aviso no recibe otro.
+
+**Calendario.** El dominio no tiene un acto único de publicación y
+`changeComposition()` regenera la Liga al añadir o quitar participantes. Criterio
+técnico propuesto, por confirmar al iniciar 6.D.3-b:
+
+- está disponible cuando existe y la categoría es efectivamente pública;
+- se comprueba tras generar y al hacer visible la categoría, el campeonato o la
+  temporada (`CategoryMutationService`, `ChampionshipMutationService` y
+  `SeasonService`);
+- cada persona recibe como máximo un aviso por categoría, por lo que las
+  regeneraciones son silenciosas y solo se avisa a quien se incorpora después.
+
+#### Aplazados
+
+| Acontecimiento | Situación comprobada | Motivo |
+|---|---|---|
+| Solicitud y confirmación de cambio de fecha | `MatchRescheduleRequestService`. Reenviar una propuesta actualiza la misma fila, así que su `id` no basta como clave | Se incorporan con la evolución de 5.7-D (H1) |
+| Cambio de fecha o pista por la organización | `MatchResultService::updateFromAdmin()` | Los ajustes son frecuentes al preparar un campeonato y no hay necesidad suficiente |
+| Cierre administrativo de incidencias | `LeagueIncidentResolutionService::resolve()`, solo Liga y Blade | Fuera del alcance. Su `reason` es interno y no debe publicarse |
+| Aplazamiento masivo al archivar | `CategoryArchiveService::release()`, operación E6 | Sin decisión expresa. No se implementa mientras no se decida |
+| Retiradas y renuncias en Copa | `CupWithdrawalService` y `CupRenunciationService` | El alcance aprobado cubre solo la retirada en Liga |
+
+#### Reglas comunes de destinatarios
+
+- Quien actúa no recibe aviso de su propia acción.
+- En individuales, `entry->player`; en dobles, todos los miembros de
+  `team->players`, como ya hace `entryContainsPlayer()`.
+- No hay jugadores sin cuenta: `players.user_id` es obligatorio y único.
+- Usuario inactivo: no se crea aviso. `EnsureUserIsActive` le impide leerlo.
+- Jugador inactivo con usuario activo: sí se crea si es destinatario.
+- El aviso pertenece al usuario. Blade permite reasignar un jugador a otra
+  cuenta, por lo que el acceso al recurso se comprueba de nuevo al leer.
+- Una situación posterior no borra avisos: genera otro si es un acontecimiento
+  del alcance. Al leer se muestra el estado vigente del recurso.
+
+Pruebas que ya protegen estos flujos: `DirectMatchResultTest`,
+`DoublesMatchResultWorkflowTest`, `MatchResultWorkflowTest`,
+`ResultRevisionConcurrencyTest`, `ChampionshipRegistrationRequestAdminTest`,
+`GenerateLeagueScheduleServiceTest` y `GenerateCupServiceTest`.
+
+### 12.4. Novedades públicas
+
+El catálogo aprobado del [apartado 3](#3-notificaciones-públicas) se conserva. Salvo
+la publicación de campeonatos (H6), todo puede obtenerse por consulta, sin copias ni
+filas por usuario. Ninguna exige scheduler. Lo oculto, retirado o reabierto deja de
+aparecer en la siguiente consulta.
+
+| Novedad | Consulta | Fecha de orden | Propuesta |
+|---|---|---|---|
+| Noticia, también programada | `NewsArticle::effectivelyPublished()` | `published_at` | Incluir |
+| Resultado oficial | `CategoryOfficialResult` en estado `official` y categoría `effectivelyPublic()` | `officialized_at` | Incluir, sin nombres ni clasificación |
+| Inscripción abierta o próxima a cerrar | `Championship::effectivelyPublic()` y `registrationIsOpen()` | No siempre existe: las fechas son opcionales | Incluir como estado vigente, no como noticia fechada. «Próximo cierre» exige resolver H7 |
+| Campeonato o categoría publicados | `is_public` | No existe (H6) | Resolver en 6.D.4 cómo obtener la fecha, sin anticipar migraciones |
+| Comunicado del club | `NewsArticle` | `published_at` | Usar noticias, sin fuente nueva |
+
+### 12.5. Integridad transaccional
+
+| Alternativa | Garantía | Coste | Valoración |
+|---|---|---|---|
+| 1. Dentro de la transacción | Aviso y operación se confirman juntos | Un fallo del aviso revierte la operación. En E6, cualquier fallo SQL invalida la unidad aunque se capture (`CompetitionConnection.php:127`). Alarga bloqueos | Descartada: contradice el principio aprobado |
+| 2. Tras la confirmación | Nunca hay aviso de una operación fallida y un fallo del aviso no la afecta | Si el proceso muere entre ambos pasos, se pierde el aviso | **Aprobada** (A3) |
+| 3. Recuperación adicional | Repone avisos perdidos | Comando y consultas de reconciliación | Descartada en el alcance aprobado (A3) |
+
+La pérdida es tolerable porque el dominio y Mi Panel siguen siendo la fuente de
+verdad y muestran el estado real.
+
+Integración propuesta:
+
+1. En los acontecimientos del diario, el servicio crea el `operation_id` y lo pasa
+   a `GameMatchResultRevisionWriter::append()`, que ya admite ese parámetro.
+2. Al volver de `transaction->run()`, llama a un notificador explícito. Este usa
+   `DB::afterCommit`, de modo que una transacción exterior revertida no genera
+   avisos.
+3. El notificador captura y registra **todo** `Throwable`, sin datos personales.
+   Es imprescindible: Laravel ejecuta esos callbacks tras el commit y propaga sus
+   excepciones, por lo que una operación válida se mostraría como fallida.
+
+No se usan observers, eventos de Eloquent ni `notify` dentro de E6. Tampoco se
+edita `User.php`, cuya huella vigila `ScheduleGenerationPrerequisites` y que ya
+usa `Notifiable`. `DatabaseNotification` no forma parte de los modelos vigilados.
+
+### 12.6. Persistencia
+
+La tabla estándar del canal `database` de Laravel 12.69 es suficiente. Esquema
+conceptual, sin columnas añadidas:
+
+| Campo | Uso propuesto |
+|---|---|
+| `id` | UUIDv5 determinista de acontecimiento y usuario |
+| `type` | Nombre estable mediante `databaseType()`, no el nombre de la clase |
+| `notifiable` | Usuario |
+| `data` | Versión e identificadores, por ejemplo `match_id`. Sin nombres, tanteos, comentarios ni motivos |
+| `read_at`, `created_at`, `updated_at` | Estándar |
+
+- **Duplicados y concurrencia.** `NotificationSender` respeta un `id` ya
+  asignado. La clave primaria impide el duplicado y la violación de unicidad se
+  trata como «ya entregado». Se crea una instancia por destinatario.
+- **Índices.** Basta el de `notifiable`. Se añadirá otro solo si una medición lo
+  justifica.
+- **Texto.** React lo compone a partir del tipo y los datos, lo que respeta
+  ADR-046. El contexto visible se resuelve al leer.
+- **Borrado de usuario.** La relación es polimórfica y no tiene clave foránea:
+  `ProfilePhotoService::deleteUser()` debe borrar también sus avisos.
+- **Retención.** Seis meses, como propuesta pendiente de validación (J2). La lectura
+  excluye lo caducado y un comando manual con simulación previa lo elimina, como
+  las purgas actuales.
+
+### 12.7. Contrato API mínimo propuesto
+
+Los endpoints personales van en el grupo autenticado existente
+(`RejectLegacyBearer`, `auth:sanctum`, `EnsureUserIsActive`).
+
+| Endpoint | Comportamiento |
+|---|---|
+| `GET /api/v1/me/notifications` | Paginada, por `created_at` e `id` descendentes |
+| `GET /api/v1/me/notifications/unread-count` | Solo el número |
+| `PATCH /api/v1/me/notifications/{id}/read` | Idempotente |
+| `POST /api/v1/me/notifications/read-all` | Hasta el instante indicado, para no marcar avisos aún no vistos |
+| `GET /api/v1/updates` | Novedades públicas, sin sesión y con un máximo fijo |
+
+- Toda consulta parte de `$request->user()->notifications()`. Un aviso ajeno
+  responde 404, igual que uno inexistente.
+- Formato `ApiResponse`, metadatos de paginación como los de noticias,
+  `Cache-Control: no-store` y un Resource propio.
+- Cada elemento indica tipo, fecha, lectura, contexto mínimo y destino. Si el
+  recurso ya no es accesible, el destino es nulo y el aviso sigue siendo legible.
+- El contexto se carga por lotes. Si nombra a alguien, usa `public_display_name`.
+- Limitador propio por usuario para las escrituras.
+
+### 12.8. Frontend
+
+- **Campana.** En la zona de cuenta de `components/Navbar/Navbar.jsx`, visible
+  fuera del menú móvil. Reutiliza su patrón de desplegable: `aria-expanded`,
+  Escape y clic exterior. Por debajo de 640 px el espacio es justo: hay que
+  probar a 320 y 360 px.
+- **Panel rápido.** Últimos avisos personales, marcar todo como leído y enlace al
+  historial. En 6.D.4 se añade una sección separada «Novedades del club».
+- **Historial.** Ruta protegida propia, por ejemplo `/player/notificaciones`. Las
+  pestañas de `Dashboard.jsx` no tienen URL y solo aparecen con perfil de
+  jugador. La ruta debe añadirse a `seo/seoManifest.js`.
+- **Contadores.** Separados. La campana cuenta avisos no leídos; «acciones
+  pendientes» refleja lo que queda por hacer. No se suman ni se marcan entre sí.
+- **Actualización.** Al iniciar o restaurar sesión, al navegar o volver a la
+  pestaña con un intervalo mínimo de 60 segundos, al abrir el panel y al marcar
+  como leído. Sin temporizadores.
+- **Público.** Mismas novedades con o sin sesión, sin contador ni registro de
+  lectura. No se guarda ningún identificador ni preferencia en el navegador.
+- **Patrón de código.** Servicio, contrato y hook, como `features/news/`, con
+  estados de carga, error, vacío y contenido.
+
+Una petición de la campana con la sesión caducada recibe 401 y limpia la sesión
+local. Es el comportamiento actual del cliente y es correcto.
+
+### 12.9. Infraestructura y costes
+
+- **Servicios nuevos:** ninguno. Cola síncrona y MariaDB actuales.
+- **Escritura:** una consulta de destinatarios y, por resultado, una inserción en
+  individuales o tres en dobles. Retiradas y calendario generan una por miembro de
+  la categoría.
+- **Lectura:** una consulta de recuento por actualización y varias por página del
+  historial.
+- **Almacenamiento:** filas pequeñas, limitadas por la retención. No se ha
+  medido el volumen real, porque no se ha accedido a producción.
+- **Recordatorios persistentes (futuro):** exigirían scheduler y comparar fechas
+  con la hora civil de Madrid.
+- **Web Push (futuro):** exigiría service worker, claves VAPID,
+  suscripciones, cambios legales y, para volumen o reintentos, un worker.
+
+### 12.10. Privacidad
+
+No es un dictamen jurídico.
+
+**Conclusiones técnicas**
+
+- No se copian datos de terceros: se guardan referencias. El aviso de retirada sí
+  comunica la situación de otra persona a toda la categoría.
+- El tratamiento añadido es el historial de avisos y su momento de lectura.
+- La campana usa la sesión existente: no necesita cookies, almacenamiento local
+  ni service worker.
+
+**Criterio preliminar**
+
+- Los avisos del primer alcance son operativos. Encajan en la ejecución de la
+  relación que la [política de privacidad](../legal/privacidad.md) recoge para
+  inscripciones y actividad deportiva, sin consentimiento separado.
+- Las novedades públicas son contenido de la web, no envíos personalizados.
+- Lo promocional queda fuera. Web Push y las comunicaciones promocionales exigen
+  su propio análisis y, previsiblemente, consentimiento.
+- Los avisos de un menor llegan solo a su cuenta. No hay cuentas de
+  representantes, y los datos de la autorización de identidad pública no deben
+  reutilizarse para esto.
+
+**Validación del responsable, obligatoria antes de producción**
+
+| # | Validación |
+|---|---|
+| J1 | Base jurídica de los avisos operativos y si alguno debe poder desactivarse. Incluye avisar de una retirada a toda la categoría |
+| J2 | Plazo de retención de seis meses |
+| J3 | Avisos a cuentas de menores y actualización de la política de privacidad |
+
+### 12.11. Decisiones aprobadas
+
+Aprobadas por Roberto y ChatGPT el 2026-12-27.
+
+| # | Decisión |
+|---|---|
+| A1 | **Destinatarios:** los de [12.3](#123-acontecimientos-privados-y-destinatarios), sin cuentas inactivas ni avisos sobre acciones propias |
+| A2 | **Alcance inicial:** exclusivamente los ocho acontecimientos de 12.3. La aceptación de inscripciones tiene especial interés |
+| A3 | **Entrega best effort:** tras la confirmación definitiva, sin duplicados, con fallos aislados y registrados sin datos personales innecesarios. Se acepta perder un aviso si el proceso falla después del commit. Sin outbox, broker, colas persistentes ni recuperación automática |
+| A4 | **Partidas no públicas:** 6.D.3 corrige el acceso al detalle para usuarios autenticados y autorizados, sin relajar la API pública |
+| A5 | **Reprogramaciones:** sus avisos se aplazan y se incorporan con la evolución de [5.7-D](06-roadmap.md#notificaciones-y-57-d), tras la evaluación de Roberto |
+| A6 | **Web Push y recordatorios:** salen del plan activo, sin fecha. No se anticipan service workers, manifest PWA, suscripciones, workers, scheduler ni preferencias |
+| A7 | **Campeonatos (H6):** la fecha de publicación se resuelve en 6.D.4, sin anticipar migraciones |
+| A8 | **Zona horaria (H7):** debe corregirse antes de introducir avisos que dependan de los plazos |
+
+Cuestiones que no impiden 6.D.3-a y deben cerrarse al iniciar 6.D.3-b:
+
+- criterio de disponibilidad del calendario propuesto en 12.3;
+- si la persona o pareja retirada recibe también el aviso. Se propone que no;
+- qué muestra el aviso de retirada en una categoría no pública, donde un miembro
+  no puede consultar hoy las partidas de los demás. Se propone no nombrar a quien
+  se retira;
+- si avisa el aplazamiento masivo al archivar. Mientras tanto, no avisa.
+
+### 12.12. Resolución de las 20 cuestiones
+
+Clasificación de la auditoría con el resultado aprobado. Ninguna queda como
+**Bloqueante** para 6.D.3-a.
+
+| # | Clasificación | Resultado |
+|---|---|---|
+| 1 | Decisión de producto | Aprobada (A1) |
+| 2 | Decisión de producto | Aprobada: `postponed` y `cancelled`, y un único aviso por retirada de Liga. Archivo, por decidir |
+| 3 | Aplazada | Se incorpora con 5.7-D (A5) |
+| 4 | Decisión de producto | Aprobado avisar de la disponibilidad efectiva (A2). Criterio técnico por confirmar en 6.D.3-b |
+| 5 | Resuelta técnicamente | Inserción de semifinales, final o tercer puesto. Incluida en el alcance (A2) |
+| 6 | Resuelta técnicamente | Lo público desaparece por consulta; lo privado se conserva y muestra el estado vigente |
+| 7 | Decisión de producto | Propuesta para 6.D.4: noticias, sin fuente nueva |
+| 8 | Resuelta técnicamente | Contadores separados |
+| 9 | Resuelta técnicamente | Mismas novedades para todos, sin registro de lectura |
+| 10 | Resuelta técnicamente | Notificador explícito tras `run()` con `DB::afterCommit` |
+| 11 | Decisión de producto | Aprobada: se acepta la pérdida residual (A3) |
+| 12 | Resuelta técnicamente | UUIDv5 en la clave primaria |
+| 13 | Resuelta técnicamente | Tabla estándar, con borrado explícito al eliminar el usuario |
+| 14 | Resuelta técnicamente | Por consulta. Solo los recordatorios persistentes necesitan scheduler |
+| 15 | Resuelta técnicamente | Síncrono suficiente para el primer alcance; volumen real sin medir |
+| 16 | Resuelta técnicamente | Eventos de uso, con intervalo mínimo |
+| 17 | Resuelta técnicamente | Tipo y datos |
+| 18 | Validación jurídica | J1 |
+| 19 | Validación jurídica | J3 |
+| 20 | Validación jurídica | J2 y J3 |
+
+### 12.13. Plan aprobado
+
+Ninguna fase está iniciada. Cada una se autoriza por separado.
+
+| Sub-bloque | Contenido | Capas y archivos previstos | Depende de |
+|---|---|---|---|
+| 6.D.3-a | Núcleo, avisos de resultado, discrepancia y resolución, y API personal | Migración estándar; `Notifications/`; servicio notificador; `MatchResultReportService`, `MatchResultService`; borrado de usuario; controlador, Resource, rutas y contrato | — |
+| 6.D.3-b | Aplazamiento, cancelación, retirada, inscripciones, calendario, clasificación y gestión de retención | Los servicios de 12.3; transacción y bloqueo en `ChampionshipRegistrationRequestService` (H3); comando de limpieza | 6.D.3-a y cuestiones de 12.11 |
+| 6.D.3-c | Campana, contador, panel, historial y acceso a partidas no públicas (A4) | `features/notifications/`, `Navbar`, `App.jsx`, `seoManifest.js`, `MatchDetails.jsx` | 6.D.3-a |
+| 6.D.4-a | Novedades públicas, backend. Resuelve H6 | Servicio de consulta, controlador, Resource y contrato | Ninguna técnica. «Próximo cierre» exige corregir H7 |
+| 6.D.4-b | Novedades públicas, frontend | `features/notifications/`, `Navbar` | 6.D.3-c, 6.D.4-a |
+
+**Esfuerzo orientativo.** Tiempo de un agente como el que firma esta auditoría,
+con tests dirigidos: 30 a 60 minutos para 6.D.3-a y para 6.D.3-c, 45 a 90 para
+6.D.3-b, y 15 a 30 para cada parte de 6.D.4. En total, entre dos y cinco horas.
+Es una estimación, no un compromiso. Excluye las decisiones, la revisión humana,
+la validación jurídica, la regresión completa y el despliegue, que previsiblemente
+marcarán el plazo real.
+
+**Riesgos**
+
+| Riesgo | Mitigación |
+|---|---|
+| Una excepción del aviso hace parecer fallida una operación válida | Captura total y prueba con fallo provocado |
+| Alterar servicios protegidos | Solo se añade la llamada posterior a `run()`; se ejecutan sus tests actuales |
+| Exceso de avisos | Alcance cerrado; un aviso por retirada y por calendario, regeneraciones silenciosas |
+| Cabecera saturada en móvil | Prueba a 320 y 360 px antes de cerrar 6.D.3-c |
+| Una actualización de Laravel | Ya exige revisar las huellas; se añade el canal a esa revisión |
+
+**Recordatorios y Web Push.** Fuera del plan activo (A6). Un recordatorio interno
+solo lo ve quien ya ha abierto la web, donde el calendario muestra la misma
+información; si se retoman, conviene valorarlos juntos.
+
+### 12.14. Criterios de aceptación y pruebas
+
+6.D.3 se acepta si:
+
+- cada acontecimiento del alcance crea un aviso por destinatario, en
+  individuales y en dobles, y ninguno para quien actúa ni para cuentas inactivas;
+- la discrepancia resuelta avisa por cualquiera de las dos vías administrativas;
+- una retirada crea un solo aviso por miembro de la categoría, sin motivo y sin
+  avisos añadidos por cada partida que cancela;
+- una inscripción avisa solo si su estado cambia de verdad;
+- generar y regenerar el calendario no produce avisos intermedios ni repetidos;
+- la clasificación avisa solo a quien figura en los partidos insertados;
+- cambiar únicamente la fecha o la pista no avisa;
+- un participante autorizado abre su partida no pública y cualquier otro usuario
+  sigue recibiendo 404;
+- una operación rechazada, fallida o revertida, también dentro de una transacción
+  exterior, no crea ninguno;
+- repetir la operación o ejecutarla en paralelo no duplica;
+- si falla la escritura del aviso, la operación se confirma, la respuesta es de
+  éxito y queda registro sin datos personales;
+- nadie lee, cuenta ni marca avisos ajenos, y un usuario inactivo no accede;
+- un recurso eliminado o inaccesible no rompe la lista ni revela información;
+- generar o leer avisos no altera el diario ni el historial deportivo;
+- la generación de calendario sigue funcionando tras el cambio, según
+  `ScheduleGenerationPrerequisitesTest`;
+- React cubre carga, error, vacío, contenido, sesión caducada, teclado y móvil.
+
+6.D.4 se acepta si las novedades respetan la visibilidad efectiva, una noticia
+programada aparece al llegar su hora, un resultado reabierto desaparece y no se
+crea ninguna fila por usuario ni almacenamiento en el navegador.
+
+Se ejecutan tests dirigidos en cada sub-bloque. La regresión completa se reserva
+para la auditoría global previa a la integración.

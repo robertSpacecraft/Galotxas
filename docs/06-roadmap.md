@@ -785,7 +785,7 @@ descubra una dependencia:
 | **5.7-J — Hardening de sesión de autenticación** | Bloque de arquitectura de seguridad separado para el riesgo del Bearer durable en `localStorage`. | **CLOSED / PASS**. J1 (revocación), J2 (sesión SPA de doble modo), J3 (React a cookie HttpOnly) y J4 (retirada controlada del Bearer legacy y purga de PAT) cerrados. Estado final: staging y producción con sesión SPA y Bearer `false/false`, 0 PAT de usuario tras la purga; sin migración de esquema (ADR-059, ADR-060, ADR-061). |
 | **5.7-G — Normalización `Round.phase/stage` de Liga** | Normalizar escrituras nuevas y datos legacy al contrato documentado `league`/`matchday`, preservando Copa. | **EN CURSO / OPEN**. Writer canónico desplegado en ambos entornos; G3 acreditado; **G4 staging CLOSED / PASS**, **G4 production CLOSED / PASS**, **G4 global CLOSED / PASS**. **G5 PENDING**, siguiente bloque: retirada controlada de tolerancia legacy. |
 | **5.7-H — Unicidad DB del nombre de pista** | Preflight de duplicados, garantía DB y manejo seguro de carreras. | Gate de normalización/case-sensitivity antes de migrar. |
-| **5.7-D — Interfaz React de reprogramaciones** | Ver estado, proponer y confirmar una propuesta compatible usando exclusivamente el workflow backend actual. | Dependencia backend satisfecha por 5.7-C; conserva su posición canónica posterior, sin cancelación, rechazo, notificaciones, rediseño de estados ni migración. |
+| **5.7-D — Interfaz React de reprogramaciones** | Ver estado, proponer y confirmar una propuesta compatible usando exclusivamente el workflow backend actual. | Dependencia backend satisfecha por 5.7-C; conserva su posición canónica posterior, sin cancelación, rechazo, notificaciones, rediseño de estados ni migración. Exige la [evaluación previa de Roberto](#notificaciones-y-57-d). |
 | **5.7-Q1 — Reparación E2E del dropdown CMS admin** | Corregir la interceptación concreta de `Crear bloque` y validar el recorrido dirigido. | P2 QA/UI; no se convierte en rediseño de navegación ni Liquid Glass. |
 
 #### 5.7-G — G1–G2: contrato y writer de Liga
@@ -1222,33 +1222,61 @@ traducciones vinculadas sin duplicar fuentes.
 
 ### 13. 6.D — Sistema general de correo y notificaciones
 
-**Estado: diseño documentado, sin implementar.** Prioriza las notificaciones
-internas de la aplicación. Las decisiones están en
+**Estado: 6.D.1 y 6.D.2 cerradas; sin implementación funcional.** Prioriza las
+notificaciones internas de la aplicación. Las decisiones están en
 [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales)
 y el alcance funcional en el [documento 43](43-notifications-strategy.md).
 
-**Activación:** prevista tras cerrar el nuevo flujo de resultados y pendiente
-de la decisión definitiva de Roberto. Hasta entonces, 6.D conserva su posición
-en este orden. El cierre de resultados no la activa por sí solo.
+**Siguiente bloque: 6.D.3-a**, aprobado y sin iniciar. Cada fase requiere su propia
+autorización de inicio:
 
-Fases propuestas, sin estimaciones comprometidas. Cada una requiere su propia
-autorización:
+1. **6.D.1 — Consolidación documental:** cerrada el 2026-12-26.
+2. **6.D.2 — Auditoría técnica y de privacidad:** cerrada el 2026-12-27, con las
+   [decisiones aprobadas](43-notifications-strategy.md#1211-decisiones-aprobadas).
+3. **6.D.3 — Notificaciones privadas internas:**
+   - **6.D.3-a:** núcleo, avisos de resultados y API personal.
+   - **6.D.3-b:** restantes acontecimientos privados aprobados y gestión de
+     retención.
+   - **6.D.3-c:** campana, contador, panel e historial personal.
+4. **6.D.4 — Notificaciones públicas internas:**
+   - **6.D.4-a:** novedades públicas, backend. Resuelve la falta de fecha de
+     publicación de campeonatos.
+   - **6.D.4-b:** novedades públicas, frontend.
 
-1. **6.D.1 — Consolidación documental:** decisiones, alcance y cuestiones
-   pendientes, sin código.
-2. **6.D.2 — Auditoría técnica y de privacidad:** resuelve las
-   [cuestiones registradas](43-notifications-strategy.md#11-cuestiones-para-la-auditoría-6d2)
-   antes de fijar tablas, endpoints o clases.
-3. **6.D.3 — Notificaciones privadas internas:** núcleo, campana, contador,
-   historial en Mi Panel y acontecimientos prioritarios.
-4. **6.D.4 — Notificaciones públicas internas.**
-5. **6.D.5 — Recordatorios de partidas:** exige decidir antes la ejecución de
-   tareas programadas.
-6. **6.D.6 — Web Push:** exige validar la utilidad del canal y sus
-   implicaciones técnicas y jurídicas.
+El acceso de los participantes al detalle de sus partidas no públicas se corrige
+dentro de 6.D.3.
 
-Los movimientos de ranking, los resúmenes competitivos y otros hitos quedan
-como ampliaciones sin fase asignada.
+**Requisito previo a producción:** validar la base jurídica, la retención propuesta
+de seis meses, los avisos a cuentas de menores y los textos legales.
+
+#### Ampliaciones de notificaciones aplazadas
+
+Sin fase ni fecha. Sustituyen a las antiguas 6.D.5 y 6.D.6, retiradas del plan
+activo:
+
+- recordatorios programados de partidas;
+- Web Push;
+- cambios de fecha o pista hechos por la organización;
+- movimientos de ranking, resúmenes competitivos y otros hitos.
+
+#### Notificaciones y 5.7-D
+
+Los avisos de solicitud y confirmación de reprogramación se incorporarán con la
+evolución de 5.7-D, cuyo backend cerró 5.7-C. Ahora no se implementa ningún
+mecanismo específico. Antes de implementar completamente 5.7-D, Roberto evaluará:
+
+- la utilidad real para los jugadores y su adopción;
+- la experiencia de usuario, el flujo de propuesta y confirmación y la
+  interacción requerida;
+- el riesgo de reproducir las fricciones del anterior sistema de confirmación de
+  resultados.
+
+#### Zona horaria de los plazos de inscripción
+
+Defecto separado, detectado en 6.D.2 y sin corregir. Las fechas de inicio y fin de
+inscripción se introducen sin zona y se interpretan en UTC, por lo que el plazo
+cambia una o dos horas después de la hora de Madrid prevista. Debe resolverse antes
+de introducir avisos que dependan de esos plazos.
 
 #### Correo aplazado
 

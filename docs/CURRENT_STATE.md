@@ -183,6 +183,9 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
+**Notificaciones: 6.D.3-a**, núcleo, avisos de resultados y API personal. Sin iniciar.
+[Plan aprobado](43-notifications-strategy.md#1213-plan-aprobado).
+
 **No hay ningún bloque de resultados pendiente.** Queda como deuda técnica la puesta al día de
 [tres specs E2E obsoletos](06-roadmap.md#simplificación-futura-de-reportes-de-resultado).
 
@@ -205,8 +208,10 @@ bloqueantes y tareas del entorno local.
   siguen en los [documentos 33](33-responsive-backfill-runner.md),
   [34](34-responsive-backfill-apply-design.md) y
   [35](35-responsive-backfill-reconciliation.md).
-- **6.D, notificaciones:** bloque futuro, solo documentado y sin activar.
-  [Diseño](43-notifications-strategy.md) y
+- **6.D, notificaciones:** auditoría 6.D.2 aprobada y cerrada el 2026-12-27, sin
+  implementación funcional. **Siguiente bloque: 6.D.3-a**, sin iniciar.
+  [Decisiones](43-notifications-strategy.md#1211-decisiones-aprobadas),
+  [diseño](43-notifications-strategy.md) y
   [fases](06-roadmap.md#13-6d--sistema-general-de-correo-y-notificaciones).
 
 El usuario y ChatGPT gestionan Git y publican los checkpoints. Las reglas de trabajo, traspaso y Git viven en [AGENTS.md](../AGENTS.md).
