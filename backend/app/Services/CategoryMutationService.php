@@ -47,7 +47,7 @@ class CategoryMutationService
             if ($category->isDirty(['level', 'gender', 'age_group', 'status'])) {
                 CategoryArchivedException::assertActive($category);
             }
-            $category->is_public = (bool) $attributes['is_public'];
+            CompetitionPublication::declare($category, (bool) $attributes['is_public']);
             $this->covers->saveWithImage($category, $newKey, $removeImage, $obsolete);
 
             if ($parent !== null) {

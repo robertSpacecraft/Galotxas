@@ -1222,12 +1222,12 @@ traducciones vinculadas sin duplicar fuentes.
 
 ### 13. 6.D — Sistema general de correo y notificaciones
 
-**Estado: 6.D.3 implementado y validado en local, sin desplegar.** Prioriza las
+**Estado: 6.D.3 y 6.D.4-a implementados y validados en local, sin desplegar.** Prioriza las
 notificaciones internas de la aplicación. Las decisiones están en
 [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales)
 y el alcance funcional en el [documento 43](43-notifications-strategy.md).
 
-**Siguiente bloque: 6.D.4-a**, sin iniciar. Cada fase requiere su propia
+**Siguiente bloque: 6.D.4-b**, sin iniciar. Cada fase requiere su propia
 autorización de inicio:
 
 1. **6.D.1 — Consolidación documental:** cerrada el 2026-12-26.
@@ -1246,11 +1246,16 @@ autorización de inicio:
      el 2026-12-27. Aceptado.
    - **6.D.3-d:** aislamiento entre cuentas y cierre del bloque privado, con la
      [validación funcional](05-testing.md#6d3-d--consolidación-de-notificaciones-privadas)
-     de Roberto, el 2026-12-27. Pendiente de revisión.
+     de Roberto, el 2026-12-27. Aceptado.
 4. **6.D.4 — Notificaciones públicas internas:**
-   - **6.D.4-a:** novedades públicas, backend. Resuelve la falta de fecha de
-     publicación de campeonatos.
+   - **6.D.4-a:** novedades públicas, backend, con la fecha de publicación de
+     campeonatos y categorías (H6). Implementado y
+     [validado en local](05-testing.md#6d4-a--novedades-públicas-backend) el 2026-12-27.
+     Pendiente de revisión.
    - **6.D.4-b:** novedades públicas, frontend.
+
+**Requisito obligatorio antes de la auditoría global y de integrar en `develop`:**
+corregir la [asociación entre peticiones y sesión](#asociación-entre-peticiones-y-sesión-del-cliente).
 
 **Requisito previo a producción:** validar la base jurídica, la retención propuesta
 de seis meses, los avisos a cuentas de menores y los textos legales.
@@ -1282,7 +1287,38 @@ mecanismo específico. Antes de implementar completamente 5.7-D, Roberto evaluar
 Defecto separado, detectado en 6.D.2 y sin corregir. Las fechas de inicio y fin de
 inscripción se introducen sin zona y se interpretan en UTC, por lo que el plazo
 cambia una o dos horas después de la hora de Madrid prevista. Debe resolverse antes
-de introducir avisos que dependan de esos plazos.
+de introducir avisos que dependan de esos plazos. Por eso 6.D.4-a no anuncia aperturas
+ni cierres de inscripción.
+
+Intervención necesaria, en un bloque propio:
+
+1. **Entrada:** interpretar los dos campos del formulario como hora de `Europe/Madrid` y
+   guardarlos en UTC, en la validación compartida por Blade y la API administrativa. Definir
+   qué ocurre con las horas inexistentes o repetidas de los cambios de hora, y si la API
+   acepta fechas con desplazamiento explícito. La comparación entre inicio y fin debe hacerse
+   ya convertida.
+2. **Presentación:** mostrar en hora de Madrid el valor del formulario y el periodo del panel.
+   Si no se cambia a la vez que la entrada, cada edición desplazaría el plazo.
+3. **Lectura:** `registrationIsOpen()` compara instantes y no necesita cambios. La API ya
+   publica la fecha en UTC con su zona.
+4. **Datos existentes:** los valores guardados son la hora de Madrid escrita como si fuera UTC.
+   Conservarlos sin convertir mantiene el instante real de cierre, pero muestra una o dos horas
+   más. Convertirlos corrige la intención, pero adelanta plazos vigentes y podría cerrar uno
+   abierto. Hay que inventariarlos y decidir, sin repetir la conversión.
+5. **Límite técnico:** `Championship.php` está en la huella de `ScheduleGenerationPrerequisites`.
+   Cambiar el modelo, por ejemplo el texto del periodo, exige revisar esa guarda.
+
+#### Asociación entre peticiones y sesión del cliente
+
+**Obligatorio antes de la auditoría global y de la integración en `develop`.** Se resuelve en un
+bloque posterior y acotado, todavía sin iniciar. No forma parte de 6.D.4. El cliente HTTP de React
+no vincula cada petición a la sesión que la originó:
+
+- un `401` tardío de una sesión anterior puede invalidar la sesión nueva;
+- el reintento tras un `419` puede ejecutar una escritura con una identidad distinta;
+- en `TournamentDetail.jsx`, una operación pendiente de una sesión de la cuenta A podría afectar a
+  una sesión posterior de la misma cuenta A, tras pasar por B. El identificador de la cuenta no
+  equivale al de la sesión.
 
 #### Correo aplazado
 

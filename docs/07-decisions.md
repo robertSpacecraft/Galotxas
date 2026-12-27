@@ -3728,7 +3728,7 @@ Presentación (R2):
 
 # ADR-065 — Sistema de notificaciones interno, progresivo y separado por canales
 
-Estado: Aceptada. Completada tras la auditoría 6.D.2. Avisos privados e interfaz implementados y validados en local en 6.D.3, sin desplegar.
+Estado: Aceptada. Completada tras la auditoría 6.D.2. Avisos privados e interfaz implementados y validados en local en 6.D.3, y novedades públicas de backend en 6.D.4-a ([ADR-066](#adr-066--fecha-de-primera-publicación-y-novedades-públicas-por-consulta)), sin desplegar.
 
 Fecha: 2026-12-26, ampliada el 2026-12-27
 
@@ -3775,3 +3775,40 @@ Consecuencias:
 - Retomar recordatorios exige decidir antes cómo se ejecutan las tareas programadas.
 - Los avisos de reprogramación dependen de la evolución de 5.7-D.
 - El alcance, la matriz de acontecimientos, el diseño técnico propuesto y las cuestiones pendientes viven en el [documento 43](43-notifications-strategy.md).
+
+---
+
+# ADR-066 — Fecha de primera publicación y novedades públicas por consulta
+
+Estado: Aplicada en local en 6.D.4-a, pendiente de revisión. Sin desplegar.
+
+Fecha: 2026-12-27
+
+Desarrolla ADR-065 y complementa ADR-027, que no cambia.
+
+Contexto:
+- `is_public` no guardaba cuándo se publicó un campeonato o una categoría (H6).
+- `created_at` precede a la publicación y `updated_at` cambia con cualquier edición.
+- La visibilidad efectiva depende de los padres, y ocultarlos no modifica a los descendientes.
+- `Championship.php` y `Category.php` están en la huella que protege la generación de calendarios.
+
+Decisión:
+- Añadir `published_at`, nullable, a `championships` y `categories`. Se asigna una sola vez, en el paso de privado a público, en los Services de escritura y con la fila bloqueada.
+- Interpretarla como primera publicación. Como un hijo solo puede declararse público bajo una rama pública, coincide con su primera visibilidad efectiva.
+- Conservarla al ocultar y republicar, propia o por herencia. Republicar no es novedad, igual que en Noticias.
+- Dejar en `NULL` los registros existentes. No se inventan fechas y el despliegue no genera novedades.
+- Obtener las novedades por consulta de lo que es público en cada momento, sin persistirlas.
+
+Alternativas descartadas:
+- `created_at` o `updated_at`: no representan la publicación.
+- Observers o eventos de Eloquent: incompatibles con las guardas de calendario y excluidos por ADR-065.
+- Tabla de eventos de publicación: exigiría invalidar cada fila cuando su origen se oculta.
+- Fecha en temporadas, o fecha efectiva como la más reciente de la rama: ocultar y restaurar una temporada anunciaría de nuevo todo su contenido.
+- Renovar la fecha en cada publicación: ocultar un instante para corregir algo la anunciaría otra vez.
+- Propagar escrituras a los descendientes: contradice ADR-027.
+
+Consecuencias:
+- Una entidad anterior a la migración que se oculte y vuelva a publicarse recibe entonces su fecha, porque la original no se conoce.
+- Una entidad anterior cuya primera visibilidad llegue solo al publicar su padre no se anuncia.
+- Toda vía nueva que cambie `is_public` debe pasar por `CompetitionPublication`.
+- Revertir la migración pierde las fechas registradas. No afecta a la visibilidad.

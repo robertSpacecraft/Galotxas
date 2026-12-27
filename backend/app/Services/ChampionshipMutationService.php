@@ -69,7 +69,7 @@ class ChampionshipMutationService
                 'registration_starts_at' => $validated['registration_starts_at'] ?? null,
                 'registration_ends_at' => $validated['registration_ends_at'] ?? null,
             ]);
-            $championship->is_public = (bool) $validated['is_public'];
+            CompetitionPublication::declare($championship, (bool) $validated['is_public']);
             $this->covers->saveWithImage($championship, $newKey, $removeImage, $obsolete);
 
             return $championship->refresh();

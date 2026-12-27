@@ -183,8 +183,12 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**Notificaciones:** revisar 6.D.3-d y, después, iniciar **6.D.4-a** (novedades públicas,
-backend).
+**Notificaciones:** revisar 6.D.4-a (novedades públicas, backend) y, después, iniciar **6.D.4-b**
+(frontend).
+
+**Obligatorio antes de la auditoría global y de integrar en `develop`:** corregir la
+[asociación entre peticiones y sesión](06-roadmap.md#asociación-entre-peticiones-y-sesión-del-cliente)
+del cliente React, en un bloque propio sin iniciar.
 
 **No hay ningún bloque de resultados pendiente.** Queda como deuda técnica la puesta al día de
 [tres specs E2E obsoletos](06-roadmap.md#simplificación-futura-de-reportes-de-resultado).
@@ -209,9 +213,13 @@ bloqueantes y tareas del entorno local.
   [34](34-responsive-backfill-apply-design.md) y
   [35](35-responsive-backfill-reconciliation.md).
 - **6.D, notificaciones:** privadas (6.D.3) implementadas y validadas funcionalmente en local el 2026-12-27,
-  sin desplegar. Incluyen una migración nueva y la interfaz React.
+  y novedades públicas de backend (6.D.4-a) implementadas en local ese mismo día, sin desplegar.
+  Incluyen dos migraciones nuevas y la interfaz React de las privadas.
+  Sigue pendiente [H7](06-roadmap.md#zona-horaria-de-los-plazos-de-inscripción), la zona horaria de
+  los plazos de inscripción.
   Antes de producción faltan las validaciones jurídicas J1 a J3.
-  [Cierre y limitaciones](43-notifications-strategy.md#1218-consolidación-de-6d3-d),
+  [Novedades públicas](43-notifications-strategy.md#1219-implementación-de-6d4-a),
+  [cierre de las privadas](43-notifications-strategy.md#1218-consolidación-de-6d3-d),
   [interfaz](43-notifications-strategy.md#1217-implementación-de-6d3-c),
   [acontecimientos](43-notifications-strategy.md#1216-implementación-de-6d3-b),
   [pruebas](05-testing.md#6d3-d--consolidación-de-notificaciones-privadas),

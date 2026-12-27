@@ -25,6 +25,7 @@ use App\Http\Controllers\Api\V1\NewsArticleImageController;
 use App\Http\Controllers\Api\V1\ProfilePhotoController;
 use App\Http\Controllers\Api\V1\ProfilePhotoImageController;
 use App\Http\Controllers\Api\V1\PublicIdentityConfirmationController;
+use App\Http\Controllers\Api\V1\PublicUpdateController;
 use App\Http\Controllers\Api\V1\SchoolController;
 use App\Http\Controllers\Api\V1\SchoolEnrollmentController;
 use App\Http\Controllers\Api\V1\SeasonController;
@@ -119,6 +120,8 @@ Route::prefix('v1')->group(function () {
     Route::get('/news/{slug}/image/{width}', [NewsArticleImageController::class, 'variant'])
         ->whereNumber('width')->name('api.v1.news.image.variant');
     Route::get('/news/{slug}', [NewsArticleController::class, 'show']);
+
+    Route::get('/updates', PublicUpdateController::class);
 
     Route::prefix('public-identity/confirmation')->group(function () {
         Route::post('/lookup', [PublicIdentityConfirmationController::class, 'lookup'])

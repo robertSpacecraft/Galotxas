@@ -1,6 +1,6 @@
 # Sistema de notificaciones — Diseño funcional y estrategia (6.D)
 
-**Estado: notificaciones privadas (6.D.3) implementadas y validadas funcionalmente en local, sin desplegar. El resto, sin implementar.**
+**Estado: notificaciones privadas (6.D.3) y backend de novedades públicas (6.D.4-a) implementados y validados en local, sin desplegar. El resto, sin implementar.**
 Este documento no autoriza a iniciar las fases pendientes.
 
 - Decisiones duraderas: [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales).
@@ -44,7 +44,7 @@ generan sin necesidad una fila por usuario.
 | Acontecimiento | Fuente actual | Observación |
 |---|---|---|
 | Publicación de noticias | `NewsArticle` | Lo programado se hace visible al llegar `published_at`, sin que se ejecute ninguna operación |
-| Publicación de campeonatos y categorías | `is_public` | No se guarda la fecha de publicación (H6). La visibilidad efectiva depende también de los padres ([ADR-027](07-decisions.md#adr-027--visibilidad-explícita-y-jerárquica-de-la-competición)). Crear no es publicar |
+| Publicación de campeonatos y categorías | `is_public` | Fecha de primera publicación desde 6.D.4-a ([12.19](#1219-implementación-de-6d4-a)). La visibilidad efectiva depende también de los padres ([ADR-027](07-decisions.md#adr-027--visibilidad-explícita-y-jerárquica-de-la-competición)). Crear no es publicar |
 | Apertura y próximo cierre de inscripciones | Estado y fechas de inscripción de `Championship` | Dependen del paso del tiempo |
 | Publicación de resultados oficiales | Resultado oficial de Liga o Copa | Exige categoría visible. Puede reabrirse. Validar un partido no es oficializar |
 | Comunicados relevantes del club | Sin fuente específica | Propuesta: `NewsArticle` ([12.4](#124-novedades-públicas)) |
@@ -256,7 +256,8 @@ Defectos o límites comprobados en el código:
 | H6 | `is_public` no tiene fecha de publicación | Solo existen `created_at` y `updated_at` | No se puede fechar «campeonato publicado» con fiabilidad |
 | H7 | Las fechas de inscripción se introducen sin zona y se interpretan en UTC | `StoreChampionshipRequest`, `config/app.php:69` y `Championship::registrationIsOpen()` | El cierre real se produce una o dos horas después de la hora de Madrid prevista. Afecta a «próximo cierre» |
 
-H2 y H7 son anteriores a este bloque. H2 se corrigió en 6.D.3-c (A4). H7 queda
+H2 y H7 son anteriores a este bloque. H2 se corrigió en 6.D.3-c (A4) y H6 en
+6.D.4-a ([12.19](#1219-implementación-de-6d4-a)). H7 queda
 registrado como [defecto separado](06-roadmap.md#zona-horaria-de-los-plazos-de-inscripción).
 
 ### 12.3. Acontecimientos privados y destinatarios
@@ -333,8 +334,8 @@ aparecer en la siguiente consulta.
 |---|---|---|---|
 | Noticia, también programada | `NewsArticle::effectivelyPublished()` | `published_at` | Incluir |
 | Resultado oficial | `CategoryOfficialResult` en estado `official` y categoría `effectivelyPublic()` | `officialized_at` | Incluir, sin nombres ni clasificación |
-| Inscripción abierta o próxima a cerrar | `Championship::effectivelyPublic()` y `registrationIsOpen()` | No siempre existe: las fechas son opcionales | Incluir como estado vigente, no como noticia fechada. «Próximo cierre» exige resolver H7 |
-| Campeonato o categoría publicados | `is_public` | No existe (H6) | Resolver en 6.D.4 cómo obtener la fecha, sin anticipar migraciones |
+| Inscripción abierta o próxima a cerrar | `Championship::effectivelyPublic()` y `registrationIsOpen()` | No siempre existe: las fechas son opcionales | Fuera de 6.D.4-a. Pendiente de resolver H7 |
+| Campeonato o categoría publicados | `is_public` | `published_at` desde 6.D.4-a | Incluir desde su primera publicación conocida |
 | Comunicado del club | `NewsArticle` | `published_at` | Usar noticias, sin fuente nueva |
 
 ### 12.5. Integridad transaccional
@@ -537,8 +538,8 @@ Clasificación de la auditoría con el resultado aprobado. Ninguna queda como
 
 ### 12.13. Plan aprobado
 
-Los cuatro sub-bloques de 6.D.3 están implementados en local. Los de 6.D.4 no están iniciados
-y cada uno se autoriza por separado.
+Los cuatro sub-bloques de 6.D.3 y 6.D.4-a están implementados en local. 6.D.4-b no está iniciado
+y requiere su propia autorización.
 
 | Sub-bloque | Contenido | Capas y archivos previstos | Depende de |
 |---|---|---|---|
@@ -793,5 +794,45 @@ Una pestaña anónima no se interrumpe mientras comprueba la sesión.
 - **Deuda:** el cliente HTTP no vincula cada petición a su sesión. Un `401` tardío de la cuenta
   anterior puede cerrar en la interfaz la sesión nueva, y una escritura rechazada con `419`
   se repite con la sesión vigente. Lo primero no expone datos; en lo segundo, el servidor
-  autoriza con la cuenta nueva. Es anterior a 6.D y muy improbable. Conviene valorarlo antes
-  de producción.
+  autoriza con la cuenta nueva. Además, en `TournamentDetail.jsx` una operación pendiente de una
+  sesión de la cuenta A podría afectar a otra sesión posterior de A, tras pasar por B. Es anterior
+  a 6.D. **Su corrección es
+  [obligatoria antes de la auditoría global y de integrar en `develop`](06-roadmap.md#asociación-entre-peticiones-y-sesión-del-cliente)**,
+  en un bloque propio.
+
+### 12.19. Implementación de 6.D.4-a
+
+**Backend de novedades públicas, implementado y validado en local el 2026-12-27.** Incluye una
+migración aditiva y ningún cambio de frontend ni de las notificaciones privadas.
+[Contrato](03-api-contract.md#novedades-públicas-6d4-a),
+[arquitectura](02-architecture.md#novedades-públicas-6d4-a) y
+[pruebas](05-testing.md#6d4-a--novedades-públicas-backend).
+
+**Contenido.** Noticias, también programadas, campeonatos, categorías y resultados oficiales de
+Liga y Copa. Los comunicados del club son noticias. No crea filas, contadores ni estados de lectura.
+
+**H6, resuelto** con la fecha de primera publicación
+([ADR-066](07-decisions.md#adr-066--fecha-de-primera-publicación-y-novedades-públicas-por-consulta)):
+
+| Situación | Novedad |
+|---|---|
+| Crear en privado, o editar | Ninguna |
+| Publicar, o crear ya público | Aparece con esa fecha |
+| Ocultar la entidad, su campeonato o su temporada | Desaparece en la siguiente consulta |
+| Volver a publicar la entidad o su padre | Reaparece con la fecha original |
+| Registro público anterior a la migración | Ninguna: su fecha es desconocida |
+| Registro anterior que se oculta y se republica | Aparece con la fecha de esa republicación |
+| Registro anterior visible por primera vez al publicar su padre | Ninguna |
+| Mover un campeonato a otra temporada | Conserva su fecha |
+
+**Limitaciones**
+
+- Publicar a la vez un campeonato y varias categorías produce una novedad por cada una. Agruparlas
+  es una decisión de presentación de 6.D.4-b.
+- Los resultados oficiales y las noticias anteriores conservan su fecha real, por lo que sí
+  aparecen desde el primer día, en su posición cronológica. No hay límite de antigüedad.
+- Una noticia se programa en UTC, como indica su formulario.
+- Aperturas y cierres de inscripción siguen fuera por
+  [H7](06-roadmap.md#zona-horaria-de-los-plazos-de-inscripción).
+
+J1, J2 y J3 siguen siendo condiciones previas a producción.

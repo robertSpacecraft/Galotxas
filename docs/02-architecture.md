@@ -895,6 +895,27 @@ Cada capa debe tener una responsabilidad clara.
 
 Mi Panel consulta `GET /api/v1/me/matches/pending-actions` al montar el Dashboard del jugador. El backend determina el tipo de intervención y lo serializa mediante `PendingMatchActionResource`; React se limita a representar la etiqueta, los estados remotos y el enlace a `/matches/{id}`. Al abandonar el detalle y volver a Mi Panel, el Dashboard se monta de nuevo y vuelve a solicitar el resumen, sin polling ni estado deportivo duplicado en el cliente.
 
+## Novedades públicas (6.D.4-a)
+
+`GET /api/v1/updates` es una lectura sobre las fuentes existentes, sin tabla propia, caché ni relación con las notificaciones privadas ([ADR-066](07-decisions.md#adr-066--fecha-de-primera-publicación-y-novedades-públicas-por-consulta)).
+
+| Pieza | Responsabilidad |
+|---|---|
+| `PublicUpdatesService` | Una consulta por fuente con el filtro público existente, su orden y el mismo máximo; combina, ordena y recorta |
+| `PublicUpdateType` | Nombres estables de los tipos |
+| `PublicUpdateResource`, `PublicUpdateController` | Serialización y `Cache-Control: no-store` |
+| `CompetitionPublication` | Único punto que asigna `is_public` y la primera `published_at` de campeonatos y categorías |
+
+- **Corte exacto:** cada fuente aporta sus 20 elementos más recientes, así que los 20 del conjunto siempre están entre ellos.
+- **Coste acotado:** cuatro consultas y la carga por lotes de los padres. No crece con el contenido.
+- **Coherencia:** las lecturas comparten una transacción, para que un elemento y el nombre de su campeonato pertenezcan al mismo instante.
+- **Escritura:** `ChampionshipMutationService` y `CategoryMutationService`, comunes a Blade y a la API administrativa, llaman a `CompetitionPublication` con la fila bloqueada. No hay observers ni listeners.
+- **Modelos sin cambios:** `Championship` y `Category` forman parte de la huella de `ScheduleGenerationPrerequisites`. Por eso `published_at` no tiene cast y se interpreta en UTC al leerla.
+
+Cualquier vía nueva que cambie `is_public` debe usar `CompetitionPublication`.
+
+---
+
 ## Configuración del cliente API
 
 El frontend centraliza todas las peticiones HTTP en la instancia Axios de `frontend/src/api/client.js`.

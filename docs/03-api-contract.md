@@ -102,6 +102,7 @@ El inventario siguiente corresponde a `backend/routes/api.php` y a la salida de 
 | `GET` | `/sponsors` | colección efectiva de `PublicSponsorResource` |
 | `GET` | `/sponsors/{sponsor}/logo` | logo efectivo por ruta estable; binario local o redirect temporal |
 | `GET` | `/sponsors/{sponsor}/logo/{width}` | variante efectiva validada por manifest |
+| `GET` | `/updates` | colección `PublicUpdateResource`, máximo 20 ([contrato](#novedades-públicas-6d4-a)) |
 | `GET` | `/news/{slug}/image` | portada de noticia efectiva por ruta estable |
 | `GET` | `/news/{slug}/image/{width}` | variante de noticia validada por manifest |
 | `GET` | `/seasons/{season}/ranking` | colección `ChampionshipRankingResource` |
@@ -1828,6 +1829,52 @@ sus dimensiones persistidas, alt y crédito, sin `variants`.
 Ninguna respuesta expone `status`, timestamps internos, `image_key`,
 `image_source`, confirmación/responsable de derechos, disco o URL firmada
 persistida. No existe endpoint por ID ni endpoint público de borradores.
+
+### Novedades públicas (6.D.4-a)
+
+`GET /api/v1/updates` devuelve lo más reciente que es público en este momento. No admite
+parámetros, no requiere sesión y responde lo mismo con ella o sin ella. Devuelve como máximo 20
+elementos, sin paginación ni `meta`, con `Cache-Control: no-store`. Sin novedades responde
+`200` y `data: []`.
+
+```json
+{
+  "message": null,
+  "data": [
+    {
+      "type": "league.result_officialized",
+      "occurred_at": "2026-10-04T10:00:00.000000Z",
+      "context": { "category_name": "Primera", "championship_name": "Liga de otoño" },
+      "target": { "type": "category", "id": 12 }
+    },
+    {
+      "type": "news.published",
+      "occurred_at": "2026-10-02T09:00:00.000000Z",
+      "context": { "title": "Jornada de galotxes" },
+      "target": { "type": "news", "slug": "jornada-de-galotxes" }
+    }
+  ]
+}
+```
+
+| `type` | `occurred_at` | `context` | `target` |
+|---|---|---|---|
+| `news.published` | Publicación efectiva | `title` | `news`, `slug` |
+| `championship.published` | Primera publicación | `championship_name` | `championship`, `id` |
+| `category.published` | Primera publicación | `category_name`, `championship_name` | `category`, `id` |
+| `league.result_officialized` | Oficialización vigente | `category_name`, `championship_name` | `category`, `id` |
+| `cup.result_officialized` | Oficialización vigente | `category_name`, `championship_name` | `category`, `id` |
+
+- **Orden:** `occurred_at` descendente, con precisión de segundos. A igualdad, el orden de la
+  tabla y después el registro más reciente. Es estable entre peticiones.
+- **Destino:** siempre presente y accesible sin sesión en el momento de la respuesta. Un recurso
+  que deja de ser público no aparece con destino nulo: desaparece.
+- **Resultados oficiales:** solo se comunica el hecho. No incluyen nombres de participantes,
+  posiciones, marcadores, quién oficializó ni motivos. Una reapertura los retira.
+- **Identidad:** un elemento no tiene identificador propio. `type` y `target` lo distinguen
+  dentro de una respuesta.
+- Un consumidor debe ignorar los `type` que no conozca.
+- No incluye inscripciones, por el [defecto de zona horaria H7](06-roadmap.md#zona-horaria-de-los-plazos-de-inscripción).
 
 ### Identidad pública desde 7D.2B y 7D.2C2A
 

@@ -12310,8 +12310,8 @@ resto de specs E2E no se ejecutó.
 
 ## 6.D.3-d — Consolidación de notificaciones privadas
 
-Validado en local el 2026-12-27. El backend no cambia respecto a 6.D.3-c y sus pruebas no se
-repitieron. No se ejecutó la regresión integral ni se accedió a staging o producción.
+Validado en local el 2026-12-27 y **aceptado tras su revisión**. El backend no cambia respecto a
+6.D.3-c y sus pruebas no se repitieron. No se ejecutó la regresión integral ni se accedió a staging o producción.
 
 ### Validación funcional manual
 
@@ -12346,3 +12346,35 @@ Las pruebas nuevas de los dos fallos se ejecutaron también con el código anter
 
 El E2E nuevo reproduce una sesión caducada en una pestaña mientras otra entra con otra cuenta. En
 su primera ejecución falló por la propia prueba: borraba la cookie con peticiones en curso.
+
+## 6.D.4-a — Novedades públicas, backend
+
+Validado en local el 2026-12-27, sobre MariaDB aislada. No se ejecutó la regresión integral,
+reservada para el cierre global, ni se accedió a staging o producción. Pendiente de revisión.
+
+| Ejecución | Resultado |
+| --- | --- |
+| Pruebas dirigidas, 71 clases | 1203 pruebas, 17362 aserciones, PASS |
+| `php -l`, Pint y `git diff --check` | PASS |
+
+`PublicUpdatesApiTest` cubre:
+
+- contrato exacto, respuesta idéntica para visitante, usuario y administrador, y destinos accesibles;
+- noticia en borrador, programada un segundo antes y al llegar su hora, retirada, republicada y
+  eliminada;
+- fecha de primera publicación desde Blade y API administrativa, sin cambios al editar, ocultar o
+  republicar la entidad, su campeonato o su temporada;
+- rechazo de una categoría bajo un campeonato privado, y registros anteriores sin fecha;
+- Liga validada sin oficializar, oficializada, reabierta y oficializada de nuevo, sin nombres;
+- empates en el mismo segundo, máximo exacto, ausencia de duplicados y número de consultas constante;
+- ninguna notificación personal creada por estos acontecimientos.
+
+`CompetitionPublicationMigrationTest` aplica, revierte y vuelve a aplicar la migración: las filas
+previas quedan idénticas y sin fecha.
+
+La regresión dirigida abarca noticias, visibilidad, temporadas, campeonatos, categorías, archivo,
+oficialización de Liga y Copa, guardas y generación de calendarios, notificaciones privadas y
+migraciones protegidas.
+
+**Límite:** la Copa oficial y los empates se prueban con registros de fábrica. El ciclo real de
+oficialización y reapertura se recorre con Liga.
