@@ -12454,8 +12454,9 @@ Hallazgo corregido: con el panel abierto, volver a la misma cuenta (A → B → 
 ## AUTH-1 — Aislamiento de peticiones por sesión
 
 Validado en local el 2026-12-27. Sin cambios de backend, por lo que no se ejecutaron sus pruebas.
-No se ejecutó la regresión integral, reservada para el cierre global, ni se accedió a staging o
-producción. Pendiente de revisión.
+No se ejecutó entonces la regresión integral, realizada después en
+[6.D-G1](#6d-g1--regresión-integral-previa-a-la-auditoría), ni se accedió a staging o producción.
+Aceptado, con validación manual de Roberto.
 
 | Ejecución | Resultado |
 | --- | --- |
@@ -12466,7 +12467,8 @@ producción. Pendiente de revisión.
 **Fallo previo.** `profile-photo.spec.js` conserva una aserción obsoleta, que no espera `width` y
 `height` en la respuesta. Al omitirla de forma temporal, tampoco aparece el mensaje de éxito tras la
 subida. Con el código anterior a AUTH-1 falla igual y en los mismos puntos. El cambio de este bloque
-en la subida de fotos queda cubierto solo por las pruebas unitarias.
+en la subida de fotos queda cubierto solo por las pruebas unitarias. Resuelto en
+[6.D-G1](#6d-g1--regresión-integral-previa-a-la-auditoría).
 
 **Regresión corregida durante la validación.** Ligar la petición de forma síncrona hacía que saliera
 aunque se cancelase en el mismo instante. Lo detectó `public-identity.spec.js`, que ya pasa, y hay
@@ -12490,3 +12492,97 @@ sesión por cookies y token renovado al entrar y salir. Cubre:
 sin aviso, el servidor rechaza la escritura con `419`, no se repite, la otra sesión sigue abierta y la
 pestaña pasa a mostrarla. Un `401` tardío no cierra la cuenta nueva. El `401` y el `419` del caso
 de reintento manual son respuestas simuladas.
+
+## 6.D-G1 — Regresión integral previa a la auditoría
+
+Ejecutada en local el 2026-12-27, sobre `feature/notifications@6754188` con los cambios de este
+bloque sin consolidar. Datos sintéticos, sin acceso a staging ni producción. En la base de
+desarrollo solo hubo consultas de lectura. No es la auditoría global independiente, que sigue
+pendiente.
+
+### Resultados finales
+
+Todas las cifras son de ejecuciones completas sobre el código final.
+
+| Suite | Resultado | Tiempo |
+| --- | --- | ---: |
+| Backend, tres particiones | 270 clases, 5693 pruebas, 114 515 aserciones, PASS | 1225 s |
+| Vitest | 106 archivos, 1020 pruebas, PASS | 13 s |
+| Playwright | **97 de 97 PASS**, sin omitidas, sin ejecutar ni reintentos | 308 s |
+| ESLint | PASS | 6 s |
+| Build de producción, con `legal:check` y `seo:check` | PASS | 1 s |
+| `knowledge:check` | PASS | < 1 s |
+
+Backend, con el [método oficial](#regresión-backend-completa-por-particiones), MariaDB
+11.4.10 desechable y límite de 256 MB:
+
+| Partición | Clases | Pruebas | Aserciones | Duración (s) | Gate |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Unit | 31 | 745 | 3.253 | 15,96 | `result=0 cleanup=0 gate=0` |
+| Feature 1 | 120 | 2.412 | 66.433 | 563,67 | `result=0 cleanup=0 gate=0` |
+| Feature 2 | 119 | 2.536 | 44.829 | 645,48 | `result=0 cleanup=0 gate=0` |
+| **Total** | **270** | **5.693** | **114.515** | **1.225,11** | **PASS** |
+
+`Feature` se divide en los primeros 120 archivos y los 119 restantes, en orden `LC_ALL=C`. La
+unión contiene exactamente los 270 archivos `*Test.php`, sin omisiones ni duplicidades.
+
+### Ejecuciones anteriores fallidas
+
+No forman parte del resultado. Después de corregir cada causa se repitió la suite entera.
+
+| Ejecución | Resultado | Causa |
+| --- | --- | --- |
+| Playwright, primera | 92 PASS, 1 fallo y 4 sin ejecutar | Prueba dependiente del orden, en `notifications` |
+| Backend, primera | 5 fallos de 5693, en `VenueOccupancyConcurrencyTest` | Instrumento de prueba sin adaptar a los avisos |
+
+El backend tampoco llegó a arrancar en un intento simultáneo con Playwright: la guarda de
+aislamiento lo rechazó. Las dos suites se ejecutan una detrás de otra.
+
+### Fallos y clasificación
+
+| Prueba | Clasificación | Corrección |
+| --- | --- | --- |
+| `cms-navigation` | Prueba obsoleta. El menú CMS llega abierto en su sección y tapa «Crear bloque» | La prueba lo cierra con Escape, como haría una persona. El panel no cambia |
+| `profile-photo`, respuesta | Prueba obsoleta: faltaban `width` y `height`, ya en el contrato | Se exigen sus valores exactos |
+| `profile-photo`, imagen | **Defecto previo de configuración**, de los entornos con `media_local` | Cabecera CORS en Nginx de desarrollo y de E2E |
+| `sponsors` | Prueba obsoleta: el logo se guarda en WebP sin pérdida si ocupa menos que el PNG | Se exige `image/webp` |
+| `notifications` | Prueba dependiente del orden. El panel enseña seis avisos, y `cup` y `league-withdrawal` generan antes otros para la misma cuenta | El aviso de calendario se abre desde el historial. Se conservan las aserciones |
+| `VenueOccupancyConcurrencyTest` | Prueba obsoleta desde 6.D.3-b, cuya selección dirigida no la incluía. Sumaba las transacciones de los avisos a la de la operación | Los avisos se entregan de verdad y se cuentan aparte, como en las demás carreras. Se añade el número exacto de avisos y que salen tras el commit |
+
+**Imagen de la foto.** Al resolver `X-Accel-Redirect`, Nginx descarta
+`Access-Control-Allow-Credentials` de Laravel, y el navegador rechaza la imagen pedida con cookies
+desde otro origen. Se comprobó en ambos sentidos: con la configuración anterior la prueba falla, y con la
+cabecera pasa. Con `media_s3`, Laravel transmite la imagen sin ese salto y no le afecta. Las plantillas
+de producción y de aceptación conservan la carencia, solo relevante si usaran `media_local`.
+
+### Comprobaciones de AUTH-1
+
+Se revisaron los dos huecos señalados y ambos existían. Cabían en el instante entre recibir el
+token y usarlo:
+
+- un token de la sesión anterior podía sustituir al de la que empezaba en ese momento;
+- una renovación obsoleta podía preguntar todavía por `/me`, aunque su respuesta se descartaba.
+
+Se añadió una comprobación en cada punto. Las dos pruebas nuevas de `sessionIsolation.test.jsx`
+fallan sin ella. Ninguno de los dos podía ejecutar una escritura con otra identidad.
+
+Las suites finales cubren además A → B → A, la confirmación de novedades, la inscripción pendiente,
+el registro de resultados, y la subida, sustitución y borrado de la foto con la imagen visible.
+
+**Aceptación manual.** Roberto validó AUTH-1 de forma manual, incluida la foto de perfil.
+
+**Límite residual.** Entre el cambio de cookies en otra pestaña y su aviso, una lectura puede
+responder con datos de la cuenta nueva. Las escrituras no: el servidor las rechaza con `419`.
+
+### Migraciones y guardas
+
+| Comprobación | Evidencia |
+| --- | --- |
+| Aplicación sobre un esquema anterior con registros, reversión y nueva aplicación | `CompetitionPublicationMigrationTest` y `ClubUpdateViewTest`, en MariaDB aislada |
+| Registros previos conservados y sin fecha inventada | Las mismas pruebas y la copia local: 5 campeonatos y 6 categorías, todos sin fecha |
+| Relaciones e índices | Clave foránea con borrado en cascada en `club_update_views`; índice por destinatario en `notifications`, que es polimórfica y no tiene clave foránea |
+| Borrado de una cuenta | Elimina solo sus avisos y su referencia, también con una entrega o confirmación en espera. Ningún aviso huérfano en la copia local |
+| Guardas de generación de calendarios | `ScheduleGenerationPrerequisitesTest` y las carreras de Liga y Copa |
+
+**Orden de despliegue:** las tres migraciones deben aplicarse antes de activar el backend nuevo. El
+contador de la campana consulta esas tablas y fallaría sin ellas.

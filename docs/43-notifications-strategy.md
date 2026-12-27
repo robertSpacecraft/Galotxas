@@ -931,3 +931,16 @@ en la lista, pero no enciende el punto si:
 
 Las noticias y resultados oficiales anteriores encienden el punto en la primera sesión de cada
 cuenta, hasta que consulte la sección.
+
+### 12.22. Aceptación técnica conjunta
+
+**Las notificaciones personales y generales superan la regresión integral local del 2026-12-27.**
+[Resultados](05-testing.md#6d-g1--regresión-integral-previa-a-la-auditoría). Sin cambios
+funcionales en las notificaciones. La auditoría global independiente sigue pendiente.
+
+Se mantienen las limitaciones de los apartados anteriores y estas condiciones para producción:
+
+- J1, J2 y J3. J3 debe incluir la referencia de consulta `club_update_views`;
+- aplicar las tres migraciones antes de activar el backend nuevo.
+
+H7 y las funciones aplazadas quedan fuera de este cierre.

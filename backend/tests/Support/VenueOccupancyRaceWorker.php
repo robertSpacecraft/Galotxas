@@ -12,14 +12,17 @@ use App\Services\GenerateCupService;
 use App\Services\GenerateLeagueScheduleService;
 use App\Services\MatchRescheduleRequestService;
 use App\Services\MatchResultService;
+use App\Services\Notifications\NotificationDispatcher;
 use App\Services\VenueDeletionService;
 use App\Services\VenueOccupancyService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Tests\Support\AdministrativeMatchPrecondition;
 use Tests\Support\AncestorConcurrencyPdo;
 use Tests\Support\MonotonicDeadline;
+use Tests\Support\RecordingNotificationDispatcher;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 
@@ -200,6 +203,15 @@ try {
     } elseif ($cupGeneration || ($action === 'lock_venues' && ($payload['cup_barrier'] ?? false))) {
         $cupPdo = new AncestorConcurrencyPdo;
         DB::connection()->setPdo($cupPdo)->setReadPdo($cupPdo);
+        // Real deliveries, recorded apart: the root counters stay those of the operation itself.
+        $notifications = new RecordingNotificationDispatcher($cupPdo);
+        app()->instance(NotificationDispatcher::class, $notifications);
+        $deliveryFailures = [];
+        Log::listen(static function ($event) use (&$deliveryFailures): void {
+            if (isset($event->context['event_id'], $event->context['type'])) {
+                $deliveryFailures[] = $event->context;
+            }
+        });
         $identity = AncestorConcurrencyPdo::identity($cupPdo);
         file_put_contents($marker('identity').'.tmp', json_encode($identity, JSON_THROW_ON_ERROR), LOCK_EX);
         rename($marker('identity').'.tmp', $marker('identity'));
@@ -221,6 +233,8 @@ try {
         }
         $outcome['root'] = ['begins' => $cupPdo->begins, 'commits' => $cupPdo->commits,
             'rollbacks' => $cupPdo->rollbacks, 'physical_active' => $cupPdo->inTransaction(), 'level' => DB::transactionLevel()];
+        $outcome['deliveries'] = $notifications->deliveries;
+        $outcome['delivery_failures'] = $deliveryFailures;
         $outcome['identity'] = $identity;
         $outcome['events'] = $cupPdo->events;
         $outcome['locks'] = array_values(array_filter($cupPdo->sql, static fn ($row) => str_contains($row['sql'], 'for update')));

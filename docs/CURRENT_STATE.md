@@ -186,13 +186,14 @@ delimitan la evidencia y sus incertidumbres.
 **Notificaciones:** 6.D cerrado funcionalmente en local, con 6.D.4-c aceptado y validado por
 Roberto. H7 queda como mejora; J1, J2 y J3 son previas a producción.
 
-**Autenticación:** revisar AUTH-1, que corrige la
-[asociación entre peticiones y sesión](06-roadmap.md#asociación-entre-peticiones-y-sesión-del-cliente)
-del cliente React ([ADR-067](07-decisions.md#adr-067--peticiones-ligadas-a-su-sesión-y-sin-reintentos-automáticos)).
-Tras aceptarlo proceden la regresión integral y la auditoría global, antes de integrar en `develop`.
+**Autenticación:** AUTH-1 aceptado
+([ADR-067](07-decisions.md#adr-067--peticiones-ligadas-a-su-sesión-y-sin-reintentos-automáticos)).
 
-**No hay ningún bloque de resultados pendiente.** Queda como deuda técnica la puesta al día de
-[tres specs E2E obsoletos](06-roadmap.md#simplificación-futura-de-reportes-de-resultado).
+**Regresión integral:** [6.D-G1](05-testing.md#6d-g1--regresión-integral-previa-a-la-auditoría)
+en verde en local el 2026-12-27, pendiente de revisión. Después procede la auditoría global
+independiente, no iniciada, antes de integrar en `develop`.
+
+**No hay ningún bloque de resultados pendiente.**
 
 **No hay ningún bloque de retiradas autorizado.** Lo que queda está en los
 [pendientes tras G0.5f](06-roadmap.md#pendientes-tras-g05f): decisiones de producto, mejoras no

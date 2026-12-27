@@ -60,6 +60,12 @@ api.interceptors.request.use(config => {
     return config;
 }, null, { synchronous: true });
 
+const assertSessionCurrent = (isSessionCurrent) => {
+    if (!isSessionCurrent()) {
+        throw new Error('La sesión ha cambiado durante la renovación CSRF.');
+    }
+};
+
 let csrfRequest = null;
 
 /**
@@ -79,9 +85,7 @@ export const requestSpaCsrfToken = () => {
             if (typeof token !== 'string' || token === '') {
                 throw new Error('Respuesta CSRF no válida.');
             }
-            if (!isSessionCurrent()) {
-                throw new Error('La sesión ha cambiado durante la renovación CSRF.');
-            }
+            assertSessionCurrent(isSessionCurrent);
 
             return token;
         })
@@ -95,7 +99,11 @@ export const requestSpaCsrfToken = () => {
 
 /** Prepara un inicio de sesión o un registro, que aún no actúan en nombre de ninguna cuenta. */
 export const refreshSpaCsrfToken = async () => {
+    const isSessionCurrent = captureSession();
     const token = await requestSpaCsrfToken();
+
+    // Entre la respuesta y este punto ha podido empezar otra sesión, con su propio token.
+    assertSessionCurrent(isSessionCurrent);
     setCsrfToken(token);
 
     return token;

@@ -68,6 +68,9 @@ export const AuthProvider = ({ children }) => {
         const verify = async () => {
             try {
                 const csrfToken = await requestSpaCsrfToken();
+
+                if (currentSession.current !== session) return;
+
                 const response = await api.get('/me', { sessionMode: true });
 
                 if (currentSession.current !== session) return;

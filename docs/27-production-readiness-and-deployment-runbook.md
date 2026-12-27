@@ -251,7 +251,9 @@ propia autenticada. En `media_s3`, Laravel lee el objeto privado mediante
 stream y devuelve `200 image/*` sin `Location` ni URL prefirmada; en local, el
 salto Nginx `internal` conserva el valor
 `Access-Control-Allow-Origin` que Laravel ya resolvió contra su allowlist; no
-refleja un origen no autorizado.
+refleja un origen no autorizado. Con la sesión por cookies debe conservar también
+`Access-Control-Allow-Credentials`, como hacen desarrollo y E2E. La plantilla de
+producción no lo hace: habría que añadirlo antes de usar `media_local` en ella.
 
 Antes de promover 7F.2D se debe auditar, sin modificar ni sembrar datos, si
 existen referencias anteriores:

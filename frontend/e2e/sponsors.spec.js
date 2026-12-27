@@ -137,7 +137,8 @@ test('administra y publica colaboradores antes del footer con lifecycle multimed
   )) {
     const logoResponse = await page.request.get(logoUrl);
     expect(logoResponse.status()).toBe(200);
-    expect(logoResponse.headers()['content-type']).toBe('image/png');
+    // El logo se guarda en WebP sin pérdida cuando ocupa menos que el PNG, como aquí.
+    expect(logoResponse.headers()['content-type']).toBe('image/webp');
   }
   await expect.poll(() => section.locator('img').evaluateAll(
     (images) => images.every((image) => image.complete && image.naturalWidth > 0),

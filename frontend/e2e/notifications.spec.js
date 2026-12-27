@@ -142,7 +142,9 @@ test.describe.serial('Notificaciones privadas y partidos propios no públicos', 
     await login(page, recipient);
     await bell(page).click();
     const panel = page.getByRole('region', { name: 'Notificaciones' });
-    await panel.getByRole('link', { name: 'Calendario disponible' }).first().click();
+    // El panel solo enseña los avisos recientes, y otras especificaciones pueden haber creado más.
+    await panel.getByRole('link', { name: 'Ver todas las notificaciones' }).click();
+    await page.getByRole('main').getByRole('link', { name: 'Calendario disponible' }).first().click();
     await expect(page).toHaveURL(/\/player\?tab=calendario$/);
     await expect(page.getByRole('heading', { name: 'Mi Calendario' })).toBeVisible();
     await expect(page.getByRole('main')).toBeFocused();

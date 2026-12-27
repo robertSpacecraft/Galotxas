@@ -7,10 +7,13 @@ import {
   AUTH_EVENT_SESSION_ENDED,
   INACTIVE_USER_AUTH_MESSAGE,
   SESSION_MISMATCH_MESSAGE,
+  clearAuthSession,
   getCsrfToken,
+  requestSessionCheck,
   resetSessionState,
+  setCsrfToken,
 } from '../api/authSession';
-import api from '../api/client';
+import api, { refreshSpaCsrfToken, requestSpaCsrfToken } from '../api/client';
 import { clubUpdatesService } from '../features/notifications/clubUpdatesService';
 import { useAuth } from '../hooks/useAuth';
 import { TournamentDetail } from '../pages/Torneos/TournamentDetail';
@@ -257,6 +260,33 @@ describe('aislamiento de las peticiones por sesión', () => {
 
     expect(getCsrfToken()).toBe(server.csrf);
     expect(shown()).toBe('B authenticated');
+  });
+
+  // La sesión puede cambiar cuando la renovación ya se ha dado por buena, justo antes de usarla.
+  it('un token ya recibido no sustituye al de la sesión que empieza en ese instante', async () => {
+    await start();
+    requestSpaCsrfToken().then(() => {
+      resetSessionState();
+      setCsrfToken('csrf-B');
+    });
+
+    await act(async () => {
+      await expect(refreshSpaCsrfToken()).rejects.toThrow('La sesión ha cambiado');
+    });
+
+    expect(getCsrfToken()).toBe('csrf-B');
+  });
+
+  it('una renovación ya recibida no pregunta por la cuenta si la sesión termina en ese instante', async () => {
+    await start();
+    const before = calls('/me').length;
+    requestSpaCsrfToken().then(() => clearAuthSession('prueba'));
+
+    await act(async () => requestSessionCheck());
+
+    expect(shown()).toBe('nadie anonymous');
+    expect(calls('/me')).toHaveLength(before);
+    expect(getCsrfToken()).toBeNull();
   });
 
   it('al restaurar, un token de otra cuenta que acaba de entrar no se usa para la que se muestra', async () => {

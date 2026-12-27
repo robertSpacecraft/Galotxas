@@ -1020,9 +1020,8 @@ de retiradas.
   [Registro](05-testing.md#r5--publicación-y-cierre).
 - **Auditoría global:** GO, realizada después del despliegue.
   [Dictamen y defectos no bloqueantes](05-testing.md#auditoría-global-retrospectiva).
-- **Deuda técnica conocida:** los specs E2E `cms-navigation`, `profile-photo` y
-  `sponsors` están obsoletos y fallan por causas
-  [ajenas a este bloque](05-testing.md#r2--frontend-de-la-validación-directa).
+- **Deuda técnica, resuelta el 2026-12-27:** los specs E2E `cms-navigation`, `profile-photo` y
+  `sponsors` se pusieron al día en [6.D-G1](05-testing.md#6d-g1--regresión-integral-previa-a-la-auditoría).
 
 No se avisa al rival de un resultado validado: queda fuera de R1 (D4).
 
@@ -1227,9 +1226,10 @@ notificaciones internas de la aplicación. Las decisiones están en
 [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales)
 y el alcance funcional en el [documento 43](43-notifications-strategy.md).
 
-**Siguiente paso:** revisión de
-[AUTH-1](#asociación-entre-peticiones-y-sesión-del-cliente) y, después, la regresión integral y la
-auditoría global. Cada fase requiere su propia autorización de inicio:
+**Siguiente paso:** revisar la
+[regresión integral](05-testing.md#6d-g1--regresión-integral-previa-a-la-auditoría), completada el
+2026-12-27, y autorizar la auditoría global independiente, que no se ha iniciado. Cada fase
+requiere su propia autorización de inicio:
 
 1. **6.D.1 — Consolidación documental:** cerrada el 2026-12-26.
 2. **6.D.2 — Auditoría técnica y de privacidad:** cerrada el 2026-12-27, con las
@@ -1265,10 +1265,12 @@ auditoría global. Cada fase requiere su propia autorización de inicio:
 
 **Requisito obligatorio antes de la auditoría global y de integrar en `develop`:**
 la [asociación entre peticiones y sesión](#asociación-entre-peticiones-y-sesión-del-cliente) está
-corregida en AUTH-1, pendiente de revisión.
+corregida en AUTH-1, aceptado.
 
-**Requisito previo a producción:** validar la base jurídica, la retención propuesta
-de seis meses, los avisos a cuentas de menores y los textos legales.
+**Requisito previo a producción:** validar la base jurídica (J1), la retención propuesta
+de seis meses (J2), y los avisos a cuentas de menores y los textos legales (J3), que deben
+incluir la referencia de consulta `club_update_views`. Las tres migraciones se aplican antes de
+activar el backend nuevo.
 
 #### Ampliaciones de notificaciones aplazadas
 
@@ -1321,7 +1323,7 @@ Intervención necesaria, en un bloque propio:
 #### Asociación entre peticiones y sesión del cliente
 
 **AUTH-1, implementado y [validado en local](05-testing.md#auth-1--aislamiento-de-peticiones-por-sesión)
-el 2026-12-27.** Pendiente de revisión. Era obligatorio antes de la auditoría global y de la
+el 2026-12-27.** Aceptado, con validación manual de Roberto. Era obligatorio antes de la auditoría global y de la
 integración en `develop`. Decisión en
 [ADR-067](07-decisions.md#adr-067--peticiones-ligadas-a-su-sesión-y-sin-reintentos-automáticos).
 Corrige tres defectos del cliente HTTP de React:
