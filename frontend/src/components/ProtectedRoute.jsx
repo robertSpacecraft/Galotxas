@@ -1,9 +1,10 @@
+import { Fragment } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { AuthRestoreFeedback } from './AuthRestoreFeedback/AuthRestoreFeedback';
 
 export default function ProtectedRoute({ children, requireAdmin = false }) {
-    const { isAuthenticated, isAdmin, authStatus, retrySessionRestore } = useAuth();
+    const { user, isAuthenticated, isAdmin, authStatus, retrySessionRestore } = useAuth();
 
     if (authStatus === 'restoring' || authStatus === 'failed') {
         return <AuthRestoreFeedback status={authStatus} onRetry={() => retrySessionRestore()} />;
@@ -17,5 +18,6 @@ export default function ProtectedRoute({ children, requireAdmin = false }) {
         return <Navigate to="/dashboard" replace />; // Redirect non-admins to their dashboard
     }
 
-    return children;
+    // Otra cuenta estrena la vista: ni datos cargados ni formularios pasan de una a otra.
+    return <Fragment key={user?.id}>{children}</Fragment>;
 }

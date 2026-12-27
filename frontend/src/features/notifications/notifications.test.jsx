@@ -281,6 +281,65 @@ describe('notificaciones personales', () => {
     expect(within(panel).getByRole('heading', { name: 'Notificaciones' })).toHaveFocus();
   });
 
+  it('las escrituras de una cuenta no bloquean ni alteran las de la siguiente', async () => {
+    const user = userEvent.setup();
+    const { signAs } = renderApp(signedIn(1), '/player/notificaciones');
+    const main = screen.getByRole('main');
+    const markAll = async () => user.click(await within(main).findByRole('button', { name: 'Marcar todas como leídas' }));
+    const [allOfA, allOfB] = [deferred(), deferred()];
+    notificationsService.markAllAsRead.mockReturnValueOnce(allOfA.promise).mockReturnValueOnce(allOfB.promise);
+    await markAll();
+    expect(notificationsService.markAllAsRead).toHaveBeenCalledOnce();
+
+    notificationsService.getUnreadCount.mockResolvedValue(5);
+    await act(async () => signAs(signedIn(2)));
+    await markAll();
+    expect(notificationsService.markAllAsRead).toHaveBeenCalledTimes(2);
+
+    // La respuesta de A no libera la escritura de B, ni cambia su contador o sus avisos.
+    await act(async () => allOfA.resolve(0));
+    await markAll();
+    expect(notificationsService.markAllAsRead).toHaveBeenCalledTimes(2);
+    expect(bell()).toHaveAccessibleName('Notificaciones, 5 sin leer');
+    expect(within(main).getAllByText('Sin leer')).toHaveLength(2);
+
+    await act(async () => allOfB.resolve(1));
+    expect(bell()).toHaveAccessibleName('Notificaciones, 1 sin leer');
+    expect(within(main).queryByText('Sin leer')).not.toBeInTheDocument();
+  });
+
+  it('una respuesta tardía de otra cuenta no descarta el contador pendiente de la nueva', async () => {
+    const user = userEvent.setup();
+    const { signAs } = renderApp(signedIn(1), '/player/notificaciones');
+    const allOfA = deferred();
+    notificationsService.markAllAsRead.mockReturnValueOnce(allOfA.promise);
+    await user.click(await within(screen.getByRole('main')).findByRole('button', { name: 'Marcar todas como leídas' }));
+
+    const countOfB = deferred();
+    notificationsService.getUnreadCount.mockReturnValue(countOfB.promise);
+    await act(async () => signAs(signedIn(2)));
+    await act(async () => allOfA.resolve(0));
+    expect(bell()).toHaveAccessibleName('Notificaciones');
+    await act(async () => countOfB.resolve(4));
+    expect(bell()).toHaveAccessibleName('Notificaciones, 4 sin leer');
+  });
+
+  it.each([['cerrar sesión', anonymous], ['cambiar de cuenta', signedIn(2)], ['volver a la misma cuenta', signedIn(1)]])(
+    'tras %s, una lectura individual pendiente no origina más peticiones', async (_, next) => {
+      const user = userEvent.setup();
+      const { signAs } = renderApp(signedIn(1), '/player/notificaciones');
+      const markOfA = deferred();
+      notificationsService.markAsRead.mockReturnValueOnce(markOfA.promise);
+      await user.click((await within(screen.getByRole('main')).findAllByRole('button', { name: /Marcar como leída/ }))[0]);
+
+      await act(async () => signAs(anonymous));
+      await act(async () => signAs(next));
+      const requests = notificationsService.getUnreadCount.mock.calls.length;
+      await act(async () => markOfA.resolve({ id: '3', read_at: '2026-12-27T12:00:00.000000Z' }));
+      expect(notificationsService.getUnreadCount).toHaveBeenCalledTimes(requests);
+    },
+  );
+
   it.each([['cerrar sesión', anonymous], ['cambiar de cuenta', signedIn(2)]])(
     'al %s descarta avisos, contador y respuestas tardías', async (_, next) => {
       const user = userEvent.setup();

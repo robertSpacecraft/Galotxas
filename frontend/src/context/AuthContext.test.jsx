@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import api, { refreshSpaCsrfToken } from '../api/client';
@@ -60,6 +60,8 @@ vi.mock('../api/me', () => ({
   },
 }));
 
+let latestAuth;
+
 const AuthProbe = () => {
   const [refreshOutcome, setRefreshOutcome] = useState('sin intento');
   const authContext = useAuth();
@@ -75,9 +77,14 @@ const AuthProbe = () => {
     updateProfilePhoto,
   } = authContext;
 
+  useEffect(() => {
+    latestAuth = authContext;
+  });
+
   return (
     <>
       <p data-testid="auth-state">{isAuthenticated ? 'autenticada' : 'anónima'}</p>
+      <p data-testid="auth-status">{authContext.authStatus}</p>
       <p data-testid="auth-name">{user?.name || 'sin perfil'}</p>
       <p data-testid="refresh-outcome">{refreshOutcome}</p>
       <p data-testid="exposed-keys">{Object.keys(authContext).sort().join(',')}</p>
@@ -432,6 +439,140 @@ describe('AuthProvider cookie-session bootstrap', () => {
       expect(await screen.findByTestId('auth-name')).toHaveTextContent('Otra cuenta');
       expect(api.get).toHaveBeenCalledTimes(2);
       expect(channels.flatMap((channel) => channel.sent).filter((m) => m.source !== 'remote-tab')).toHaveLength(0);
+    });
+
+    describe('when the tab was showing another account', () => {
+      const deferred = () => {
+        let settle;
+        const promise = new Promise((resolve, reject) => { settle = { resolve, reject }; });
+
+        return { promise, ...settle };
+      };
+      const otherAccount = () => sessionPayload('Cuenta nueva');
+      const renderFirstAccount = async () => {
+        api.get.mockResolvedValueOnce(meResponse('Cuenta anterior'));
+        renderAuthProvider();
+        await waitFor(() => expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated'));
+        expect(screen.getByTestId('auth-name')).toHaveTextContent('Cuenta anterior');
+      };
+
+      it('hides it at once, reports the check and then shows the new account', async () => {
+        await renderFirstAccount();
+        const me = deferred();
+        api.get.mockReturnValueOnce(me.promise);
+        act(() => remoteTab(AUTH_EVENT_SESSION_CHANGED));
+
+        expect(screen.getByTestId('auth-name')).toHaveTextContent('sin perfil');
+        expect(screen.getByTestId('auth-status')).toHaveTextContent('restoring');
+        await act(async () => me.resolve(otherAccount()));
+        expect(screen.getByTestId('auth-name')).toHaveTextContent('Cuenta nueva');
+        expect(screen.getByTestId('player-nickname')).toHaveTextContent('sin jugador');
+        expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated');
+      });
+
+      it('does not bring it back when the check fails, and offers a retry', async () => {
+        const browserUser = userEvent.setup();
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        await renderFirstAccount();
+        api.get.mockRejectedValueOnce(new Error('Network Error')).mockResolvedValueOnce(otherAccount());
+        await act(async () => remoteTab(AUTH_EVENT_SESSION_CHANGED));
+
+        expect(screen.getByTestId('auth-name')).toHaveTextContent('sin perfil');
+        expect(screen.getByTestId('auth-status')).toHaveTextContent('failed');
+        await browserUser.click(screen.getByRole('button', { name: 'Reintentar' }));
+        await waitFor(() => expect(screen.getByTestId('auth-name')).toHaveTextContent('Cuenta nueva'));
+      });
+
+      it.each([
+        ['another account', AUTH_EVENT_SESSION_CHANGED, 'Cuenta nueva', 'sin jugador'],
+        ['a closed session', AUTH_EVENT_SESSION_ENDED, 'sin perfil', 'sin jugador'],
+      ])('ignores its late responses after %s', async (_, event, name, nickname) => {
+        const browserUser = userEvent.setup();
+        await renderFirstAccount();
+        const [refresh, profile, creation] = [deferred(), deferred(), deferred()];
+        api.get.mockReturnValueOnce(refresh.promise).mockResolvedValue(otherAccount());
+        meService.updatePlayerProfile.mockReturnValueOnce(profile.promise);
+        api.post.mockReturnValueOnce(creation.promise);
+        await browserUser.click(screen.getByRole('button', { name: 'Refrescar' }));
+        await browserUser.click(screen.getByRole('button', { name: 'Actualizar perfil' }));
+        await browserUser.click(screen.getByRole('button', { name: 'Crear perfil' }));
+
+        await act(async () => remoteTab(event));
+        const requests = api.get.mock.calls.length;
+        await act(async () => {
+          profile.resolve({ id: 7, nickname: 'Alias anterior' });
+          creation.resolve({ data: { data: { id: 7, nickname: 'Alias anterior' } } });
+          refresh.resolve(meResponse('Cuenta anterior'));
+        });
+
+        expect(screen.getByTestId('auth-name')).toHaveTextContent(name);
+        expect(screen.getByTestId('player-nickname')).toHaveTextContent(nickname);
+        expect(api.get).toHaveBeenCalledTimes(requests);
+      });
+
+      it('ignores a photo change that belonged to it', async () => {
+        await renderFirstAccount();
+        const changePhotoOfFirstAccount = latestAuth.updateProfilePhoto;
+        api.get.mockResolvedValue(otherAccount());
+        await act(async () => remoteTab(AUTH_EVENT_SESSION_CHANGED));
+        act(() => changePhotoOfFirstAccount({ url: 'foto-anterior' }));
+
+        expect(screen.getByTestId('auth-name')).toHaveTextContent('Cuenta nueva');
+        expect(screen.getByTestId('profile-photo')).toHaveTextContent('sin foto');
+      });
+
+      it('keeps only the latest check when the session changes twice', async () => {
+        await renderFirstAccount();
+        const [first, second] = [deferred(), deferred()];
+        api.get.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+        act(() => remoteTab(AUTH_EVENT_SESSION_CHANGED));
+        act(() => remoteTab(AUTH_EVENT_SESSION_CHANGED));
+        await act(async () => second.resolve(otherAccount()));
+        await act(async () => first.resolve(meResponse('Cuenta anterior')));
+
+        expect(screen.getByTestId('auth-name')).toHaveTextContent('Cuenta nueva');
+        expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated');
+      });
+
+      it.each([
+        ['the first check is pending', () => new Promise(() => {}), 'restoring'],
+        ['the first check failed', () => Promise.reject(new Error('Network Error')), 'failed'],
+      ])('does not claim an anonymous session when %s', async (_, firstCheck, status) => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const me = deferred();
+        api.get.mockImplementationOnce(firstCheck).mockReturnValueOnce(me.promise);
+        renderAuthProvider();
+        await waitFor(() => expect(screen.getByTestId('auth-status')).toHaveTextContent(status));
+
+        act(() => remoteTab(AUTH_EVENT_SESSION_CHANGED));
+        expect(screen.getByTestId('auth-status')).toHaveTextContent('restoring');
+        await act(async () => me.resolve(otherAccount()));
+        expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated');
+      });
+
+      it('leaves an anonymous tab as it is while it checks', async () => {
+        const me = deferred();
+        api.get.mockRejectedValueOnce(unauthenticated()).mockReturnValueOnce(me.promise);
+        renderAuthProvider();
+        await waitFor(() => expect(screen.getByTestId('auth-status')).toHaveTextContent('anonymous'));
+
+        act(() => remoteTab(AUTH_EVENT_SESSION_CHANGED));
+        expect(screen.getByTestId('auth-status')).toHaveTextContent('anonymous');
+        await act(async () => me.resolve(otherAccount()));
+        expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated');
+      });
+
+      it('is not restored by a check that was pending when the session ended', async () => {
+        const me = deferred();
+        api.get.mockReturnValueOnce(me.promise);
+        renderAuthProvider();
+        act(() => remoteTab(AUTH_EVENT_SESSION_ENDED));
+        await act(async () => me.resolve(meResponse('Cuenta anterior')));
+
+        expect(screen.getByTestId('auth-name')).toHaveTextContent('sin perfil');
+        expect(screen.getByTestId('auth-status')).toHaveTextContent('anonymous');
+        expect(isSessionExpected()).toBe(false);
+      });
     });
 
     it('closes its channel on unmount', async () => {

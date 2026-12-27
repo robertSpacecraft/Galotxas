@@ -724,6 +724,13 @@ sólo `ProtectedRoute`, la cuenta del Navbar y Login esperan. Un `403` ordinario
 conserva Cuenta; `401` y el `403` de usuario inactivo limpian la sesión local y
 las demás pestañas (`BroadcastChannel` `galotxas-auth`).
 
+`AuthContext` identifica cada sesión con un objeto propio: una respuesta que llega
+cuando esa sesión ya no está vigente no cambia el usuario. Si otra pestaña cambia
+de sesión, la cuenta mostrada se retira y el estado pasa a `restoring` hasta que
+`/me` responde; una pestaña anónima no se interrumpe. `ProtectedRoute` vuelve a
+montar su contenido con cada cuenta. Una vista pública que guarde datos propios
+debe vincularlos a la cuenta que los pidió, como `TournamentDetail`.
+
 Estado final de autenticación (5.7-J J4, ADR-061): la sesión por cookie SPA es la
 autenticación normal del navegador y el Bearer legacy está retirado por defecto.
 Ni el login ni el registro de la SPA emiten PAT. Los endpoints legacy
@@ -862,7 +869,7 @@ El frontend vive en `frontend/src/features/notifications/`:
 | Pieza | Responsabilidad |
 |---|---|
 | `notificationsService.js` | Los cuatro endpoints personales |
-| `NotificationsProvider` | Contador y lecturas de la sesión, compartidos por campana, panel e historial. Se reinicia con cada sesión y descarta respuestas tardías |
+| `NotificationsProvider` | Contador y lecturas de la sesión, compartidos por campana, panel e historial. Estado visible y operativo propios de cada sesión; descarta respuestas tardías |
 | `useNotificationPage` | Carga de una página. Cada vista tiene su propio listado |
 | `notificationPresentation.js` | Textos y destinos, sin JSX |
 | `NotificationBell`, `NotificationPanel`, `NotificationsPage` | Vistas. La apertura del panel la gobierna `Navbar`, como en sus otros desplegables |

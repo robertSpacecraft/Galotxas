@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { NotificationsContext } from './notificationsContext';
@@ -15,6 +15,22 @@ const createSession = (userId) => ({
   readUntil: null,
 });
 
+// Estado operativo de una sesión. `issued` y `applied` ordenan las lecturas del contador:
+// una respuesta anterior a la última aplicada se ignora.
+const createOperations = (token) => ({
+  token,
+  issued: 0,
+  applied: 0,
+  refreshedAt: null,
+  writing: new Set(),
+});
+
+// Las lecturas del contador pedidas antes de una escritura ya no son fiables.
+const discardEarlierCounts = (operations) => {
+  operations.issued += 1;
+  operations.applied = operations.issued;
+};
+
 /**
  * Única fuente del contador y de las lecturas hechas en esta sesión. Los listados
  * viven en cada vista. Solo memoria: nada se guarda en el navegador.
@@ -24,9 +40,7 @@ export const NotificationsProvider = ({ children }) => {
   const { pathname } = useLocation();
   const userId = authStatus === 'authenticated' ? user?.id ?? null : null;
   const [session, setSession] = useState(() => createSession(userId));
-  // Orden de las lecturas del contador: una respuesta anterior a la última aplicada se ignora.
-  const counter = useRef({ issued: 0, applied: 0, refreshedAt: null });
-  const writing = useRef(new Set());
+  const currentOperations = useRef(null);
 
   if (session.userId !== userId) {
     setSession(createSession(userId));
@@ -34,42 +48,52 @@ export const NotificationsProvider = ({ children }) => {
 
   const { token } = session;
 
+  // Antes que los efectos de las vistas, que ya piden datos de la sesión nueva.
+  useLayoutEffect(() => {
+    currentOperations.current = createOperations(token);
+  }, [token]);
+
+  // Nada para una función que conserva una sesión anterior: no puede originar peticiones.
+  const getOperations = useCallback(() => (
+    userId !== null && currentOperations.current?.token === token ? currentOperations.current : null
+  ), [token, userId]);
+
   const updateSession = useCallback((change) => {
     setSession((current) => (current.token === token ? { ...current, ...change(current) } : current));
   }, [token]);
 
   const refreshUnreadCount = useCallback(async () => {
-    if (userId === null) return;
+    const operations = getOperations();
 
-    counter.current.issued += 1;
-    counter.current.refreshedAt = performance.now();
-    const request = counter.current.issued;
+    if (!operations) return;
+
+    operations.issued += 1;
+    operations.refreshedAt = performance.now();
+    const request = operations.issued;
 
     try {
       const unreadCount = await notificationsService.getUnreadCount();
 
-      if (request > counter.current.applied) {
-        counter.current.applied = request;
+      if (request > operations.applied) {
+        operations.applied = request;
         updateSession(() => ({ unreadCount }));
       }
     } catch {
       // Dato auxiliar: se conserva el último valor. El cliente API trata la sesión caducada.
     }
-  }, [updateSession, userId]);
+  }, [getOperations, updateSession]);
 
   const refreshPassively = useCallback(() => {
-    const { refreshedAt } = counter.current;
+    const operations = getOperations();
+
+    if (!operations) return;
+
+    const { refreshedAt } = operations;
 
     if (refreshedAt === null || performance.now() - refreshedAt >= PASSIVE_REFRESH_INTERVAL_MS) {
       void refreshUnreadCount();
     }
-  }, [refreshUnreadCount]);
-
-  // Las lecturas del contador pedidas antes de una escritura ya no son fiables.
-  const discardEarlierCounts = () => {
-    counter.current.issued += 1;
-    counter.current.applied = counter.current.issued;
-  };
+  }, [getOperations, refreshUnreadCount]);
 
   useEffect(() => {
     void refreshUnreadCount();
@@ -97,22 +121,24 @@ export const NotificationsProvider = ({ children }) => {
 
   // Una sola escritura por aviso, o por límite, a la vez.
   const write = useCallback(async (key, request, apply) => {
-    if (userId === null || writing.current.has(key)) return false;
+    const operations = getOperations();
 
-    writing.current.add(key);
+    if (!operations || operations.writing.has(key)) return false;
+
+    operations.writing.add(key);
 
     try {
       const response = await request();
-      discardEarlierCounts();
+      discardEarlierCounts(operations);
       updateSession((current) => apply(current, response));
 
       return true;
     } catch {
       return false;
     } finally {
-      writing.current.delete(key);
+      operations.writing.delete(key);
     }
-  }, [updateSession, userId]);
+  }, [getOperations, updateSession]);
 
   const markAsRead = useCallback(async ({ id }) => {
     const marked = await write(

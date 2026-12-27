@@ -12305,3 +12305,44 @@ mantiene en una fila.
 
 **Límites.** Solo Chromium. No se probó con lector de pantalla ni en dispositivos reales. El
 resto de specs E2E no se ejecutó.
+
+---
+
+## 6.D.3-d — Consolidación de notificaciones privadas
+
+Validado en local el 2026-12-27. El backend no cambia respecto a 6.D.3-c y sus pruebas no se
+repitieron. No se ejecutó la regresión integral ni se accedió a staging o producción.
+
+### Validación funcional manual
+
+Realizada por Roberto en local, con sesiones independientes en navegación normal e incógnito.
+Resultado satisfactorio en:
+
+- solicitud y aceptación de una inscripción, con su aviso y la navegación hasta ella;
+- generación del calendario y avisos a los participantes;
+- registro de resultados, y apertura y resolución de discrepancias;
+- retirada de jugadores, con aviso a la persona retirada y al resto de destinatarios;
+- marcado como leído y experiencia general.
+
+Observó que el contador no siempre cambia al momento al volver a una pestaña, aunque la campana
+muestra los avisos. Se acepta: es la actualización limitada prevista.
+
+### Pruebas automatizadas
+
+| Ejecución | Resultado |
+| --- | --- |
+| Vitest, suite completa de frontend | 103 archivos, 937 pruebas, PASS |
+| Playwright: sesión, notificaciones, Mi Panel, retirada y `mvp-smoke` | 41 pruebas, PASS |
+| ESLint, build de producción y `seo:check` | PASS |
+
+Las pruebas nuevas de los dos fallos se ejecutaron también con el código anterior, donde fallan:
+
+- **I1:** escritura pendiente al cambiar de cuenta, independencia entre las dos, contador de la
+  cuenta nueva y ninguna petición originada por la sesión anterior, tampoco al volver a la misma.
+- **I2:** ocultación inmediata, fallo de la comprobación, respuestas tardías de perfil, foto y
+  alta de jugador, cambios de sesión seguidos, y datos de Mi Panel y de la inscripción propia.
+- **Sin regresión:** una pestaña anónima no se interrumpe, y una comprobación pendiente o fallida
+  no se confunde con una sesión anónima.
+
+El E2E nuevo reproduce una sesión caducada en una pestaña mientras otra entra con otra cuenta. En
+su primera ejecución falló por la propia prueba: borraba la cookie con peticiones en curso.

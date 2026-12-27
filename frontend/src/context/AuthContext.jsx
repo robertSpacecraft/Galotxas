@@ -1,4 +1,4 @@
-import { useCallback, useState, useEffect } from 'react';
+import { useCallback, useState, useEffect, useRef } from 'react';
 import api, { refreshSpaCsrfToken } from '../api/client';
 import { meService } from '../api/me';
 import {
@@ -39,19 +39,41 @@ export const AuthProvider = ({ children }) => {
     const [restoring, setRestoring] = useState(true);
     const [sessionRestoreFailed, setSessionRestoreFailed] = useState(false);
 
+    // Cada sesión estrena objeto. Una operación solo puede cambiar el usuario si, al
+    // responder, sigue vigente la sesión en la que empezó.
+    const currentSession = useRef(null);
+
+    const startSession = useCallback((nextUser, { restoring: isRestoring = false } = {}) => {
+        const session = {
+            userId: nextUser?.id ?? null,
+            isAnonymous: !nextUser && !isRestoring,
+        };
+
+        currentSession.current = session;
+        setUser(nextUser);
+        setRestoring(isRestoring);
+        setSessionRestoreFailed(false);
+
+        return session;
+    }, []);
+
     // La verdad de la sesión es el servidor: /me decide quién es el usuario.
     const restoreSession = useCallback(async ({ reason } = {}) => {
-        if (reason !== 'sync') {
-            setRestoring(true);
-            setSessionRestoreFailed(false);
-        }
+        // La cuenta mostrada deja de estar acreditada: se retira antes de preguntar. Una
+        // pestaña anónima no tiene nada que ocultar y no interrumpe lo que muestra.
+        const wasAnonymous = currentSession.current?.isAnonymous === true;
+        const session = startSession(null, { restoring: reason !== 'sync' || !wasAnonymous });
 
         try {
             const response = await api.get('/me', { sessionMode: true });
 
-            setUser(normalizeAuthUser(response.data.data));
+            if (currentSession.current !== session) return;
+
+            const restoredUser = normalizeAuthUser(response.data.data);
+            session.userId = restoredUser.id ?? null;
+            session.isAnonymous = false;
+            setUser(restoredUser);
             setSessionExpected(true);
-            setSessionRestoreFailed(false);
 
             try {
                 await refreshSpaCsrfToken();
@@ -59,20 +81,22 @@ export const AuthProvider = ({ children }) => {
                 console.error('No se ha podido preparar la protección CSRF de la sesión.');
             }
         } catch (error) {
+            if (currentSession.current !== session) return;
+
             if (shouldInvalidateAuthSession(error)) {
                 resetSessionState();
-                setUser(null);
-                setSessionRestoreFailed(false);
+                session.isAnonymous = true;
             } else {
+                session.isAnonymous = false;
                 console.error('No se ha podido restaurar la sesión autenticada.');
                 setSessionRestoreFailed(true);
             }
         } finally {
-            if (reason !== 'sync') {
+            if (currentSession.current === session) {
                 setRestoring(false);
             }
         }
-    }, []);
+    }, [startSession]);
 
     useEffect(() => {
         cleanupLegacyAuthStorage();
@@ -81,7 +105,7 @@ export const AuthProvider = ({ children }) => {
 
     useEffect(() => {
         const handleSessionCleared = () => {
-            setUser(null);
+            startSession(null);
         };
 
         window.addEventListener(AUTH_SESSION_CLEARED_EVENT, handleSessionCleared);
@@ -89,16 +113,16 @@ export const AuthProvider = ({ children }) => {
         return () => {
             window.removeEventListener(AUTH_SESSION_CLEARED_EVENT, handleSessionCleared);
         };
-    }, []);
+    }, [startSession]);
 
     useEffect(() => subscribeAuthEvents((type) => {
         if (type === AUTH_EVENT_SESSION_ENDED) {
             resetSessionState();
-            setUser(null);
+            startSession(null);
         } else if (type === AUTH_EVENT_SESSION_CHANGED) {
             void restoreSession({ reason: 'sync' });
         }
-    }), [restoreSession]);
+    }), [restoreSession, startSession]);
 
     const login = async (email, password) => {
         await refreshSpaCsrfToken();
@@ -108,7 +132,7 @@ export const AuthProvider = ({ children }) => {
         const userData = normalizeAuthUser(rawData);
 
         establishSession(rawData);
-        setUser(userData);
+        startSession(userData);
         broadcastAuthEvent(AUTH_EVENT_SESSION_CHANGED);
 
         return userData;
@@ -122,20 +146,25 @@ export const AuthProvider = ({ children }) => {
         const userData = normalizeAuthUser(rawData);
 
         establishSession(rawData);
-        setUser(userData);
+        startSession(userData);
         broadcastAuthEvent(AUTH_EVENT_SESSION_CHANGED);
 
         return userData;
     };
 
     const createPlayerProfile = async (playerData) => {
+        const session = currentSession.current;
         const response = await api.post('/me/player-profile', playerData);
         const newPlayer = response.data.data;
-        setUser((currentUser) => ({
-            ...currentUser,
-            player: newPlayer,
-            profile_declaration_required: false,
-        }));
+
+        if (currentSession.current === session) {
+            setUser((currentUser) => ({
+                ...currentUser,
+                player: newPlayer,
+                profile_declaration_required: false,
+            }));
+        }
+
         return newPlayer;
     };
 
@@ -156,22 +185,38 @@ export const AuthProvider = ({ children }) => {
         }
 
         resetSessionState();
-        setUser(null);
+        startSession(null);
         broadcastAuthEvent(AUTH_EVENT_SESSION_ENDED);
 
         return true;
-    }, []);
+    }, [startSession]);
 
     const refreshUser = useCallback(async () => {
+        const session = currentSession.current;
+
         try {
             const response = await api.get('/me');
             const rawData = response.data.data;
             const userData = normalizeAuthUser(rawData);
 
-            setUser(userData);
+            if (currentSession.current !== session) {
+                return null;
+            }
+
+            if ((userData.id ?? null) === session.userId) {
+                setUser(userData);
+            } else {
+                // Sin aviso de otra pestaña, el servidor responde ya por otra cuenta.
+                startSession(userData);
+            }
+
             return userData;
         } catch (error) {
             const status = error.response?.status;
+
+            if (currentSession.current !== session) {
+                throw error;
+            }
 
             if (shouldInvalidateAuthSession(error)) {
                 clearAuthSession(`refresh-http-${status}`);
@@ -181,10 +226,16 @@ export const AuthProvider = ({ children }) => {
 
             throw error;
         }
-    }, []);
+    }, [startSession]);
 
     const updatePlayerProfile = useCallback(async (playerData) => {
+        const session = currentSession.current;
         const updatedPlayer = await meService.updatePlayerProfile(playerData);
+
+        if (currentSession.current !== session) {
+            return updatedPlayer;
+        }
+
         setUser((currentUser) => currentUser
             ? { ...currentUser, player: updatedPlayer }
             : currentUser);
@@ -193,11 +244,13 @@ export const AuthProvider = ({ children }) => {
         return updatedPlayer;
     }, [refreshUser]);
 
+    // Llega al terminar una subida: solo vale para la cuenta que la inició.
+    const accountId = user?.id;
     const updateProfilePhoto = useCallback((profilePhoto) => {
-        setUser((currentUser) => currentUser
+        setUser((currentUser) => currentUser && currentUser.id === accountId
             ? { ...currentUser, profile_photo: profilePhoto }
             : currentUser);
-    }, []);
+    }, [accountId]);
 
     const forgotPassword = async (email) => {
         const response = await api.post('/auth/forgot-password', { email });
@@ -209,7 +262,7 @@ export const AuthProvider = ({ children }) => {
 
         // El servidor ya ha revocado todas las sesiones de la cuenta.
         resetSessionState();
-        setUser(null);
+        startSession(null);
         broadcastAuthEvent(AUTH_EVENT_SESSION_ENDED);
 
         return response.data;

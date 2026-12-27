@@ -249,6 +249,32 @@ test.describe('sesión SPA de cookie HttpOnly', () => {
     await expect(signInLink(tabA)).toBeVisible();
   });
 
+  test('una pestaña no conserva los datos de una cuenta cuando otra pestaña entra con otra', async ({ context }) => {
+    const tabA = await context.newPage();
+    const tabB = await context.newPage();
+    await uiLogin(tabA, player1);
+    await expect(tabA.getByText(player1.email)).toBeVisible();
+
+    // La sesión caduca sin que la primera pestaña lo sepa: solo recibe el cambio de cuenta.
+    // Con peticiones en curso, su respuesta volvería a poner la cookie.
+    await tabA.waitForLoadState('networkidle');
+    await context.clearCookies();
+    let releaseMe;
+    const meGate = new Promise((resolve) => { releaseMe = resolve; });
+    await tabA.route('**/api/v1/me', async (route) => {
+      await meGate;
+      await route.continue();
+    });
+    await uiLogin(tabB, player2);
+
+    await expect(tabA.getByText(/Comprobando tu sesión/)).toBeVisible();
+    await expect(tabA.getByText(player1.email)).toHaveCount(0);
+    releaseMe();
+    await expect(tabA.getByText(player2.email)).toBeVisible();
+    await expect(tabA.getByText(player1.email)).toHaveCount(0);
+    await expect(tabA).toHaveURL(/\/player$/);
+  });
+
   test('una API de administración responde a la cookie del administrador', async ({ page }) => {
     await uiLogin(page, admin);
 

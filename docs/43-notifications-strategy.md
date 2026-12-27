@@ -1,6 +1,6 @@
 # Sistema de notificaciones — Diseño funcional y estrategia (6.D)
 
-**Estado: notificaciones privadas (6.D.3) implementadas en local, sin desplegar. El resto, sin implementar.**
+**Estado: notificaciones privadas (6.D.3) implementadas y validadas funcionalmente en local, sin desplegar. El resto, sin implementar.**
 Este documento no autoriza a iniciar las fases pendientes.
 
 - Decisiones duraderas: [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales).
@@ -225,7 +225,8 @@ Se conservan como se plantearon. Su resolución está en
 **Estado: auditoría cerrada. Decisiones aprobadas por Roberto y ChatGPT el
 2026-12-27.** Las [decisiones](#1211-decisiones-aprobadas) son definitivas. El
 diseño técnico de 12.5 a 12.8 es la propuesta de partida. Lo construido hasta ahora
-está en [12.15](#1215-implementación-de-6d3-a), [12.16](#1216-implementación-de-6d3-b) y [12.17](#1217-implementación-de-6d3-c).
+está en [12.15](#1215-implementación-de-6d3-a), [12.16](#1216-implementación-de-6d3-b), [12.17](#1217-implementación-de-6d3-c) y
+[12.18](#1218-consolidación-de-6d3-d).
 
 Auditado el 2026-12-26 por lectura de código sobre `442a47b`, sin ejecutar tests
 ni acceder a staging o producción. Las rutas de backend son relativas a
@@ -536,7 +537,7 @@ Clasificación de la auditoría con el resultado aprobado. Ninguna queda como
 
 ### 12.13. Plan aprobado
 
-Los tres sub-bloques de 6.D.3 están implementados en local. Los de 6.D.4 no están iniciados
+Los cuatro sub-bloques de 6.D.3 están implementados en local. Los de 6.D.4 no están iniciados
 y cada uno se autoriza por separado.
 
 | Sub-bloque | Contenido | Capas y archivos previstos | Depende de |
@@ -544,6 +545,7 @@ y cada uno se autoriza por separado.
 | 6.D.3-a | Núcleo, avisos de resultado, discrepancia y resolución, y API personal | Migración estándar; `Notifications/`; servicio notificador; `MatchResultReportService`, `MatchResultService`; borrado de usuario; controlador, Resource, rutas y contrato | — |
 | 6.D.3-b | Aplazamiento, cancelación, retirada, inscripciones, calendario, clasificación y gestión de retención | Los servicios de 12.3; transacción y bloqueo en `ChampionshipRegistrationRequestService` (H3); comando de limpieza | 6.D.3-a |
 | 6.D.3-c | Campana, contador, panel, historial y acceso a partidas no públicas (A4) | `features/notifications/`, `Navbar`, `App.jsx`, `seoManifest.js`, `MatchDetails.jsx` | 6.D.3-a |
+| 6.D.3-d | Consolidación: aislamiento entre cuentas y validación funcional | `NotificationsProvider`, `AuthContext`, `ProtectedRoute`, `TournamentDetail.jsx` | 6.D.3-c |
 | 6.D.4-a | Novedades públicas, backend. Resuelve H6 | Servicio de consulta, controlador, Resource y contrato | Ninguna técnica. «Próximo cierre» exige corregir H7 |
 | 6.D.4-b | Novedades públicas, frontend | `features/notifications/`, `Navbar` | 6.D.3-c, 6.D.4-a |
 
@@ -671,6 +673,10 @@ inactiva.
   `match.dispute_resolved`, que ya incluye el estado.
 - **Miembros de la categoría.** Son sus inscripciones aprobadas. No cuentan las pendientes,
   las retiradas con anterioridad ni quien está registrado en dobles sin pareja.
+- **Retirada en Liga.** Hoy solo la registra la organización, desde Blade. Por eso el aviso
+  llega también a la persona retirada: para ella es una decisión ajena. Se excluye únicamente
+  la cuenta que ejecuta la operación. Si quien administra se retira a sí mismo, no recibe
+  aviso, y el resto de la categoría sí, incluida su pareja en dobles.
 - **Copa.** Quien se ha retirado del cuadro vigente no recibe el aviso aunque su
   enfrentamiento figure en la fase. Su rival sí.
 - **Calendario y Copa.** Dentro de la operación solo se anota quién figuraba antes. Por eso
@@ -750,3 +756,42 @@ metadatos de la página no incluyen datos del partido.
   como `404` en su consola.
 - Un historial abierto no incorpora los avisos nuevos hasta recargarlo o abrir el panel.
 - Otra pestaña no se entera de una lectura hasta su siguiente actualización.
+
+### 12.18. Consolidación de 6.D.3-d
+
+**Cierra las notificaciones privadas en local, el 2026-12-27.** Sin cambios de backend, API,
+diseño ni frecuencia de consulta. J1, J2 y J3 siguen siendo condiciones previas a producción.
+[Pruebas y validación funcional](05-testing.md#6d3-d--consolidación-de-notificaciones-privadas).
+
+**Validación funcional.** Roberto validó en local, con sesiones independientes, inscripciones,
+calendario, resultados, discrepancias, retiradas, lectura y experiencia general.
+
+**I1, estado operativo del contador. Confirmado y corregido.** El orden de las lecturas y las
+escrituras en curso sobrevivían al cambio de cuenta. Una escritura pendiente de la cuenta
+anterior podía bloquear la misma en la nueva, descartar su contador o pedir otro. Ahora cada
+sesión tiene su propio estado operativo, y una función de una sesión anterior no puede originar
+peticiones.
+
+**I2, cambio de cuenta desde otra pestaña. Confirmado y corregido.** La cuenta anterior seguía
+visible durante la comprobación, y también si esta fallaba. Además, una respuesta tardía podía
+escribir su perfil sobre la cuenta nueva o tras cerrar sesión. Ahora:
+
+- la cuenta mostrada se retira antes de preguntar al servidor; si falla, se ofrece reintentar;
+- solo la sesión vigente puede cambiar los datos de la cuenta;
+- las rutas protegidas se vuelven a montar con cada cuenta, incluida Mi Panel;
+- el estado de la inscripción propia en el detalle de campeonato pertenece a la cuenta que lo
+  consultó.
+
+Una pestaña anónima no se interrumpe mientras comprueba la sesión.
+
+**Limitaciones aceptadas**
+
+- El contador puede tardar hasta un minuto en actualizarse al cambiar de pestaña. Abrir la
+  campana muestra siempre los avisos vigentes. Es la estrategia prevista.
+- Si otra pestaña vuelve a entrar con la misma cuenta, la vista privada se recarga y se pierde
+  un formulario sin enviar: hasta preguntar no se sabe que es la misma.
+- **Deuda:** el cliente HTTP no vincula cada petición a su sesión. Un `401` tardío de la cuenta
+  anterior puede cerrar en la interfaz la sesión nueva, y una escritura rechazada con `419`
+  se repite con la sesión vigente. Lo primero no expone datos; en lo segundo, el servidor
+  autoriza con la cuenta nueva. Es anterior a 6.D y muy improbable. Conviene valorarlo antes
+  de producción.

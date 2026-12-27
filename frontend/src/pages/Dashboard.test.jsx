@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,6 +6,7 @@ import { meService } from '../api/me';
 import { matchesService } from '../api/matches';
 import { accountProfileNotice } from '../features/legal/formNoticeRepository';
 import { useAuth } from '../hooks/useAuth';
+import ProtectedRoute from '../components/ProtectedRoute';
 import Dashboard from './Dashboard';
 
 vi.mock('../hooks/useAuth', () => ({
@@ -348,5 +349,40 @@ describe('Dashboard', () => {
       license_number: 'LIC-NEW',
       birth_date: '1990-01-01',
     }));
+  });
+
+  it('does not carry data or forms from one account to another', async () => {
+    const user = userEvent.setup();
+    const signAs = (id, nickname) => useAuth.mockReturnValue({
+      user: { ...playerUser, id, player: { ...playerUser.player, nickname } },
+      isAuthenticated: true,
+      authStatus: 'authenticated',
+      refreshUser: vi.fn().mockResolvedValue(null),
+      updatePlayerProfile: vi.fn(),
+      updateProfilePhoto: vi.fn(),
+      createPlayerProfile: vi.fn(),
+    });
+    const tree = () => <MemoryRouter initialEntries={['/player?tab=inscripciones']}><ProtectedRoute><Dashboard /></ProtectedRoute></MemoryRouter>;
+    const registration = (id, name) => [{ id, championship_id: id, status: 'pending', championship: { name } }];
+    let resolveLate;
+    meService.getRegistrations.mockResolvedValueOnce(registration(1, 'Liga de la primera'));
+    meService.getMatches.mockReturnValueOnce(new Promise((resolve) => { resolveLate = resolve; }));
+    signAs(1, 'Primera');
+    const { rerender } = render(tree());
+    expect(await screen.findByText('Liga de la primera')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Mis Partidos' }));
+
+    meService.getRegistrations.mockResolvedValueOnce(registration(2, 'Liga de la segunda'));
+    meService.getMatches.mockResolvedValue([]);
+    signAs(2, 'Segunda');
+    rerender(tree());
+    await act(async () => resolveLate([{ id: 5, status: 'scheduled', round: { category: { name: 'Categoría de la primera' } } }]));
+    expect(await screen.findByRole('tab', { name: 'Mis Partidos', selected: true })).toBeInTheDocument();
+    expect(meService.getMatches).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(/de la primera/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Mis Inscripciones' }));
+    expect(await screen.findByText('Liga de la segunda')).toBeInTheDocument();
+    expect(screen.queryByText(/de la primera/)).not.toBeInTheDocument();
   });
 });

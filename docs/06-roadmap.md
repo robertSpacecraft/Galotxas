@@ -1222,7 +1222,7 @@ traducciones vinculadas sin duplicar fuentes.
 
 ### 13. 6.D — Sistema general de correo y notificaciones
 
-**Estado: 6.D.3 implementado en local, sin desplegar.** Prioriza las
+**Estado: 6.D.3 implementado y validado en local, sin desplegar.** Prioriza las
 notificaciones internas de la aplicación. Las decisiones están en
 [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales)
 y el alcance funcional en el [documento 43](43-notifications-strategy.md).
@@ -1243,7 +1243,10 @@ autorización de inicio:
    - **6.D.3-c:** campana, contador, panel, historial personal y acceso a partidos propios
      no públicos. Implementado y
      [validado en local](05-testing.md#6d3-c--interfaz-de-notificaciones-y-partidos-propios)
-     el 2026-12-27, pendiente de revisión.
+     el 2026-12-27. Aceptado.
+   - **6.D.3-d:** aislamiento entre cuentas y cierre del bloque privado, con la
+     [validación funcional](05-testing.md#6d3-d--consolidación-de-notificaciones-privadas)
+     de Roberto, el 2026-12-27. Pendiente de revisión.
 4. **6.D.4 — Notificaciones públicas internas:**
    - **6.D.4-a:** novedades públicas, backend. Resuelve la falta de fecha de
      publicación de campeonatos.
