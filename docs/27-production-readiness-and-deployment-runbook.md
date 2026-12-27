@@ -1044,6 +1044,12 @@ su despliegue. Sustituye para esta release al
 están en los dos entornos: **no se repite**. Se conserva como registro y para
 recuperación.
 
+**Solo funciona con el código de aquella release.** Su lista es cerrada: con cualquier
+migración posterior, como la de [notificaciones](43-notifications-strategy.md#1215-implementación-de-6d3-a),
+`withdrawals:migrate` se bloquea antes del primer DDL y su postflight deja de ser
+aplicable. Las migraciones posteriores siguen el
+[gate genérico](#gate-predeploy-con-cambios-de-esquema).
+
 **No usar `migrate --force` para ellas.** La primera migración no tiene guarda:
 fuera del procedimiento se aplica y el proceso se detiene en la segunda, con un
 estado parcial.

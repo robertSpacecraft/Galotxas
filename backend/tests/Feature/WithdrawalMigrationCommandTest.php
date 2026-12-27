@@ -68,6 +68,7 @@ class WithdrawalMigrationCommandTest extends TestCase
         $this->storage = sys_get_temp_dir().'/withdrawals-'.bin2hex(random_bytes(6));
         mkdir($this->storage, 0700);
         $this->app->useStoragePath($this->storage);
+        $this->useReleaseMigrations();
 
         $previous = array_values(array_filter(glob(database_path('migrations/*.php')), fn (string $path): bool => basename($path, '.php') <= Plan::BASELINE));
         $this->assertCount(54, $previous);
@@ -91,6 +92,24 @@ class WithdrawalMigrationCommandTest extends TestCase
         parent::tearDown();
     }
 
+    /**
+     * The procedure is closed over the release it deployed, and it blocks when
+     * any later migration exists. The rehearsal keeps that release's files.
+     */
+    private function useReleaseMigrations(): void
+    {
+        $source = database_path();
+        $release = $this->storage.'/release-database';
+        mkdir($release.'/migrations', 0700, true);
+        symlink($source.'/schema', $release.'/schema');
+        foreach (glob($source.'/migrations/*.php') as $path) {
+            if (basename($path, '.php') <= array_key_last(Plan::MIGRATIONS)) {
+                symlink($path, $release.'/migrations/'.basename($path));
+            }
+        }
+        $this->app->useDatabasePath($release);
+    }
+
     private function root(): PDO
     {
         return $this->root ??= $this->client('root', 'root_test');
@@ -104,6 +123,15 @@ class WithdrawalMigrationCommandTest extends TestCase
     private function kernel(): Kernel
     {
         return $this->app->make(Kernel::class);
+    }
+
+    public function test_a_later_migration_keeps_the_closed_procedure_blocked(): void
+    {
+        touch(database_path('migrations/2026_12_27_000000_later_release.php'));
+        [$status, $output] = $this->command(['--check' => true]);
+        $this->assertSame(1, $status, $output);
+        $this->assertStringContainsString('los archivos desplegados no son los del plan', $output);
+        $this->assertStringContainsString('No se ha ejecutado ningún DDL.', $output);
     }
 
     /** @return array{int, string} */
@@ -546,7 +574,7 @@ class WithdrawalMigrationCommandTest extends TestCase
     private function process(): Process
     {
         $this->root = null;
-        $process = new Process([PHP_BINARY, 'artisan', 'withdrawals:migrate', '--backup-sha256='.str_repeat('a', 64)], base_path(), [
+        $process = new Process([PHP_BINARY, 'tests/Support/WithdrawalRehearsalArtisan.php', 'withdrawals:migrate', '--backup-sha256='.str_repeat('a', 64)], base_path(), [
             'APP_ENV' => 'staging', 'APP_DEBUG' => 'false', 'APP_KEY' => config('app.key'), 'APP_URL' => config('app.url'),
             'FRONTEND_URL' => config('app.frontend_url'), 'CORS_ALLOWED_ORIGINS' => config('app.frontend_url'), 'TRUSTED_PROXIES' => '*',
             'APP_MAINTENANCE_DRIVER' => 'cache', 'APP_MAINTENANCE_STORE' => 'database', 'LOG_CHANNEL' => 'stderr',
@@ -557,7 +585,7 @@ class WithdrawalMigrationCommandTest extends TestCase
             'CONTACT_FORM_ENABLED' => 'false', 'CONTACT_NOTIFICATION_ENABLED' => 'false', 'SCHOOL_ENROLLMENT_ENABLED' => 'false',
             'PUBLIC_IDENTITY_AUTHORIZATION_ENABLED' => 'false', 'PUBLIC_IDENTITY_NOTIFICATION_ENABLED' => 'false',
             'DEPLOYMENT_SCHEDULER_ENABLED' => 'false', 'SPA_SESSION_AUTH_ENABLED' => 'false',
-            'LARAVEL_STORAGE_PATH' => $this->storage,
+            'LARAVEL_STORAGE_PATH' => $this->storage, 'REHEARSAL_DATABASE_PATH' => database_path(),
         ]);
 
         return $process->setPty(true)->setTimeout(60);

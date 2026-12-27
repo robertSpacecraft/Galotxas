@@ -1,7 +1,7 @@
 # Sistema de notificaciones — Diseño funcional y estrategia (6.D)
 
-**Estado: auditoría 6.D.2 cerrada y alcance aprobado; nada implementado.** Este documento no acredita
-ninguna funcionalidad existente ni autoriza su implementación.
+**Estado: 6.D.3-a implementado en local, sin desplegar. El resto, sin implementar.**
+Este documento no autoriza a iniciar las fases pendientes.
 
 - Decisiones duraderas: [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales).
 - Fases y activación: [bloque 6.D del roadmap](06-roadmap.md#13-6d--sistema-general-de-correo-y-notificaciones).
@@ -13,7 +13,7 @@ ninguna funcionalidad existente ni autoriza su implementación.
 
 ## 1. Punto de partida
 
-Comprobado en el código el 2026-12-26:
+Comprobado en el código el 2026-12-26, antes de implementar:
 
 - No hay notificaciones internas, tabla de notificaciones, eventos de dominio,
   listeners, jobs ni service worker.
@@ -224,8 +224,8 @@ Se conservan como se plantearon. Su resolución está en
 
 **Estado: auditoría cerrada. Decisiones aprobadas por Roberto y ChatGPT el
 2026-12-27.** Las [decisiones](#1211-decisiones-aprobadas) son definitivas. El
-diseño técnico es la propuesta de partida para implementar: tablas, endpoints y
-clases no existen todavía y el contrato API vigente no cambia.
+diseño técnico de 12.5 a 12.8 es la propuesta de partida. Lo construido hasta ahora
+está en [12.15](#1215-implementación-de-6d3-a).
 
 Auditado el 2026-12-26 por lectura de código sobre `442a47b`, sin ejecutar tests
 ni acceder a staging o producción. Las rutas de backend son relativas a
@@ -319,7 +319,7 @@ técnico propuesto, por confirmar al iniciar 6.D.3-b:
 - El aviso pertenece al usuario. Blade permite reasignar un jugador a otra
   cuenta, por lo que el acceso al recurso se comprueba de nuevo al leer.
 - Una situación posterior no borra avisos: genera otro si es un acontecimiento
-  del alcance. Al leer se muestra el estado vigente del recurso.
+  del alcance. Al leer se comprueba el permiso vigente.
 
 Pruebas que ya protegen estos flujos: `DirectMatchResultTest`,
 `DoublesMatchResultWorkflowTest`, `MatchResultWorkflowTest`,
@@ -540,7 +540,8 @@ Clasificación de la auditoría con el resultado aprobado. Ninguna queda como
 
 ### 12.13. Plan aprobado
 
-Ninguna fase está iniciada. Cada una se autoriza por separado.
+6.D.3-a está implementado en local. Las demás no están iniciadas y cada una se
+autoriza por separado.
 
 | Sub-bloque | Contenido | Capas y archivos previstos | Depende de |
 |---|---|---|---|
@@ -604,3 +605,46 @@ crea ninguna fila por usuario ni almacenamiento en el navegador.
 
 Se ejecutan tests dirigidos en cada sub-bloque. La regresión completa se reserva
 para la auditoría global previa a la integración.
+
+### 12.15. Implementación de 6.D.3-a
+
+**Implementado y validado en local el 2026-12-27. Sin desplegar.** La activación en
+producción sigue sujeta a J1, J2 y J3. [Pruebas](05-testing.md#6d3-a--núcleo-de-notificaciones),
+[arquitectura](02-architecture.md#notificaciones-internas-6d3-a) y
+[contrato API](03-api-contract.md#notificaciones-personales-6d3-a).
+
+**Acontecimientos cubiertos**
+
+| Tipo | Se genera cuando | Recibe |
+|---|---|---|
+| `match.result_recorded` | El partido queda validado por un participante, también al coincidir con un reporte antiguo | Participantes, salvo quien actúa |
+| `match.result_disputed` | El partido pasa a revisión, también por el flujo antiguo | Participantes, salvo quien actúa |
+| `match.dispute_resolved` | El partido sale de `under_review` por cualquiera de las dos vías administrativas | Participantes, salvo quien actúa |
+
+La resolución guarda el estado que dejó. Solo `validated` acredita un resultado: el
+editor de partidos también puede dejarlo provisional, programado, aplazado o cancelado.
+
+**Precisiones sobre el diseño de partida**
+
+- **Tabla:** la estándar, con microsegundos en `created_at` y `updated_at`. Sin ellos,
+  «marcar todas» podría incluir un aviso no visto creado en el mismo segundo.
+- **Identidad:** UUIDv5 del `operation_id` y el usuario. Una operación produce como
+  máximo un aviso por persona, aunque 6.D.3-b añada tipos para la misma operación.
+- **Colisión:** solo cuenta como entregado si la fila existente es de la misma persona.
+  Cualquier otro error se registra.
+- **Registro de fallos:** tipo, `operation_id`, clase de excepción y código del driver.
+  No se guarda el mensaje, que podría incluir datos.
+- **Contexto:** fecha prevista, nombres públicos, categoría y campeonato. El estado y el
+  resultado se consultan en el propio partido.
+
+**Limitaciones**
+
+- Si el proceso muere tras el commit, el aviso se pierde (A3).
+- La entrega es síncrona. Si la fila de la cuenta está bloqueada, la respuesta puede
+  esperar hasta cinco segundos por destinatario y ese aviso se descarta con registro.
+- Si la organización deja el resultado provisional y lo valida después, la segunda
+  operación no avisa: ya no resuelve una discrepancia.
+- No hay retención ni limpieza hasta 6.D.3-b.
+- La migración nueva deja `withdrawals:migrate` bloqueado, como exige su lista cerrada.
+  Ya se ejecutó en los dos entornos ([runbook](27-production-readiness-and-deployment-runbook.md#migraciones-de-retiradas-withdrawalsmigrate)).
+- El enlace a partidas no públicas se corrige en 6.D.3-c (A4).

@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\V1\ContactRequestController;
 use App\Http\Controllers\Api\V1\MatchController;
 use App\Http\Controllers\Api\V1\MyChampionshipRegistrationController;
 use App\Http\Controllers\Api\V1\MyDashboardController;
+use App\Http\Controllers\Api\V1\MyNotificationController;
 use App\Http\Controllers\Api\V1\NewsArticleController;
 use App\Http\Controllers\Api\V1\NewsArticleImageController;
 use App\Http\Controllers\Api\V1\ProfilePhotoController;
@@ -153,6 +154,13 @@ Route::prefix('v1')->group(function () {
         Route::get('/me/matches/pending-actions', [MatchController::class, 'pendingActions']);
         Route::get('/me/calendar', [MyDashboardController::class, 'calendar']);
         Route::get('/me/rankings', [MyDashboardController::class, 'rankings']);
+
+        Route::get('/me/notifications', [MyNotificationController::class, 'index']);
+        Route::get('/me/notifications/unread-count', [MyNotificationController::class, 'unreadCount']);
+        Route::patch('/me/notifications/{id}/read', [MyNotificationController::class, 'markAsRead'])
+            ->middleware('throttle:notifications.mutations');
+        Route::post('/me/notifications/read-all', [MyNotificationController::class, 'markAllAsRead'])
+            ->middleware('throttle:notifications.mutations');
 
         // Player match flow
         Route::get('/matches/{gameMatch}/workflow', [MatchController::class, 'workflow']);

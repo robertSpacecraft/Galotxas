@@ -196,6 +196,10 @@ Las rutas restantes de esta tabla exigen conjuntamente una identidad autenticada
 | `GET` | `/me/matches/pending-actions` | colección `PendingMatchActionResource` |
 | `GET` | `/me/calendar` | colección `CalendarDayResource`, con partidos en `ParticipantMatchResource` |
 | `GET` | `/me/rankings` | colección `MyRankingResource` |
+| `GET` | `/me/notifications` | colección paginada `UserNotificationResource` ([contrato](#notificaciones-personales-6d3-a)) |
+| `GET` | `/me/notifications/unread-count` | `unread_count` |
+| `PATCH` | `/me/notifications/{id}/read` | `UserNotificationResource` |
+| `POST` | `/me/notifications/read-all` | `unread_count` restante |
 | `GET` | `/matches/{gameMatch}/workflow` | `PublicMatchResource` o Resources mínimos de participante según contexto |
 | `POST` | `/matches/{gameMatch}/submit-result` | `ParticipantMatchResource` y `ParticipantMatchResultReportResource` |
 | `POST` | `/matches/{gameMatch}/confirm-result` | `ParticipantMatchResource` y `ParticipantMatchResultReportResource` |
@@ -1129,6 +1133,79 @@ Un reporte pendiente anterior a R1 se completa de dos formas:
 Solo puede actuar un participante del lado correspondiente. Un usuario sin perfil o ajeno no obtiene datos privados y no puede reportar; el mismo lado no puede confirmar su propio reporte. Los estados `validated`, `cancelled`, `postponed` y `under_review` no admiten nuevos envíos ni confirmaciones.
 
 Los errores de validación y de regla de dominio se devuelven con estado `422` y un mensaje apto para mostrar al usuario; los fallos de autenticación o autorización conservan los estados HTTP establecidos por el middleware. La creación del reporte y las transiciones asociadas son atómicas.
+
+### Notificaciones personales (6.D.3-a)
+
+Avisos internos del usuario autenticado. Implementado en local, sin desplegar ni
+consumidor React todavía. Exige las mismas condiciones que el resto de `/me/*`: `401`
+sin sesión y `403` con la cuenta inactiva. Todas las respuestas llevan
+`Cache-Control: no-store`.
+
+`GET /api/v1/me/notifications?page=1` devuelve 20 elementos por página, del más
+reciente al más antiguo, con el identificador como desempate:
+
+```json
+{
+  "message": null,
+  "data": [
+    {
+      "id": "b9c32b6a-ad8f-51e2-9e09-d20adc992458",
+      "type": "match.dispute_resolved",
+      "created_at": "2026-12-27T10:00:00.123456Z",
+      "read_at": null,
+      "context": {
+        "match": {
+          "scheduled_date": "2027-07-02T17:00:00+02:00",
+          "home_name": "Participante",
+          "away_name": "Ada L.",
+          "category_name": "Primera",
+          "championship_name": "Liga"
+        },
+        "resolution_status": "validated"
+      },
+      "target": { "type": "match", "id": 12 }
+    }
+  ],
+  "meta": { "current_page": 1, "last_page": 1, "per_page": 20, "total": 1, "has_more": false }
+}
+```
+
+| `type` | Significado |
+|---|---|
+| `match.result_recorded` | Un participante ha establecido el resultado |
+| `match.result_disputed` | Hay una discrepancia y la organización debe resolverla |
+| `match.dispute_resolved` | La organización ha cerrado la discrepancia |
+
+- `context.resolution_status` solo aparece en `match.dispute_resolved`. Es el estado
+  que dejó la resolución: **solo `validated` significa que hay un resultado validado**.
+  `submitted`, `scheduled`, `postponed` y `cancelled` no lo acreditan.
+- Los nombres siguen la política de identidad pública. No se incluyen tanteos,
+  comentarios ni quién actuó.
+- `context` y `target` son `null` si el partido ya no existe o el usuario ya no
+  participa en él. El consumidor muestra entonces un texto genérico según `type`. El
+  mismo tratamiento vale para un `type` que no conozca.
+- `target` identifica el recurso, no una URL. El detalle público de un partido de una
+  categoría no pública sigue respondiendo `404` hasta 6.D.3-c.
+
+`GET /me/notifications/unread-count` devuelve `{"unread_count": 1}` en `data` y cuenta
+sobre el mismo conjunto que el listado.
+
+`PATCH /me/notifications/{id}/read` es idempotente y conserva la primera fecha de
+lectura. Un identificador ajeno, inexistente o mal formado recibe el mismo `404`.
+
+`POST /me/notifications/read-all` exige `until`, el `created_at` de la notificación más
+reciente que ha visto el usuario:
+
+```json
+{ "until": "2026-12-27T10:00:00.123456Z" }
+```
+
+Marca las no leídas creadas hasta ese instante **incluido** y devuelve las que quedan.
+Lo que llegue después sigue sin leer. `until` debe reenviarse **sin modificar**: un
+`Date` de JavaScript pierde los microsegundos y otro formato recibe `422`.
+
+Las dos escrituras comparten un límite de 60 por minuto y usuario (`429`). Las lecturas
+no consumen esa cuota. Marcar como leído no resuelve ninguna acción pendiente.
 
 ### Reprogramación de partidos
 

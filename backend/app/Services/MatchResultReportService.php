@@ -12,10 +12,12 @@ use App\Models\GameMatch;
 use App\Models\MatchResultReport;
 use App\Models\Player;
 use App\Models\User;
+use App\Services\Notifications\MatchResultNotifier;
 use Closure;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
@@ -40,6 +42,7 @@ class MatchResultReportService
         private readonly CompetitionWithdrawalGuard $mutationGuard,
         private readonly MatchParticipantTransaction $transaction,
         private readonly GameMatchResultRevisionWriter $revisions,
+        private readonly MatchResultNotifier $notifier,
     ) {}
 
     /**
@@ -109,7 +112,7 @@ class MatchResultReportService
         bool $confirmOpposite = false,
         bool $confirmed = false,
     ): MatchResultReport {
-        return $this->write($match, $user, function (GameMatch $lockedMatch, array $before, Player $player, MatchResultReportSide $side, ?MatchResultReport $oppositeReport, ?string $action) use ($user, $homeScore, $awayScore, $comment, $confirmOpposite, $confirmed): MatchResultReport {
+        return $this->write($match, $user, function (GameMatch $lockedMatch, array $before, Player $player, MatchResultReportSide $side, ?MatchResultReport $oppositeReport, ?string $action, string $operationId) use ($user, $homeScore, $awayScore, $comment, $confirmOpposite, $confirmed): MatchResultReport {
             if ($confirmOpposite && $oppositeReport === null) {
                 throw new InvalidArgumentException('Todavía no existe un reporte rival para confirmar.');
             }
@@ -126,7 +129,7 @@ class MatchResultReportService
                 // The author alone validates: no rival confirmation is simulated.
                 $this->validateMatch($lockedMatch, $report, $user->id, $user->id);
 
-                return $this->finish($lockedMatch, $before, 'report_submitted', $user, $report);
+                return $this->finish($lockedMatch, $before, 'report_submitted', $user, $report, $operationId);
             }
 
             // Establishing a result is never reinterpreted as an answer to a rival report.
@@ -141,21 +144,21 @@ class MatchResultReportService
             $report = $this->createReport($lockedMatch, $user, $player, $side, $homeScore, $awayScore, MatchResultReportStatus::SUBMITTED, $comment);
 
             if (! $report->hasSameScoresAs($oppositeReport)) {
-                return $this->openConflict($lockedMatch, $before, $user, $report, $oppositeReport);
+                return $this->openConflict($lockedMatch, $before, $user, $report, $oppositeReport, $operationId);
             }
 
             $report->update(['status' => MatchResultReportStatus::VALIDATED->value]);
             $oppositeReport->update(['status' => MatchResultReportStatus::VALIDATED->value]);
             $this->validateMatch($lockedMatch, $report, $oppositeReport->user_id, $user->id);
 
-            return $this->finish($lockedMatch, $before, 'reports_agreed', $user, $report);
+            return $this->finish($lockedMatch, $before, 'reports_agreed', $user, $report, $operationId);
         });
     }
 
     /** Explicit disagreement of the rival side with a directly validated result. */
     public function disputeResult(GameMatch $match, User $user, int $homeScore, int $awayScore, ?string $comment = null): MatchResultReport
     {
-        return $this->write($match, $user, function (GameMatch $lockedMatch, array $before, Player $player, MatchResultReportSide $side, ?MatchResultReport $oppositeReport, ?string $action) use ($user, $homeScore, $awayScore, $comment): MatchResultReport {
+        return $this->write($match, $user, function (GameMatch $lockedMatch, array $before, Player $player, MatchResultReportSide $side, ?MatchResultReport $oppositeReport, ?string $action, string $operationId) use ($user, $homeScore, $awayScore, $comment): MatchResultReport {
             if ($action !== self::DISPUTE) {
                 throw new InvalidArgumentException(self::DISPUTE_MESSAGE);
             }
@@ -165,7 +168,7 @@ class MatchResultReportService
             }
             $report = $this->createReport($lockedMatch, $user, $player, $side, $homeScore, $awayScore, MatchResultReportStatus::SUBMITTED, $comment);
 
-            return $this->openConflict($lockedMatch, $before, $user, $report, $oppositeReport);
+            return $this->openConflict($lockedMatch, $before, $user, $report, $oppositeReport, $operationId);
         }, dispute: true);
     }
 
@@ -173,7 +176,7 @@ class MatchResultReportService
      * Shared participant boundary: category-first locks, mutation guards,
      * verified journal, authorship and one immutable report per side.
      *
-     * @param  Closure(GameMatch, array, Player, MatchResultReportSide, ?MatchResultReport, ?string): MatchResultReport  $operation
+     * @param  Closure(GameMatch, array, Player, MatchResultReportSide, ?MatchResultReport, ?string, string): MatchResultReport  $operation
      */
     private function write(GameMatch $match, User $user, Closure $operation, bool $dispute = false): MatchResultReport
     {
@@ -183,7 +186,8 @@ class MatchResultReportService
             throw new InvalidArgumentException('El usuario autenticado no tiene un perfil de jugador asociado.');
         }
 
-        return $this->transaction->run(function () use ($match, $player, $operation, $dispute): MatchResultReport {
+        $operationId = (string) Str::uuid();
+        $report = $this->transaction->run(function () use ($match, $player, $operation, $dispute, $operationId): MatchResultReport {
             $lockedMatch = $this->mutationGuard->lockAndGuardMatch($match);
             $before = $this->revisions->before($lockedMatch);
 
@@ -225,8 +229,17 @@ class MatchResultReportService
             }
 
             return $operation($lockedMatch, $before, $player, $side, $oppositeReport,
-                $this->eligibleAction($lockedMatch, $side, $reports, lock: true));
+                $this->eligibleAction($lockedMatch, $side, $reports, lock: true), $operationId);
         });
+
+        // Every accepted operation either validates the match or opens a dispute.
+        match ($report->status) {
+            MatchResultReportStatus::VALIDATED => $this->notifier->resultRecorded((int) $match->id, $operationId, $user),
+            MatchResultReportStatus::CONFLICT => $this->notifier->resultDisputed((int) $match->id, $operationId, $user),
+            default => null,
+        };
+
+        return $report;
     }
 
     private function lockedReport(GameMatch $match, MatchResultReportSide $side): ?MatchResultReport
@@ -283,7 +296,7 @@ class MatchResultReportService
         ]);
     }
 
-    private function openConflict(GameMatch $match, array $before, User $user, MatchResultReport $report, MatchResultReport $oppositeReport): MatchResultReport
+    private function openConflict(GameMatch $match, array $before, User $user, MatchResultReport $report, MatchResultReport $oppositeReport, string $operationId): MatchResultReport
     {
         $report->update(['status' => MatchResultReportStatus::CONFLICT->value]);
         $oppositeReport->update(['status' => MatchResultReportStatus::CONFLICT->value]);
@@ -297,7 +310,7 @@ class MatchResultReportService
             'validated_by' => null,
         ]);
 
-        return $this->finish($match, $before, 'reports_disagreed', $user, $report);
+        return $this->finish($match, $before, 'reports_disagreed', $user, $report, $operationId);
     }
 
     /** Includes legacy brackets, which have no accredited draw for the shared guard to find. */
@@ -313,9 +326,9 @@ class MatchResultReportService
         return ($lock ? $later->lockForUpdate() : $later)->first(['id']) !== null;
     }
 
-    private function finish(GameMatch $match, array $before, string $event, User $user, MatchResultReport $report): MatchResultReport
+    private function finish(GameMatch $match, array $before, string $event, User $user, MatchResultReport $report, string $operationId): MatchResultReport
     {
-        $this->revisions->append($match, $before, $event, $user, ['report_id' => (int) $report->id]);
+        $this->revisions->append($match, $before, $event, $user, ['report_id' => (int) $report->id], $operationId);
 
         return $report->load(['user', 'player']);
     }

@@ -5,7 +5,9 @@ namespace App\Services;
 use App\Enums\GameMatchStatus;
 use App\Models\GameMatch;
 use App\Models\User;
+use App\Services\Notifications\MatchResultNotifier;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 class MatchResultService
@@ -18,6 +20,7 @@ class MatchResultService
         private readonly GameMatchResultRevisionWriter $revisions,
         private readonly MatchParticipantTransaction $transaction,
         private readonly MatchWritePrecondition $preconditions,
+        private readonly MatchResultNotifier $notifier,
         ?MatchScoreRulesService $scoreRules = null,
     ) {
         $this->scoreRules = $scoreRules ?? new MatchScoreRulesService;
@@ -68,7 +71,8 @@ class MatchResultService
         User $admin,
         ?string $writePrecondition = null,
     ): GameMatch {
-        return $this->transaction->run(function () use ($match, $homeScore, $awayScore, $admin, $writePrecondition): GameMatch {
+        $operationId = (string) Str::uuid();
+        $resolved = $this->transaction->run(function () use ($match, $homeScore, $awayScore, $admin, $writePrecondition, $operationId): GameMatch {
             $lockedMatch = $this->mutationGuard->lockAndGuardMatch($match);
             $before = $this->revisions->before($lockedMatch);
             $this->preconditions->assertCurrent($lockedMatch, $writePrecondition);
@@ -98,10 +102,13 @@ class MatchResultService
                 'validated_by' => $admin->id,
             ]);
 
-            $this->revisions->append($lockedMatch, $before, 'conflict_resolved', $admin);
+            $this->revisions->append($lockedMatch, $before, 'conflict_resolved', $admin, operationId: $operationId);
 
             return $lockedMatch;
         });
+        $this->notifier->disputeResolved((int) $resolved->id, $operationId, $admin, GameMatchStatus::VALIDATED);
+
+        return $resolved;
     }
 
     public function updateFromAdmin(
@@ -115,7 +122,9 @@ class MatchResultService
         User $admin,
         ?string $writePrecondition = null,
     ): GameMatch {
-        return $this->transaction->run(function () use (
+        $operationId = (string) Str::uuid();
+        $disputeResolved = false;
+        $updated = $this->transaction->run(function () use (
             $match,
             $expectedCategoryId,
             $scheduledAt,
@@ -125,6 +134,8 @@ class MatchResultService
             $awayScore,
             $admin,
             $writePrecondition,
+            $operationId,
+            &$disputeResolved,
         ): GameMatch {
             $lockedMatch = $this->mutationGuard->lockAndGuardMatch($match);
 
@@ -213,11 +224,18 @@ class MatchResultService
                 $this->revisions->append($lockedMatch, $before, $event, $admin, [
                     'calendar_before' => $calendarBefore,
                     'calendar_after' => ['scheduled_date' => $lockedMatch->getRawOriginal('scheduled_date'), 'venue_id' => $lockedMatch->venue_id],
-                ]);
+                ], $operationId);
+                $disputeResolved = $before['status'] === GameMatchStatus::UNDER_REVIEW->value
+                    && $status !== GameMatchStatus::UNDER_REVIEW->value;
             }
 
             return $lockedMatch;
         }, exclusiveRoot: true);
+        if ($disputeResolved) {
+            $this->notifier->disputeResolved((int) $updated->id, $operationId, $admin, GameMatchStatus::from($status));
+        }
+
+        return $updated;
     }
 
     public function validateExistingResult(GameMatch $match, User $admin, ?string $writePrecondition = null): GameMatch

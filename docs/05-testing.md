@@ -12182,3 +12182,42 @@ Defectos no bloqueantes, sin corregir:
 
 **Límites.** La hizo el mismo agente que implementó el bloque, así que no es una revisión
 independiente. No se accedió a staging ni a producción.
+
+---
+
+## 6.D.3-a — Núcleo de notificaciones
+
+Validado en local el 2026-12-27 sobre MariaDB 11.4.10 aislada, con el runner oficial. No se
+ejecutó la regresión completa ni se accedió a staging o producción.
+
+| Ejecución | Resultado |
+| --- | --- |
+| Pruebas dirigidas: `MatchResultNotificationTest` y `MyNotificationsApiTest` | 30 pruebas, 279 aserciones, PASS |
+| Regresión relacionada, primera pasada: 67 clases en cuatro partes | 1983 PASS y **43 FAIL** |
+| Las siete clases con fallos, las dirigidas y `MatchResultWorkflowTest`, tras corregir | 376 pruebas, 20961 aserciones, PASS |
+| 23 clases más que usan el arnés de carreras o dependen del esquema, incluidas `ResultRevisionConcurrencyTest` y `ScheduleGenerationPrerequisitesTest` | 924 pruebas, 46291 aserciones, PASS |
+
+Las ejecuciones comparten clases y no se suman.
+
+**Los 43 fallos** venían de supuestos de las pruebas. Ninguna aserción se relajó:
+
+- **Carreras (17).** El arnés exige una sola transacción por operación y la entrega abre otra
+  después del commit. `RecordingNotificationDispatcher` ejecuta la entrega real, la registra
+  aparte y comprueba que empieza tras el commit físico de la operación.
+- **`withdrawals:migrate` (26).** Su lista de migraciones es cerrada y se bloquea ante una
+  posterior. El ensayo usa ahora los archivos de aquella release y una prueba nueva acredita
+  el bloqueo. El código del procedimiento no cambia.
+
+**Qué cubren las dirigidas**, con commits reales: destinatarios en individual y dobles, las dos
+vías de resolución y sus cinco estados, flujo antiguo, cuentas inactivas, operaciones
+rechazadas, rollback propio y exterior, fallo de tabla, de un destinatario y del log, colisión
+de identidad, dos entregas simultáneas, borrado o desactivación durante la entrega, límite de
+espera por bloqueo y borrado de cuenta. En la API: autenticación, aislamiento, proyección
+exacta, recursos no disponibles, orden estable, consultas constantes, idempotencia, límite con
+precisión de microsegundo y cuota de escritura.
+
+**Migración:** aplicada, revertida y aplicada de nuevo en el entorno local habitual, con la
+tabla recién creada y vacía.
+
+**Límites.** La muerte del proceso entre el commit y la entrega no se prueba: es la pérdida
+aceptada en A3. No hay prueba de carga ni recorrido E2E, porque aún no existe interfaz.

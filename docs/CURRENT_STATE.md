@@ -183,8 +183,8 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**Notificaciones: 6.D.3-a**, núcleo, avisos de resultados y API personal. Sin iniciar.
-[Plan aprobado](43-notifications-strategy.md#1213-plan-aprobado).
+**Notificaciones:** revisar 6.D.3-a y, después, iniciar **6.D.3-b**. Antes hay que cerrar sus
+[cuestiones pendientes](43-notifications-strategy.md#1211-decisiones-aprobadas).
 
 **No hay ningún bloque de resultados pendiente.** Queda como deuda técnica la puesta al día de
 [tres specs E2E obsoletos](06-roadmap.md#simplificación-futura-de-reportes-de-resultado).
@@ -208,8 +208,10 @@ bloqueantes y tareas del entorno local.
   siguen en los [documentos 33](33-responsive-backfill-runner.md),
   [34](34-responsive-backfill-apply-design.md) y
   [35](35-responsive-backfill-reconciliation.md).
-- **6.D, notificaciones:** auditoría 6.D.2 aprobada y cerrada el 2026-12-27, sin
-  implementación funcional. **Siguiente bloque: 6.D.3-a**, sin iniciar.
+- **6.D, notificaciones:** 6.D.3-a implementado y validado en local el 2026-12-27, sin
+  desplegar. Incluye una migración nueva y no tiene interfaz React todavía.
+  [Implementación](43-notifications-strategy.md#1215-implementación-de-6d3-a),
+  [pruebas](05-testing.md#6d3-a--núcleo-de-notificaciones),
   [Decisiones](43-notifications-strategy.md#1211-decisiones-aprobadas),
   [diseño](43-notifications-strategy.md) y
   [fases](06-roadmap.md#13-6d--sistema-general-de-correo-y-notificaciones).
