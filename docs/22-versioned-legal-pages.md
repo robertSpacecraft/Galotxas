@@ -280,6 +280,13 @@ asociado al jugador en cada momento mientras la autorización siga vigente, en
 las superficies que lo requieran. El compilador y la validación reconocen la
 nueva versión `1.1.0`.
 
+Seguimiento 6.D-G7: la Política de privacidad sube de `1.2.0` a `1.3.0` porque
+incorpora las notificaciones internas, su conservación y el derecho de oposición.
+Los demás textos y avisos no cambian. Roberto la aprueba como propuesta; no hay
+revisión jurídica profesional. Antes de publicarla en producción, el Club debe
+ratificarla y la fecha debe coincidir con la de publicación
+([detalle](43-notifications-strategy.md#1210-privacidad)).
+
 ## 17. Riesgos y gates pendientes
 
 Permanecen abiertos:

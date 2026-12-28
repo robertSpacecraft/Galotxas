@@ -26,9 +26,9 @@ describe('LegalPage', () => {
       '/legal/privacidad',
       'Política de privacidad',
       '5. ¿Durante cuánto tiempo conservaremos los datos?',
-      '1.2.0',
-      '19/09/2026',
-      '2026-09-19',
+      '1.3.0',
+      '28/12/2026',
+      '2026-12-28',
     ],
     [
       'LEG-003',

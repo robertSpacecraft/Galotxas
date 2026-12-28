@@ -397,8 +397,8 @@ conceptual, sin columnas añadidas:
   ADR-046. El contexto visible se resuelve al leer.
 - **Borrado de usuario.** La relación es polimórfica y no tiene clave foránea:
   `ProfilePhotoService::deleteUser()` debe borrar también sus avisos.
-- **Retención.** Seis meses, como propuesta pendiente de validación (J2). La lectura
-  excluye lo caducado y un comando manual con simulación previa lo elimina, como
+- **Retención.** Seis meses, plazo aprobado en 6.D-G7 (J2). La propuesta inicial preveía además que la lectura
+  excluyera lo caducado, y no se implementó. Un comando manual con simulación previa lo elimina, como
   las purgas actuales.
 
 ### 12.7. Contrato API mínimo propuesto
@@ -472,29 +472,114 @@ No es un dictamen jurídico.
   comunica la situación de otra persona a toda la categoría.
 - El tratamiento añadido es el historial de avisos y su momento de lectura.
 - Desde 6.D.4-c se guarda además, por cuenta, la fecha de la última novedad mostrada. No
-  registra qué se abrió y se elimina con la cuenta. Debe incluirse en la validación J3.
+  registra qué se abrió y se elimina con la cuenta.
 - La campana usa la sesión existente: no necesita cookies, almacenamiento local
   ni service worker.
 
-**Criterio preliminar**
+**Alcance vigente**
 
-- Los avisos del primer alcance son operativos. Encajan en la ejecución de la
-  relación que la [política de privacidad](../legal/privacidad.md) recoge para
-  inscripciones y actividad deportiva, sin consentimiento separado.
-- Las novedades públicas son contenido de la web, no envíos personalizados.
-- Lo promocional queda fuera. Web Push y las comunicaciones promocionales exigen
-  su propio análisis y, previsiblemente, consentimiento.
-- Los avisos de un menor llegan solo a su cuenta. No hay cuentas de
-  representantes, y los datos de la autorización de identidad pública no deben
-  reutilizarse para esto.
+- **Personales:** avisos operativos de la actividad deportiva, para las cuentas a las que afecta el hecho.
+- **Generales:** noticias, competiciones publicadas y resultados oficiales, para todas las cuentas activas.
+- Sin correo, Web Push ni comunicaciones comerciales. Cualquiera de ellas exige su propio análisis.
 
-**Validación del responsable, obligatoria antes de producción**
+**Criterios aprobados por Roberto el 2026-12-28 (6.D-G7.1).** Son criterios de proyecto, no una validación
+jurídica profesional, que no se ha hecho. La ratificación corresponde al Club, como responsable del
+tratamiento, y no consta.
 
-| # | Validación |
+**J1 / R1. Bases jurídicas**
+
+| Finalidad | Base | Por qué |
+|---|---|---|
+| Avisar a cada participante de su inscripción, sus partidos, su calendario y su fase de Copa | Ejecución de la relación deportiva (art. 6.1.b RGPD) | Son los avisos propios necesarios para la actividad en la que se ha inscrito |
+| Informar a quien se retira de su propia retirada | Ejecución de la relación deportiva | Es una decisión registrada sobre su participación |
+| Comunicar esa retirada al resto de la categoría | Interés legítimo (art. 6.1.f) | Difunde la situación de una persona a otras |
+| Mostrar novedades generales y guardar la fecha de la última mostrada | Interés legítimo | No es necesario para participar |
+
+Sin comunicaciones comerciales ni canales externos. Valoración del interés legítimo:
+
+| | Retirada comunicada a los demás | Novedades generales |
+|---|---|---|
+| **Finalidad** | Que quienes compiten conozcan un cambio que altera su calendario y su clasificación | Mantener informadas a las cuentas registradas de la actividad del Club |
+| **Necesidad** | La web muestra el efecto, pero solo a quien entra a mirarlo. Un aviso genérico, sin nombre, sería menos intrusivo; se descarta en categorías públicas porque el nombre ya figura en su competición | Sin la fecha no se puede indicar que hay algo nuevo. Se guarda una sola por cuenta, no qué se abre |
+| **Proporcionalidad** | Una vez, solo a la categoría, sin el motivo y sin nombre en categorías no públicas | Contenido ya público e igual para todas las cuentas, sin perfiles ni envíos |
+| **Impacto** | En una categoría pequeña se puede deducir de quién se trata | Bajo: revela, como mucho, hasta qué novedad ha llegado la cuenta |
+| **Menores** | Pesa más su interés: su retirada puede tener causas sensibles. Por eso no se da el motivo y, en individuales, figura como `Participante` sin autorización vigente. En dobles hay una [limitación](#limitaciones-de-privacidad-que-deben-resolverse) | No se les dirige nada específico ni comercial |
+| **Resultado** | Favorable, condicionado a cuidar los nombres de las parejas y a poder atender una oposición | Favorable, condicionado a poder atender una oposición |
+
+**J1 / R2. Derecho de oposición**
+
+Atención individual, sin ajustes de notificaciones. Unas preferencias configurables quedan como posible
+mejora futura. Procedimiento:
+
+1. **Recibir** la solicitud en el correo o el domicilio que indica la [política de privacidad](../legal/privacidad.md),
+   y anotar la fecha.
+2. **Identificar** a la persona con lo mínimo necesario. Si es menor, comprobar quién puede actuar por él.
+3. **Concretar** a qué se opone: su nombre en un aviso de retirada, recibir avisos de otros o las novedades.
+4. **Valorar** su situación. El Club deja de tratar los datos salvo que acredite motivos imperiosos que prevalezcan.
+5. **Aplicar** la medida disponible:
+
+   | Solicitud | Qué se puede hacer hoy |
+   |---|---|
+   | Menor nombrado individualmente | Retirar su autorización de identidad pública. Pasa a `Participante` también en los avisos ya enviados y en toda la web |
+   | Persona adulta nombrada individualmente | Cambiar su alias. Solo sustituye el nombre visible; no hay una opción anónima |
+   | Que no se comunique una retirada concreta | **Nada viable.** Registrar la retirada genera siempre el aviso |
+   | No recibir avisos de retiradas de otros | **Nada viable** |
+   | No recibir novedades o no guardar su fecha | **Nada viable** |
+
+6. **Responder** en el plazo de un mes, también si no se puede aplicar la medida, y registrar la decisión sin
+   copiar el contenido de los avisos.
+
+Desactivar la cuenta detiene todo, pero impide usarla. No es una forma de atender la oposición, salvo que la
+persona lo pida expresamente.
+
+**J2 / R5. Conservación**
+
+- **Objetivo:** seis meses desde la creación, leídos o no. Limpieza manual mensual por el administrador
+  responsable, con el [procedimiento del runbook](27-production-readiness-and-deployment-runbook.md#limpieza-manual-de-notificaciones).
+  Sin scheduler ni automatización.
+- **Datos activos:** entre seis y unos siete meses. Si se omite una limpieza, más.
+- **Copias de seguridad:** lo eliminado puede seguir en ellas hasta unos doce meses más, por las doce copias
+  mensuales que conserva el job. En total, cerca de diecinueve meses desde la creación. Las copias protegidas a mano no caducan solas.
+- **`club_update_views`:** mientras exista la cuenta. Se elimina con ella.
+- **Cuentas con jugador asociado o con historial deportivo:** el panel no permite eliminarlas, solo desactivarlas.
+  Sus avisos siguen el plazo ordinario, y la fecha de consulta permanece sin un final definido.
+
+**J3 / R3. Menores**
+
+- No se amplían los datos del registro. **El Club no conoce necesariamente la edad** de una cuenta sin perfil
+  deportivo, ni la de un perfil sin fecha de nacimiento.
+- **Con consentimiento:** la identidad pública de menores y, cuando proceda, las imágenes. Por debajo de 14 años
+  lo prestan sus representantes.
+- **Sin consentimiento:** las notificaciones, que se apoyan en la relación deportiva o en el interés legítimo.
+  El límite de 14 años no las hace lícitas ni ilícitas por sí solo, pero obliga a ponderar con más cuidado.
+- Los avisos llegan solo a la cuenta del menor. No hay cuentas de representantes.
+- **Cuestión independiente:** revisar la [gestión de cuentas de menores](06-roadmap.md#privacidad-de-las-notificaciones-pendientes).
+
+**J3 / R4. Política de privacidad**
+
+La versión `1.3.0` está aprobada **como propuesta**. Se contrastó con el código el 2026-12-28:
+
+| Afirmación | Resultado |
 |---|---|
-| J1 | Base jurídica de los avisos operativos y si alguno debe poder desactivarse. Incluye avisar de una retirada a toda la categoría |
-| J2 | Plazo de retención de seis meses |
-| J3 | Avisos a cuentas de menores y actualización de la política de privacidad |
+| Datos guardados, tipos de aviso y destinatarios | Coincide |
+| La retirada no indica el motivo y no identifica a nadie en categorías no públicas | Coincide |
+| Un menor sin autorización figura como «Participante» | Solo en individuales. **Texto corregido:** en dobles se muestra el nombre de la pareja |
+| Los avisos y la fecha se eliminan con la cuenta | Coincide, pero algunas cuentas solo se pueden desactivar. **Texto completado** |
+| Seis meses, con revisión mensual | Depende de ejecutar la limpieza |
+
+Cookies, el aviso legal y los avisos de formularios no cambian. La fecha de publicación es el 28/12/2026. Si
+producción se despliega otro día, hay que cambiarla antes en la fuente, el artefacto y su prueba.
+
+#### Limitaciones de privacidad que deben resolverse
+
+1. **Oposición sin mecanismo.** Los tres casos «Nada viable» no se pueden cumplir hoy. Una solicitud procedente
+   exigirá una intervención técnica en un bloque propio, dentro del plazo de respuesta.
+2. **Nombre de las parejas.** Al crear una pareja sin escribir su nombre, el sistema usa el alias de cada jugador
+   o, si no tiene, **su nombre y apellidos**. No comprueba si es menor ni si hay autorización. Ese nombre se
+   muestra en la competición pública y, por tanto, en los avisos de retirada. Es anterior a las notificaciones.
+   Mientras no se corrija, hay que escribir siempre un nombre de pareja que no identifique a menores sin
+   autorización, y revisar los existentes antes de activar los avisos. El panel no permite renombrar una pareja ya
+   creada: si aparece un caso, hay que decidir su corrección antes de producción.
 
 ### 12.11. Decisiones aprobadas
 
@@ -711,8 +796,8 @@ un solo lote. Sustituye a la espera por destinatario de 6.D.3-a.
 
 **Retención.** `notifications:purge` elimina a mano las anteriores a una fecha, leídas o no
 ([operación](27-production-readiness-and-deployment-runbook.md#limpieza-manual-de-notificaciones)).
-Simula por defecto, no tiene plazo predefinido y no está programado. Los seis meses siguen
-pendientes de J2.
+Simula por defecto, no tiene plazo predefinido y no está programado. El plazo de seis meses quedó
+aprobado después, en 6.D-G7.
 
 **Limitaciones**
 
@@ -957,7 +1042,7 @@ definitiva** sobre `4ca6f55`, el 2026-12-28. Es una aceptación técnica en loca
 producción.
 
 **G2-N5 sigue abierto:** tras reasignar un jugador, el enlace de un aviso de inscripción puede no
-mostrar la solicitud. Se propone aplazarlo como mejora de Mi Panel, pendiente de aceptación definitiva.
+mostrar la solicitud. Su aplazamiento quedó aceptado después, en [12.23](#1223-cierre-previo-a-producción).
 
 **Límites que se mantienen:**
 
@@ -973,8 +1058,43 @@ cookies cambian sin que llegue el aviso entre pestañas. Su aceptación definiti
 
 Se mantienen las limitaciones de los apartados anteriores y estas condiciones para producción:
 
-- J1, J2 y J3. J3 debe incluir la referencia de consulta `club_update_views`;
+- J1, J2 y J3, con la situación de [12.23](#1223-cierre-previo-a-producción);
 - aplicar las tres migraciones antes de activar el backend nuevo;
 - G2-P1 a P4, de la auditoría, con sus [evidencias exigibles](05-testing.md#6d-g2--auditoría-global-independiente).
 
 H7 y las funciones aplazadas quedan fuera de este cierre.
+
+### 12.23. Cierre previo a producción
+
+**6.D-G7, 2026-12-28.** La [integración en `develop` y el despliegue de staging](05-testing.md#6d-g7--cierre-de-staging-y-preparación-de-producción)
+están completados sobre `db80b6f`. Producción no se ha iniciado.
+
+**G2-N5, aplazado definitivamente.** Roberto lo acepta como mejora futura e independiente de Mi Panel. **No está
+corregido:** tras reasignar un jugador, el enlace de un aviso de inscripción puede no mostrar la solicitud.
+El endpoint responde con el alcance correcto y no se expone información de otra cuenta.
+
+**Riesgo residual de lecturas entre pestañas. Aceptado por Roberto, no corregido.** El 2026-12-28 aceptó
+expresamente el riesgo técnico para esta versión y no lo considera bloqueante. Es una aceptación técnica: no
+sustituye a la validación que corresponda al Club como responsable del tratamiento, que no consta. La
+[descripción de la auditoría](05-testing.md#riesgo-residual-de-lecturas) no cambia.
+
+| Aspecto | Contenido |
+|---|---|
+| Alcance | Un mismo navegador, con las cookies compartidas por dos cuentas. No hay acceso entre navegadores independientes ni para quien solo tiene la sesión de otra persona |
+| Circunstancias | Una pestaña sigue mostrando a A, las cookies pasan a B y una lectura sale antes de que la pestaña se entere, o el aviso entre pestañas se pierde |
+| Consecuencias | Bajo el nombre de A pueden verse avisos y contexto deportivo de B, o sus inscripciones, con estado de solicitud y de pago. Puede durar hasta la siguiente resincronización. Es más delicado en un equipo compartido con menores |
+| Mitigaciones | El servidor autoriza siempre a la cuenta real de la petición. Las escrituras llevan el token de la cuenta mostrada y se rechazan si no coincide. El cambio de sesión se avisa entre pestañas, y la cuenta anterior se retira antes de preguntar al servidor |
+| Límite de la recarga | Recargar el navegador sincroniza la interfaz con la sesión vigente. No evita ni revierte una exposición anterior |
+| Recomendación de uso | En un equipo compartido, cerrar la sesión y las demás pestañas antes de que entre otra persona |
+| Resolución futura | Vincular las respuestas privadas sensibles a la identidad que las pidió y descartarlas si no coincide. Es [deuda técnica](06-roadmap.md#deuda-técnica-conocida) de autenticación y aislamiento de sesiones, sin bloque iniciado |
+
+**Condiciones para producción**
+
+| Condición | Estado |
+|---|---|
+| G2-P1, esquema antes del tráfico | Procedimiento preparado. Se cierra con los pasos 3 a 8 |
+| G2-P2, recuperación compatible con los datos | Límite fijado por escrito: hacia delante desde la reapertura. No se ha ensayado la vuelta atrás, que queda descartada |
+| G2-P3, fotos y CORS | Comprobaciones preparadas. Se cierra con los pasos 1 y 9 |
+| G2-P4, J1 a J3 | [Criterios R1 a R5](#1210-privacidad) aprobados por Roberto. Falta la ratificación del Club y revisar los nombres de las parejas |
+
+Los pasos son los del [runbook](27-production-readiness-and-deployment-runbook.md#despliegue-de-notificaciones-en-producción).

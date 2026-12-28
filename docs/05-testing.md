@@ -12608,7 +12608,8 @@ sobre los recorridos que cubre.
 
 ### Estado de los hallazgos
 
-A 2026-12-28, después de AUTH-2 y de [6.D-G3](#6d-g3--resolución-de-hallazgos):
+A 2026-12-28, después de AUTH-2, de [6.D-G3](#6d-g3--resolución-de-hallazgos) y de
+[6.D-G7](#6d-g7--cierre-de-staging-y-preparación-de-producción):
 
 | Hallazgo | Tipo | Estado |
 | --- | --- | --- |
@@ -12617,10 +12618,11 @@ A 2026-12-28, después de AUTH-2 y de [6.D-G3](#6d-g3--resolución-de-hallazgos)
 | G2-N2 | No bloqueante | Reproducido, evaluado y corregido en 6.D-G3 |
 | G2-N3 | No bloqueante | Corregidos sus tres escenarios en AUTH-2 |
 | G2-N4 | No bloqueante | Reproducido y corregido en 6.D-G3 |
-| G2-N5 | No bloqueante | Propuesto su aplazamiento como mejora de Mi Panel, pendiente de aceptación definitiva |
+| G2-N5 | No bloqueante | **Aplazado, no corregido.** Roberto lo acepta como mejora futura independiente de Mi Panel |
 | G2-N6 | No bloqueante | Reproducido y corregido en 6.D-G3, en Liga y en Copa |
-| G2-P1, P2 y P4 | Previos a producción | Pendientes |
-| G2-P3 | Previo a producción | Plantilla de aceptación corregida en 6.D-G3. Pendiente la verificación de cada entorno |
+| G2-P1 y P2 | Previos a producción | Procedimiento preparado en 6.D-G7. Sin ejecutar |
+| G2-P3 | Previo a producción | Plantilla de aceptación corregida en 6.D-G3 y comprobaciones preparadas en 6.D-G7. Sin verificar en producción |
+| G2-P4 | Previo a producción | Criterios aprobados por Roberto en 6.D-G7.1. Falta la ratificación del Club |
 
 ### Hallazgos
 
@@ -12736,13 +12738,16 @@ pendiente** de la decisión expresa de Roberto y de la validación de privacidad
 se acepta, la intervención acotada es vincular las respuestas privadas sensibles a la identidad que las
 pidió y descartarlas si no coincide. Consultar `/me` al recuperar el foco solo reduce la ventana.
 
+**Actualización del 2026-12-28 (6.D-G7.1).** Roberto acepta expresamente el riesgo técnico para esta versión y no
+lo considera bloqueante. No está corregido, y la validación del Club como responsable del tratamiento no consta.
+[Límites y resolución futura](43-notifications-strategy.md#1223-cierre-previo-a-producción).
+
 ### Acciones pendientes
 
-1. Decidir si se acepta aplazar N5.
-2. Revisar [6.D-G4](#6d-g4--validación-integral-definitiva), que repite la regresión integral y la contrasta
-   con este dictamen, y autorizar o no la integración en `develop`.
-3. Registrar la decisión sobre el riesgo residual de lecturas.
-4. Cerrar G2-P1 a P4 antes de producción.
+1. Aplazamiento de N5: **aceptado** por Roberto.
+2. Integración en `develop`: **realizada** en `db80b6f`, tras [6.D-G4](#6d-g4--validación-integral-definitiva).
+3. Riesgo residual de lecturas: **aceptación técnica** de Roberto. Validación del Club, **pendiente.**
+4. Cerrar G2-P1 a P4 con el [procedimiento preparado](27-production-readiness-and-deployment-runbook.md#despliegue-de-notificaciones-en-producción). **Pendiente.**
 
 ## AUTH-2 — Token propio para entrar y registrarse
 
@@ -12896,8 +12901,71 @@ aplican desde cero en las bases aisladas de backend y de E2E, y el código final
 pueden revertir y volver a aplicar. No se ha ensayado su aplicación sobre una copia con datos reales, ni el
 orden de despliegue, que son G2-P1 y G2-P2.
 
-### Pendiente
+### Pendiente al cerrar 6.D-G4
 
-- Autorizar la integración en `develop`, que corresponde a Roberto y ChatGPT.
-- Decisión de Roberto sobre aplazar G2-N5.
-- Antes de producción: riesgo residual de lecturas, G2-P1 a P4 y J1 a J3. H7 sigue aplazado.
+La integración en `develop` y el aplazamiento de G2-N5 se resolvieron después, según
+[6.D-G7](#6d-g7--cierre-de-staging-y-preparación-de-producción). Antes de producción quedaban el riesgo
+residual de lecturas, G2-P1 a P4 y J1 a J3. H7 sigue aplazado.
+
+## 6.D-G7 — Cierre de staging y preparación de producción
+
+Bloque documental y legal del 2026-12-28 sobre `db80b6f`. Sin cambios de lógica, esquema, dependencias
+ni API, y sin acceso del agente a staging ni producción.
+
+### Staging
+
+Evidencias confirmadas y comunicadas por ChatGPT:
+
+| Comprobación | Resultado |
+| --- | --- |
+| Railway staging | SUCCESS sobre `db80b6f` |
+| Vercel staging | READY sobre `db80b6f` |
+| Migraciones de notificaciones | Las tres aplicadas, en unos 330 ms en conjunto |
+| `migrate:status` | 67 aplicadas y ninguna pendiente |
+| `deploy:check` | PASS |
+
+**Candidato.** `db80b6f` integra en `develop` el commit `76611d9`, y sus árboles son idénticos. Respecto a
+`4ca6f55`, el commit de [6.D-G4](#6d-g4--validación-integral-definitiva), no cambia nada en `backend/`,
+`frontend/`, `legal/` ni `knowledge/`: se desplegó el código validado.
+
+**Simplificación respecto a G0.5,** aprobada por Roberto. No se hizo una copia específica de staging ni otro
+ensayo de restauración, porque:
+
+- las tres migraciones son exclusivamente aditivas;
+- no transforman el histórico deportivo;
+- staging contiene datos de prueba;
+- las tres se aplicaron y validaron satisfactoriamente.
+
+**No consta** que se usara mantenimiento durante la migración, ni comprobaciones manuales de la campana, la foto
+o CORS en staging. No se dan por hechas.
+
+### Producción
+
+Sin desplegar. El backup automático del 2026-12-28 terminó correctamente a las 04:03, hora española, según lo
+comunicado. **Falta verificar el artefacto almacenado y su checksum.** El
+[procedimiento de diez pasos](27-production-readiness-and-deployment-runbook.md#despliegue-de-notificaciones-en-producción)
+está preparado y sin ejecutar.
+
+### Privacidad
+
+La política de privacidad pasa a `1.3.0`, aprobada por Roberto como propuesta, igual que los criterios R1 a R5
+(6.D-G7.1). El [documento 43](43-notifications-strategy.md#1210-privacidad) recoge las bases, su ponderación, la oposición y la
+conservación. No hay revisión jurídica profesional ni ratificación del Club. No se ha ejecutado ninguna purga.
+
+Al contrastar la política con el código aparecieron dos
+[limitaciones que deben resolverse](43-notifications-strategy.md#limitaciones-de-privacidad-que-deben-resolverse): no se pueden cumplir
+algunas solicitudes de oposición, y el nombre automático de una pareja puede contener el nombre y los apellidos de un menor.
+
+### Validación local
+
+| Ejecución | Resultado |
+| --- | --- |
+| Vitest, suite completa | 106 archivos, 1043 pruebas, PASS |
+| `legal:check` | PASS: 3 documentos, 46 504 bytes; 4 avisos sin cambios |
+| `seo:check` y build de producción | PASS: 28 rutas y 53 URLs |
+| PHP lint de `PurgeNotifications.php` | PASS |
+| `git diff --check`, UTF-8, LF y espacios finales | PASS |
+| Enlaces de los documentos modificados | PASS, salvo el ancla `#pendientes-tras-g05f`, rota desde antes y ajena al bloque |
+
+Con autorización expresa se actualizaron la versión y la fecha de la política en `LegalPage.test.jsx`, con las mismas
+aserciones, y un comentario obsoleto de `PurgeNotifications.php`. No se repitieron la regresión integral de backend ni Playwright.

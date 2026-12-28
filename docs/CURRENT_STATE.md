@@ -183,22 +183,19 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**Notificaciones:** 6.D cerrado funcionalmente en local, con 6.D.4-c aceptado y validado por
-Roberto. H7 queda como mejora; J1, J2 y J3 son previas a producción.
+**Notificaciones (6.D): en `develop` y en staging con `db80b6f`. Producción, sin iniciar.**
+[Cierre de staging y evidencias](05-testing.md#6d-g7--cierre-de-staging-y-preparación-de-producción).
 
-**Auditoría global 6.D-G2:** [NO-GO](05-testing.md#6d-g2--auditoría-global-independiente) sobre `15fe500`, por G2-B1.
-[AUTH-2](05-testing.md#auth-2--token-propio-para-entrar-y-registrarse) corrige G2-B1 y G2-N3 en local desde el 2026-12-28,
-aceptado provisionalmente ([ADR-067](07-decisions.md#adr-067--peticiones-ligadas-a-su-sesión-y-sin-reintentos-automáticos)).
-[6.D-G3](05-testing.md#6d-g3--resolución-de-hallazgos) corrige G2-N1, N2, N4 y N6, y la plantilla de
-aceptación de G2-P3, en local desde el 2026-12-28, aceptado.
+Roberto aprobó el 2026-12-28 los [criterios R1 a R5](43-notifications-strategy.md#1210-privacidad) y aceptó el
+[riesgo residual entre pestañas](43-notifications-strategy.md#1223-cierre-previo-a-producción), que no está corregido.
 
-**Regresión integral:** [6.D-G4](05-testing.md#6d-g4--validación-integral-definitiva) en PASS técnico local
-sobre `4ca6f55`, el 2026-12-28: backend, Vitest y E2E completas.
-
-**Siguiente paso:** Roberto y ChatGPT deciden la integración en `develop`, no autorizada todavía. Roberto debe
-decidir también sobre el aplazamiento de G2-N5 y el riesgo residual de lecturas entre sesiones. Staging y
-producción requieren su propia autorización, y antes de producción faltan G2-P1 a P4
-([estado de cada hallazgo](06-roadmap.md#hallazgos-de-la-auditoría-6d-g2)).
+**Siguiente paso:** el Club los ratifica como responsable del tratamiento y se revisan los
+[nombres de las parejas](43-notifications-strategy.md#limitaciones-de-privacidad-que-deben-resolverse) con menores. Después,
+Roberto autoriza o no el
+[despliegue en producción](27-production-readiness-and-deployment-runbook.md#despliegue-de-notificaciones-en-producción),
+que empieza por verificar la copia y su checksum. El
+[estado de cada hallazgo](06-roadmap.md#hallazgos-de-la-auditoría-6d-g2) está en el roadmap. G2-N5 y H7
+quedan aplazados.
 
 **No hay ningún bloque de resultados pendiente.**
 
@@ -222,12 +219,12 @@ bloqueantes y tareas del entorno local.
   [34](34-responsive-backfill-apply-design.md) y
   [35](35-responsive-backfill-reconciliation.md).
 - **6.D, notificaciones:** privadas (6.D.3) implementadas y validadas funcionalmente en local el 2026-12-27,
-  y generales (6.D.4) implementadas en local ese mismo día, sin desplegar. Las generales son para
+  y generales (6.D.4) implementadas en local ese mismo día. Desplegadas en staging, no en producción. Las generales son para
   cuentas activas, no para visitantes, por rectificación aprobada. Incluyen tres migraciones
   nuevas y la interfaz React.
   Sigue pendiente [H7](06-roadmap.md#zona-horaria-de-los-plazos-de-inscripción), la zona horaria de
   los plazos de inscripción.
-  Antes de producción faltan las validaciones jurídicas J1 a J3.
+  Antes de producción falta la [ratificación del Club](43-notifications-strategy.md#1210-privacidad).
   [Indicador](43-notifications-strategy.md#1221-implementación-de-6d4-c),
   [generales](43-notifications-strategy.md#1220-implementación-de-6d4-b),
   [fecha de publicación](43-notifications-strategy.md#1219-implementación-de-6d4-a),
