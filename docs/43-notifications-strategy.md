@@ -943,8 +943,7 @@ G2-B1, un defecto del cliente de autenticación, no de las notificaciones. Les a
 avisos como leídos y confirmar novedades dependen de que la escritura lleve el token de la cuenta
 mostrada. Está corregido en [AUTH-2](05-testing.md#auth-2--token-propio-para-entrar-y-registrarse), aceptado provisionalmente.
 
-**[6.D-G3](05-testing.md#6d-g3--resolución-de-hallazgos) resuelve en local cuatro hallazgos no bloqueantes,** pendiente de
-revisión:
+**[6.D-G3](05-testing.md#6d-g3--resolución-de-hallazgos) resuelve en local cuatro hallazgos no bloqueantes,** aceptado:
 
 - **G2-N1:** la primera fecha de lectura se conserva aunque coincidan varios marcados.
 - **G2-N2:** una publicación que coincide con la ocultación de su padre se rechaza y no queda fechada.
@@ -952,6 +951,10 @@ revisión:
   vez. Sin solapamiento no hay consultas nuevas.
 - **G2-N6:** los destinatarios de un calendario o de una fase de Copa salen de su propia generación, con
   la exclusión de quien la ejecutó.
+
+**[6.D-G4](05-testing.md#6d-g4--validación-integral-definitiva) supera la regresión integral
+definitiva** sobre `4ca6f55`, el 2026-12-28. Es una aceptación técnica en local: no autoriza staging ni
+producción.
 
 **G2-N5 sigue abierto:** tras reasignar un jugador, el enlace de un aviso de inscripción puede no
 mostrar la solicitud. Se propone aplazarlo como mejora de Mi Panel, pendiente de aceptación definitiva.

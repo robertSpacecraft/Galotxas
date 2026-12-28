@@ -190,15 +190,15 @@ Roberto. H7 queda como mejora; J1, J2 y J3 son previas a producción.
 [AUTH-2](05-testing.md#auth-2--token-propio-para-entrar-y-registrarse) corrige G2-B1 y G2-N3 en local desde el 2026-12-28,
 aceptado provisionalmente ([ADR-067](07-decisions.md#adr-067--peticiones-ligadas-a-su-sesión-y-sin-reintentos-automáticos)).
 [6.D-G3](05-testing.md#6d-g3--resolución-de-hallazgos) corrige G2-N1, N2, N4 y N6, y la plantilla de
-aceptación de G2-P3, en local desde el 2026-12-28, pendiente de revisión.
+aceptación de G2-P3, en local desde el 2026-12-28, aceptado.
 
-**No hay todavía un GO.** Falta la validación final, sin iniciar: regresión integral de backend y E2E
-completa antes de integrar en `develop`. Roberto debe decidir sobre el aplazamiento de G2-N5 y el riesgo
-residual de lecturas entre sesiones. Antes de producción faltan G2-P1 a P4
+**Regresión integral:** [6.D-G4](05-testing.md#6d-g4--validación-integral-definitiva) en PASS técnico local
+sobre `4ca6f55`, el 2026-12-28: backend, Vitest y E2E completas.
+
+**Siguiente paso:** Roberto y ChatGPT deciden la integración en `develop`, no autorizada todavía. Roberto debe
+decidir también sobre el aplazamiento de G2-N5 y el riesgo residual de lecturas entre sesiones. Staging y
+producción requieren su propia autorización, y antes de producción faltan G2-P1 a P4
 ([estado de cada hallazgo](06-roadmap.md#hallazgos-de-la-auditoría-6d-g2)).
-
-**Regresión integral:** [6.D-G1](05-testing.md#6d-g1--regresión-integral-previa-a-la-auditoría)
-en verde en local el 2026-12-27, anterior a AUTH-2 y a 6.D-G3.
 
 **No hay ningún bloque de resultados pendiente.**
 

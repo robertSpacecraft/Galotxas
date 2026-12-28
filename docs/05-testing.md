@@ -12739,8 +12739,8 @@ pidió y descartarlas si no coincide. Consultar `/me` al recuperar el foco solo 
 ### Acciones pendientes
 
 1. Decidir si se acepta aplazar N5.
-2. Revisar 6.D-G3, repetir después la regresión integral de backend y la E2E completa, y revisar el nuevo checkpoint frente
-   a este dictamen antes de integrar en `develop`.
+2. Revisar [6.D-G4](#6d-g4--validación-integral-definitiva), que repite la regresión integral y la contrasta
+   con este dictamen, y autorizar o no la integración en `develop`.
 3. Registrar la decisión sobre el riesgo residual de lecturas.
 4. Cerrar G2-P1 a P4 antes de producción.
 
@@ -12781,9 +12781,9 @@ fallo de red, la pestaña no comprueba de quién son las cookies hasta la siguie
 
 ## 6.D-G3 — Resolución de hallazgos
 
-Validado en local el 2026-12-28 sobre `17abb91`, con datos sintéticos y MariaDB aislada. Pendiente de
-revisión. Sin migraciones, dependencias ni acceso a staging o producción. No sustituye a la regresión
-integral de backend ni a la E2E completa, que se reservan para el checkpoint siguiente.
+Validado en local el 2026-12-28 sobre `17abb91`, con datos sintéticos y MariaDB aislada. Aceptado por
+ChatGPT y consolidado en `4ca6f55`. Sin migraciones, dependencias ni acceso a staging o producción. No sustituye a la regresión
+integral de backend ni a la E2E completa, hechas después en [6.D-G4](#6d-g4--validación-integral-definitiva).
 
 | Ejecución | Resultado |
 | --- | --- |
@@ -12829,3 +12829,75 @@ No prueba Laravel ni el entorno de aceptación real. Lo pendiente está en el
 
 Los límites resultantes están en el
 [documento 43](43-notifications-strategy.md#1222-aceptación-técnica-conjunta).
+
+## 6.D-G4 — Validación integral definitiva
+
+Ejecutada en local el 2026-12-28 sobre `feature/notifications@4ca6f55`, con el árbol limpio y datos
+sintéticos. Sin acceso a staging, producción ni la base de desarrollo. No se modificó código ni pruebas, así
+que todas las cifras corresponden a ese commit.
+
+**Dictamen: PASS técnico en local.** Es distinto del [NO-GO de 6.D-G2](#6d-g2--auditoría-global-independiente)
+sobre `15fe500`, que se conserva. No es una segunda auditoría independiente, ni autoriza por sí mismo la
+integración en `develop`, la aceptación de staging o la producción.
+
+### Resultados
+
+| Suite | Resultado | Tiempo |
+| --- | --- | ---: |
+| Backend, tres particiones | 272 clases, 5706 pruebas, 114 595 aserciones, PASS | 1198 s |
+| Vitest | 106 archivos, 1043 pruebas, PASS | 13 s |
+| Playwright | **98 de 98 PASS**, sin fallos, omitidas, sin ejecutar ni reintentos | 316 s |
+| ESLint, build con `legal:check` y `seo:check`, y `knowledge:check` | PASS | < 15 s |
+| PHP lint de los 64 archivos PHP cambiados desde `74a9152`, y `git diff --check` del rango | PASS | — |
+
+Backend, con el [método oficial](#regresión-backend-completa-por-particiones) y sus criterios estrictos,
+MariaDB 11.4.10 desechable y límite de 256 MB:
+
+| Partición | Clases | Pruebas | Aserciones | Duración (s) | Gate |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Unit | 31 | 745 | 3.253 | 15,31 | `result=0 cleanup=0 gate=0` |
+| Feature 1 | 121 | 2.422 | 66.485 | 556,84 | `result=0 cleanup=0 gate=0` |
+| Feature 2 | 120 | 2.539 | 44.857 | 625,42 | `result=0 cleanup=0 gate=0` |
+| **Total** | **272** | **5.706** | **114.595** | **1.197,57** | **PASS** |
+
+`Feature` se divide en los primeros 121 archivos, hasta `CreateAdministratorCommandTest`, y los 120
+restantes, en orden `LC_ALL=C`. La lista de clases ejecutadas coincide exactamente con los 272 archivos
+`*Test.php`, sin omisiones ni duplicidades. Son 13 pruebas más que en 6.D-G1, las añadidas en 6.D-G3.
+
+**Incidencias.** Ninguna prueba falló. Un primer intento del backend no llegó a ejecutar ninguna: se pasó
+`--without-tty` al final, y el runner solo la admite como primera opción. Pint señala estilo en
+`CategoryEntryWithdrawalService` y `ChampionshipRegistrationRequestService`. Ambos ya tenían avisos en
+`74a9152`; es deuda ajena al bloque y no se corrige.
+
+### Contraste con la auditoría
+
+| Hallazgo | Evidencia dentro de esta regresión |
+| --- | --- |
+| G2-B1 | `sessionIsolation.test.jsx`, `client.test.js` y `auth-session.spec.js` contra Laravel real |
+| G2-N1 | `NotificationReadConcurrencyTest` |
+| G2-N2 | `CompetitionPublicationConcurrencyTest` |
+| G2-N3 | `sessionIsolation.test.jsx`: cierre de sesión, partido y foto |
+| G2-N4 | `notifications.test.jsx` |
+| G2-N6 | `CompetitionNotificationTest`, generaciones consecutivas de Liga y Copa |
+
+| Garantía | Pruebas representativas |
+| --- | --- |
+| Dominio deportivo y concurrencia | Clases de Liga, Copa, retiradas, resultados y rankings, y `VenueOccupancyConcurrencyTest` |
+| Guardas de calendario | `ScheduleGenerationPrerequisitesTest` |
+| Entrega tras el commit, fallos aislados y deduplicación | `MatchResultNotificationTest`, `RegistrationNotificationTest`, `CompetitionNotificationTest` |
+| Cuentas, sesiones y visibilidad | `MyNotificationsApiTest`, `PublicUpdatesApiTest`, `CompetitionPublicVisibilityTest` |
+| Novedades consultadas y borrado de cuentas | `ClubUpdateViewTest`, `MatchResultNotificationTest` |
+
+### Migraciones
+
+El esquema no ha cambiado desde `15fe500`: no hay diferencias en `backend/database`. Las tres migraciones se
+aplican desde cero en las bases aisladas de backend y de E2E, y el código final funciona sobre ellas.
+`CompetitionPublicationMigrationTest` y `ClubUpdateViewTest` comprueban además que las dos últimas se
+pueden revertir y volver a aplicar. No se ha ensayado su aplicación sobre una copia con datos reales, ni el
+orden de despliegue, que son G2-P1 y G2-P2.
+
+### Pendiente
+
+- Autorizar la integración en `develop`, que corresponde a Roberto y ChatGPT.
+- Decisión de Roberto sobre aplazar G2-N5.
+- Antes de producción: riesgo residual de lecturas, G2-P1 a P4 y J1 a J3. H7 sigue aplazado.

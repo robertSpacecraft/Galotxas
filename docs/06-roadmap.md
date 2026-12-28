@@ -1226,9 +1226,10 @@ notificaciones internas de la aplicación. Las decisiones están en
 [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales)
 y el alcance funcional en el [documento 43](43-notifications-strategy.md).
 
-**Siguiente paso:** revisar [6.D-G3](#hallazgos-de-la-auditoría-6d-g2), que corrige en local cuatro
-hallazgos de la auditoría global, y autorizar la validación final: regresión integral de backend y E2E
-completa. No hay todavía un GO para integrar en `develop`. Cada fase
+**Siguiente paso:** decidir la integración en `develop`. La
+[validación integral definitiva](05-testing.md#6d-g4--validación-integral-definitiva) sobre `4ca6f55`
+terminó en PASS técnico local el 2026-12-28. Después quedan, por separado, la aceptación de staging y la
+autorización de producción. Cada fase
 requiere su propia autorización de inicio:
 
 1. **6.D.1 — Consolidación documental:** cerrada el 2026-12-26.
@@ -1339,7 +1340,8 @@ Corrige tres defectos del cliente HTTP de React:
 Dictamen original NO-GO sobre `15fe500`. La
 [descripción, las pruebas de cierre y las evidencias exigibles](05-testing.md#6d-g2--auditoría-global-independiente) están en
 el registro de la auditoría. Estado posterior a
-[6.D-G3](05-testing.md#6d-g3--resolución-de-hallazgos), del 2026-12-28 y pendiente de revisión:
+[6.D-G3](05-testing.md#6d-g3--resolución-de-hallazgos), aceptado, y verificado en
+[6.D-G4](05-testing.md#6d-g4--validación-integral-definitiva):
 
 | Hallazgo | Estado | Cuándo |
 |---|---|---|
@@ -1356,8 +1358,7 @@ el registro de la auditoría. Estado posterior a
 | G2-P3, fotos y CORS por entorno | Plantilla de aceptación corregida en 6.D-G3. Falta comprobar el driver efectivo y las respuestas reales de cada entorno | Antes de producción |
 | G2-P4, validación jurídica J1 a J3 | Pendiente | Antes de producción |
 
-La regresión integral de backend y la E2E completa se repiten en el checkpoint posterior a 6.D-G3, antes de
-integrar en `develop`.
+La regresión integral de backend y la E2E completa se han repetido en 6.D-G4 sobre `4ca6f55`, en verde.
 
 #### Correo aplazado
 
