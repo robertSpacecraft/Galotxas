@@ -12608,8 +12608,8 @@ sobre los recorridos que cubre.
 
 ### Estado de los hallazgos
 
-A 2026-12-28, después de AUTH-2, de [6.D-G3](#6d-g3--resolución-de-hallazgos) y de
-[6.D-G7](#6d-g7--cierre-de-staging-y-preparación-de-producción):
+A 2026-12-28, tras el despliegue registrado en
+[6.D-G8](#6d-g8--despliegue-en-producción-y-cierre-de-6d):
 
 | Hallazgo | Tipo | Estado |
 | --- | --- | --- |
@@ -12620,9 +12620,10 @@ A 2026-12-28, después de AUTH-2, de [6.D-G3](#6d-g3--resolución-de-hallazgos) 
 | G2-N4 | No bloqueante | Reproducido y corregido en 6.D-G3 |
 | G2-N5 | No bloqueante | **Aplazado, no corregido.** Roberto lo acepta como mejora futura independiente de Mi Panel |
 | G2-N6 | No bloqueante | Reproducido y corregido en 6.D-G3, en Liga y en Copa |
-| G2-P1 y P2 | Previos a producción | Procedimiento preparado en 6.D-G7. Sin ejecutar |
-| G2-P3 | Previo a producción | Plantilla de aceptación corregida en 6.D-G3 y comprobaciones preparadas en 6.D-G7. Sin verificar en producción |
-| G2-P4 | Previo a producción | Criterios aprobados por Roberto en 6.D-G7.1. Falta la ratificación del Club |
+| G2-P1 | Previo a producción | **Cerrado.** Mantenimiento persistente durante el despliegue y migraciones aplicadas y comprobadas |
+| G2-P2 | Previo a producción | **Cerrado** con el límite escrito: recuperación solo hacia delante. La vuelta atrás no se ensayó |
+| G2-P3 | Previo a producción | Plantilla de aceptación corregida en 6.D-G3 y comprobaciones preparadas en 6.D-G7. Aceptado de forma general en producción, **sin evidencia específica** |
+| G2-P4 | Previo a producción | **Cerrado.** Criterios ratificados por Roberto en representación del Club, sin revisión jurídica profesional |
 
 ### Hallazgos
 
@@ -12739,15 +12740,15 @@ se acepta, la intervención acotada es vincular las respuestas privadas sensible
 pidió y descartarlas si no coincide. Consultar `/me` al recuperar el foco solo reduce la ventana.
 
 **Actualización del 2026-12-28 (6.D-G7.1).** Roberto acepta expresamente el riesgo técnico para esta versión y no
-lo considera bloqueante. No está corregido, y la validación del Club como responsable del tratamiento no consta.
+lo considera bloqueante. Después lo ratificó en representación del Club. No está corregido.
 [Límites y resolución futura](43-notifications-strategy.md#1223-cierre-previo-a-producción).
 
 ### Acciones pendientes
 
 1. Aplazamiento de N5: **aceptado** por Roberto.
 2. Integración en `develop`: **realizada** en `db80b6f`, tras [6.D-G4](#6d-g4--validación-integral-definitiva).
-3. Riesgo residual de lecturas: **aceptación técnica** de Roberto. Validación del Club, **pendiente.**
-4. Cerrar G2-P1 a P4 con el [procedimiento preparado](27-production-readiness-and-deployment-runbook.md#despliegue-de-notificaciones-en-producción). **Pendiente.**
+3. Riesgo residual de lecturas: **aceptado** por Roberto, también en representación del Club. No está corregido.
+4. G2-P1 a P4: resueltos en [6.D-G8](#6d-g8--despliegue-en-producción-y-cierre-de-6d), con el límite de evidencia de P3.
 
 ## AUTH-2 — Token propio para entrar y registrarse
 
@@ -12909,6 +12910,9 @@ residual de lecturas, G2-P1 a P4 y J1 a J3. H7 sigue aplazado.
 
 ## 6.D-G7 — Cierre de staging y preparación de producción
 
+Describe la situación **antes del despliegue**; el resultado está en
+[6.D-G8](#6d-g8--despliegue-en-producción-y-cierre-de-6d).
+
 Bloque documental y legal del 2026-12-28 sobre `db80b6f`. Sin cambios de lógica, esquema, dependencias
 ni API, y sin acceso del agente a staging ni producción.
 
@@ -12969,3 +12973,71 @@ algunas solicitudes de oposición, y el nombre automático de una pareja puede c
 
 Con autorización expresa se actualizaron la versión y la fecha de la política en `LegalPage.test.jsx`, con las mismas
 aserciones, y un comentario obsoleto de `PurgeNotifications.php`. No se repitieron la regresión integral de backend ni Playwright.
+
+## 6.D-G8 — Despliegue en producción y cierre de 6.D
+
+**6.D cerrado el 2026-12-28: desplegado en producción y aceptado funcionalmente por Roberto.** Bloque documental,
+sin repetir pruebas ni acceder a producción. Las evidencias son las comunicadas por Roberto y ChatGPT.
+
+### Aceptación técnica
+
+| Evidencia | Valor |
+| --- | --- |
+| Código validado | `4ca6f55` |
+| Regresión integral, [6.D-G4](#6d-g4--validación-integral-definitiva) | 5706 pruebas de backend, 1043 de Vitest y 98 E2E: 6847, todas en verde |
+| Cierre de la regresión | `76611d9` |
+| Privacidad y preparación, [6.D-G7](#6d-g7--cierre-de-staging-y-preparación-de-producción) | `d7d767a` |
+| Integración final en `develop` | `bd326c0` |
+| Merge de producción | `fc64be712801b7bda03f35ce684d632b87d3f6c2` |
+
+Entre `4ca6f55` y `fc64be7`, en `backend/` y `frontend/` solo cambian un comentario de `PurgeNotifications.php`, la
+proyección legal generada y la prueba que fija su versión. Vitest se repitió completo con esos cambios. La
+[auditoría 6.D-G2](#6d-g2--auditoría-global-independiente) conserva su NO-GO sobre `15fe500`; las correcciones posteriores
+no lo convierten en una segunda auditoría.
+
+### Producción
+
+| Comprobación | Resultado |
+| --- | --- |
+| Copia previa | Snapshot `555f309f`, de menos de 24 horas, con el SHA-256 de su manifiesto y `restic check` sin errores |
+| Railway y Vercel | SUCCESS y READY sobre `fc64be7`, en producción |
+| Migraciones | Las tres aplicadas, en 217,99 ms en total. 67 aplicadas y ninguna pendiente |
+| `deploy:check --allow-live-features` | 24 comprobaciones OK |
+| Funcionamiento | Aceptación general de Roberto |
+
+**Staging previo.** ChatGPT verificó con los conectores los despliegues del 28/12/2026 de
+`bd326c0362c93317ba20f8ccea3e85b0f43f0b59`, ambos desde `develop`: Railway
+`98ea6b03-d27d-4cda-a97f-b9d8270ad44c`, SUCCESS, y Vercel `dpl_5TvLfePW61X4z4W1odCiGifbTJDD`, READY. Confirman el
+despliegue, no una validación funcional.
+
+Identificadores, tiempos y pasos de producción en el
+[registro del runbook](27-production-readiness-and-deployment-runbook.md#ejecución-del-28-de-diciembre-de-2026).
+
+### Aceptación funcional
+
+- **En local,** antes del despliegue: Roberto validó con sesiones independientes inscripciones, calendario, resultados,
+  discrepancias, retiradas y lectura ([6.D.3-d](#6d3-d--consolidación-de-notificaciones-privadas)), y las novedades
+  generales y su indicador ([6.D.4-b](#6d4-b--notificaciones-generales-en-la-campana) y
+  [6.D.4-c](#6d4-c--indicador-de-novedades-pendientes)).
+- **En producción:** aceptación general, sin un registro por recorrido.
+- **Con el uso real:** no se crearon datos sintéticos. La generación de avisos personales por nuevos hechos deportivos
+  se comprobará cuando ocurran.
+
+### Límites de la evidencia
+
+- No constan respuestas HTTP individuales, ni comprobaciones de foto, CORS real, `media.disk`, ubicación interna o logs.
+  **G2-P3 queda aceptado de forma general, sin evidencia específica.**
+- No se hizo una nueva restauración integral de la copia.
+- El despliegue de `bd326c0` en staging está confirmado, pero no consta una validación funcional específica sobre él.
+- No se ha comprobado la retención efectiva configurada en `backup-production`.
+
+### Privacidad
+
+Roberto ratificó expresamente, en representación del Club, los criterios R1 a R5, la política `1.3.0`, el riesgo
+residual entre pestañas y el despliegue. **No hay revisión jurídica profesional.**
+
+**Parejas con menores.** Roberto confirmó que una consulta en producción devolvió cero equipos con jugadores menores según su
+fecha de nacimiento. No cubre a quien no la tenga registrada ni a las parejas futuras. El defecto que puede
+formar un nombre con datos de un menor **no está corregido**.
+
+Lo aplazado está en el [roadmap](06-roadmap.md#13-6d--sistema-general-de-correo-y-notificaciones).

@@ -1,6 +1,8 @@
 # Sistema de notificaciones — Diseño funcional y estrategia (6.D)
 
-**Estado: notificaciones personales (6.D.3) y generales (6.D.4) implementadas y validadas en local, sin desplegar. El resto, sin implementar.**
+**Estado: notificaciones personales (6.D.3) y generales (6.D.4) desplegadas en producción el 2026-12-28 y aceptadas por
+Roberto. Bloque 6.D cerrado. El resto, sin implementar.** El alcance y las limitaciones definitivas están en
+[12.24](#1224-cierre-definitivo). Los apartados anteriores conservan el estado de su fecha, incluidas las menciones «sin desplegar».
 
 **Terminología vigente desde 6.D.4-b.** «Generales» sustituye a «públicas» y «personales» a
 «privadas». Las generales se reservan a cuentas activas; un visitante no tiene campana. El
@@ -482,9 +484,8 @@ No es un dictamen jurídico.
 - **Generales:** noticias, competiciones publicadas y resultados oficiales, para todas las cuentas activas.
 - Sin correo, Web Push ni comunicaciones comerciales. Cualquiera de ellas exige su propio análisis.
 
-**Criterios aprobados por Roberto el 2026-12-28 (6.D-G7.1).** Son criterios de proyecto, no una validación
-jurídica profesional, que no se ha hecho. La ratificación corresponde al Club, como responsable del
-tratamiento, y no consta.
+**Criterios aprobados por Roberto el 2026-12-28 (6.D-G7.1) y ratificados por él en representación del Club,**
+responsable del tratamiento. No se ha hecho una revisión jurídica profesional.
 
 **J1 / R1. Bases jurídicas**
 
@@ -557,7 +558,7 @@ persona lo pida expresamente.
 
 **J3 / R4. Política de privacidad**
 
-La versión `1.3.0` está aprobada **como propuesta**. Se contrastó con el código el 2026-12-28:
+La versión `1.3.0` está ratificada y publicada el 28/12/2026. Se contrastó con el código el 2026-12-28:
 
 | Afirmación | Resultado |
 |---|---|
@@ -567,8 +568,7 @@ La versión `1.3.0` está aprobada **como propuesta**. Se contrastó con el cód
 | Los avisos y la fecha se eliminan con la cuenta | Coincide, pero algunas cuentas solo se pueden desactivar. **Texto completado** |
 | Seis meses, con revisión mensual | Depende de ejecutar la limpieza |
 
-Cookies, el aviso legal y los avisos de formularios no cambian. La fecha de publicación es el 28/12/2026. Si
-producción se despliega otro día, hay que cambiarla antes en la fuente, el artefacto y su prueba.
+Cookies, el aviso legal y los avisos de formularios no cambian.
 
 #### Limitaciones de privacidad que deben resolverse
 
@@ -578,8 +578,9 @@ producción se despliega otro día, hay que cambiarla antes en la fuente, el art
    o, si no tiene, **su nombre y apellidos**. No comprueba si es menor ni si hay autorización. Ese nombre se
    muestra en la competición pública y, por tanto, en los avisos de retirada. Es anterior a las notificaciones.
    Mientras no se corrija, hay que escribir siempre un nombre de pareja que no identifique a menores sin
-   autorización, y revisar los existentes antes de activar los avisos. El panel no permite renombrar una pareja ya
-   creada: si aparece un caso, hay que decidir su corrección antes de producción.
+   autorización. El panel no permite renombrar una pareja ya creada. La consulta en producción
+   que confirmó Roberto devolvió cero equipos con menores según su fecha de nacimiento. No cubre a quien no la tenga
+   registrada ni a las parejas futuras, y **el defecto sigue sin corregir**.
 
 ### 12.11. Decisiones aprobadas
 
@@ -1066,16 +1067,18 @@ H7 y las funciones aplazadas quedan fuera de este cierre.
 
 ### 12.23. Cierre previo a producción
 
+**Situación previa al despliegue.** El resultado está en [12.24](#1224-cierre-definitivo).
+
 **6.D-G7, 2026-12-28.** La [integración en `develop` y el despliegue de staging](05-testing.md#6d-g7--cierre-de-staging-y-preparación-de-producción)
-están completados sobre `db80b6f`. Producción no se ha iniciado.
+están completados sobre `db80b6f`.
 
 **G2-N5, aplazado definitivamente.** Roberto lo acepta como mejora futura e independiente de Mi Panel. **No está
 corregido:** tras reasignar un jugador, el enlace de un aviso de inscripción puede no mostrar la solicitud.
 El endpoint responde con el alcance correcto y no se expone información de otra cuenta.
 
 **Riesgo residual de lecturas entre pestañas. Aceptado por Roberto, no corregido.** El 2026-12-28 aceptó
-expresamente el riesgo técnico para esta versión y no lo considera bloqueante. Es una aceptación técnica: no
-sustituye a la validación que corresponda al Club como responsable del tratamiento, que no consta. La
+expresamente el riesgo técnico para esta versión y no lo considera bloqueante. Después lo ratificó en representación
+del Club, como responsable del tratamiento. La
 [descripción de la auditoría](05-testing.md#riesgo-residual-de-lecturas) no cambia.
 
 | Aspecto | Contenido |
@@ -1092,9 +1095,36 @@ sustituye a la validación que corresponda al Club como responsable del tratamie
 
 | Condición | Estado |
 |---|---|
-| G2-P1, esquema antes del tráfico | Procedimiento preparado. Se cierra con los pasos 3 a 8 |
-| G2-P2, recuperación compatible con los datos | Límite fijado por escrito: hacia delante desde la reapertura. No se ha ensayado la vuelta atrás, que queda descartada |
-| G2-P3, fotos y CORS | Comprobaciones preparadas. Se cierra con los pasos 1 y 9 |
-| G2-P4, J1 a J3 | [Criterios R1 a R5](#1210-privacidad) aprobados por Roberto. Falta la ratificación del Club y revisar los nombres de las parejas |
+| G2-P1, esquema antes del tráfico | Cerrada: el mantenimiento persistió y las migraciones se aplicaron y comprobaron |
+| G2-P2, recuperación compatible con los datos | Cerrada con el límite escrito: hacia delante desde la reapertura. No se ha ensayado la vuelta atrás, que queda descartada |
+| G2-P3, fotos y CORS | Aceptación funcional general, sin evidencia específica de estas comprobaciones |
+| G2-P4, J1 a J3 | [Criterios R1 a R5](#1210-privacidad) ratificados. Consulta de parejas con menores: cero casos |
 
 Los pasos son los del [runbook](27-production-readiness-and-deployment-runbook.md#despliegue-de-notificaciones-en-producción).
+
+### 12.24. Cierre definitivo
+
+**6.D cerrado el 2026-12-28.** Desplegado en producción con `fc64be7` y aceptado funcionalmente por Roberto.
+[Evidencias y límites](05-testing.md#6d-g8--despliegue-en-producción-y-cierre-de-6d) y
+[registro del despliegue](27-production-readiness-and-deployment-runbook.md#ejecución-del-28-de-diciembre-de-2026).
+
+**En producción**
+
+- Avisos personales de resultados, discrepancias, aplazamientos, cancelaciones, inscripciones, retiradas, calendario de
+  Liga y fases de Copa, con contador, panel e historial.
+- Novedades generales para cuentas activas, con un indicador sin número.
+- Solo dentro de la web. Sin correo, Web Push ni comunicaciones comerciales.
+
+**Operación.** [Limpieza manual mensual](27-production-readiness-and-deployment-runbook.md#limpieza-manual-de-notificaciones), con un
+objetivo de seis meses. La primera útil será en julio de 2027. No se ha ejecutado ninguna.
+
+**Limitaciones vigentes**
+
+- La entrega es best effort: un aviso puede perderse si el proceso falla después de confirmar la operación.
+- El [aislamiento de lecturas entre pestañas](#1223-cierre-previo-a-producción) no es completo.
+- Hay [oposiciones que no se pueden cumplir](#limitaciones-de-privacidad-que-deben-resolverse) y nombres automáticos de pareja que
+  pueden identificar a un menor.
+- G2-N5: tras reasignar un jugador, el enlace de un aviso de inscripción puede no mostrar la solicitud.
+- La generación de avisos personales en producción se comprobará con la actividad real.
+
+Lo aplazado está en el [roadmap](06-roadmap.md#ampliaciones-de-notificaciones-aplazadas) y no se reactiva por este cierre.

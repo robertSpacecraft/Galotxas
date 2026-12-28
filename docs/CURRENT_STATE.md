@@ -183,19 +183,19 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**Notificaciones (6.D): en `develop` y en staging con `db80b6f`. Producción, sin iniciar.**
-[Cierre de staging y evidencias](05-testing.md#6d-g7--cierre-de-staging-y-preparación-de-producción).
+**Notificaciones (6.D): bloque cerrado. En producción desde el 2026-12-28 con `fc64be7`,** aceptado por Roberto.
+[Evidencias y límites](05-testing.md#6d-g8--despliegue-en-producción-y-cierre-de-6d) y
+[alcance definitivo](43-notifications-strategy.md#1224-cierre-definitivo).
 
-Roberto aprobó el 2026-12-28 los [criterios R1 a R5](43-notifications-strategy.md#1210-privacidad) y aceptó el
-[riesgo residual entre pestañas](43-notifications-strategy.md#1223-cierre-previo-a-producción), que no está corregido.
-
-**Siguiente paso:** el Club los ratifica como responsable del tratamiento y se revisan los
-[nombres de las parejas](43-notifications-strategy.md#limitaciones-de-privacidad-que-deben-resolverse) con menores. Después,
-Roberto autoriza o no el
-[despliegue en producción](27-production-readiness-and-deployment-runbook.md#despliegue-de-notificaciones-en-producción),
-que empieza por verificar la copia y su checksum. El
-[estado de cada hallazgo](06-roadmap.md#hallazgos-de-la-auditoría-6d-g2) está en el roadmap. G2-N5 y H7
-quedan aplazados.
+- **No volver a una versión anterior.** La recuperación es solo hacia delante
+  ([límite](27-production-readiness-and-deployment-runbook.md#recuperación)).
+- **Tarea periódica:** [limpieza manual mensual](27-production-readiness-and-deployment-runbook.md#limpieza-manual-de-notificaciones),
+  desde julio de 2027.
+- **Por comprobar con el uso real:** los avisos personales que generen los nuevos hechos deportivos.
+- **Aplazado, sin bloque autorizado:** las
+  [mejoras de notificaciones](06-roadmap.md#ampliaciones-de-notificaciones-aplazadas), G2-N5, H7, el aislamiento de lecturas
+  entre sesiones y los [pendientes de privacidad](06-roadmap.md#privacidad-de-las-notificaciones-pendientes), con la revisión
+  de seguridad, privacidad y cookies que Roberto prevé como bloque independiente.
 
 **No hay ningún bloque de resultados pendiente.**
 
@@ -218,13 +218,10 @@ bloqueantes y tareas del entorno local.
   siguen en los [documentos 33](33-responsive-backfill-runner.md),
   [34](34-responsive-backfill-apply-design.md) y
   [35](35-responsive-backfill-reconciliation.md).
-- **6.D, notificaciones:** privadas (6.D.3) implementadas y validadas funcionalmente en local el 2026-12-27,
-  y generales (6.D.4) implementadas en local ese mismo día. Desplegadas en staging, no en producción. Las generales son para
-  cuentas activas, no para visitantes, por rectificación aprobada. Incluyen tres migraciones
-  nuevas y la interfaz React.
+- **6.D, notificaciones:** cerrado y en producción. Personales (6.D.3) y generales (6.D.4), estas para cuentas
+  activas, no para visitantes.
   Sigue pendiente [H7](06-roadmap.md#zona-horaria-de-los-plazos-de-inscripción), la zona horaria de
   los plazos de inscripción.
-  Antes de producción falta la [ratificación del Club](43-notifications-strategy.md#1210-privacidad).
   [Indicador](43-notifications-strategy.md#1221-implementación-de-6d4-c),
   [generales](43-notifications-strategy.md#1220-implementación-de-6d4-b),
   [fecha de publicación](43-notifications-strategy.md#1219-implementación-de-6d4-a),

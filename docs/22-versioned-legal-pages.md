@@ -282,9 +282,8 @@ nueva versión `1.1.0`.
 
 Seguimiento 6.D-G7: la Política de privacidad sube de `1.2.0` a `1.3.0` porque
 incorpora las notificaciones internas, su conservación y el derecho de oposición.
-Los demás textos y avisos no cambian. Roberto la aprueba como propuesta; no hay
-revisión jurídica profesional. Antes de publicarla en producción, el Club debe
-ratificarla y la fecha debe coincidir con la de publicación
+Los demás textos y avisos no cambian. Roberto la ratificó en representación del
+Club y se publicó en producción el 2026-12-28. No hay revisión jurídica profesional
 ([detalle](43-notifications-strategy.md#1210-privacidad)).
 
 ## 17. Riesgos y gates pendientes

@@ -256,10 +256,10 @@ refleja un origen no autorizado. Con la sesión por cookies debe conservar tambi
 aceptación. La plantilla de producción no lo hace: habría que añadirlo antes de
 usar `media_local` en ella.
 
-**G2-P3, pendiente en producción.** Corregir la plantilla de aceptación no lo
-cierra. Los pasos 1 y 9 del
-[despliegue de notificaciones](#despliegue-de-notificaciones-en-producción) lo
-comprueban en producción. En cada entorno aplicable hay que verificar, con el despliegue real:
+**G2-P3, sin evidencia específica en producción.** El
+[despliegue de notificaciones](#ejecución-del-28-de-diciembre-de-2026) tiene la aceptación funcional
+general de Roberto, pero no consta el resultado de estas comprobaciones. Siguen siendo recomendables
+y no bloquean el cierre. En cada entorno aplicable:
 
 - el `MEDIA_DISK` efectivo: `media_local` en aceptación, `media_s3` en staging y producción;
 - foto y variante con sesión desde el frontend, y sus cabeceras finales de privacidad y CORS;
@@ -857,8 +857,8 @@ sanitizados, no destinatarios ni cuerpos completos.
 
 **Objetivo aprobado: seis meses desde la creación (J2).** Limpieza manual, una vez al mes, por el
 administrador responsable. El comando no tiene plazo por defecto y no se programa. Todavía no se ha ejecutado en
-ningún entorno persistente. En producción no habrá nada que eliminar hasta seis meses después
-de la activación.
+ningún entorno persistente. En producción, activa desde el 28/12/2026, no habrá nada que eliminar
+hasta después del 28 de junio de 2027: la primera limpieza útil es la de julio.
 
 ```bash
 # [API] en la consola de backend-production
@@ -1090,8 +1090,10 @@ para los siguientes cambios.
 
 ### Despliegue de notificaciones en producción
 
-**Preparado el 2026-12-28 (6.D-G7). Sin ejecutar: requiere la autorización expresa de Roberto.**
-Sustituye para esta versión al [gate genérico](#gate-predeploy-con-cambios-de-esquema). No usa
+**Ejecutado en producción el 2026-12-28, con autorización expresa de Roberto**
+([registro](#ejecución-del-28-de-diciembre-de-2026)). **No se repite.** Los pasos se conservan como estaban
+preparados: describen lo previsto, no prueban por sí solos lo ejecutado. La
+[recuperación](#recuperación) sigue vigente. Sustituye para esta versión al [gate genérico](#gate-predeploy-con-cambios-de-esquema). No usa
 `withdrawals:migrate`, que se bloquearía.
 
 **Por qué es más sencillo que G0.5.** Roberto aprobó la simplificación. Las tres migraciones solo
@@ -1154,8 +1156,7 @@ Anotar el commit: es la versión anterior. La última migración debe ser `2026_
 #### Verificar la copia
 
 El backup automático de producción del 2026-12-28 terminó correctamente a las 04:03, hora española.
-**Falta verificar el artefacto almacenado y su checksum.** Si la ventana es otro día, se usa el
-último de ese momento.
+El artefacto y su checksum se [verificaron](#ejecución-del-28-de-diciembre-de-2026) antes del despliegue.
 
 ```bash
 # [PC] Restic pide la contraseña; el dump no se guarda en el equipo
@@ -1223,6 +1224,35 @@ ni de frontend: el código antiguo no borra los avisos al eliminar una cuenta, n
 y repite escrituras tras un `419`. No se ha ensayado esa convivencia con datos ya guardados, por eso
 no es una vía de recuperación. Restaurar la copia queda para un daño irreversible, con decisión de
 Roberto, porque pierde todo lo escrito después. Nunca `migrate:rollback`.
+
+#### Ejecución del 28 de diciembre de 2026
+
+Registro de lo comunicado por Roberto y ChatGPT. El agente que lo documenta no accedió a producción.
+
+| Paso | Evidencia registrada |
+| --- | --- |
+| 1. Identidad y configuración | Entorno `production` y debug desactivado, confirmados en el contenedor nuevo |
+| 2. Copia | Repositorio Restic `65327d40`, snapshot `555f309f`, del 28/12/2026 a las 04:03:01, hora local, con menos de 24 horas. El SHA-256 del volcado coincide con el del manifiesto. `restic check`: `no errors were found` |
+| 3. Mantenimiento | Persistió durante el despliegue |
+| 4. Integración | `develop` en `bd326c0`; `main` en `fc64be712801b7bda03f35ce684d632b87d3f6c2`. Los dos árboles son idénticos |
+| 5. Despliegues | Railway `d92e595e-7585-4828-997d-e99cc0715f14`, SUCCESS. Vercel `dpl_3eKgjHXccavzD33sVRuRvkGaAY29`, READY. Ambos de `fc64be7`, rama `main`, entorno de producción, comprobados por ChatGPT con los conectores. El SHA del contenedor nuevo era el correcto |
+| 6. Migraciones | Exactamente tres pendientes antes. Aplicadas con `php artisan migrate --force`, en el lote 14 |
+| 7. Comprobación | 67 aplicadas y ninguna pendiente. `php artisan deploy:check --allow-live-features`: 24 comprobaciones OK |
+| 8 y 9. Reapertura y funcionamiento | Roberto confirma que el servicio funciona correctamente y da su aceptación funcional general |
+| 10. Cierre | [6.D-G8](05-testing.md#6d-g8--despliegue-en-producción-y-cierre-de-6d) |
+
+SHA-256 del volcado: `5846aa0d51edbdd685023a1e459c74eb9f8e7b38e108fda1854f7864967ec7ec`.
+
+| Migración | Duración |
+| --- | ---: |
+| `2026_12_27_000000_create_notifications_table` | 88,28 ms |
+| `2026_12_27_000001_add_published_at_to_competition_tables` | 58,20 ms |
+| `2026_12_27_000002_create_club_update_views_table` | 71,51 ms |
+
+**Sin evidencia individual.** No se aportaron las respuestas HTTP de cada ruta, la duración del mantenimiento, el
+`media.disk` efectivo ni las comprobaciones de foto, CORS, ubicación interna y logs de los pasos previstos.
+`deploy:check` valida la configuración de CORS, no las respuestas reales, y no comprueba `media.disk`. Tampoco se
+hizo una nueva restauración integral de la copia.
 
 ### Migraciones de retiradas: `withdrawals:migrate`
 

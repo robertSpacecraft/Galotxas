@@ -181,7 +181,7 @@ aislamiento entre sesiones está en
 - **Limitación:** no hay un aislamiento visual absoluto. En un navegador compartido, una lectura puede
   mostrar datos de otra cuenta si las cookies han cambiado y el aviso entre pestañas no ha llegado.
   Su [alcance y mitigaciones](43-notifications-strategy.md#1223-cierre-previo-a-producción) están documentados.
-  Roberto lo acepta técnicamente para esta versión, sin corregirlo. La validación del Club no consta.
+  Roberto lo acepta técnicamente para esta versión, sin corregirlo, y lo ratificó en representación del Club.
 
 ## 15. Sanctum
 

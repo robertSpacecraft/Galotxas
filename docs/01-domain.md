@@ -2084,7 +2084,7 @@ Las siguientes capacidades forman parte del roadmap y no deben considerarse impl
 - pagos online;
 - asignación automática de categorías;
 - sugerencias inteligentes de categoría;
-- notificaciones automáticas, salvo los avisos internos privados ([6.D.3](43-notifications-strategy.md#1216-implementación-de-6d3-b), sin desplegar);
+- notificaciones automáticas, salvo los avisos internos privados ([6.D.3](43-notifications-strategy.md#1224-cierre-definitivo), en producción desde el 2026-12-28);
 - mejoras avanzadas de rankings;
 - gestión de documentos públicos;
 - activación productiva del formulario institucional de contacto.

@@ -1142,7 +1142,7 @@ Los errores de validación y de regla de dominio se devuelven con estado `422` y
 
 ### Notificaciones personales (6.D.3)
 
-Avisos internos del usuario autenticado. Implementado en local, sin desplegar.
+Avisos internos del usuario autenticado. En producción desde el 2026-12-28.
 Exige las mismas condiciones que el resto de `/me/*`: `401`
 sin sesión y `403` con la cuenta inactiva. Todas las respuestas llevan
 `Cache-Control: no-store`.

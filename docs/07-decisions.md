@@ -3728,7 +3728,7 @@ Presentación (R2):
 
 # ADR-065 — Sistema de notificaciones interno, progresivo y separado por canales
 
-Estado: Aceptada. Completada tras la auditoría 6.D.2. Avisos privados e interfaz implementados y validados en local en 6.D.3, y notificaciones generales en 6.D.4 ([ADR-066](#adr-066--fecha-de-primera-publicación-y-novedades-públicas-por-consulta)). Desplegado en staging, no en producción.
+Estado: Aceptada. Completada tras la auditoría 6.D.2. Avisos privados e interfaz implementados y validados en local en 6.D.3, y notificaciones generales en 6.D.4 ([ADR-066](#adr-066--fecha-de-primera-publicación-y-novedades-públicas-por-consulta)). Desplegada en producción el 2026-12-28.
 
 Fecha: 2026-12-26, ampliada y rectificada el 2026-12-27 y el 2026-12-28
 
@@ -3784,7 +3784,7 @@ Decisiones de Roberto previas a producción (2026-12-28, 6.D-G7):
 - **Oposición:** atención individual, sin ajustes de notificaciones. Las solicitudes que hoy no se pueden cumplir constan como limitación que debe resolverse.
 - **Menores:** no se amplían los datos del registro. La gestión de sus cuentas se revisará aparte.
 - **Riesgo residual de lecturas entre pestañas:** aceptado técnicamente para esta versión. No está corregido y queda como deuda técnica.
-- **Alcance de estas decisiones:** son criterios de proyecto. No equivalen a una revisión jurídica profesional ni a la ratificación del Club como responsable del tratamiento, que siguen sin constar.
+- **Alcance de estas decisiones:** son criterios de proyecto. Roberto los ratificó en representación del Club, como responsable del tratamiento. No equivalen a una revisión jurídica profesional, que no se ha hecho.
 
 Alternativas descartadas para el inicio:
 - Redis, WebSockets o polling continuo: añaden infraestructura o carga sin una necesidad demostrada de tiempo real.
@@ -3806,7 +3806,7 @@ Consecuencias:
 
 # ADR-066 — Fecha de primera publicación y novedades públicas por consulta
 
-Estado: Aceptada. Aplicada en local en 6.D.4-a, sin desplegar. La rectificación de ADR-065 reserva la consulta a cuentas activas y no altera esta decisión: las fuentes, su fecha y su visibilidad son las mismas.
+Estado: Aceptada. Aplicada en 6.D.4-a y desplegada en producción el 2026-12-28. La rectificación de ADR-065 reserva la consulta a cuentas activas y no altera esta decisión: las fuentes, su fecha y su visibilidad son las mismas.
 
 Fecha: 2026-12-27
 
