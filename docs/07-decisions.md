@@ -1819,7 +1819,7 @@ Corrección de serving privado de 7F.2D (2026-08-16):
 
 # ADR-044 — Noticias como dominio editorial cronológico dedicado
 
-Estado: Aceptada
+Estado: Aceptada. ADR-068 aprueba bloques para las noticias nuevas, todavía sin implementar. El resto sigue vigente.
 
 Fecha aproximada: 2026-08
 
@@ -3886,3 +3886,62 @@ Ampliación, 2026-12-28 (AUTH-2), por el hallazgo bloqueante G2-B1 de la
 - Alternativa descartada: impedir el acceso a `/register` con una cuenta abierta. Es navegación y no aísla el cliente HTTP.
 - Consecuencia: toda petición nueva que obtenga un token de `/auth/csrf` debe usarlo solo para sí o confirmar antes la cuenta.
 - Riesgo que se mantiene: las lecturas hechas antes de que llegue el aviso entre pestañas.
+
+---
+
+# ADR-068 — Noticias por bloques y Open Graph en el HTML inicial
+
+Estado: Aceptada por Roberto y ChatGPT el 2026-12-28, con las puntualizaciones de cierre de N0 incorporadas. Sin implementar.
+
+Fecha: 2026-12-28
+
+Amplía ADR-044. ADR-039 mantiene la indexación fail-closed.
+
+Contexto:
+- El cuerpo de texto plano no admite imágenes interiores, enlaces ni estructura.
+- Los bloques del CMS guardan URLs de imágenes, sin procedencia, derechos ni ciclo de vida.
+- El servidor limita cada petición a 12 MB, y PHP descarta los campos que superan `max_input_vars` (1000 por defecto).
+- Los metadatos se escriben en el cliente. Un rastreador sin JavaScript no recibe ninguna etiqueta Open Graph.
+
+Decisión sobre el contenido:
+- Mantener `NewsArticle` y añadirle un formato explícito, `text` o `blocks`. El formato no cambia después de crear la noticia.
+- Reservar los bloques a las noticias nuevas. Las existentes quedan en `text`, con su contenido, sus imágenes, su formulario y sus reglas actuales. No reciben conversión, proyección ni restricciones nuevas.
+- Guardar los bloques en `news_blocks`, propia de Noticias, con tipo, orden y datos JSON. No compartir motor con el CMS ni modificarlo.
+- Enviar el documento completo en un único campo JSON y sustituir sus bloques en la misma transacción que la noticia. Un cambio a medias nunca llega a ser público.
+- Tratar los bloques como única fuente editorial de las noticias nuevas. En cada guardado, el servidor genera a partir de ellos una proyección en texto plano y la conserva en la columna `body` existente. No se puede editar, no se lee para reconstruir bloques y no supera 20.000 caracteres. Si los bloques no contienen texto, usa el resumen, que es obligatorio.
+- En las noticias por bloques, rechazar un guardado hecho sobre una versión anterior. Sin esa comprobación, una pestaña antigua podría retirar imágenes en uso.
+- Representar el texto enriquecido como párrafos con fragmentos de texto, negrita, cursiva y enlace. No se guarda ni se interpreta HTML: el servidor valida una lista cerrada, y Blade y React crean los elementos.
+- Admitir solo enlaces `http(s)`, `mailto` y rutas internas. Rechazar `//`, barras invertidas y caracteres de control.
+
+Decisión sobre las imágenes interiores:
+- Registrarlas en `news_article_images`, propiedad de una noticia, con dimensiones, texto alternativo, crédito, procedencia y confirmación de derechos. Los bloques las citan por identificador.
+- Subirlas de una en una a una noticia ya creada, en borrador o publicada, con el perfil `content` y `ResponsiveMediaLifecycle`.
+- Permitir añadirlas, sustituirlas y retirarlas en una noticia publicada, sin pasarla a borrador. El público sigue viendo la versión guardada hasta que se confirma la nueva.
+- Servir al público solo las que cite el contenido guardado de una noticia efectivamente publicada. Las pendientes responden `404` y solo se ven en la administración.
+- Al guardar, retirar las que el documento ya no use y borrar sus objetos tras el commit. Una subida abandonada se limpia en el siguiente guardado o al eliminar la noticia, sin tarea programada.
+- Exigir para publicar texto alternativo, procedencia y derechos confirmados en cada imagen usada.
+- Dejarlas fuera del backfill, que está cerrado: nacen con sus variantes. Toda herramienta futura que busque objetos huérfanos debe consultar esta tabla.
+
+Decisión sobre la API y las novedades:
+- Añadir `content_format` y `blocks` solo al detalle. `body` sigue siendo una cadena no vacía en ambos formatos: en las noticias por bloques contiene la proyección. Home y el listado no cambian.
+- No tocar las novedades generales: se consultan a partir de `published_at`, que no cambia al editar una noticia ya publicada.
+
+Decisión sobre Open Graph:
+- Incluir en `index.html` etiquetas generales e imagen corporativa, sin `og:url`: una URL fija atribuiría a la portada cualquier página compartida.
+- Completar el HTML de `/noticias/:slug` con un Routing Middleware de Vercel que consulta la API. Ante cualquier fallo o demora no interviene y se sirve la SPA habitual.
+- Aplicarlo a todas las visitas directas, sin una lista de rastreadores que mantener.
+- Servir desde Laravel una versión JPEG de la portada, de menos de 600 KB, con una URL que cambia al sustituirla. Se genera al pedirla, sin modificar la imagen ni los datos de ninguna noticia. Facebook documenta JPEG, PNG y GIF, y las variantes actuales son WebP o PNG.
+- Emitir las etiquetas también con la indexación desactivada, sin retirar `noindex`, para poder probarlas en staging.
+
+Alternativas descartadas:
+- Guardar cada bloque por separado, como el CMS: publicaría estados intermedios.
+- Una columna JSON en `news_articles`: es algo más pequeña, pero carga el contenido en cada listado y se aparta del patrón conocido.
+- `body: null` en las noticias por bloques: rompería el contrato que exige el frontend actual.
+- HTML saneado o Markdown: añaden una dependencia o una sintaxis y amplían la superficie de XSS.
+- Reutilizar la portada original para redes: puede ser WebP o superar el tamaño admitido.
+- SSR, prerender o cambio de framework: desproporcionados para una sola ruta.
+
+Consecuencias:
+- El editor necesita JavaScript. Las noticias tradicionales no.
+- Cada carga directa de una noticia ejecuta el middleware y una consulta a la API.
+- Las versiones anteriores muestran las noticias por bloques como texto, sin imágenes, enlaces ni formato. Tampoco deben editarlas ni eliminarlas: cambiarían solo la proyección o dejarían imágenes sin limpiar. El [roadmap](06-roadmap.md#14-n--editor-de-noticias-por-bloques) fija el orden de despliegue y el límite de vuelta atrás.

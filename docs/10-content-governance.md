@@ -648,6 +648,11 @@ fuente. El sitemap build-time incluye `/noticias`; resolver slugs runtime en un
 sitemap dinámico queda como deuda P1. Tags, categorías, autoría pública,
 newsletter, rich text y navegación CMS pertenecen a evoluciones posteriores.
 
+**Aprobado, sin implementar (2026-12-28):** las noticias nuevas usarán bloques propios e imágenes interiores con
+procedencia y derechos individuales. Los bloques serán su única fuente editable; `body` contendrá una proyección
+automática de compatibilidad. Las existentes permanecen intactas, en texto plano.
+[ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial).
+
 ## 27. Descubribilidad CMS controlada tras 7F.2F
 
 `CmsPage` y sus bloques continúan siendo la única fuente del cuerpo editorial;

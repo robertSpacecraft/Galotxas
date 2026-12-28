@@ -156,6 +156,10 @@ no ejecuten JavaScript pueden ver sólo los fallbacks de `index.html`; por ello
 Open Graph dinámico no se considera una garantía universal. Evaluar metadata
 por respuesta, prerender o SSR queda como decisión de despliegue o post-MVP.
 
+**Aprobado, sin implementar (2026-12-28):** imagen corporativa general y metadatos de cada noticia en el HTML
+inicial, sin SSR general.
+[ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial).
+
 ## 18. JSON-LD
 
 Home emite un único `SportsClub` sólo con indexación y URL válidas. Incluye

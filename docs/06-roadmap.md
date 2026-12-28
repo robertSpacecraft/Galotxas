@@ -1383,6 +1383,54 @@ El correo operativo existente se conserva. Resend sigue siendo la
 infraestructura de entrega para cuando se retome, sin que ello equivalga a un
 sistema funcional completo.
 
+### 14. N — Editor de noticias por bloques
+
+**Estado: N0 cerrado el 2026-12-28, con el planteamiento aprobado por Roberto y ChatGPT y GO para N1. Nada implementado.**
+Bloque aprobado por Roberto fuera del orden del 2026-08-29. Las decisiones están en
+[ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial).
+
+**Alcance:** encabezado H2–H4, texto enriquecido, imagen, galería, lista, botón y documento enlazado. Solo
+para noticias nuevas. Las existentes permanecen intactas, con su formato, su edición y sus reglas actuales.
+
+1. **N1 — Persistencia, multimedia y editor Blade:**
+   - migración aditiva: formato y versión de edición en `news_articles`, y las tablas `news_blocks` y
+     `news_article_images`;
+   - guardado atómico, validación por tipo y proyección de los bloques en `body`;
+   - imágenes interiores que se añaden, sustituyen y retiran también en noticias publicadas, con limpieza de
+     las que queden sin uso;
+   - alta reducida que crea el borrador y abre el editor. Las noticias tradicionales conservan su formulario;
+   - pruebas: noticias existentes sin cambios, proyección con y sin texto, tipos y límites, enlaces y
+     texto hostiles, guardado desfasado, imágenes ajenas o sin derechos, edición de imágenes en una noticia
+     publicada, compensación y limpieza, y novedades sin duplicados.
+2. **N2 — API, React y compatibilidad:**
+   - `content_format` y `blocks` en el detalle, con `body` siempre presente. Home y el listado no cambian;
+   - rutas de imagen interior condicionadas a la publicación efectiva y al uso en la noticia;
+   - representación React de ambos formatos;
+   - pruebas: contrato de ambos formatos, 404 de imágenes pendientes o no públicas, bloques desconocidos y E2E.
+3. **N3 — Open Graph y previsualizaciones:**
+   - etiquetas generales con imagen corporativa en `index.html` y específicas para cada noticia;
+   - versión JPEG de la portada para redes;
+   - vista previa del último contenido guardado y previsualización social orientativa en Blade;
+   - pruebas: HTML inicial sin JavaScript, escapado, API caída o lenta y navegación entre rutas. Comprobar
+     el middleware en un despliegue Vercel antes de aceptar la etapa.
+4. **N4 — Cierre:** regresión, auditoría global, staging, producción y validación en WhatsApp y Facebook.
+
+N1 y N2 se integran juntos: sin el lector nuevo, la web mostraría solo el texto de las noticias por bloques.
+
+**Pendiente de Roberto, solo para N3:**
+
+- aprobar la imagen corporativa de 1200 × 630 px, en JPEG o PNG y de menos de 600 KB. Ningún recurso actual
+  cumple esos requisitos;
+- confirmar que las páginas que no son noticias compartan título y descripción generales del Club.
+
+**Despliegue:** migración, backend y frontend, en ese orden. No publicar noticias por bloques hasta que el
+frontend nuevo esté activo. Si hubiera que volver a una versión anterior, esas noticias se verían como texto.
+Mientras dure, no editarlas ni eliminarlas desde el panel, y no revertir la migración.
+
+**Fuera de alcance:** rediseño del CMS, conversión de noticias, biblioteca multimedia, subida de documentos,
+autoguardado, historial, colaboración, columnas, SSR general y remediación SEO general. El diagnóstico de
+Ahrefs está cerrado: Health Score 100, con 488 de 490 URLs sin errores.
+
 ## Gates transversales
 
 ### Gate i18n
@@ -1456,6 +1504,9 @@ avanzada de perfil permanece tras una gate de producto; no se repiten aquí:
 - **aislamiento de lecturas entre pestañas:** en un navegador compartido, una lectura puede mostrar datos de otra
   cuenta bajo la identidad anterior. Riesgo [aceptado, no corregido](43-notifications-strategy.md#1223-cierre-previo-a-producción).
   La solución prevista es vincular las respuestas privadas a la identidad que las pidió;
+- **metadatos en una imagen pública:** `club-instalaciones.jpg` conserva EXIF con ubicación GPS, ya detectado en la
+  [auditoría de privacidad](20-legal-privacy-and-cookies-readiness.md). Actuación independiente del bloque de
+  Noticias, sin fecha: retirar los metadatos del archivo publicado y valorar su presencia en el historial de Git;
 - normalización genérica de envelopes y OpenAPI son P3 no bloqueante y deberán
   dividirse por contratos concretos si se priorizan;
 - `SeasonResource.slug`, la rectificación administrativa y el motivo de

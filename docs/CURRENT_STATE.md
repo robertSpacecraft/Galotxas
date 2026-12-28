@@ -183,6 +183,15 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
+**Bloque en curso: editor de noticias por bloques (N).** N0 cerrado el 2026-12-28 y aprobado por
+Roberto y ChatGPT, con **GO para N1** tras consolidar el checkpoint documental. El editor solo se
+aplicará a noticias nuevas. No hay código, migraciones ni contrato API nuevos.
+
+- [Plan por etapas y pendientes](06-roadmap.md#14-n--editor-de-noticias-por-bloques).
+- [Decisiones: ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial).
+- No modificar `User.php` ni los demás modelos protegidos por huella en `ScheduleGenerationPrerequisites`:
+  bloquearía la generación de calendarios.
+
 **Notificaciones (6.D): bloque cerrado. En producción desde el 2026-12-28 con `fc64be7`,** aceptado por Roberto.
 [Evidencias y límites](05-testing.md#6d-g8--despliegue-en-producción-y-cierre-de-6d) y
 [alcance definitivo](43-notifications-strategy.md#1224-cierre-definitivo).
