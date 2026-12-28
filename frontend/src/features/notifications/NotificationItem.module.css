@@ -1,0 +1,104 @@
+.item {
+  padding: 0.9rem 1rem;
+  border-left: 4px solid transparent;
+  overflow-wrap: anywhere;
+}
+
+.unread {
+  border-left-color: var(--notification-accent);
+  background: var(--notification-unread);
+}
+
+.heading,
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+
+.title {
+  min-width: 0;
+  color: var(--notification-title);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.unread .title {
+  font-weight: 800;
+}
+
+.link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--notification-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.badge {
+  flex: 0 0 auto;
+  padding: 0.15rem 0.55rem;
+  border: 1px solid var(--notification-accent);
+  border-radius: 999px;
+  color: var(--notification-accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.footer {
+  margin-top: 0.35rem;
+}
+
+.body {
+  color: var(--notification-text);
+  font-size: 0.95rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.detail,
+.time {
+  color: var(--notification-muted);
+  font-size: 0.85rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.markButton {
+  min-height: 44px;
+  border: 0;
+  padding: 0.25rem 0.5rem;
+  margin-right: -0.5rem;
+  background: transparent;
+  color: var(--notification-accent);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.markButton:hover {
+  text-decoration: underline;
+}
+
+.markButton:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.error {
+  color: var(--notification-danger);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.link:focus-visible,
+.markButton:focus-visible,
+.item:focus-visible {
+  outline: 3px solid var(--notification-accent);
+  outline-offset: -3px;
+}

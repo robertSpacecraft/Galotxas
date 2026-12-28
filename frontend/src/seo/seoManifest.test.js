@@ -71,7 +71,7 @@ describe('public SEO route manifest', () => {
     });
   });
 
-  it.each(['/login', '/register', '/forgot-password', '/reset-password', '/player'])(
+  it.each(['/login', '/register', '/forgot-password', '/reset-password', '/player', '/player/notificaciones'])(
     'classifies %s as private noindex without canonical', (pathname) => {
       expect(resolveSeoRoute(pathname)).toMatchObject({
         classification: seoRouteClassifications.noindexPrivate,

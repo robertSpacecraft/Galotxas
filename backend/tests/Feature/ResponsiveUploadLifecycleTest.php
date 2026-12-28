@@ -617,7 +617,7 @@ class ResponsiveUploadLifecycleTest extends TestCase
                 'name' => 'Championship '.Str::uuid(), 'status' => 'draft', 'is_public' => true,
                 'season_id' => Season::factory()->publiclyVisible()->create()->id, 'type' => 'singles', 'registration_status' => 'closed',
             ], $image),
-            default => app(CategoryMutationService::class)->create(Championship::factory()->publiclyVisible()->create(), [
+            default => app(CategoryMutationService::class)->create(Championship::factory()->publiclyVisible()->create(['season_id' => Season::factory()->publiclyVisible()->create()->id]), [
                 'name' => 'Category', 'status' => 'draft', 'is_public' => true, 'gender' => 'mixed',
                 'age_group' => CategoryAgeGroup::OPEN->value,
             ], $image),

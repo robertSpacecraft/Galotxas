@@ -8,6 +8,7 @@ use App\Enums\CategoryStatus;
 use App\Http\Requests\Admin\Concerns\ValidatesCompetitionImage;
 use App\Models\Category;
 use App\Models\Championship;
+use App\Services\CompetitionPublication;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rules\Enum;
 use Illuminate\Validation\Validator;
@@ -47,7 +48,7 @@ class StoreCategoryRequest extends FormRequest
             if ($championship && (! $championship->is_public || ! $championship->season?->is_public)) {
                 $validator->errors()->add(
                     'is_public',
-                    'No puedes hacer pública la categoría mientras su campeonato o temporada sean privados.'
+                    CompetitionPublication::PRIVATE_BRANCH
                 );
             }
         });

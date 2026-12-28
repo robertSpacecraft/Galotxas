@@ -33,6 +33,8 @@ class ChampionshipMutationService
     private function persist(Championship $championship, array $validated, ?UploadedFile $image, bool $removeImage): Championship
     {
         return $this->covers->mutate($image, $removeImage, function (?string $newKey, callable $obsolete) use ($championship, $validated, $removeImage): Championship {
+            $isPublic = (bool) $validated['is_public'];
+            $publicSeason = $isPublic && CompetitionPublication::lockPublicSeason((int) $validated['season_id']);
             $championship = $championship->exists
                 ? Championship::query()->lockForUpdate()->findOrFail($championship->getKey())
                 : clone $championship;
@@ -69,7 +71,7 @@ class ChampionshipMutationService
                 'registration_starts_at' => $validated['registration_starts_at'] ?? null,
                 'registration_ends_at' => $validated['registration_ends_at'] ?? null,
             ]);
-            $championship->is_public = (bool) $validated['is_public'];
+            CompetitionPublication::declare($championship, $isPublic, $publicSeason);
             $this->covers->saveWithImage($championship, $newKey, $removeImage, $obsolete);
 
             return $championship->refresh();

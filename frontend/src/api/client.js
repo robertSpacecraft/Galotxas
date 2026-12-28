@@ -3,16 +3,34 @@ import {
     AUTH_MODE_HEADER,
     AUTH_MODE_SESSION,
     CSRF_HEADER,
+    SESSION_MISMATCH_MESSAGE,
+    SessionChangedError,
+    captureSession,
     clearAuthSession,
     getCsrfToken,
     isSafeMethod,
     isSessionExpected,
-    setCsrfToken,
+    requestSessionCheck,
     shouldInvalidateAuthSession,
 } from './authSession';
 import { resolveApiBaseUrl } from './apiBaseUrl';
 
+const sendRequest = axios.getAdapter(axios.defaults.adapter);
+
+// La petición se prepara al pedirla, pero sale después: si quien la pide la cancela en ese
+// mismo instante, no llega al servidor.
+const sendUnlessCancelled = async (config) => {
+    await Promise.resolve();
+
+    if (config.signal?.aborted) {
+        throw new axios.CanceledError(null, config);
+    }
+
+    return sendRequest(config);
+};
+
 const api = axios.create({
+    adapter: sendUnlessCancelled,
     baseURL: resolveApiBaseUrl({
         configuredUrl: import.meta.env.VITE_API_BASE_URL,
         isDevelopment: import.meta.env.DEV,
@@ -26,72 +44,76 @@ const api = axios.create({
 
 const usesSessionMode = (config) => config.sessionMode === true || isSessionExpected();
 
+// Síncrono: la petición queda ligada a la sesión, y a su token, en el momento de pedirla.
 api.interceptors.request.use(config => {
+    config.isSessionCurrent = captureSession();
+
     if (usesSessionMode(config)) {
         config.headers.set(AUTH_MODE_HEADER, AUTH_MODE_SESSION);
 
-        const csrfToken = getCsrfToken();
+        // Entrar o registrarse trae su propio token: el de la cuenta mostrada no interviene.
+        const csrfToken = config.csrfToken ?? getCsrfToken();
         if (csrfToken && !isSafeMethod(config.method)) {
             config.headers.set(CSRF_HEADER, csrfToken);
         }
     }
 
     return config;
-});
+}, null, { synchronous: true });
 
-let csrfRefresh = null;
+let csrfRequest = null;
 
 /**
- * Obtiene un token CSRF nuevo y lo guarda sólo en memoria. Las llamadas
- * simultáneas comparten la misma petición.
+ * Pide el token CSRF de la sesión de las cookies, que puede no ser la de la cuenta mostrada.
+ * Por eso no lo guarda: quien lo pide lo usa solo en su petición o comprueba antes la cuenta.
+ * Las llamadas simultáneas de una misma sesión comparten la petición. Falla si la sesión
+ * cambia mientras tanto.
  */
-export const refreshSpaCsrfToken = () => {
-    csrfRefresh ??= api.get('/auth/csrf', { sessionMode: true, skipCsrfRetry: true })
+export const requestSpaCsrfToken = () => {
+    if (csrfRequest?.isSessionCurrent()) return csrfRequest.promise;
+
+    const isSessionCurrent = captureSession();
+    const request = { isSessionCurrent };
+
+    request.promise = api.get('/auth/csrf', { sessionMode: true })
         .then((response) => {
             const token = response.data?.data?.csrf_token;
 
             if (typeof token !== 'string' || token === '') {
                 throw new Error('Respuesta CSRF no válida.');
             }
-
-            setCsrfToken(token);
+            if (!isSessionCurrent()) throw new SessionChangedError();
 
             return token;
         })
         .finally(() => {
-            csrfRefresh = null;
+            if (csrfRequest === request) csrfRequest = null;
         });
+    csrfRequest = request;
 
-    return csrfRefresh;
-};
-
-const canRetryCsrf = (error) => {
-    const config = error.config;
-
-    return error.response?.status === 419
-        && Boolean(config)
-        && usesSessionMode(config)
-        && config.skipCsrfRetry !== true
-        && config.csrfRetried !== true;
+    return request.promise;
 };
 
 api.interceptors.response.use(
     response => response,
-    async error => {
-        if (canRetryCsrf(error)) {
-            try {
-                await refreshSpaCsrfToken();
-            } catch {
-                return Promise.reject(error);
-            }
+    error => {
+        const { config, response } = error;
+        const status = response?.status;
+        const isMismatch = status === 419 && Boolean(config) && usesSessionMode(config);
 
-            return api.request({ ...error.config, csrfRetried: true });
+        // Ninguna escritura rechazada se repite: las cookies pueden ser ya de otra cuenta.
+        if (isMismatch) {
+            response.data = { message: SESSION_MISMATCH_MESSAGE, data: null };
         }
 
-        const status = error.response?.status;
-
-        if (shouldInvalidateAuthSession(error) && isSessionExpected()) {
-            clearAuthSession(`http-${status}`);
+        // La respuesta de una sesión anterior no dice nada de la vigente.
+        if (isSessionExpected() && config?.isSessionCurrent?.()) {
+            if (isMismatch) {
+                requestSessionCheck();
+            } else if (config.csrfToken === undefined && shouldInvalidateAuthSession(error)) {
+                // Unas credenciales rechazadas al entrar no dicen nada de la cuenta mostrada.
+                clearAuthSession(`http-${status}`);
+            }
         }
 
         return Promise.reject(error);

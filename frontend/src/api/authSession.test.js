@@ -7,6 +7,7 @@ import {
   AUTH_SESSION_CLEARED_EVENT,
   INACTIVE_USER_AUTH_MESSAGE,
   broadcastAuthEvent,
+  captureSession,
   cleanupLegacyAuthStorage,
   clearAuthSession,
   getCsrfToken,
@@ -77,8 +78,19 @@ describe('authSession in-memory state', () => {
     },
   );
 
-  it.each([401, 419])('identifies HTTP %s as an invalid session', (status) => {
-    expect(shouldInvalidateAuthSession({ response: { status } })).toBe(true);
+  it.each([[401, true], [419, false], [500, false]])('HTTP %s as proof of an invalid session: %s', (status, invalid) => {
+    expect(shouldInvalidateAuthSession({ response: { status } })).toBe(invalid);
+  });
+
+  it('tells an operation whether its own session is still the current one', () => {
+    const isFirstCurrent = captureSession();
+    expect(isFirstCurrent()).toBe(true);
+
+    resetSessionState();
+    const isSecondCurrent = captureSession();
+
+    expect(isFirstCurrent()).toBe(false);
+    expect(isSecondCurrent()).toBe(true);
   });
 
   it('preserves ordinary forbidden responses and identifies the inactive-user 403', () => {

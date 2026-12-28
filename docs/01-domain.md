@@ -144,6 +144,39 @@ La visibilidad efectiva es la conjunción de la rama completa: una temporada exi
 
 Ocultar una temporada o un campeonato no modifica automáticamente los flags de sus descendientes. La rama queda efectivamente privada por su padre, pero los valores propios se conservan. Al restaurar el padre reaparecen únicamente los descendientes que continúan declarados públicos.
 
+### Fecha de publicación
+
+Crear, editar y publicar son hechos distintos. `published_at`, en campeonatos y categorías, es la **primera vez que la entidad se declaró pública** estando su rama publicada ([ADR-066](07-decisions.md#adr-066--fecha-de-primera-publicación-y-novedades-públicas-por-consulta)). No es `created_at` ni `updated_at`.
+
+- Editar, ocultar o volver a publicar conserva la primera fecha, igual que en Noticias.
+- Ocultar un padre no la modifica en sus descendientes. Mientras la rama está oculta no hay novedad; al restaurarla reaparece con su fecha original.
+- Sin fecha significa «desconocida». La entidad es pública con normalidad, pero no se anuncia como novedad.
+- La fecha no concede visibilidad: la decide siempre la jerarquía vigente.
+
+### Novedades públicas
+
+Una novedad es la proyección de algo que es público ahora: una noticia efectivamente publicada, un campeonato o una categoría con fecha de publicación, o un resultado oficial vigente de Liga o Copa. No se guarda ni se dirige a nadie en particular, y desaparece cuando su origen deja de ser público o se reabre. Validar un partido no es oficializar un resultado y no genera novedad. Los comunicados del club son noticias.
+
+### Notificaciones generales y personales
+
+| Perfil | Generales | Personales |
+|---|---|---|
+| Visitante sin sesión | No | No |
+| Usuario registrado activo | Sí | Según destinatario |
+| Usuario con perfil de jugador | Sí | Según destinatario |
+
+- **Generales:** las novedades anteriores, iguales para todas las cuentas activas. No tienen lectura individual, contador ni historial.
+- **Personales:** avisos dirigidos a quienes afecta un acontecimiento. Dependen de sus reglas de destinatarios, no de tener perfil de jugador.
+
+Una cuenta tiene **novedades pendientes** si hay alguna vigente posterior a la más reciente que se le ha mostrado. Se guarda esa única fecha por cuenta, no una lectura por novedad:
+
+- sin consulta previa, cualquier novedad vigente está pendiente;
+- mostrar «Novedades del club» las da todas por consultadas, sin abrirlas una a una; la referencia nunca retrocede;
+- republicar algo con una fecha ya consultada no vuelve a avisar; oficializar de nuevo un resultado reabierto sí, porque es otro acontecimiento;
+- es independiente de los avisos personales y de su lectura.
+
+Solo se reserva a las cuentas el servicio que reúne las novedades. Las noticias, competiciones, calendarios y resultados anunciados siguen siendo públicos sin cuenta ([ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales)).
+
 ## Portadas opcionales de competición
 
 Cada `Season`, `Championship` y `Category` puede tener una única portada
@@ -2051,7 +2084,7 @@ Las siguientes capacidades forman parte del roadmap y no deben considerarse impl
 - pagos online;
 - asignación automática de categorías;
 - sugerencias inteligentes de categoría;
-- notificaciones automáticas;
+- notificaciones automáticas, salvo los avisos internos privados ([6.D.3](43-notifications-strategy.md#1216-implementación-de-6d3-b), sin desplegar);
 - mejoras avanzadas de rankings;
 - gestión de documentos públicos;
 - activación productiva del formulario institucional de contacto.

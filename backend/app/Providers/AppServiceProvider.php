@@ -80,6 +80,15 @@ class AppServiceProvider extends ServiceProvider
                 ], 429));
         });
 
+        RateLimiter::for('notifications.mutations', function (Request $request) {
+            return Limit::perMinute(60)
+                ->by((string) $request->user()?->getAuthIdentifier())
+                ->response(fn (Request $request, array $headers) => response()->json([
+                    'message' => 'Demasiados intentos. Inténtalo de nuevo más tarde.',
+                    'data' => null,
+                ], 429, $headers));
+        });
+
         RateLimiter::for('school-enrollments', function (Request $request) {
             $key = hash_hmac(
                 'sha256',

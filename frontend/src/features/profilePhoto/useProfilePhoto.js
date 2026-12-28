@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { captureSession } from '../../api/authSession';
 import { profilePhotoService } from './profilePhotoService';
 
 const renderedAvatarWidth = () => {
@@ -69,6 +70,7 @@ export const useProfilePhoto = ({ profilePhoto, onProfilePhotoChange }) => {
     responsive = true,
     availableVariants = profilePhoto?.variants,
   }) => {
+    const isSessionCurrent = captureSession();
     const variants = responsive && Array.isArray(availableVariants)
       ? availableVariants
       : [];
@@ -81,7 +83,8 @@ export const useProfilePhoto = ({ profilePhoto, onProfilePhotoChange }) => {
         replaceImage(blob, reference, selected.width);
         return;
       } catch (error) {
-        if (signal?.aborted) throw error;
+        // El original se pediría ya para otra cuenta.
+        if (signal?.aborted || !isSessionCurrent()) throw error;
       }
     }
 
@@ -135,12 +138,16 @@ export const useProfilePhoto = ({ profilePhoto, onProfilePhotoChange }) => {
   }, []);
 
   const upload = useCallback(async (file) => {
+    const isSessionCurrent = captureSession();
     setIsMutating(true);
     setError(null);
     setFeedback(null);
 
     try {
       const nextProfilePhoto = await profilePhotoService.upload(file);
+
+      if (!isSessionCurrent()) return false;
+
       onProfilePhotoChange(nextProfilePhoto);
       masterOnlyReferenceRef.current = null;
 

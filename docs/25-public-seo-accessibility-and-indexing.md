@@ -40,7 +40,7 @@ mapas de rutas de Escuela y Club. No se deducen destinos a partir del Navbar.
 | Legal | `/legal/aviso-legal`, `/legal/privacidad`, `/legal/cookies` | 3 |
 | Competición dinámica | `/torneos`, `/torneos/:championshipId`, `/categories/:categoryId`, `/categories/:categoryId/standings`, `/categories/:categoryId/schedule`, `/matches/:matchId`, `/rankings` | 7 formas |
 | CMS legado | `/contenidos`, `/contenidos/:slug`, `/nosotros` | 3 formas |
-| Cuenta | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/player` | 5 |
+| Cuenta | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/player`, `/player/notificaciones` | 6 |
 | Token | `/public-identity/confirm` | 1 |
 | Fallback | `*` | cualquier ruta no reconocida |
 
@@ -58,7 +58,7 @@ Aplica estas seis categorías:
 | `INDEXABLE_CANONICAL` | Inicio, Competición principal, Aprende a jugar, Manual, los 40 documentos Knowledge vigentes, Escuela, las cuatro rutas Club y las tres legales |
 | `INDEXABLE_ALIAS` | `/nosotros` y los cuatro slugs institucionales exactos bajo `/contenidos` |
 | `NOINDEX_PUBLIC` | rutas deportivas dinámicas, Rankings, índice CMS y cualquier página CMS genérica no adoptada como alias |
-| `NOINDEX_PRIVATE` | login, registro, recuperación, restablecimiento y Mi Panel |
+| `NOINDEX_PRIVATE` | login, registro, recuperación, restablecimiento, Mi Panel y notificaciones |
 | `TOKEN_OR_TRANSIENT` | confirmación de identidad pública |
 | `NOT_FOUND` | wildcard, incluidas `/aprende`, `/club`, `/glosario` y rutas Knowledge inexistentes tras resolver el documento |
 
@@ -225,6 +225,13 @@ duplica por renders de la misma ruta.
 Aprende y Club continúan como botones reales, con `aria-expanded`, panel
 relacionado, exclusión mutua, cierre exterior, cierre al navegar y retorno de
 foco con Escape. No crean `/aprende` ni `/club`.
+
+El panel de la campana, solo con sesión, sigue ese patrón. Su selector «Personales» /
+«Novedades del club» es un `tablist`: un único punto de tabulación, con flechas, Inicio y Fin.
+El nombre de la campana enuncia los avisos personales sin leer y, aparte, si hay novedades del
+club; la pestaña añade «sin consultar». El punto se distingue del contador por forma y posición,
+no solo por color. No añade rutas ni
+superficie indexable.
 
 ## 29. Teclado
 

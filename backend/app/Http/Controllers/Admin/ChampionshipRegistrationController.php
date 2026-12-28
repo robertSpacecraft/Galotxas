@@ -14,6 +14,7 @@ use Illuminate\Validation\Rule;
 class ChampionshipRegistrationController extends Controller
 {
     public function approve(
+        Request $request,
         Championship $championship,
         ChampionshipRegistrationRequest $registrationRequest,
         ChampionshipRegistrationRequestService $service
@@ -22,12 +23,13 @@ class ChampionshipRegistrationController extends Controller
             abort(404);
         }
 
-        $service->approve($registrationRequest);
+        $service->approve($registrationRequest, $request->user());
 
         return back()->with('success', 'Solicitud aprobada correctamente.');
     }
 
     public function reject(
+        Request $request,
         Championship $championship,
         ChampionshipRegistrationRequest $registrationRequest,
         ChampionshipRegistrationRequestService $service
@@ -36,7 +38,7 @@ class ChampionshipRegistrationController extends Controller
             abort(404);
         }
 
-        $service->reject($registrationRequest);
+        $service->reject($registrationRequest, $request->user());
 
         return back()->with('success', 'Solicitud rechazada correctamente.');
     }
@@ -56,17 +58,11 @@ class ChampionshipRegistrationController extends Controller
     }
 
     public function approveAllPending(
+        Request $request,
         Championship $championship,
         ChampionshipRegistrationRequestService $service
     ) {
-        $pendingRequests = ChampionshipRegistrationRequest::query()
-            ->where('championship_id', $championship->id)
-            ->where('status', 'pending')
-            ->get();
-
-        foreach ($pendingRequests as $registrationRequest) {
-            $service->approve($registrationRequest);
-        }
+        $service->approveAllPending($championship, $request->user());
 
         return back()->with('success', 'Se han aprobado todas las solicitudes pendientes.');
     }

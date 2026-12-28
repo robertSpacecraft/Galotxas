@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { captureSession } from '../../api/authSession';
 import { championshipsService } from '../../api/championships';
 import { CompetitionCoverImage } from '../../components/Competition/CompetitionCoverImage';
 import { PageMetadata } from '../../components/PublicLanding/PageMetadata';
@@ -23,6 +24,15 @@ import {
 } from '../Competition/competitionPresentation';
 import styles from './Torneos.module.css';
 
+// La inscripción propia pertenece a la cuenta que la consultó.
+const createRegistration = (accountId) => ({
+  accountId,
+  request: null,
+  loading: false,
+  error: null,
+  success: false,
+});
+
 export const TournamentDetail = () => {
   const { championshipId } = useParams();
   const { user, isAuthenticated } = useAuth();
@@ -35,10 +45,18 @@ export const TournamentDetail = () => {
   const [tournamentStatus, setTournamentStatus] = useState('loading');
   const [ranking, setRanking] = useState([]);
   const [rankingStatus, setRankingStatus] = useState('loading');
-  const [regStatus, setRegStatus] = useState(null);
-  const [regLoading, setRegLoading] = useState(false);
-  const [regError, setRegError] = useState(null);
-  const [regSuccess, setRegSuccess] = useState(false);
+  const accountId = user?.id ?? null;
+  const [registration, setRegistration] = useState(() => createRegistration(accountId));
+
+  if (registration.accountId !== accountId) {
+    setRegistration(createRegistration(accountId));
+  }
+
+  const updateRegistration = useCallback((change) => {
+    setRegistration((current) => (
+      current.accountId === accountId ? { ...current, ...change } : current
+    ));
+  }, [accountId]);
 
   const loadTournament = useCallback(async () => {
     const requestId = tournamentRequest.current + 1;
@@ -82,16 +100,23 @@ export const TournamentDetail = () => {
   }, [championshipId]);
 
   const checkRegistrationStatus = useCallback(async () => {
+    const isSessionCurrent = captureSession();
+
     try {
       const statusData = await championshipsService.getRegistrationStatus(championshipId);
-      setRegStatus(statusData?.request || null);
+
+      if (!isSessionCurrent()) return;
+
+      updateRegistration({ request: statusData?.request || null });
     } catch (error) {
+      if (!isSessionCurrent()) return;
+
       if (error.response?.status !== 404) {
         console.error('No se ha podido comprobar la inscripción del campeonato.');
       }
-      setRegStatus(null);
+      updateRegistration({ request: null });
     }
-  }, [championshipId]);
+  }, [championshipId, updateRegistration]);
 
   useEffect(() => {
     loadTournament();
@@ -124,18 +149,25 @@ export const TournamentDetail = () => {
       return;
     }
 
-    setRegLoading(true);
-    setRegError(null);
-    setRegSuccess(false);
+    // La cuenta no basta: tras A → B → A, lo pendiente de la primera sesión sigue sin valer.
+    const isSessionCurrent = captureSession();
+    updateRegistration({ loading: true, error: null, success: false });
 
     try {
       await championshipsService.registerChampionship(championshipId);
-      setRegSuccess(true);
+
+      if (!isSessionCurrent()) return;
+
+      updateRegistration({ success: true });
       await checkRegistrationStatus();
     } catch (error) {
-      setRegError(error.response?.data?.message || 'No se ha podido procesar tu inscripción.');
+      if (!isSessionCurrent()) return;
+
+      updateRegistration({
+        error: error.response?.data?.message || 'No se ha podido procesar tu inscripción.',
+      });
     } finally {
-      setRegLoading(false);
+      if (isSessionCurrent()) updateRegistration({ loading: false });
     }
   };
 
@@ -292,27 +324,27 @@ export const TournamentDetail = () => {
             </dl>
 
             <div className={styles.registrationActionArea}>
-              {regStatus ? (
+              {registration.request ? (
                 <div className={styles.statusBox} role="status">
                   <h3>Tu inscripción</h3>
-                  <p>{getRegistrationRequestStatusLabel(regStatus.status)}</p>
+                  <p>{getRegistrationRequestStatusLabel(registration.request.status)}</p>
                 </div>
               ) : registrationIsOpen ? (
                 <button
                   type="button"
                   className={styles.mainRegisterBtn}
                   onClick={handleRegisterClick}
-                  disabled={regLoading}
+                  disabled={registration.loading}
                 >
-                  {regLoading ? 'Procesando…' : 'Inscribirme'}
+                  {registration.loading ? 'Procesando…' : 'Inscribirme'}
                 </button>
               ) : (
                 <p className={styles.registrationUnavailable}>
                   Las inscripciones no están disponibles en este momento.
                 </p>
               )}
-              {regError ? <p className={styles.registrationError} role="alert">{regError}</p> : null}
-              {regSuccess ? <p className={styles.registrationSuccess} role="status">Solicitud enviada correctamente.</p> : null}
+              {registration.error ? <p className={styles.registrationError} role="alert">{registration.error}</p> : null}
+              {registration.success ? <p className={styles.registrationSuccess} role="status">Solicitud enviada correctamente.</p> : null}
             </div>
           </div>
         </aside>

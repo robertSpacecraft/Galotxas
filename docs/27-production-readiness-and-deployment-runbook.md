@@ -251,7 +251,18 @@ propia autenticada. En `media_s3`, Laravel lee el objeto privado mediante
 stream y devuelve `200 image/*` sin `Location` ni URL prefirmada; en local, el
 salto Nginx `internal` conserva el valor
 `Access-Control-Allow-Origin` que Laravel ya resolvió contra su allowlist; no
-refleja un origen no autorizado.
+refleja un origen no autorizado. Con la sesión por cookies debe conservar también
+`Access-Control-Allow-Credentials`, como hacen desarrollo, E2E y, desde 6.D-G3,
+aceptación. La plantilla de producción no lo hace: habría que añadirlo antes de
+usar `media_local` en ella.
+
+**G2-P3, pendiente antes de producción.** Corregir la plantilla de aceptación no lo
+cierra. En cada entorno aplicable hay que comprobar, con el despliegue real:
+
+- el `MEDIA_DISK` efectivo: `media_local` en aceptación, `media_s3` en staging y producción;
+- foto y variante con sesión desde el frontend, y sus cabeceras finales de privacidad y CORS;
+- que un origen ajeno no recibe cabeceras CORS que lo autoricen;
+- que `/_private-media/` no es accesible directamente.
 
 Antes de promover 7F.2D se debe auditar, sin modificar ni sembrar datos, si
 existen referencias anteriores:
@@ -840,6 +851,23 @@ formularios. Railway recibe logs de aplicación por `stderr`; Vercel sólo debe
 registrar la entrega estática. Los fallos de mail conservan códigos
 sanitizados, no destinatarios ni cuerpos completos.
 
+### Limpieza manual de notificaciones
+
+**No ejecutar en producción hasta validar el plazo de retención (J2).** El comando no
+tiene plazo por defecto y no debe programarse.
+
+```bash
+php artisan notifications:purge --before=AAAA-MM-DD                                 # simulacro
+php artisan notifications:purge --before=AAAA-MM-DD --confirm=PURGE-NOTIFICATIONS   # eliminación
+```
+
+Elimina las notificaciones creadas antes de las 00:00 UTC de ese día, **leídas o no**, y
+solo muestra recuentos. Antes de confirmar, comprobar la copia de seguridad y anotar el
+resultado del simulacro. Borra por lotes: si se interrumpe, se puede repetir.
+
+Purgar también elimina la protección contra duplicados de esos avisos
+([límites](43-notifications-strategy.md#1216-implementación-de-6d3-b)).
+
 ## Runbook DNS
 
 No se modifica DNS durante 7F.1. Cuando existan los proyectos:
@@ -1043,6 +1071,12 @@ su despliegue. Sustituye para esta release al
 ([registro](05-testing.md#g05f--despliegue-y-cierre-en-producción)). Las diez migraciones ya
 están en los dos entornos: **no se repite**. Se conserva como registro y para
 recuperación.
+
+**Solo funciona con el código de aquella release.** Su lista es cerrada: con cualquier
+migración posterior, como la de [notificaciones](43-notifications-strategy.md#1215-implementación-de-6d3-a),
+`withdrawals:migrate` se bloquea antes del primer DDL y su postflight deja de ser
+aplicable. Las migraciones posteriores siguen el
+[gate genérico](#gate-predeploy-con-cambios-de-esquema).
 
 **No usar `migrate --force` para ellas.** La primera migración no tiene guarda:
 fuera del procedimiento se aplica y el proceso se detiene en la segunda, con un

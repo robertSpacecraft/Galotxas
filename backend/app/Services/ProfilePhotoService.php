@@ -65,6 +65,8 @@ class ProfilePhotoService
             $locked = User::query()->lockForUpdate()->findOrFail($user->getKey());
             $this->deletionGuard->assertUserCanBeDeleted($locked);
             $obsolete($locked->profile_photo_path, ResponsiveImageProfile::Avatar);
+            // Polymorphic relation: no foreign key removes them.
+            $locked->notifications()->reorder()->delete();
             if (! $locked->delete()) {
                 throw new RuntimeException('No se pudo eliminar el usuario.');
             }

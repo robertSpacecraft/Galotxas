@@ -97,6 +97,11 @@ test('administra y compone una página CMS en el slot protegido Club', async ({ 
 
   const pageRow = page.getByRole('row').filter({ hasText: pageTitle });
   await pageRow.getByRole('link', { name: 'Ver' }).click();
+  // El menú de la sección actual llega abierto y tapa las acciones: se cierra como lo haría cualquiera.
+  const cmsMenu = page.getByRole('button', { name: 'CMS', exact: true });
+  await expect(cmsMenu).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(cmsMenu).toHaveAttribute('aria-expanded', 'false');
   await page.getByRole('link', { name: 'Crear bloque' }).first().click();
   await page.getByLabel('Tipo').selectOption('text');
   await page.getByLabel('Texto', { exact: true })

@@ -423,3 +423,14 @@
     font-size: 0.85rem;
   }
 }
+
+/* La cuenta con campana cabe en una sola fila también a 320 px. */
+@media (max-width: 359px) {
+  .navbar {
+    padding-inline: 0.5rem;
+  }
+
+  .userGreeting {
+    gap: 0.25rem;
+  }
+}

@@ -193,34 +193,117 @@ test.describe('sesión SPA de cookie HttpOnly', () => {
     await expectNoStoredAuth(page);
   });
 
-  test('un 419 en una mutación refresca el CSRF y repite la petición una vez', async ({ page }) => {
+  test('un 419 no repite la escritura: avisa, renueva el token y basta con volver a intentarlo', async ({ page }) => {
     await uiLogin(page, player1);
-    let logoutAttempts = 0;
-    let csrfRefreshes = 0;
+    await page.waitForLoadState('networkidle');
     const logoutTokens = [];
+    let csrfRefreshes = 0;
     page.on('request', (request) => {
-      if (new URL(request.url()).pathname === '/api/v1/auth/csrf') csrfRefreshes += 1;
+      const { pathname } = new URL(request.url());
+      if (pathname === '/api/v1/auth/csrf') csrfRefreshes += 1;
+      if (pathname === '/api/v1/auth/session/logout' && request.method() === 'POST') logoutTokens.push(request.headers()['x-csrf-token']);
     });
-    await page.route('**/api/v1/auth/session/logout', async (route) => {
-      logoutAttempts += 1;
-      logoutTokens.push(route.request().headers()['x-csrf-token']);
-      if (logoutAttempts === 1) {
-        await route.fulfill({
-          status: 419,
-          contentType: 'application/json',
-          body: JSON.stringify({ message: 'CSRF token mismatch.', data: null }),
-        });
+    await page.route('**/api/v1/auth/session/logout', (route) => route.fulfill({
+      status: 419,
+      contentType: 'application/json',
+      body: JSON.stringify({ message: 'CSRF token mismatch.', data: null }),
+    }), { times: 1 });
 
-        return;
-      }
-      await route.continue();
-    });
+    await page.getByRole('button', { name: 'Salir' }).click();
+    await expect(page.getByRole('alert')).toContainText('No se ha podido cerrar la sesión');
+    await expect(page.getByText(player1.email)).toBeVisible();
+    expect(logoutTokens).toHaveLength(1);
+    expect(csrfRefreshes).toBe(1);
 
     await uiLogout(page);
-
-    expect(logoutAttempts).toBe(2);
-    expect(csrfRefreshes).toBe(1);
+    expect(logoutTokens).toHaveLength(2);
     expect(logoutTokens.every(Boolean)).toBe(true);
+  });
+
+  test('con las cookies ya de otra cuenta y sin aviso, la escritura no se ejecuta ni se repite', async ({ page, baseURL }) => {
+    await uiLogin(page, player1);
+    await page.waitForLoadState('networkidle');
+    // Comparte las cookies de la pestaña, pero no le envía ningún aviso.
+    await createSessionApiClient(page.request, {
+      apiBaseURL: `${backendBaseURL}/api/v1`, origin: new URL(baseURL).origin, ...player2,
+    });
+    const statuses = [];
+    page.on('response', (response) => {
+      if (new URL(response.url()).pathname === '/api/v1/auth/session/logout' && response.request().method() === 'POST') statuses.push(response.status());
+    });
+
+    await expect(page.getByText(player1.email)).toBeVisible();
+    await page.getByRole('button', { name: 'Salir' }).click();
+
+    await expect(page.getByText(player2.email)).toBeVisible();
+    await expect(page.getByText(player1.email)).toHaveCount(0);
+    await page.waitForLoadState('networkidle');
+    expect(statuses).toEqual([419]);
+    const me = await page.request.get(`${backendBaseURL}/api/v1/me`, { headers: sessionRequestHeaders(page) });
+    expect((await me.json()).data.user.email).toBe(player2.email);
+  });
+
+  test('un registro rechazado con las cookies de otra cuenta no permite actuar después en su nombre', async ({ page, baseURL }) => {
+    await uiLogin(page, player1);
+    await page.waitForLoadState('networkidle');
+    await createSessionApiClient(page.request, {
+      apiBaseURL: `${backendBaseURL}/api/v1`, origin: new URL(baseURL).origin, ...player2,
+    });
+    const writes = [];
+    page.on('response', (response) => {
+      if (response.request().method() === 'POST') writes.push([new URL(response.url()).pathname, response.status()]);
+    });
+    // Navegación interna: recargar la página ya mostraría la cuenta de las cookies.
+    await page.evaluate(() => {
+      window.history.pushState({}, '', '/register');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await page.getByLabel('Nombre *').fill('Registro');
+    await page.getByLabel('Apellidos *').fill('Repetido E2E');
+    await page.getByLabel('Correo Electrónico *').fill(admin.email);
+    await page.getByLabel('Confirmar Correo *').fill(admin.email);
+    await page.getByLabel(/^Contraseña \*/).fill(PASSWORD);
+    await page.getByLabel('Confirmar Contraseña *').fill(PASSWORD);
+    await page.getByLabel(/He leído la/).check();
+    const rejected = page.waitForResponse((response) => response.url().endsWith('/auth/session/register'));
+    await page.getByRole('button', { name: 'Registrarse' }).click();
+    expect((await rejected).status()).toBe(422);
+    await expect(page.getByRole('button', { name: 'Registrarse' })).toBeEnabled();
+
+    // «Salir» es una escritura real: con el token de la otra cuenta cerraría su sesión.
+    await page.getByRole('button', { name: 'Salir' }).click();
+    await page.waitForLoadState('networkidle');
+    await expect.poll(() => writes).toEqual([['/api/v1/auth/session/register', 422], ['/api/v1/auth/session/logout', 419]]);
+    await panelLink(page).click();
+    await expect(page.getByText(player2.email)).toBeVisible();
+    const me = await page.request.get(`${backendBaseURL}/api/v1/me`, { headers: sessionRequestHeaders(page) });
+    expect((await me.json()).data.user.email).toBe(player2.email);
+    await expectNoStoredAuth(page);
+  });
+
+  test('un 401 tardío de la cuenta anterior no cierra la nueva', async ({ page }) => {
+    await uiLogin(page, player1);
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route('**/api/v1/me/rankings', async (route) => {
+      await gate;
+      await route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ message: 'Unauthenticated.', data: null }) });
+    }, { times: 1 });
+    await page.getByRole('tab', { name: 'Rankings' }).click();
+    await uiLogout(page);
+
+    // Sin recargar: la petición anterior sigue pendiente.
+    await signInLink(page).click();
+    await page.getByLabel('Correo Electrónico').fill(player2.email);
+    await page.getByLabel('Contraseña').fill(player2.password);
+    await page.getByRole('button', { name: 'Iniciar Sesión' }).click();
+    await expect(page.getByText(player2.email)).toBeVisible();
+    const late = page.waitForResponse((response) => response.url().endsWith('/me/rankings') && response.status() === 401);
+    release();
+    await late;
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByText(player2.email)).toBeVisible();
+    await expect(signInLink(page)).toHaveCount(0);
   });
 
   test('dos pestañas: el cierre de sesión y el cambio de cuenta se sincronizan', async ({ context }) => {
@@ -247,6 +330,32 @@ test.describe('sesión SPA de cookie HttpOnly', () => {
 
     await uiLogout(tabB);
     await expect(signInLink(tabA)).toBeVisible();
+  });
+
+  test('una pestaña no conserva los datos de una cuenta cuando otra pestaña entra con otra', async ({ context }) => {
+    const tabA = await context.newPage();
+    const tabB = await context.newPage();
+    await uiLogin(tabA, player1);
+    await expect(tabA.getByText(player1.email)).toBeVisible();
+
+    // La sesión caduca sin que la primera pestaña lo sepa: solo recibe el cambio de cuenta.
+    // Con peticiones en curso, su respuesta volvería a poner la cookie.
+    await tabA.waitForLoadState('networkidle');
+    await context.clearCookies();
+    let releaseMe;
+    const meGate = new Promise((resolve) => { releaseMe = resolve; });
+    await tabA.route('**/api/v1/me', async (route) => {
+      await meGate;
+      await route.continue();
+    });
+    await uiLogin(tabB, player2);
+
+    await expect(tabA.getByText(/Comprobando tu sesión/)).toBeVisible();
+    await expect(tabA.getByText(player1.email)).toHaveCount(0);
+    releaseMe();
+    await expect(tabA.getByText(player2.email)).toBeVisible();
+    await expect(tabA.getByText(player1.email)).toHaveCount(0);
+    await expect(tabA).toHaveURL(/\/player$/);
   });
 
   test('una API de administración responde a la cookie del administrador', async ({ page }) => {

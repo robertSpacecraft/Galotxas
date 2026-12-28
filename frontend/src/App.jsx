@@ -23,6 +23,8 @@ import { CmsPage } from './pages/CmsPage/CmsPage';
 import { CompetitionPage } from './pages/Competition/CompetitionPage';
 import { NotFoundPage } from './pages/NotFound/NotFoundPage';
 import { RouteLoading } from './components/RouteLoading/RouteLoading';
+import { NotificationsProvider } from './features/notifications/NotificationsProvider';
+import { NOTIFICATIONS_PATH } from './navigation/accountRoutes';
 import { clubPages } from './features/club/clubRoutes';
 import { legalPages } from './features/legal/legalRoutes';
 import { schoolPath } from './features/school/schoolRoutes';
@@ -41,6 +43,7 @@ const LegalPage = lazy(() => import('./features/legal/LegalPage'));
 const NewsIndexPage = lazy(() => import('./features/news/NewsIndexPage'));
 const NewsDetailPage = lazy(() => import('./features/news/NewsDetailPage'));
 const CupPage = lazy(() => import('./pages/Cup/CupPage'));
+const NotificationsPage = lazy(() => import('./features/notifications/NotificationsPage'));
 const PublicIdentityConfirmationPage = lazy(
   () => import('./features/publicIdentity/PublicIdentityConfirmationPage'),
 );
@@ -193,6 +196,16 @@ const AppContent = () => {
               </ProtectedRoute>
             )}
           />
+          <Route
+            path={NOTIFICATIONS_PATH}
+            element={(
+              <ProtectedRoute>
+                <Suspense fallback={<RouteLoading label="Cargando notificaciones" />}>
+                  <NotificationsPage />
+                </Suspense>
+              </ProtectedRoute>
+            )}
+          />
           <Route path="/rankings" element={<Rankings />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
@@ -209,7 +222,9 @@ function App() {
       <Router>
         <SeoProvider>
           <RouteAccessibility />
-          <AppContent />
+          <NotificationsProvider>
+            <AppContent />
+          </NotificationsProvider>
         </SeoProvider>
       </Router>
     </AuthProvider>

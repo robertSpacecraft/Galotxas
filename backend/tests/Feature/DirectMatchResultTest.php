@@ -14,6 +14,7 @@ use App\Services\LeagueCompetition\LeagueProvenance;
 use App\Services\MatchParticipantTransaction;
 use App\Services\MatchResultReportService;
 use App\Services\MatchResultService;
+use App\Services\Notifications\MatchResultNotifier;
 use App\Services\Ranking\BuildCategoryRankingService;
 use App\Services\ResultRevisionCanonicalJson;
 use Carbon\CarbonImmutable;
@@ -304,7 +305,7 @@ class DirectMatchResultTest extends TestCase
             }
         };
         $service = new MatchResultReportService(app(MatchResultService::class), app(CompetitionWithdrawalGuard::class),
-            app(MatchParticipantTransaction::class), $broken);
+            app(MatchParticipantTransaction::class), $broken, app(MatchResultNotifier::class));
         $before = $this->writerSnapshot();
         $this->assertThrows(fn () => $service->submitReport($f['match'], $f['players'][0]->user, 10, 3, confirmed: true), \RuntimeException::class);
         $this->assertSame($before, $this->writerSnapshot());

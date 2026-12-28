@@ -227,13 +227,15 @@ class CategoryArchiveTest extends TestCase
         $before = $this->provenanceSnapshot();
         $generator->generate($f['category']->championship);
         $after = $this->provenanceSnapshot();
-        $extended = ['rounds', 'game_matches', 'league_category_geneses', 'league_generation_manifests'];
+        // The new calendar also notifies the four participants of the sibling category, and nobody else.
+        $extended = ['rounds', 'game_matches', 'league_category_geneses', 'league_generation_manifests', 'notifications'];
         foreach (array_diff(array_keys($before), $extended) as $table) {
             $this->assertSame($before[$table], $after[$table], $table);
         }
         foreach ($extended as $table) {
             $this->assertSame($before[$table], array_values(array_intersect($before[$table], $after[$table])));
         }
+        $this->assertCount(count($before['notifications']) + 4, $after['notifications']);
         $this->assertSame(3, $sibling['category']->rounds()->count());
         $fixture = $sibling['category']->rounds()->first()->matches()->first();
         $this->assertSame($sibling['category']->id, $fixture->homeEntry->category_id);

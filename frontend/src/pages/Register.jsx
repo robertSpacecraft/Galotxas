@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { SessionChangedError } from '../api/authSession';
 import { useAuth } from '../hooks/useAuth';
 import { accountProfileNotice } from '../features/legal/formNoticeRepository';
 import styles from './Register.module.css';
@@ -81,7 +82,7 @@ export default function Register() {
         setLoading(true);
         try {
             // 1. Register User
-            await register({
+            const { isSessionCurrent } = await register({
                 name: formData.name,
                 lastname: formData.lastname,
                 email: formData.email,
@@ -94,6 +95,11 @@ export default function Register() {
 
             // 2. If "Soy jugador", Create Player Profile
             if (isPlayer) {
+                // El perfil es de la cuenta recién registrada, no de la que haya entrado después.
+                if (!isSessionCurrent()) {
+                    throw new SessionChangedError('Tu cuenta se ha creado, pero no se ha guardado el perfil de jugador porque tu sesión ha cambiado. Inicia sesión con ella para completarlo.');
+                }
+
                 // Ensure level is a number
                 const preparedPlayerData = {
                     ...playerData,
@@ -130,7 +136,9 @@ export default function Register() {
             window.location.href = '/player';
         } catch (err) {
             console.error('No se ha podido completar el registro.');
-            setError(err.response?.data?.message || 'Error en el registro. Revisa los datos.');
+            setError(err instanceof SessionChangedError
+                ? err.message
+                : err.response?.data?.message || 'Error en el registro. Revisa los datos.');
             setLoading(false);
         }
     };
