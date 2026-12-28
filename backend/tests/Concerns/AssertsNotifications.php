@@ -52,7 +52,7 @@ trait AssertsNotifications
      *
      * @return list<Process>
      */
-    private function raceFor(string $table, int $id, array $payload, int $count, callable $change): array
+    private function raceFor(string $table, int|string $id, array $payload, int $count, callable $change): array
     {
         DB::beginTransaction();
         DB::table($table)->where('id', $id)->lockForUpdate()->sole();

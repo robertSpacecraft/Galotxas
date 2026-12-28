@@ -12553,8 +12553,8 @@ aislamiento lo rechazó. Las dos suites se ejecutan una detrás de otra.
 `Access-Control-Allow-Credentials` de Laravel, y el navegador rechaza la imagen pedida con cookies
 desde otro origen. Se comprobó en ambos sentidos: con la configuración anterior la prueba falla, y con la
 cabecera pasa. Con `media_s3`, Laravel transmite la imagen sin ese salto y no le afecta. Las plantillas
-de producción y de aceptación conservan la carencia. La de aceptación sí está afectada, porque ese
-entorno usa `media_local` ([G2-P3](#condiciones-previas-a-producción)). La de producción solo lo
+de producción y de aceptación conservaban la carencia. La de aceptación sí estaba afectada, porque ese
+entorno usa `media_local`, y se corrigió en [6.D-G3](#6d-g3--resolución-de-hallazgos). La de producción solo lo
 estaría si lo usara.
 
 ### Comprobaciones de AUTH-1
@@ -12608,22 +12608,23 @@ sobre los recorridos que cubre.
 
 ### Estado de los hallazgos
 
-A 2026-12-28, después de AUTH-2:
+A 2026-12-28, después de AUTH-2 y de [6.D-G3](#6d-g3--resolución-de-hallazgos):
 
 | Hallazgo | Tipo | Estado |
 | --- | --- | --- |
 | G2-B1 | Bloqueante | Reproducido contra Laravel real y corregido en [AUTH-2](#auth-2--token-propio-para-entrar-y-registrarse) |
-| G2-N1 | No bloqueante | Pendiente de corrección |
-| G2-N2 | No bloqueante | Pendiente de evaluación acotada |
+| G2-N1 | No bloqueante | Reproducido y corregido en 6.D-G3 |
+| G2-N2 | No bloqueante | Reproducido, evaluado y corregido en 6.D-G3 |
 | G2-N3 | No bloqueante | Corregidos sus tres escenarios en AUTH-2 |
-| G2-N4 | No bloqueante | Pendiente de corrección |
+| G2-N4 | No bloqueante | Reproducido y corregido en 6.D-G3 |
 | G2-N5 | No bloqueante | Propuesto su aplazamiento como mejora de Mi Panel, pendiente de aceptación definitiva |
-| G2-N6 | No bloqueante | Pendiente de corrección |
-| G2-P1 a P4 | Previos a producción | Pendientes |
+| G2-N6 | No bloqueante | Reproducido y corregido en 6.D-G3, en Liga y en Copa |
+| G2-P1, P2 y P4 | Previos a producción | Pendientes |
+| G2-P3 | Previo a producción | Plantilla de aceptación corregida en 6.D-G3. Pendiente la verificación de cada entorno |
 
 ### Hallazgos
 
-La auditoría dedujo estos efectos del código, sin ejecutarlos.
+La auditoría dedujo estos efectos del código `15fe500`, sin ejecutarlos. Se conservan como los describió.
 
 **G2-B1. Token preparatorio del registro.** Con las cookies ya de B y la pestaña mostrando a A,
 preparar un registro guardaba el token de B como el común. Un `422` bastaba para que una escritura
@@ -12737,8 +12738,8 @@ pidió y descartarlas si no coincide. Consultar `/me` al recuperar el foco solo 
 
 ### Acciones pendientes
 
-1. Decidir el tratamiento de N1, N2, N4, N5 y N6. 6.D-G3 no está iniciado.
-2. Repetir después la regresión integral de backend y la E2E completa, y revisar el nuevo checkpoint frente
+1. Decidir si se acepta aplazar N5.
+2. Revisar 6.D-G3, repetir después la regresión integral de backend y la E2E completa, y revisar el nuevo checkpoint frente
    a este dictamen antes de integrar en `develop`.
 3. Registrar la decisión sobre el riesgo residual de lecturas.
 4. Cerrar G2-P1 a P4 antes de producción.
@@ -12777,3 +12778,54 @@ final de la sesión mostrada y la cerraba en la pestaña.
 **Límites.** Descartar una respuesta no deshace lo que el servidor ya hizo: un registro con respuesta
 obsoleta deja la cuenta creada, y la interfaz lo explica. Si la respuesta no llega, por ejemplo por un
 fallo de red, la pestaña no comprueba de quién son las cookies hasta la siguiente operación.
+
+## 6.D-G3 — Resolución de hallazgos
+
+Validado en local el 2026-12-28 sobre `17abb91`, con datos sintéticos y MariaDB aislada. Pendiente de
+revisión. Sin migraciones, dependencias ni acceso a staging o producción. No sustituye a la regresión
+integral de backend ni a la E2E completa, que se reservan para el checkpoint siguiente.
+
+| Ejecución | Resultado |
+| --- | --- |
+| Backend relacionado: notificaciones, novedades, Liga, Copa, retiradas, guardas de calendario, concurrencia, visibilidad y portadas | 126 clases, 3217 pruebas, PASS |
+| Vitest, suite completa | 106 archivos, 1043 pruebas, PASS |
+| Playwright: notificaciones, Copa, retirada, foto, `mvp-smoke`, sesión e identidad pública | 55 de 55 PASS |
+| PHP lint y Pint de los archivos modificados, ESLint, build, `legal:check`, `seo:check` y `git diff --check` | PASS |
+
+**Fallo detectado durante la validación.** 15 casos de `ResponsiveUploadLifecycleTest` fallaron con G2-N2:
+su fixture creaba una categoría pública bajo una temporada privada, algo que Blade y la API ya
+rechazaban. Se hizo pública esa temporada, sin cambiar aserciones, y la clase pasa completa (65).
+
+### Reproducción y cierre
+
+Los cuatro defectos se reprodujeron con pruebas que fallan con el código anterior y pasan con la corrección.
+
+| Hallazgo | Con el código anterior | Prueba de cierre |
+| --- | --- | --- |
+| G2-N1 | El marcado que esperaba sustituyó la primera fecha | `NotificationReadConcurrencyTest`: peticiones HTTP en procesos y conexiones distintas. Dos individuales, e individual tras global. El cruce contrario ya era correcto y queda cubierto |
+| G2-N2 | La API respondió `200` y fechó una categoría cuyo campeonato acababa de ocultarse | `CompetitionPublicationConcurrencyTest`: ocultar temporada o campeonato mientras se publica su hijo. El orden contrario también queda cubierto |
+| G2-N4 | La confirmación atrasada apagó el punto | `notifications.test.jsx`: la secuencia de la auditoría, su orden inverso y dos confirmaciones simultáneas |
+| G2-N6 | Liga avisó a quien había ejecutado su propia incorporación. En Copa, el primer cuadro avisó a la reserva del segundo y omitió a quien renunció después | `CompetitionNotificationTest`: una barrera completa la segunda generación antes de entregar la primera |
+
+En la prueba previa de dos confirmaciones en orden inverso, el servidor simulado responde ahora
+«nada pendiente» a la lectura adicional. Su aserción no cambia.
+
+### G2-N2: por qué se corrige
+
+- **Orden de bloqueo:** temporada, campeonato y categoría, el mismo que usan borrado, archivo y
+  generación. Quien bloquea un campeonato no pide después su temporada, salvo al cambiarlo de temporada
+  sin publicarlo, que ya ocurría antes.
+- **Guardas intactas:** esta corrección no toca los modelos, los generadores ni `ScheduleGenerationPrerequisites`.
+- **Coste:** guardar algo como público espera a una generación u ocultación en curso de su misma rama. La
+  temporada se bloquea en modo compartido, así que dos publicaciones no se esperan por ella.
+
+### G2-P3: plantilla de aceptación
+
+Se añade a la ubicación interna la misma línea que en desarrollo y E2E. Se comparó antes y después con
+`nginx:1.27-alpine` en una red aislada y un PHP simulado: el origen autorizado recibe
+`Access-Control-Allow-Credentials`, uno ajeno no recibe cabeceras CORS y el acceso directo da `404`.
+No prueba Laravel ni el entorno de aceptación real. Lo pendiente está en el
+[runbook](27-production-readiness-and-deployment-runbook.md#backend-y-railway).
+
+Los límites resultantes están en el
+[documento 43](43-notifications-strategy.md#1222-aceptación-técnica-conjunta).

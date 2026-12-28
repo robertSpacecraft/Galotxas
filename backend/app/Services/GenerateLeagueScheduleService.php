@@ -131,7 +131,7 @@ class GenerateLeagueScheduleService
             throw CompetitionTransactionFailureException::beforeStart($failure);
         }
         $lookupFailure = null;
-        // Category => entries that already had a calendar. Stays empty unless a calendar is replaced.
+        // Category => entries this generation gives their first calendar. Stays empty unless a calendar is generated.
         $calendars = [];
         try {
             $result = $this->transaction->run(function (CompetitionTransactionContext $tx) use ($championshipId, $scope, &$lookupFailure, $actor, $target, $change, $registration, $newPlayerIds, &$calendars) {
@@ -352,7 +352,7 @@ class GenerateLeagueScheduleService
             }
         }
 
-        $insertedRounds = $insertedMatches = [];
+        $insertedRounds = $insertedMatches = $drawn = [];
         foreach ($plan as $week => $planned) {
             $persistedRounds = [];
             foreach ($planned as $match) {
@@ -375,6 +375,8 @@ class GenerateLeagueScheduleService
                     'scheduled_date' => $slot['scheduled_at'],
                     'status' => 'scheduled',
                 ])->id;
+                $drawn[$categoryId][] = $match['home']->id;
+                $drawn[$categoryId][] = $match['away']->id;
             }
         }
         $this->assertCurrentSet($ids, $insertedRounds, $insertedMatches);
@@ -398,7 +400,8 @@ class GenerateLeagueScheduleService
         }
         foreach ($ids as $id) {
             $replaced = $matches->whereIn('round_id', $rounds->where('category_id', $id)->modelKeys());
-            $calendars[$id] = $replaced->pluck('home_entry_id')->merge($replaced->pluck('away_entry_id'))->filter()->unique()->values()->all();
+            $calendars[$id] = collect($drawn[$id] ?? [])->unique()
+                ->diff($replaced->pluck('home_entry_id')->merge($replaced->pluck('away_entry_id')))->values()->all();
         }
 
         return $result;

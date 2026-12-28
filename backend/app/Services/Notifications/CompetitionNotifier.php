@@ -12,8 +12,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * League withdrawals, league calendars and cup phases. Call it only after the
- * E6 operation has returned. It reads fixtures and entries already accredited
- * by the domain and never derives positions or winners.
+ * E6 operation has returned. The entries come from that operation, because a
+ * later one may already have replaced its fixtures (G2-N6). It never derives
+ * positions or winners.
  */
 class CompetitionNotifier
 {
@@ -34,15 +35,15 @@ class CompetitionNotifier
     /**
      * One event per category, delivered together so one generation waits once.
      *
-     * @param  array<int, list<int>>  $previousEntryIds  by category: entries that already had a calendar before this generation
+     * @param  array<int, list<int>>  $entryIds  by category: entries that this same generation gave their first calendar
      */
-    public function leagueCalendarsAvailable(array $previousEntryIds, ?User $actor): void
+    public function leagueCalendarsAvailable(array $entryIds, ?User $actor): void
     {
         $events = [];
-        foreach ($previousEntryIds as $categoryId => $previous) {
+        foreach ($entryIds as $categoryId => $drawn) {
             $events['league-calendar:'.$categoryId] = [
                 'data' => ['category_id' => $categoryId],
-                'recipients' => fn (): Collection => $this->newlyDrawn($categoryId, 'league', null, $previous),
+                'recipients' => fn (): Collection => $this->accountsOf($drawn),
             ];
         }
         $this->dispatcher->afterCommitBatch(NotificationType::LEAGUE_CALENDAR_AVAILABLE, $events, $actor === null ? null : (int) $actor->id);
@@ -51,34 +52,28 @@ class CompetitionNotifier
     /**
      * One event per phase, delivered together so one generation waits once.
      *
-     * @param  array<string, list<int>>  $previousEntryIds  by stage: entries already drawn in the replaced fixtures
+     * @param  array<string, list<int>>  $entryIds  by stage: entries that this same generation drew for the first time
+     * @param  int|null  $drawId  accredited draw of this generation
      */
-    public function cupPhasesGenerated(int $categoryId, array $previousEntryIds, ?User $actor): void
+    public function cupPhasesGenerated(int $categoryId, array $entryIds, ?int $drawId, ?User $actor): void
     {
         $events = [];
-        foreach ($previousEntryIds as $stage => $previous) {
+        foreach ($entryIds as $stage => $drawn) {
             $events["cup-phase:{$categoryId}:{$stage}"] = [
                 'data' => ['category_id' => $categoryId, 'stage' => $stage],
-                'recipients' => fn (): Collection => $this->newlyDrawn($categoryId, 'cup', $stage,
-                    [...$previous, ...$this->withdrawnFromCurrentCup($categoryId)]),
+                'recipients' => fn (): Collection => $this->accountsOf(array_diff($drawn, $this->withdrawnFrom($drawId))),
             ];
         }
         $this->dispatcher->afterCommitBatch(NotificationType::CUP_PHASE_QUALIFIED, $events, $actor === null ? null : (int) $actor->id);
     }
 
     /**
-     * @param  list<int>  $excludedEntryIds
+     * @param  array<int, int>  $entryIds
      * @return Collection<int, int>
      */
-    private function newlyDrawn(int $categoryId, string $type, ?string $stage, array $excludedEntryIds): Collection
+    private function accountsOf(array $entryIds): Collection
     {
-        $fixtures = DB::table('game_matches')->join('rounds', 'rounds.id', '=', 'game_matches.round_id')
-            ->where('rounds.category_id', $categoryId)->where('rounds.type', $type)
-            ->when($stage !== null, fn ($query) => $query->where('rounds.stage', $stage))
-            ->get(['game_matches.home_entry_id', 'game_matches.away_entry_id']);
-        $entryIds = $fixtures->pluck('home_entry_id')->merge($fixtures->pluck('away_entry_id'))->filter()->unique()->diff($excludedEntryIds);
-
-        return EntryAccounts::userIds(CategoryEntry::query()->with(EntryAccounts::RELATIONS)->whereKey($entryIds->values()->all())->get());
+        return EntryAccounts::userIds(CategoryEntry::query()->with(EntryAccounts::RELATIONS)->whereKey($entryIds)->get());
     }
 
     /**
@@ -87,11 +82,9 @@ class CompetitionNotifier
      *
      * @return list<int>
      */
-    private function withdrawnFromCurrentCup(int $categoryId): array
+    private function withdrawnFrom(?int $drawId): array
     {
-        $draw = DB::table('cup_draw_sources')->where('category_id', $categoryId)->orderByDesc('draw_sequence')->value('id');
-
-        return $draw === null ? []
-            : DB::table('cup_withdrawals')->where('cup_draw_source_id', $draw)->pluck('category_entry_id')->map(fn ($id): int => (int) $id)->all();
+        return $drawId === null ? []
+            : DB::table('cup_withdrawals')->where('cup_draw_source_id', $drawId)->pluck('category_entry_id')->map(fn ($id): int => (int) $id)->all();
     }
 }

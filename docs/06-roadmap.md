@@ -1226,9 +1226,9 @@ notificaciones internas de la aplicación. Las decisiones están en
 [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales)
 y el alcance funcional en el [documento 43](43-notifications-strategy.md).
 
-**Siguiente paso:** decidir el alcance de 6.D-G3 con los
-[hallazgos pendientes](#hallazgos-de-la-auditoría-6d-g2) de la auditoría global. AUTH-2, aceptado
-provisionalmente, corrige el motivo de su NO-GO. Cada fase
+**Siguiente paso:** revisar [6.D-G3](#hallazgos-de-la-auditoría-6d-g2), que corrige en local cuatro
+hallazgos de la auditoría global, y autorizar la validación final: regresión integral de backend y E2E
+completa. No hay todavía un GO para integrar en `develop`. Cada fase
 requiere su propia autorización de inicio:
 
 1. **6.D.1 — Consolidación documental:** cerrada el 2026-12-26.
@@ -1338,25 +1338,26 @@ Corrige tres defectos del cliente HTTP de React:
 
 Dictamen original NO-GO sobre `15fe500`. La
 [descripción, las pruebas de cierre y las evidencias exigibles](05-testing.md#6d-g2--auditoría-global-independiente) están en
-el registro de la auditoría. Estado posterior a AUTH-2:
+el registro de la auditoría. Estado posterior a
+[6.D-G3](05-testing.md#6d-g3--resolución-de-hallazgos), del 2026-12-28 y pendiente de revisión:
 
 | Hallazgo | Estado | Cuándo |
 |---|---|---|
 | G2-B1, bloqueante | Corregido en [AUTH-2](05-testing.md#auth-2--token-propio-para-entrar-y-registrarse), aceptado provisionalmente | — |
 | G2-N3, continuaciones obsoletas | Corregido en AUTH-2 | — |
-| G2-N1, primera fecha de lectura | Pendiente de corrección | Por decidir, propuesto para 6.D-G3 |
-| G2-N4, indicador ante una confirmación obsoleta | Pendiente de corrección | Por decidir, propuesto para 6.D-G3 |
-| G2-N6, destinatarios de generaciones consecutivas | Pendiente de corrección | Por decidir, propuesto para 6.D-G3 |
-| G2-N2, primera publicación concurrente | Pendiente de evaluación acotada. Sin autorización para cambiar guardas ni órdenes de bloqueo sin justificarlo | Por decidir |
+| G2-N1, primera fecha de lectura | Corregido en 6.D-G3 | — |
+| G2-N4, indicador ante una confirmación obsoleta | Corregido en 6.D-G3 | — |
+| G2-N6, destinatarios de generaciones consecutivas | Corregido en 6.D-G3 | — |
+| G2-N2, primera publicación concurrente | Evaluado y corregido en 6.D-G3, sin cambiar guardas ni invertir órdenes de bloqueo | — |
 | G2-N5, solicitud tras reasignar un jugador | Aplazamiento propuesto como mejora de Mi Panel, pendiente de aceptación definitiva | Por decidir |
 | Riesgo residual de lecturas entre sesiones | Aceptación provisional recomendada. Falta la decisión expresa de Roberto y la validación de privacidad | Antes de producción |
 | G2-P1, esquema antes del tráfico | Pendiente | Antes de producción |
 | G2-P2, recuperación compatible con los datos | Pendiente | Antes de producción |
-| G2-P3, fotos y CORS por entorno | Pendiente | Antes de producción |
+| G2-P3, fotos y CORS por entorno | Plantilla de aceptación corregida en 6.D-G3. Falta comprobar el driver efectivo y las respuestas reales de cada entorno | Antes de producción |
 | G2-P4, validación jurídica J1 a J3 | Pendiente | Antes de producción |
 
-La regresión integral de backend y la E2E completa se repiten después de 6.D-G3 y antes de integrar en
-`develop`.
+La regresión integral de backend y la E2E completa se repiten en el checkpoint posterior a 6.D-G3, antes de
+integrar en `develop`.
 
 #### Correo aplazado
 

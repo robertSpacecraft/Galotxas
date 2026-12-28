@@ -108,9 +108,10 @@ class GenerateCupService
                     ]);
                     $fixtures[] = ['id' => (int) $match->id, 'order' => $index + 1, 'home_entry_id' => $seeds[$home], 'away_entry_id' => $seeds[$away]];
                 }
-                $this->insertDrawSource($tx, $category, $qualification, $semiRound, $fixtures, $actor, $sequence);
+                $drawId = $this->insertDrawSource($tx, $category, $qualification, $semiRound, $fixtures, $actor, $sequence);
 
-                return ['rounds' => [$semiRound->id], 'matches' => array_column($fixtures, 'id')];
+                return ['rounds' => [$semiRound->id], 'matches' => array_column($fixtures, 'id'), 'draw' => $drawId,
+                    'entries' => ['semifinal' => array_values($seeds)]];
             };
         }, $actor);
     }
@@ -172,7 +173,8 @@ class GenerateCupService
                     'status' => 'scheduled',
                 ]);
 
-                return ['rounds' => [$semiRound->id], 'matches' => [$first->id, $second->id]];
+                return ['rounds' => [$semiRound->id], 'matches' => [$first->id, $second->id],
+                    'entries' => ['semifinal' => $top4->pluck('entry_id')->all()]];
             };
         });
     }
@@ -248,7 +250,9 @@ class GenerateCupService
                     $this->cupEvidence->readLocked($category->id, $this->locks->lockRoundsAndMatches([$category->id]));
                 }
 
-                return ['rounds' => [$final->round_id, $third->round_id], 'matches' => [$final->id, $third->id]];
+                return ['rounds' => [$final->round_id, $third->round_id], 'matches' => [$final->id, $third->id],
+                    'draw' => isset($state['draw']) ? (int) $state['draw']['row']['id'] : null,
+                    'entries' => ['final' => $winners, 'third_place' => $losers]];
             };
         }, $actor);
     }
@@ -320,11 +324,12 @@ class GenerateCupService
             throw CompetitionTransactionFailureException::beforeStart($failure);
         }
         $lookupFailure = null;
-        // Generated stage => entries already drawn in the fixtures it replaces.
+        // Generated stage => entries this generation draws for the first time.
         $phases = [];
+        $drawId = null;
         try {
-            $this->transaction->run(function (CompetitionTransactionContext $tx) use ($categoryId, $championshipId, $operation, $scope, $prepare, &$lookupFailure, &$phases): void {
-                $this->occupancy->withConflictTranslation(function () use ($tx, $categoryId, $championshipId, $operation, $scope, $prepare, &$lookupFailure, &$phases): void {
+            $this->transaction->run(function (CompetitionTransactionContext $tx) use ($categoryId, $championshipId, $operation, $scope, $prepare, &$lookupFailure, &$phases, &$drawId): void {
+                $this->occupancy->withConflictTranslation(function () use ($tx, $categoryId, $championshipId, $operation, $scope, $prepare, &$lookupFailure, &$phases, &$drawId): void {
                     // No reader hint may precede this ancestral prefix.
                     try {
                         $championship = Championship::query()->lockForUpdate()->findOrFail($championshipId);
@@ -391,9 +396,10 @@ class GenerateCupService
                     $this->assertCurrentSet($categoryId, $operation, $rounds->modelKeys(), $matches->modelKeys());
                     $inserted = $persist($tx, $rounds, $matches, $venues);
                     $this->assertCurrentSet($categoryId, $operation, $inserted['rounds'], $inserted['matches']);
-                    foreach (Round::query()->whereKey($inserted['rounds'])->orderBy('id')->pluck('stage') as $stage) {
+                    $drawId = $inserted['draw'] ?? null;
+                    foreach ($inserted['entries'] ?? [] as $stage => $entries) {
                         $replaced = $matches->whereIn('round_id', $rounds->where('stage', $stage)->modelKeys());
-                        $phases[$stage] = $replaced->pluck('home_entry_id')->merge($replaced->pluck('away_entry_id'))->filter()->unique()->values()->all();
+                        $phases[$stage] = collect($entries)->diff($replaced->pluck('home_entry_id')->merge($replaced->pluck('away_entry_id')))->values()->all();
                     }
                 });
             }, reportPreflightFailure: true);
@@ -407,7 +413,7 @@ class GenerateCupService
             }
             throw $failure;
         }
-        $this->notifier->cupPhasesGenerated($categoryId, $phases, $actor);
+        $this->notifier->cupPhasesGenerated($categoryId, $phases, $drawId, $actor);
     }
 
     private function assertIds(array $actual, array $expected): void
@@ -504,7 +510,7 @@ class GenerateCupService
 
     /** Same unit as the fixtures: the draw exists exactly when its semifinals do. */
     private function insertDrawSource(CompetitionTransactionContext $tx, Category $category, CupQualification $qualification,
-        Round $semiRound, array $fixtures, User $actor, int $sequence): void
+        Round $semiRound, array $fixtures, User $actor, int $sequence): int
     {
         $tx->assertActive();
         $payload = CupDrawSourceV1::payload($qualification->category, $qualification->league, $qualification->classification,
@@ -528,6 +534,8 @@ class GenerateCupService
             }
         }
         CupDrawSourceV1::decode($stored['canonical_payload']);
+
+        return (int) $id;
     }
 
     private function insertRound(CompetitionTransactionContext $tx, array $attributes): Round

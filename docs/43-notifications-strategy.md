@@ -678,8 +678,8 @@ inactiva.
 | `registration.approved`, `registration.rejected` | El estado guardado cambia de verdad, por Blade (individual o masivo) o API | Solicitante | Una nueva por transición |
 | `match.postponed`, `match.cancelled` | El editor administrativo cambia el estado deportivo | Participantes | `operation_id` del diario |
 | `league.entry_withdrawn` | Se registra una retirada en Liga | Inscripciones aprobadas de la categoría y quien se retira | Retirada |
-| `league.calendar_available` | Se genera o regenera la Liga | Quien figura en el calendario y no figuraba en el reemplazado | Categoría |
-| `cup.phase_qualified` | Se insertan semifinales, final o tercer puesto | Quien figura en la fase y no figuraba en la reemplazada | Categoría y fase |
+| `league.calendar_available` | Se genera o regenera la Liga | Quien figura en el calendario de esa generación y no figuraba en el reemplazado | Categoría |
+| `cup.phase_qualified` | Se insertan semifinales, final o tercer puesto | Quien figura en la fase de esa generación y no figuraba en la reemplazada | Categoría y fase |
 
 **Precisiones**
 
@@ -943,16 +943,26 @@ G2-B1, un defecto del cliente de autenticación, no de las notificaciones. Les a
 avisos como leídos y confirmar novedades dependen de que la escritura lleve el token de la cuenta
 mostrada. Está corregido en [AUTH-2](05-testing.md#auth-2--token-propio-para-entrar-y-registrarse), aceptado provisionalmente.
 
-Siguen abiertos estos hallazgos no bloqueantes, con su
-[estado](06-roadmap.md#hallazgos-de-la-auditoría-6d-g2):
+**[6.D-G3](05-testing.md#6d-g3--resolución-de-hallazgos) resuelve en local cuatro hallazgos no bloqueantes,** pendiente de
+revisión:
 
-- **G2-N1:** dos lecturas simultáneas de un aviso pueden cambiar su primera fecha de lectura.
-- **G2-N2:** una publicación que coincide con la ocultación de su padre puede quedar fechada antes de
-  ser visible.
-- **G2-N4:** una confirmación atrasada puede apagar el punto hasta el siguiente refresco.
-- **G2-N5:** tras reasignar un jugador, el enlace de un aviso de inscripción puede no mostrar la
-  solicitud. Se propone aplazarlo como mejora de Mi Panel.
-- **G2-N6:** dos generaciones seguidas de Liga o Copa pueden atribuir mal un aviso.
+- **G2-N1:** la primera fecha de lectura se conserva aunque coincidan varios marcados.
+- **G2-N2:** una publicación que coincide con la ocultación de su padre se rechaza y no queda fechada.
+- **G2-N4:** una confirmación solapada con otra petición no decide el punto: se vuelve a preguntar una
+  vez. Sin solapamiento no hay consultas nuevas.
+- **G2-N6:** los destinatarios de un calendario o de una fase de Copa salen de su propia generación, con
+  la exclusión de quien la ejecutó.
+
+**G2-N5 sigue abierto:** tras reasignar un jugador, el enlace de un aviso de inscripción puede no
+mostrar la solicitud. Se propone aplazarlo como mejora de Mi Panel, pendiente de aceptación definitiva.
+
+**Límites que se mantienen:**
+
+- las cuentas de una entrada se leen al entregar. Si otra operación la elimina o cambia su pareja antes,
+  el aviso llega a quien la compone en ese momento, o a nadie;
+- una lectura del indicador iniciada antes que la confirmación se descarta. Si el servidor la calculó
+  después de una publicación simultánea, el punto espera al siguiente refresco;
+- si falla la lectura adicional de G2-N4, el punto conserva su valor hasta el siguiente refresco.
 
 **Riesgo residual.** En un navegador compartido, el historial puede mostrar avisos de otra cuenta si las
 cookies cambian sin que llegue el aviso entre pestañas. Su aceptación definitiva está

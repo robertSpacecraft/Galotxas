@@ -879,7 +879,7 @@ Aplica [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-prog
 |---|---|
 | `MatchResultReportService`, `MatchResultService` | Crean el `operation_id`, lo registran en el diario y, al volver de su transacción, llaman al notificador |
 | `ChampionshipRegistrationRequestService` | Detecta con la fila bloqueada si el estado cambia y llama a `Notifications\RegistrationNotifier` |
-| `CategoryEntryWithdrawalService`, `GenerateLeagueScheduleService`, `GenerateCupService` | Al volver de su operación llaman a `Notifications\CompetitionNotifier`. Las dos generaciones le pasan quién figuraba en lo reemplazado |
+| `CategoryEntryWithdrawalService`, `GenerateLeagueScheduleService`, `GenerateCupService` | Al volver de su operación llaman a `Notifications\CompetitionNotifier`. Las dos generaciones le pasan, desde su propia transacción, las entradas que incorporan por primera vez, y Copa además su cuadro. No se consultan los partidos vigentes, que pueden ser ya de otra generación |
 | `Notifications\MatchResultNotifier`, `RegistrationNotifier`, `CompetitionNotifier` | Traducen el acontecimiento a tipo, datos y destinatarios |
 | `Notifications\NotificationDispatcher` | Entrega posterior al commit, exclusiones, duplicados y aislamiento de fallos |
 | `App\Notifications\InternalNotification` | Una instancia por destinatario, con identificador determinista |
@@ -905,7 +905,7 @@ El frontend vive en `frontend/src/features/notifications/`:
 
 `NotificationPanel` monta solo la sección visible. Las dos no comparten estado ni ciclo de carga: el fallo de una no afecta a la otra. La lista de novedades no pasa por `NotificationsProvider`; vive en memoria mientras su sección está abierta, y cerrarla, cerrar sesión o cambiar de cuenta cancela la consulta y la descarta.
 
-El contador personal y el indicador general llegan en la misma lectura, pero cada uno ordena sus respuestas por separado: una escritura en uno no descarta el dato del otro. La confirmación de novedades solo parte de una lista cargada en la sesión vigente, y el indicador solo se apaga con la respuesta del servidor. Tras un `419` no se repite: la siguiente apertura vuelve a confirmar. El panel se cierra al terminar la sesión que lo abrió, también en el ciclo A → B → A.
+El contador personal y el indicador general llegan en la misma lectura, pero cada uno ordena sus respuestas por separado: una escritura en uno no descarta el dato del otro. La confirmación de novedades solo parte de una lista cargada en la sesión vigente, y el indicador solo se apaga con la respuesta del servidor. Tras un `419` no se repite: la siguiente apertura vuelve a confirmar. Si mientras espera se inicia otra lectura u otra confirmación, no se sabe cuál es más reciente: su respuesta no se aplica y se hace una sola lectura más del indicador. El panel se cierra al terminar la sesión que lo abrió, también en el ciclo A → B → A.
 
 `navigation/accountRoutes.js` reúne las rutas de cuenta y las pestañas admitidas de Mi Panel. `MatchDetails` se vuelve a montar al cambiar de usuario, y solo recurre al `workflow` autenticado cuando el detalle público responde `404` ([A4](43-notifications-strategy.md#1217-implementación-de-6d3-c)).
 
@@ -946,6 +946,7 @@ Desde 6.D.4-b está en el grupo autenticado de la API (`RejectLegacyBearer`, `au
 - **Coste acotado:** cuatro consultas y la carga por lotes de los padres. No crece con el contenido.
 - **Coherencia:** las lecturas comparten una transacción, para que un elemento y el nombre de su campeonato pertenezcan al mismo instante.
 - **Escritura:** `ChampionshipMutationService` y `CategoryMutationService`, comunes a Blade y a la API administrativa, llaman a `CompetitionPublication` con la fila bloqueada. No hay observers ni listeners.
+- **Rama comprobada bajo bloqueo:** al publicar se vuelve a leer la visibilidad de los padres dentro de la transacción, en el orden temporada (compartido), campeonato y categoría. Si se han ocultado después de validar la petición, se rechaza con el mismo error de validación y no se asigna fecha. Ningún flujo que bloquea un campeonato pide después su temporada, salvo cambiarlo de temporada sin publicarlo.
 - **Referencia por cuenta:** `club_update_views` guarda una fila por cuenta, con clave primaria `user_id`, borrado en cascada y `seen_at`. Es una tabla auxiliar para no tocar `User`, que está en la huella de las guardas de calendario, ni exponer el dato al serializarlo.
 - **Escritura monótona:** una sola sentencia conserva la fecha mayor, tras bloquear la cuenta en modo compartido. El orden de bloqueo coincide con el del borrado de cuentas.
 - **Indicador ligero:** `existsAfter()` hace como máximo una comprobación de existencia por fuente, con las mismas consultas base que la lista. No carga novedades.

@@ -3829,6 +3829,12 @@ Consecuencias:
 - Toda vía nueva que cambie `is_public` debe pasar por `CompetitionPublication`.
 - Revertir la migración pierde las fechas registradas. No afecta a la visibilidad.
 
+Precisión, 2026-12-28 (6.D-G3), por el hallazgo G2-N2 de la
+[auditoría 6.D-G2](05-testing.md#6d-g2--auditoría-global-independiente):
+- «Un hijo solo puede declararse público bajo una rama pública» se comprobaba al validar la petición, no al guardar. Ocultar el padre entre ambos momentos dejaba una fecha anterior a la primera visibilidad.
+- La rama se vuelve a comprobar en la transacción que publica, bloqueando temporada, campeonato y categoría en ese orden. Toda vía nueva que publique debe respetarlo.
+- Editar algo que ya era público bajo una rama oculta no cambia su fecha ni su visibilidad.
+
 ## ADR-067 — Peticiones ligadas a su sesión y sin reintentos automáticos
 
 Fecha: 2026-12-27

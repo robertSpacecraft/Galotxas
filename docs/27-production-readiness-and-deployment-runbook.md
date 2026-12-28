@@ -252,8 +252,17 @@ stream y devuelve `200 image/*` sin `Location` ni URL prefirmada; en local, el
 salto Nginx `internal` conserva el valor
 `Access-Control-Allow-Origin` que Laravel ya resolvió contra su allowlist; no
 refleja un origen no autorizado. Con la sesión por cookies debe conservar también
-`Access-Control-Allow-Credentials`, como hacen desarrollo y E2E. La plantilla de
-producción no lo hace: habría que añadirlo antes de usar `media_local` en ella.
+`Access-Control-Allow-Credentials`, como hacen desarrollo, E2E y, desde 6.D-G3,
+aceptación. La plantilla de producción no lo hace: habría que añadirlo antes de
+usar `media_local` en ella.
+
+**G2-P3, pendiente antes de producción.** Corregir la plantilla de aceptación no lo
+cierra. En cada entorno aplicable hay que comprobar, con el despliegue real:
+
+- el `MEDIA_DISK` efectivo: `media_local` en aceptación, `media_s3` en staging y producción;
+- foto y variante con sesión desde el frontend, y sus cabeceras finales de privacidad y CORS;
+- que un origen ajeno no recibe cabeceras CORS que lo autoricen;
+- que `/_private-media/` no es accesible directamente.
 
 Antes de promover 7F.2D se debe auditar, sin modificar ni sembrar datos, si
 existen referencias anteriores:

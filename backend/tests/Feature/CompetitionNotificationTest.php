@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\NotificationType;
 use App\Exceptions\ScheduleGenerationException;
 use App\Models\CategoryEntry;
 use App\Models\CategoryEntryWithdrawal;
@@ -9,9 +10,11 @@ use App\Models\User;
 use App\Models\Venue;
 use App\Services\CategoryArchiveService;
 use App\Services\CategoryEntryService;
+use App\Services\CupCompetition\CupRenunciationService;
 use App\Services\GenerateCupService;
 use App\Services\GenerateLeagueScheduleService;
 use App\Services\Notifications\CompetitionNotifier;
+use App\Services\Notifications\NotificationDispatcher;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -259,6 +262,74 @@ class CompetitionNotificationTest extends TestCase
         $this->assertDelivered([self::PHASE => $others]);
         $this->assertSame(['final', 'third_place'], DB::table('notifications')->pluck('data')
             ->map(fn ($data) => json_decode($data, true)['stage'])->sort()->values()->all());
+    }
+
+    /** G2-N6: the second generation finishes before the recipients of the first one are resolved. */
+    public function test_consecutive_calendars_notify_the_entries_and_exclude_the_actor_of_each_one(): void
+    {
+        $f = $this->writerFixture(withMatch: false);
+        $new = $this->registeredPlayer($f['category']);
+        $new->user->forceFill(['role' => 'admin', 'active' => true])->save();
+        $firstActor = $f['players'][0]->user;
+        $firstActor->forceFill(['role' => 'admin'])->save();
+
+        $this->beforeDelivering(fn () => app(GenerateLeagueScheduleService::class)->changeComposition($f['category'],
+            fn ($lock) => app(CategoryEntryService::class)->createForPlayer($lock, $new->id), $new->user, newPlayerIds: [$new->id]));
+        $this->generate(['admin' => $firstActor] + $f);
+
+        // The player who joins executes the second one: nobody is notified of their own action.
+        $this->assertDatabaseCount('category_entries', 5);
+        $this->assertDelivered([self::CALENDAR => $this->accountsOf(array_slice($f['entries'], 1))]);
+    }
+
+    public function test_consecutive_cup_draws_notify_the_entries_and_exclude_the_actor_of_each_one(): void
+    {
+        [$category, $admin, $entries] = $this->accreditedCup(count: 5, draw: false);
+        $user = fn (int $entryId): User => CategoryEntry::query()->with('player.user')->findOrFail($entryId)->player->user;
+        $drawn = fn (): array => collect($this->cupFixtures($category, 'semifinal'))->flatMap(fn ($match) => [$match->home_entry_id, $match->away_entry_id])->all();
+        $original = [];
+
+        $this->beforeDelivering(function () use ($category, $admin, $user, $drawn, $entries, &$original): void {
+            $original = $drawn();
+            [$reserve] = array_values(array_diff(collect($entries)->pluck('id')->all(), $original));
+            app(GenerateCupService::class)->deleteCup($category);
+            $renunciations = app(CupRenunciationService::class);
+            $renunciations->confirm($category->id, $original[0], $admin, 'Renuncia', $renunciations->preview($category->id, $original[0])['digest']);
+            $actor = $user($reserve);
+            $actor->forceFill(['role' => 'admin', 'active' => true])->save();
+            app(GenerateCupService::class)->generateSemifinalsFromOfficialLeague($category, $actor);
+            $this->assertContains($reserve, $drawn());
+            $this->assertNotContains($original[0], $drawn());
+        });
+        app(GenerateCupService::class)->generateSemifinalsFromOfficialLeague($category, $admin);
+        $this->assertCount(4, $original);
+
+        // The replacement generated the second draw; the first one still belongs to its four entries.
+        $this->assertPhases($category->id, ['semifinal' => $this->accountsOf(CategoryEntry::query()->whereKey($original)->get())]);
+    }
+
+    /** Runs once, after the commit of the first operation and before its delivery. */
+    private function beforeDelivering(callable $barrier): void
+    {
+        $this->app->instance(NotificationDispatcher::class, new class($barrier) extends NotificationDispatcher
+        {
+            private mixed $barrier;
+
+            public function __construct(callable $barrier)
+            {
+                $this->barrier = $barrier;
+            }
+
+            public function afterCommitBatch(NotificationType $type, array $events, ?int $actorId = null): void
+            {
+                [$barrier, $this->barrier] = [$this->barrier, null];
+                if ($barrier !== null) {
+                    TestCase::assertSame(0, DB::transactionLevel());
+                    $barrier();
+                }
+                parent::afterCommitBatch($type, $events, $actorId);
+            }
+        });
     }
 
     /** @param  list<int>  $blocked */

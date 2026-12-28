@@ -54,11 +54,13 @@ class MyNotificationController extends Controller
     public function markAsRead(Request $request, string $id): JsonResponse
     {
         $user = $request->user();
+        // Conditional on the stored row, not on a loaded model: a simultaneous
+        // write that waited for it finds it read and keeps the first date.
+        $user->unreadNotifications()->reorder()->whereKey($id)->update(['read_at' => now()]);
         $notification = $user->notifications()->whereKey($id)->first();
         if ($notification === null) {
             return $this->errorResponse('Notificación no encontrada.', status: 404)->header('Cache-Control', 'no-store');
         }
-        $notification->markAsRead();
 
         return $this->successResponse(new UserNotificationResource([
             'notification' => $notification,

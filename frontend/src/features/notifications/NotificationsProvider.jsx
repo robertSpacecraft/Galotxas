@@ -24,7 +24,8 @@ const createOperations = (token) => ({
   token,
   issued: 0,
   applied: { personal: 0, club: 0 },
-  confirmations: { issued: 0, applied: 0 },
+  // Lecturas y confirmaciones iniciadas: cualquiera puede conocer una novedad más reciente.
+  clubRequests: 0,
   refreshedAt: null,
   writing: new Set(),
 });
@@ -72,6 +73,7 @@ export const NotificationsProvider = ({ children }) => {
     if (!operations) return;
 
     operations.issued += 1;
+    operations.clubRequests += 1;
     operations.refreshedAt = performance.now();
     const request = operations.issued;
 
@@ -172,28 +174,29 @@ export const NotificationsProvider = ({ children }) => {
   ), [write]);
 
   // El punto solo se apaga con la respuesta del servidor. Si falla, sigue encendido y la
-  // siguiente apertura de la sección vuelve a confirmar.
+  // siguiente apertura de la sección vuelve a confirmar. Si mientras tanto se ha iniciado
+  // otra petición, no se sabe cuál es más reciente: no se aplica y se vuelve a preguntar.
   const confirmClubUpdates = useCallback(async (until) => {
     const operations = getOperations();
 
     if (!operations) return;
 
-    const { confirmations } = operations;
-    confirmations.issued += 1;
-    const confirmation = confirmations.issued;
+    operations.clubRequests += 1;
+    const request = operations.clubRequests;
 
     try {
       const hasNewClubUpdates = await clubUpdatesService.confirmSeen(until);
+      discardEarlierReads(operations, 'club');
 
-      if (confirmation > confirmations.applied) {
-        confirmations.applied = confirmation;
-        discardEarlierReads(operations, 'club');
+      if (operations.clubRequests === request) {
         updateSession(() => ({ hasNewClubUpdates }));
+      } else {
+        void refreshIndicators();
       }
     } catch {
       // Dato auxiliar: no interrumpe la consulta de las novedades.
     }
-  }, [getOperations, updateSession]);
+  }, [getOperations, refreshIndicators, updateSession]);
 
   const value = useMemo(() => ({
     unreadCount: session.unreadCount,

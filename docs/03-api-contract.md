@@ -1224,9 +1224,9 @@ reciente al más antiguo, con el identificador como desempate:
 independientes y no se suman. Las demás respuestas de este apartado no cambian.
 
 `PATCH /me/notifications/{id}/read` es idempotente y conserva la primera fecha de
-lectura. Un identificador ajeno, inexistente o mal formado recibe el mismo `404`. Excepción conocida,
-pendiente de corregir: dos marcados simultáneos pueden cambiar esa fecha
-([G2-N1](05-testing.md#6d-g2--auditoría-global-independiente)).
+lectura. Un identificador ajeno, inexistente o mal formado recibe el mismo `404`. La fecha se
+conserva también si coinciden varios marcados, individuales o globales, desde conexiones distintas
+([6.D-G3](05-testing.md#6d-g3--resolución-de-hallazgos)).
 
 `POST /me/notifications/read-all` exige `until`, el `created_at` de la notificación más
 reciente que ha visto el usuario:

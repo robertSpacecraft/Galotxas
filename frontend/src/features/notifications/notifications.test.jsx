@@ -691,9 +691,82 @@ describe('indicador de novedades generales', () => {
     await user.click(bell());
     await openPanel(user);
     await waitFor(() => expect(clubUpdatesService.confirmSeen).toHaveBeenCalledTimes(2));
+    // El servidor ya no tiene nada pendiente: es lo que respondería a cualquier consulta posterior.
+    notificationsService.getIndicators.mockResolvedValue(indicators(0, false));
     await act(async () => second.resolve(false));
     await act(async () => first.resolve(true));
     expect(dot()).toBeNull();
+  });
+
+  // G2-N4: el servidor calculó «nada pendiente», y después se publicó otra novedad.
+  it.each([
+    ['la lectura posterior se aplica antes', ['read', 'confirmation']],
+    ['la confirmación llega antes que la lectura', ['confirmation', 'read']],
+  ])('una confirmación solapada no apaga una novedad posterior: %s', async (_, order) => {
+    const user = userEvent.setup();
+    const late = { read: deferred(), confirmation: deferred() };
+    clubUpdatesService.confirmSeen.mockReturnValueOnce(late.confirmation.promise);
+    renderApp(signedIn(1));
+    await act(async () => {});
+    await openPanel(user);
+    await waitFor(() => expect(clubUpdatesService.confirmSeen).toHaveBeenCalledOnce());
+    await user.click(bell());
+    notificationsService.getIndicators.mockReturnValueOnce(late.read.promise);
+    clubUpdatesService.getLatest.mockReturnValueOnce(new Promise(() => {}));
+    await openPanel(user);
+
+    for (const response of order) {
+      await act(async () => late[response].resolve(response === 'read' ? indicators(4, true) : false));
+    }
+    expect(dot()).not.toBeNull();
+    expect(clubUpdatesService.confirmSeen).toHaveBeenCalledOnce();
+  });
+
+  it('una confirmación solapada pregunta una vez más, y la respuesta decide', async () => {
+    const user = userEvent.setup();
+    const late = deferred();
+    clubUpdatesService.confirmSeen.mockReturnValueOnce(late.promise);
+    renderApp(signedIn(1));
+    await act(async () => {});
+    await openPanel(user);
+    await user.click(bell());
+    clubUpdatesService.getLatest.mockReturnValueOnce(new Promise(() => {}));
+    await openPanel(user);
+    const reads = notificationsService.getIndicators.mock.calls.length;
+    notificationsService.getIndicators.mockResolvedValue(indicators(0, false));
+    await act(async () => late.resolve(false));
+    expect(dot()).toBeNull();
+    expect(notificationsService.getIndicators).toHaveBeenCalledTimes(reads + 1);
+  });
+
+  it('sin solapamiento, confirmar no añade ninguna consulta', async () => {
+    const user = userEvent.setup();
+    const confirmation = deferred();
+    clubUpdatesService.confirmSeen.mockReturnValueOnce(confirmation.promise);
+    renderApp(signedIn(1));
+    await act(async () => {});
+    await openPanel(user);
+    await waitFor(() => expect(clubUpdatesService.confirmSeen).toHaveBeenCalledOnce());
+    const reads = notificationsService.getIndicators.mock.calls.length;
+    await act(async () => confirmation.resolve(false));
+    expect(dot()).toBeNull();
+    expect(notificationsService.getIndicators).toHaveBeenCalledTimes(reads);
+  });
+
+  it('de dos confirmaciones simultáneas, la primera puede ser la que conoce la última novedad', async () => {
+    const user = userEvent.setup();
+    const [first, second] = [deferred(), deferred()];
+    clubUpdatesService.confirmSeen.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    renderApp(signedIn(1));
+    await act(async () => {});
+    await openPanel(user);
+    await user.click(bell());
+    await openPanel(user);
+    await waitFor(() => expect(clubUpdatesService.confirmSeen).toHaveBeenCalledTimes(2));
+    await act(async () => second.resolve(false));
+    expect(dot()).toBeNull();
+    await act(async () => first.resolve(true));
+    expect(dot()).not.toBeNull();
   });
 
   it('si lo que lo encendió ya no está, no confirma nada y vuelve a preguntar', async () => {
