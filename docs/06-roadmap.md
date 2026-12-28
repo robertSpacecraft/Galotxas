@@ -785,7 +785,7 @@ descubra una dependencia:
 | **5.7-J — Hardening de sesión de autenticación** | Bloque de arquitectura de seguridad separado para el riesgo del Bearer durable en `localStorage`. | **CLOSED / PASS**. J1 (revocación), J2 (sesión SPA de doble modo), J3 (React a cookie HttpOnly) y J4 (retirada controlada del Bearer legacy y purga de PAT) cerrados. Estado final: staging y producción con sesión SPA y Bearer `false/false`, 0 PAT de usuario tras la purga; sin migración de esquema (ADR-059, ADR-060, ADR-061). |
 | **5.7-G — Normalización `Round.phase/stage` de Liga** | Normalizar escrituras nuevas y datos legacy al contrato documentado `league`/`matchday`, preservando Copa. | **EN CURSO / OPEN**. Writer canónico desplegado en ambos entornos; G3 acreditado; **G4 staging CLOSED / PASS**, **G4 production CLOSED / PASS**, **G4 global CLOSED / PASS**. **G5 PENDING**, siguiente bloque: retirada controlada de tolerancia legacy. |
 | **5.7-H — Unicidad DB del nombre de pista** | Preflight de duplicados, garantía DB y manejo seguro de carreras. | Gate de normalización/case-sensitivity antes de migrar. |
-| **5.7-D — Interfaz React de reprogramaciones** | Ver estado, proponer y confirmar una propuesta compatible usando exclusivamente el workflow backend actual. | Dependencia backend satisfecha por 5.7-C; conserva su posición canónica posterior, sin cancelación, rechazo, notificaciones, rediseño de estados ni migración. |
+| **5.7-D — Interfaz React de reprogramaciones** | Ver estado, proponer y confirmar una propuesta compatible usando exclusivamente el workflow backend actual. | Dependencia backend satisfecha por 5.7-C; conserva su posición canónica posterior, sin cancelación, rechazo, notificaciones, rediseño de estados ni migración. Exige la [evaluación previa de Roberto](#notificaciones-y-57-d). |
 | **5.7-Q1 — Reparación E2E del dropdown CMS admin** | Corregir la interceptación concreta de `Crear bloque` y validar el recorrido dirigido. | P2 QA/UI; no se convierte en rediseño de navegación ni Liquid Glass. |
 
 #### 5.7-G — G1–G2: contrato y writer de Liga
@@ -1020,9 +1020,8 @@ de retiradas.
   [Registro](05-testing.md#r5--publicación-y-cierre).
 - **Auditoría global:** GO, realizada después del despliegue.
   [Dictamen y defectos no bloqueantes](05-testing.md#auditoría-global-retrospectiva).
-- **Deuda técnica conocida:** los specs E2E `cms-navigation`, `profile-photo` y
-  `sponsors` están obsoletos y fallan por causas
-  [ajenas a este bloque](05-testing.md#r2--frontend-de-la-validación-directa).
+- **Deuda técnica, resuelta el 2026-12-27:** los specs E2E `cms-navigation`, `profile-photo` y
+  `sponsors` se pusieron al día en [6.D-G1](05-testing.md#6d-g1--regresión-integral-previa-a-la-auditoría).
 
 No se avisa al rival de un resultado validado: queda fuera de R1 (D4).
 
@@ -1222,16 +1221,165 @@ traducciones vinculadas sin duplicar fuentes.
 
 ### 13. 6.D — Sistema general de correo y notificaciones
 
-Se mantiene como el bloque de mayor complejidad. Reutilizará Resend, ya
-operativo como infraestructura de entrega, sin confundirlo con un sistema
-funcional completo. Orden interno recomendado:
+**Estado: 6.D.3 y 6.D.4 integrados en `develop` y desplegados en staging. Producción, sin iniciar.** Prioriza las
+notificaciones internas de la aplicación. Las decisiones están en
+[ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales)
+y el alcance funcional en el [documento 43](43-notifications-strategy.md).
 
-1. núcleo común de notificaciones;
-2. verificación de registro y bienvenida;
-3. confirmación de participación;
-4. notificaciones básicas de competición;
-5. movimientos de ranking;
-6. newsletter al final.
+**Siguiente paso:** obtener la ratificación del Club sobre los [criterios aprobados](43-notifications-strategy.md#1210-privacidad) y
+autorizar, o no, el [despliegue en producción](27-production-readiness-and-deployment-runbook.md#despliegue-de-notificaciones-en-producción).
+[6.D-G7](05-testing.md#6d-g7--cierre-de-staging-y-preparación-de-producción) registra el cierre de staging sobre `db80b6f`.
+Cada fase requiere su propia autorización de inicio:
+
+1. **6.D.1 — Consolidación documental:** cerrada el 2026-12-26.
+2. **6.D.2 — Auditoría técnica y de privacidad:** cerrada el 2026-12-27, con las
+   [decisiones aprobadas](43-notifications-strategy.md#1211-decisiones-aprobadas).
+3. **6.D.3 — Notificaciones privadas internas:**
+   - **6.D.3-a:** núcleo, avisos de resultados y API personal. Implementado y
+     [validado en local](05-testing.md#6d3-a--núcleo-de-notificaciones) el 2026-12-27.
+     Aceptado.
+   - **6.D.3-b:** restantes acontecimientos privados aprobados y limpieza manual.
+     Implementado y [validado en local](05-testing.md#6d3-b--acontecimientos-privados-y-retención)
+     el 2026-12-27. Aceptado.
+   - **6.D.3-c:** campana, contador, panel, historial personal y acceso a partidos propios
+     no públicos. Implementado y
+     [validado en local](05-testing.md#6d3-c--interfaz-de-notificaciones-y-partidos-propios)
+     el 2026-12-27. Aceptado.
+   - **6.D.3-d:** aislamiento entre cuentas y cierre del bloque privado, con la
+     [validación funcional](05-testing.md#6d3-d--consolidación-de-notificaciones-privadas)
+     de Roberto, el 2026-12-27. Aceptado.
+4. **6.D.4 — Notificaciones generales internas** (antes, «públicas»)**:**
+   - **6.D.4-a:** novedades públicas, backend, con la fecha de publicación de
+     campeonatos y categorías (H6). Implementado y
+     [validado en local](05-testing.md#6d4-a--novedades-públicas-backend) el 2026-12-27.
+     Aceptado.
+   - **6.D.4-b:** acceso reservado a cuentas activas, por
+     [rectificación aprobada](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales),
+     y sección «Novedades del club» en la campana. Implementado y
+     [validado en local](05-testing.md#6d4-b--notificaciones-generales-en-la-campana) el
+     2026-12-27. Aceptado, con validación funcional de Roberto.
+   - **6.D.4-c:** indicador de novedades generales pendientes, con una referencia de consulta
+     por cuenta. Surge de esa validación. Implementado y
+     [validado en local](05-testing.md#6d4-c--indicador-de-novedades-pendientes) el 2026-12-27.
+     Aceptado, con validación funcional de Roberto.
+
+**Requisito obligatorio antes de la auditoría global y de integrar en `develop`:**
+la [asociación entre peticiones y sesión](#asociación-entre-peticiones-y-sesión-del-cliente) está
+corregida en AUTH-1, aceptado, y ampliada en AUTH-2, aceptado provisionalmente.
+
+**Requisito previo a producción:** Roberto aprobó el 2026-12-28 los criterios de bases jurídicas (J1), retención
+(J2), menores y política `1.3.0` (J3). Falta que el Club los ratifique como responsable del tratamiento. Las tres migraciones se aplican antes de abrir el tráfico al backend nuevo.
+
+#### Ampliaciones de notificaciones aplazadas
+
+Sin fase ni fecha. Sustituyen a las antiguas 6.D.5 y 6.D.6, retiradas del plan
+activo:
+
+- recordatorios programados de partidas;
+- Web Push;
+- cambios de fecha o pista hechos por la organización;
+- movimientos de ranking, resúmenes competitivos y otros hitos.
+
+#### Privacidad de las notificaciones, pendientes
+
+Cuestiones independientes, sin fase ni fecha. Las dos primeras son
+[limitaciones que deben resolverse](43-notifications-strategy.md#limitaciones-de-privacidad-que-deben-resolverse):
+
+- un mecanismo para cumplir una oposición procedente a las novedades o a los avisos de retirada;
+- el nombre automático de las parejas, que puede publicar el nombre y los apellidos de un menor sin autorización;
+- la gestión de cuentas de menores: edad desconocida, menores de 14 años y papel de sus representantes;
+- preferencias de notificaciones configurables, como posible mejora.
+
+#### Notificaciones y 5.7-D
+
+Los avisos de solicitud y confirmación de reprogramación se incorporarán con la
+evolución de 5.7-D, cuyo backend cerró 5.7-C. Ahora no se implementa ningún
+mecanismo específico. Antes de implementar completamente 5.7-D, Roberto evaluará:
+
+- la utilidad real para los jugadores y su adopción;
+- la experiencia de usuario, el flujo de propuesta y confirmación y la
+  interacción requerida;
+- el riesgo de reproducir las fricciones del anterior sistema de confirmación de
+  resultados.
+
+#### Zona horaria de los plazos de inscripción
+
+Defecto separado, detectado en 6.D.2 y sin corregir. Las fechas de inicio y fin de
+inscripción se introducen sin zona y se interpretan en UTC, por lo que el plazo
+cambia una o dos horas después de la hora de Madrid prevista. Debe resolverse antes
+de introducir avisos que dependan de esos plazos. Por eso 6.D.4-a no anuncia aperturas
+ni cierres de inscripción.
+
+Intervención necesaria, en un bloque propio:
+
+1. **Entrada:** interpretar los dos campos del formulario como hora de `Europe/Madrid` y
+   guardarlos en UTC, en la validación compartida por Blade y la API administrativa. Definir
+   qué ocurre con las horas inexistentes o repetidas de los cambios de hora, y si la API
+   acepta fechas con desplazamiento explícito. La comparación entre inicio y fin debe hacerse
+   ya convertida.
+2. **Presentación:** mostrar en hora de Madrid el valor del formulario y el periodo del panel.
+   Si no se cambia a la vez que la entrada, cada edición desplazaría el plazo.
+3. **Lectura:** `registrationIsOpen()` compara instantes y no necesita cambios. La API ya
+   publica la fecha en UTC con su zona.
+4. **Datos existentes:** los valores guardados son la hora de Madrid escrita como si fuera UTC.
+   Conservarlos sin convertir mantiene el instante real de cierre, pero muestra una o dos horas
+   más. Convertirlos corrige la intención, pero adelanta plazos vigentes y podría cerrar uno
+   abierto. Hay que inventariarlos y decidir, sin repetir la conversión.
+5. **Límite técnico:** `Championship.php` está en la huella de `ScheduleGenerationPrerequisites`.
+   Cambiar el modelo, por ejemplo el texto del periodo, exige revisar esa guarda.
+
+#### Asociación entre peticiones y sesión del cliente
+
+**AUTH-1, implementado y [validado en local](05-testing.md#auth-1--aislamiento-de-peticiones-por-sesión)
+el 2026-12-27.** Aceptado, con validación manual de Roberto. Era obligatorio antes de la auditoría global y de la
+integración en `develop`. Decisión en
+[ADR-067](07-decisions.md#adr-067--peticiones-ligadas-a-su-sesión-y-sin-reintentos-automáticos).
+Corrige tres defectos del cliente HTTP de React:
+
+- un `401` tardío de una sesión anterior podía invalidar la sesión nueva;
+- el reintento tras un `419` podía ejecutar una escritura con una identidad distinta;
+- en `TournamentDetail.jsx`, una operación pendiente de una sesión de la cuenta A podía afectar a
+  una sesión posterior de la misma cuenta A, tras pasar por B. El identificador de la cuenta no
+  equivale al de la sesión.
+
+#### Hallazgos de la auditoría 6.D-G2
+
+Dictamen original NO-GO sobre `15fe500`. La
+[descripción, las pruebas de cierre y las evidencias exigibles](05-testing.md#6d-g2--auditoría-global-independiente) están en
+el registro de la auditoría. Estado posterior a
+[6.D-G3](05-testing.md#6d-g3--resolución-de-hallazgos), aceptado, y verificado en
+[6.D-G4](05-testing.md#6d-g4--validación-integral-definitiva), con las decisiones de
+[6.D-G7](05-testing.md#6d-g7--cierre-de-staging-y-preparación-de-producción):
+
+| Hallazgo | Estado | Cuándo |
+|---|---|---|
+| G2-B1, bloqueante | Corregido en [AUTH-2](05-testing.md#auth-2--token-propio-para-entrar-y-registrarse), aceptado provisionalmente | — |
+| G2-N3, continuaciones obsoletas | Corregido en AUTH-2 | — |
+| G2-N1, primera fecha de lectura | Corregido en 6.D-G3 | — |
+| G2-N4, indicador ante una confirmación obsoleta | Corregido en 6.D-G3 | — |
+| G2-N6, destinatarios de generaciones consecutivas | Corregido en 6.D-G3 | — |
+| G2-N2, primera publicación concurrente | Evaluado y corregido en 6.D-G3, sin cambiar guardas ni invertir órdenes de bloqueo | — |
+| G2-N5, solicitud tras reasignar un jugador | **Aplazado, no corregido.** Aceptado por Roberto como mejora futura independiente de Mi Panel | Sin fecha |
+| Riesgo residual de lecturas entre sesiones | **Aceptado por Roberto** para esta versión, [no corregido](43-notifications-strategy.md#1223-cierre-previo-a-producción). Deuda técnica. Falta la validación del Club | Sin fecha |
+| G2-P1, esquema antes del tráfico | Procedimiento preparado, sin ejecutar | Durante el despliegue |
+| G2-P2, recuperación compatible con los datos | Límite de recuperación fijado: hacia delante desde la reapertura | Durante el despliegue |
+| G2-P3, fotos y CORS por entorno | Plantilla de aceptación corregida en 6.D-G3. Comprobaciones de producción preparadas, sin ejecutar | Durante el despliegue |
+| G2-P4, validación jurídica J1 a J3 | [Criterios R1 a R5](43-notifications-strategy.md#1210-privacidad) aprobados por Roberto. Falta la ratificación del Club | Antes de producción |
+
+La regresión integral de backend y la E2E completa se han repetido en 6.D-G4 sobre `4ca6f55`, en verde.
+
+#### Correo aplazado
+
+El orden anterior de 6.D incluía estas funciones de correo. Quedan aplazadas,
+sin fase ni fecha:
+
+- verificación de registro y bienvenida;
+- confirmación de participación por correo;
+- newsletter.
+
+El correo operativo existente se conserva. Resend sigue siendo la
+infraestructura de entrega para cuando se retome, sin que ello equivalga a un
+sistema funcional completo.
 
 ## Gates transversales
 
@@ -1303,6 +1451,9 @@ avanzada de perfil permanece tras una gate de producto; no se repiten aquí:
   (ADR-061). Esto elimina la exposición a XSS causada específicamente por ese
   almacenamiento, sin pretender eliminar todo riesgo XSS/CSRF. Quedan fuera de J
   el prefijo `__Host-` de la cookie y la heurística same-site simple (ADR-059);
+- **aislamiento de lecturas entre pestañas:** en un navegador compartido, una lectura puede mostrar datos de otra
+  cuenta bajo la identidad anterior. Riesgo [aceptado, no corregido](43-notifications-strategy.md#1223-cierre-previo-a-producción).
+  La solución prevista es vincular las respuestas privadas a la identidad que las pidió;
 - normalización genérica de envelopes y OpenAPI son P3 no bloqueante y deberán
   dividirse por contratos concretos si se priorizan;
 - `SeasonResource.slug`, la rectificación administrativa y el motivo de

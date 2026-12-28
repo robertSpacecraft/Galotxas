@@ -1,6 +1,7 @@
 import { clubPages } from '../features/club/clubRoutes.js';
 import { legalPages } from '../features/legal/legalRoutes.js';
 import { schoolPath } from '../features/school/schoolRoutes.js';
+import { NOTIFICATIONS_PATH } from '../navigation/accountRoutes.js';
 
 export const PUBLIC_SITE_NAME = 'Club Galotxes Monòver';
 
@@ -113,6 +114,7 @@ const staticRoutes = [
     ['forgot-password', '/forgot-password', 'Recuperar contraseña'],
     ['reset-password', '/reset-password', 'Restablecer contraseña'],
     ['player', '/player', 'Mi Panel'],
+    ['notifications', NOTIFICATIONS_PATH, 'Notificaciones'],
   ].map(([id, path, title]) => route({
     id,
     path,

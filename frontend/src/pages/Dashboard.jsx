@@ -1,7 +1,8 @@
 import { formatCompetitionDate } from '../utils/competitionDate';
 import { useState, useEffect, useRef } from 'react';
-import { useLocation, useNavigate, Link } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { captureSession } from '../api/authSession';
 import { meService } from '../api/me';
 import { matchesService } from '../api/matches';
 import MatchCard from '../components/MatchCard';
@@ -9,6 +10,7 @@ import { PendingMatchActions } from '../components/PendingMatchActions/PendingMa
 import { ProfilePhotoCard } from '../features/profilePhoto/ProfilePhotoCard';
 import { PlayerProfileEditor } from '../features/playerProfile/PlayerProfileEditor';
 import { accountProfileNotice } from '../features/legal/formNoticeRepository';
+import { dashboardTabIds, resolveDashboardTab } from '../navigation/accountRoutes';
 import { getMatchStatusLabel } from './Competition/competitionPresentation';
 import styles from './Dashboard.module.css';
 
@@ -32,11 +34,11 @@ const registrationStatusClasses = {
 };
 
 const dashboardTabs = Object.freeze([
-    { id: 'resumen', label: 'Resumen' },
-    { id: 'inscripciones', label: 'Mis Inscripciones' },
-    { id: 'partidos', label: 'Mis Partidos' },
-    { id: 'calendario', label: 'Calendario' },
-    { id: 'rankings', label: 'Rankings' }
+    { id: dashboardTabIds.summary, label: 'Resumen' },
+    { id: dashboardTabIds.registrations, label: 'Mis Inscripciones' },
+    { id: dashboardTabIds.matches, label: 'Mis Partidos' },
+    { id: dashboardTabIds.calendar, label: 'Calendario' },
+    { id: dashboardTabIds.rankings, label: 'Rankings' }
 ]);
 
 const getDashboardTabId = (tabId) => `dashboard-tab-${tabId}`;
@@ -103,9 +105,16 @@ export default function Dashboard() {
     const [regsError, setRegsError] = useState(null);
 
     // New States
-    const [activeTab, setActiveTab] = useState('resumen');
-    const [focusedTab, setFocusedTab] = useState('resumen');
+    const [searchParams, setSearchParams] = useSearchParams();
+    const activeTab = resolveDashboardTab(searchParams.get('tab'));
+    const highlightedRegistration = searchParams.get('inscripcion');
+    // El foco itinerante vuelve a la pestaña activa cuando esta cambia.
+    const [tabFocus, setTabFocus] = useState({ activeTab, id: activeTab });
+    const focusedTab = tabFocus.activeTab === activeTab ? tabFocus.id : activeTab;
+    const setFocusedTab = (id) => setTabFocus({ activeTab, id });
     const tabRefs = useRef({});
+    // Un aviso habla de algo que ha cambiado: su enlace no puede mostrar datos ya cargados.
+    const refreshedVisit = useRef(null);
     
     // Matches
     const [matches, setMatches] = useState([]);
@@ -128,6 +137,8 @@ export default function Dashboard() {
     const [pendingActionsError, setPendingActionsError] = useState(null);
 
     const isPlayer = !!user?.player;
+    const visitKey = location.key;
+    const fromNotification = location.state?.fromNotification === true;
 
     useEffect(() => {
         refreshUser().catch(() => {});
@@ -136,8 +147,12 @@ export default function Dashboard() {
     useEffect(() => {
         if (!isPlayer) return;
 
-        if (activeTab === 'inscripciones' && registrations.length === 0) {
+        const mustRefresh = fromNotification && refreshedVisit.current !== visitKey;
+        refreshedVisit.current = visitKey;
+
+        if (activeTab === 'inscripciones' && (mustRefresh || registrations.length === 0)) {
             setRegsLoading(true);
+            setRegsError(null);
             meService.getRegistrations()
                 .then(data => setRegistrations(data || []))
                 .catch(() => setRegsError("No se pudieron cargar tus inscripciones en este momento."))
@@ -152,8 +167,9 @@ export default function Dashboard() {
                 .finally(() => setMatchesLoading(false));
         }
 
-        if (activeTab === 'calendario' && calendar.length === 0) {
+        if (activeTab === 'calendario' && (mustRefresh || calendar.length === 0)) {
             setCalendarLoading(true);
+            setCalendarError(null);
             meService.getCalendar()
                 .then(data => setCalendar(data || []))
                 .catch(() => setCalendarError("No se pudo cargar tu calendario en este momento."))
@@ -167,7 +183,7 @@ export default function Dashboard() {
                 .catch(() => setRankingsError("No se pudieron cargar tus rankings en este momento."))
                 .finally(() => setRankingsLoading(false));
         }
-    }, [isPlayer, activeTab, registrations.length, matches.length, calendar.length, rankings.length]);
+    }, [isPlayer, activeTab, visitKey, fromNotification, registrations.length, matches.length, calendar.length, rankings.length]);
 
     useEffect(() => {
         if (!isPlayer) return;
@@ -211,6 +227,7 @@ export default function Dashboard() {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        const isSessionCurrent = captureSession();
         setError(null);
         setLoading(true);
 
@@ -234,7 +251,9 @@ export default function Dashboard() {
             filteredPlayerProfile.profile_notice_version = accountProfileNotice?.version;
             
             await createPlayerProfile(filteredPlayerProfile);
-            
+
+            if (!isSessionCurrent()) return;
+
             // Redirect back to tournament if we came from there
             if (location.state?.from) {
                 navigate(location.state.from, { replace: true });
@@ -278,8 +297,8 @@ export default function Dashboard() {
     };
 
     const activateTab = (tabId) => {
-        setFocusedTab(tabId);
-        setActiveTab(tabId);
+        setTabFocus({ activeTab: tabId, id: tabId });
+        setSearchParams(tabId === dashboardTabIds.summary ? {} : { tab: tabId }, { replace: true });
     };
 
     const focusTab = (tabId) => {
@@ -625,7 +644,12 @@ export default function Dashboard() {
                     ) : registrations.length > 0 ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                             {registrations.map(reg => (
-                                <div key={reg.id} style={{ padding: '1rem', background: 'rgba(255,255,255,0.02)', borderRadius: '8px', border: '1px solid var(--surface-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
+                                <div
+                                    key={reg.id}
+                                    aria-current={String(reg.id) === highlightedRegistration ? 'true' : undefined}
+                                    className={String(reg.id) === highlightedRegistration ? styles.highlightedRegistration : undefined}
+                                    style={{ padding: '1rem', background: 'rgba(255,255,255,0.02)', borderRadius: '8px', border: '1px solid var(--surface-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}
+                                >
                                     <div>
                                         <h3 style={{ margin: '0 0 0.5rem 0', fontSize: '1.1rem', color: 'white' }}>{reg.championship?.name || 'Torneo'}</h3>
                                         <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-secondary)' }}>

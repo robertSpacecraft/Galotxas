@@ -11,6 +11,7 @@ use App\Services\MatchParticipantTransaction;
 use App\Services\MatchResultReportService;
 use App\Services\MatchResultService;
 use App\Services\MatchWritePrecondition;
+use App\Services\Notifications\MatchResultNotifier;
 use App\Services\VenueOccupancyService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use RuntimeException;
@@ -320,7 +321,7 @@ class MatchResultWorkflowTest extends TestCase
         [$match, $homePlayer, $awayPlayer] = $this->createSinglesResultMatch();
         LegacyResultFlow::pending($match, $homePlayer->user, 10, 7);
 
-        $failingResultService = new class(app(CompetitionWithdrawalGuard::class), app(VenueOccupancyService::class), app(GameMatchResultRevisionWriter::class), app(MatchParticipantTransaction::class), app(MatchWritePrecondition::class)) extends MatchResultService
+        $failingResultService = new class(app(CompetitionWithdrawalGuard::class), app(VenueOccupancyService::class), app(GameMatchResultRevisionWriter::class), app(MatchParticipantTransaction::class), app(MatchWritePrecondition::class), app(MatchResultNotifier::class)) extends MatchResultService
         {
             public function resolveWinnerEntryId(GameMatch $match, int $homeScore, int $awayScore): int
             {
@@ -332,6 +333,7 @@ class MatchResultWorkflowTest extends TestCase
             app(CompetitionWithdrawalGuard::class),
             app(MatchParticipantTransaction::class),
             app(GameMatchResultRevisionWriter::class),
+            app(MatchResultNotifier::class),
         );
 
         try {

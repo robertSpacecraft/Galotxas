@@ -54,8 +54,15 @@ class LeagueProtectedMutationTest extends TestCase
         [$f, $second] = $this->twoCategories();
         $before = $this->snapshot();
         $pdo = $this->faultPdo();
+        $root = null;
+        $pdo->afterCommit = static function (ScheduleMutationFaultPdo $pdo) use (&$root): void {
+            $root ??= [$pdo->begins, $pdo->commits, $pdo->rollbacks, (int) $pdo->query('SELECT COUNT(*) FROM game_matches')->fetchColumn()];
+        };
         $this->generate($f);
-        $this->assertSame([1, 1, 0], [$pdo->begins, $pdo->commits, $pdo->rollbacks]);
+        // One root commits every fixture; only then does each of the eight participants get a notice of their own.
+        $this->assertSame([1, 1, 0, 12], $root);
+        $this->assertSame([9, 9, 0], [$pdo->begins, $pdo->commits, $pdo->rollbacks]);
+        $this->assertDatabaseCount('notifications', 8);
         $this->assertSame([], $this->affectedRows($pdo, 'delete from '));
         $this->assertSame(array_fill(0, 6, 1), $this->affectedRows($pdo, 'insert into `rounds`'));
         $this->assertSame(array_fill(0, 12, 1), $this->affectedRows($pdo, 'insert into `game_matches`'));

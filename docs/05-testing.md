@@ -12182,3 +12182,790 @@ Defectos no bloqueantes, sin corregir:
 
 **Límites.** La hizo el mismo agente que implementó el bloque, así que no es una revisión
 independiente. No se accedió a staging ni a producción.
+
+---
+
+## 6.D.3-a — Núcleo de notificaciones
+
+Validado en local el 2026-12-27 sobre MariaDB 11.4.10 aislada, con el runner oficial. No se
+ejecutó la regresión completa ni se accedió a staging o producción.
+
+| Ejecución | Resultado |
+| --- | --- |
+| Pruebas dirigidas: `MatchResultNotificationTest` y `MyNotificationsApiTest` | 30 pruebas, 279 aserciones, PASS |
+| Regresión relacionada, primera pasada: 67 clases en cuatro partes | 1983 PASS y **43 FAIL** |
+| Las siete clases con fallos, las dirigidas y `MatchResultWorkflowTest`, tras corregir | 376 pruebas, 20961 aserciones, PASS |
+| 23 clases más que usan el arnés de carreras o dependen del esquema, incluidas `ResultRevisionConcurrencyTest` y `ScheduleGenerationPrerequisitesTest` | 924 pruebas, 46291 aserciones, PASS |
+
+Las ejecuciones comparten clases y no se suman.
+
+**Los 43 fallos** venían de supuestos de las pruebas. Ninguna aserción se relajó:
+
+- **Carreras (17).** El arnés exige una sola transacción por operación y la entrega abre otra
+  después del commit. `RecordingNotificationDispatcher` ejecuta la entrega real, la registra
+  aparte y comprueba que empieza tras el commit físico de la operación.
+- **`withdrawals:migrate` (26).** Su lista de migraciones es cerrada y se bloquea ante una
+  posterior. El ensayo usa ahora los archivos de aquella release y una prueba nueva acredita
+  el bloqueo. El código del procedimiento no cambia.
+
+**Qué cubren las dirigidas**, con commits reales: destinatarios en individual y dobles, las dos
+vías de resolución y sus cinco estados, flujo antiguo, cuentas inactivas, operaciones
+rechazadas, rollback propio y exterior, fallo de tabla, de un destinatario y del log, colisión
+de identidad, dos entregas simultáneas, borrado o desactivación durante la entrega, límite de
+espera por bloqueo y borrado de cuenta. En la API: autenticación, aislamiento, proyección
+exacta, recursos no disponibles, orden estable, consultas constantes, idempotencia, límite con
+precisión de microsegundo y cuota de escritura.
+
+**Migración:** aplicada, revertida y aplicada de nuevo en el entorno local habitual, con la
+tabla recién creada y vacía.
+
+**Límites.** La muerte del proceso entre el commit y la entrega no se prueba: es la pérdida
+aceptada en A3. No hay prueba de carga ni recorrido E2E, porque aún no existe interfaz.
+
+---
+
+## 6.D.3-b — Acontecimientos privados y retención
+
+Validado en local el 2026-12-27 sobre MariaDB 11.4.10 aislada, con el runner oficial. No se
+ejecutó la regresión completa ni se accedió a staging o producción.
+
+| Ejecución | Resultado |
+| --- | --- |
+| Pruebas dirigidas: `MatchResultNotificationTest`, `MyNotificationsApiTest`, `RegistrationNotificationTest`, `CompetitionNotificationTest` y `PurgeNotificationsCommandTest` | 60 pruebas, 490 aserciones, PASS |
+| Regresión de los servicios afectados, primera pasada: 101 clases en cuatro partes | 2890 PASS y **12 FAIL** |
+| Cinco de las seis clases con fallos, tras corregir | 152 pruebas, 2136 aserciones, PASS |
+| 35 clases: las que usan el arnés de carreras, incluida la sexta con fallos, las del fixture de Copa y las dirigidas | 1048 pruebas, 67622 aserciones, PASS |
+
+Las ejecuciones comparten clases y no se suman. Tras la primera pasada solo cambiaron pruebas
+y documentación, no código de la aplicación.
+
+**Los 12 fallos** venían de supuestos de las pruebas:
+
+- **Vectores oficiales congelados (9).** Usan una secuencia fija de UUID y Laravel consume uno
+  por cada aviso enviado. Esos fixtures no entregan avisos; los vectores y sus digests no cambian.
+- **Transacciones de la generación de Liga (1).** La prueba acredita ahora que el primer commit
+  contiene los doce partidos y que después hay una transacción por cada uno de los ocho avisos.
+- **Archivo (1).** Al generar la categoría hermana aparecen sus cuatro avisos. Se comprueba que
+  son exactamente esos y que los anteriores no cambian.
+- **Carrera de Copa (1).** Tras borrar y regenerar, el aviso ya existía y su entrega se revierte
+  como duplicado. El arnés admite esa reversión y, a cambio, exige que no se registre ningún
+  fallo de entrega.
+
+**Qué cubren las dirigidas**, además de lo de 6.D.3-a:
+
+- **Inscripciones:** aprobar, rechazar, repetir, volver a pendiente, lote, API, concurrencia y rollback.
+- **Partidos:** aplazar y cancelar, y exclusión de cambios de fecha o pista, discrepancias, archivo y
+  retiradas.
+- **Liga y Copa:** retiradas en individual y dobles, primera disponibilidad, regeneraciones,
+  incorporaciones, operaciones fallidas y las tres fases de Copa.
+- **Entrega colectiva:** varias cuentas bloqueadas comparten una espera y no impiden las demás.
+- **API:** contexto y destino de cada tipo, privacidad de la retirada, accesos perdidos y
+  consultas constantes.
+- **Limpieza:** simulacro, confirmación, límites de fecha y coherencia con el contador.
+
+En la base local solo se ejecutó el simulacro de `notifications:purge`.
+
+**Límites.** No hay prueba de carga con categorías grandes ni recorrido E2E, porque aún no
+existe interfaz.
+
+---
+
+## 6.D.3-c — Interfaz de notificaciones y partidos propios
+
+Validado en local el 2026-12-27. No se ejecutó la regresión completa de backend ni de E2E, ni
+se accedió a staging o producción.
+
+| Ejecución | Resultado |
+| --- | --- |
+| Vitest, suite completa de frontend | 103 archivos, 919 pruebas, PASS |
+| Backend dirigido: 24 clases de notificaciones, generación de Liga y Copa, `workflow` y concurrencia | 645 pruebas, 19694 aserciones, PASS |
+| Playwright: siete specs relacionados, sobre el entorno aislado `galotxas-e2e` | 54 pruebas, PASS |
+| ESLint, build de producción y `seo:check` (28 rutas, 53 URLs en el sitemap) | PASS |
+
+En la primera pasada de E2E falló `notifications.spec.js`, porque esperaba libre un partido que
+`league-withdrawal.spec.js` ya había validado. Ahora elige cualquier rival disponible.
+
+**Qué cubren:**
+
+- **Interfaz:** los diez tipos, contextos y destinos nulos, tipos desconocidos, los cuatro estados
+  de carga, teclado y foco, marcado individual y global con microsegundos, clics repetidos, fallos,
+  paginación y ausencia de consultas periódicas.
+- **Sesión:** ninguna consulta sin sesión confirmada, y descarte de datos y respuestas tardías al
+  salir o cambiar de cuenta.
+- **A4:** participante, no participante, visitante, partido público, cierre de sesión con el partido
+  abierto y envío de un resultado.
+- **Entrega colectiva:** una generación con una cuenta bloqueada en cada categoría o fase tarda unos
+  cinco segundos, no diez.
+- **Recorrido real (`notifications.spec.js`):** un participante registra el resultado de un partido no
+  público; su rival recibe el aviso, abre el partido y ve bajar el contador.
+
+**Comprobación visual:** cabecera, panel e historial a 320, 360, 768 y 1440 px, sin
+desbordamientos y con controles de al menos 44 px en el panel. A 320 px la cabecera se
+mantiene en una fila.
+
+**Límites.** Solo Chromium. No se probó con lector de pantalla ni en dispositivos reales. El
+resto de specs E2E no se ejecutó.
+
+---
+
+## 6.D.3-d — Consolidación de notificaciones privadas
+
+Validado en local el 2026-12-27 y **aceptado tras su revisión**. El backend no cambia respecto a
+6.D.3-c y sus pruebas no se repitieron. No se ejecutó la regresión integral ni se accedió a staging o producción.
+
+### Validación funcional manual
+
+Realizada por Roberto en local, con sesiones independientes en navegación normal e incógnito.
+Resultado satisfactorio en:
+
+- solicitud y aceptación de una inscripción, con su aviso y la navegación hasta ella;
+- generación del calendario y avisos a los participantes;
+- registro de resultados, y apertura y resolución de discrepancias;
+- retirada de jugadores, con aviso a la persona retirada y al resto de destinatarios;
+- marcado como leído y experiencia general.
+
+Observó que el contador no siempre cambia al momento al volver a una pestaña, aunque la campana
+muestra los avisos. Se acepta: es la actualización limitada prevista.
+
+### Pruebas automatizadas
+
+| Ejecución | Resultado |
+| --- | --- |
+| Vitest, suite completa de frontend | 103 archivos, 937 pruebas, PASS |
+| Playwright: sesión, notificaciones, Mi Panel, retirada y `mvp-smoke` | 41 pruebas, PASS |
+| ESLint, build de producción y `seo:check` | PASS |
+
+Las pruebas nuevas de los dos fallos se ejecutaron también con el código anterior, donde fallan:
+
+- **I1:** escritura pendiente al cambiar de cuenta, independencia entre las dos, contador de la
+  cuenta nueva y ninguna petición originada por la sesión anterior, tampoco al volver a la misma.
+- **I2:** ocultación inmediata, fallo de la comprobación, respuestas tardías de perfil, foto y
+  alta de jugador, cambios de sesión seguidos, y datos de Mi Panel y de la inscripción propia.
+- **Sin regresión:** una pestaña anónima no se interrumpe, y una comprobación pendiente o fallida
+  no se confunde con una sesión anónima.
+
+El E2E nuevo reproduce una sesión caducada en una pestaña mientras otra entra con otra cuenta. En
+su primera ejecución falló por la propia prueba: borraba la cookie con peticiones en curso.
+
+## 6.D.4-a — Novedades públicas, backend
+
+Validado en local el 2026-12-27, sobre MariaDB aislada. No se ejecutó la regresión integral,
+reservada para el cierre global, ni se accedió a staging o producción. Aceptado tras su revisión.
+
+| Ejecución | Resultado |
+| --- | --- |
+| Pruebas dirigidas, 71 clases | 1203 pruebas, 17362 aserciones, PASS |
+| `php -l`, Pint y `git diff --check` | PASS |
+
+`PublicUpdatesApiTest` cubre:
+
+- contrato exacto, respuesta idéntica para visitante, usuario y administrador, y destinos accesibles
+  (el acceso del visitante se sustituyó en [6.D.4-b](#6d4-b--notificaciones-generales-en-la-campana));
+- noticia en borrador, programada un segundo antes y al llegar su hora, retirada, republicada y
+  eliminada;
+- fecha de primera publicación desde Blade y API administrativa, sin cambios al editar, ocultar o
+  republicar la entidad, su campeonato o su temporada;
+- rechazo de una categoría bajo un campeonato privado, y registros anteriores sin fecha;
+- Liga validada sin oficializar, oficializada, reabierta y oficializada de nuevo, sin nombres;
+- empates en el mismo segundo, máximo exacto, ausencia de duplicados y número de consultas constante;
+- ninguna notificación personal creada por estos acontecimientos.
+
+`CompetitionPublicationMigrationTest` aplica, revierte y vuelve a aplicar la migración: las filas
+previas quedan idénticas y sin fecha.
+
+La regresión dirigida abarca noticias, visibilidad, temporadas, campeonatos, categorías, archivo,
+oficialización de Liga y Copa, guardas y generación de calendarios, notificaciones privadas y
+migraciones protegidas.
+
+**Límite:** la Copa oficial y los empates se prueban con registros de fábrica. El ciclo real de
+oficialización y reapertura se recorre con Liga.
+
+## 6.D.4-b — Notificaciones generales en la campana
+
+Validado en local el 2026-12-27. Aplica la rectificación que reserva las novedades a cuentas
+activas. No se ejecutó la regresión integral, reservada para el cierre global, ni se accedió a
+staging o producción. Aceptado, con validación funcional de Roberto,
+que detectó la falta de un aviso visible y originó [6.D.4-c](#6d4-c--indicador-de-novedades-pendientes).
+
+| Ejecución | Resultado |
+| --- | --- |
+| Backend dirigido: novedades, noticias, visibilidad, sesión y notificaciones personales | 110 pruebas, 943 aserciones, PASS |
+| Vitest, suite completa de frontend | 105 archivos, 967 pruebas, PASS |
+| Playwright: sesión, Mi Panel, retirada, `mvp-smoke`, navegación, noticias, notificaciones y SEO | 59 pruebas, PASS |
+| `php -l`, Pint, ESLint, build de producción y `seo:check` | PASS |
+
+- **Acceso:** `401` para visitantes, `403` para cuentas inactivas y respuesta idéntica para cuentas
+  sin perfil de jugador, con él y de administración. Las noticias, el campeonato y la categoría
+  anunciados siguen abiertos sin cuenta. Las demás aserciones de 6.D.4-a se conservan.
+- **Interfaz:** sección inicial por perfil y por avisos sin leer, independencia de las dos cargas,
+  contador y lectura solo personales, los cinco tipos, datos incompletos o inválidos, reapertura,
+  teclado, cierre de sesión y cambio de cuenta con el panel abierto.
+- **E2E:** un visitante no ve la campana ni origina peticiones de avisos. Un campeonato publicado
+  de verdad llega a una cuenta sin perfil de jugador y desaparece al ocultarlo.
+- **Visual:** 320, 360, 768 y 1440 px, con 20 novedades y nombres largos.
+
+Hallazgos corregidos durante la validación:
+
+- al cambiar de cuenta con el panel abierto, se reabría solo para la cuenta nueva;
+- el contorno de foco pisaba el texto de las pestañas.
+
+**Límites:** los veinte elementos y los resultados oficiales del E2E usan una respuesta simulada.
+`SchoolEnrollmentForm.test.jsx`, ajeno a este bloque, falló una vez con la suite, ESLint y el build
+ejecutándose a la vez. Pasó en la suite completa y en cinco repeticiones sin esa carga.
+
+## 6.D.4-c — Indicador de novedades pendientes
+
+Validado en local el 2026-12-27. No se ejecutó la regresión integral, reservada para el cierre
+global, ni se accedió a staging o producción. Aceptado, con validación funcional de Roberto.
+
+| Ejecución | Resultado |
+| --- | --- |
+| Backend dirigido, 84 clases: novedades, visibilidad, noticias, resultados oficiales, calendarios y sus guardas, notificaciones, borrado de cuentas y migraciones | 1396 pruebas, 18 615 aserciones, PASS |
+| Vitest, suite completa de frontend | 105 archivos, 990 pruebas, PASS |
+| Playwright: sesión, Mi Panel, retirada, `mvp-smoke`, navegación, noticias, notificaciones y SEO | 59 pruebas, PASS |
+| `php -l`, Pint, ESLint, build de producción y `seo:check` | PASS |
+
+`ClubUpdateViewTest` cubre:
+
+- `401` y `403`, fechas modificadas o inválidas, y cuentas con y sin perfil de jugador;
+- ausencia de referencia y de novedades, y activación por cada una de las cinco fuentes;
+- noticia programada, ocultación, republicación, reapertura y nueva oficialización;
+- publicación entre la carga y la confirmación, empate en el mismo segundo y fecha futura;
+- confirmaciones simultáneas reales en ambos órdenes, sin retroceso;
+- independencia de otras cuentas y de los avisos personales, y número de consultas acotado;
+- borrado de la cuenta, también con una confirmación en espera;
+- migración aplicada, revertida y vuelta a aplicar con cuentas existentes, que no cambian.
+
+**Interfaz:** los cuatro estados, sección inicial, confirmación solo tras una carga correcta, fallos
+de carga y de confirmación, respuestas tardías o desordenadas, cambio de cuenta y `419` sin
+repetición de la escritura.
+
+**E2E:** con publicaciones reales, el punto aparece, resiste un fallo de confirmación y la consulta
+de las personales, se apaga al consultar las novedades, sigue apagado en otro dispositivo y vuelve
+tras otra publicación.
+
+**Visual:** los cuatro estados a 320, 360, 768 y 1440 px, sin solapes entre contador y punto ni
+desplazamiento de la campana.
+
+Hallazgo corregido: con el panel abierto, volver a la misma cuenta (A → B → A) lo reabría solo.
+
+**Límite:** la revisión visual usa indicadores simulados.
+
+## AUTH-1 — Aislamiento de peticiones por sesión
+
+Validado en local el 2026-12-27. Sin cambios de backend, por lo que no se ejecutaron sus pruebas.
+No se ejecutó entonces la regresión integral, realizada después en
+[6.D-G1](#6d-g1--regresión-integral-previa-a-la-auditoría), ni se accedió a staging o producción.
+Aceptado, con validación manual de Roberto.
+
+| Ejecución | Resultado |
+| --- | --- |
+| Vitest, suite completa de frontend | 106 archivos, 1018 pruebas, PASS |
+| Playwright: sesión, Mi Panel, retirada, `mvp-smoke`, navegación, noticias, notificaciones, foto, identidad pública, Escuela y SEO | 73 PASS y 1 fallo previo, `profile-photo` |
+| ESLint, build de producción y `seo:check` | PASS |
+
+**Fallo previo.** `profile-photo.spec.js` conserva una aserción obsoleta, que no espera `width` y
+`height` en la respuesta. Al omitirla de forma temporal, tampoco aparece el mensaje de éxito tras la
+subida. Con el código anterior a AUTH-1 falla igual y en los mismos puntos. El cambio de este bloque
+en la subida de fotos queda cubierto solo por las pruebas unitarias. Resuelto en
+[6.D-G1](#6d-g1--regresión-integral-previa-a-la-auditoría).
+
+**Regresión corregida durante la validación.** Ligar la petición de forma síncrona hacía que saliera
+aunque se cancelase en el mismo instante. Lo detectó `public-identity.spec.js`, que ya pasa, y hay
+una prueba unitaria.
+
+**Reproducción previa.** Con el código anterior, un `401` tardío de A cerraba B y una escritura de A
+se repetía con el token de B. Las pruebas de inscripción A → B → A fallan con el componente original.
+
+`sessionIsolation.test.jsx` usa el cliente y `AuthProvider` reales contra un servidor simulado con
+sesión por cookies y token renovado al entrar y salir. Cubre:
+
+- `401`, `403` de cuenta inactiva y `419` tardíos, con A → B y A → B → A;
+- cookies de otra cuenta, o de otra sesión de la misma, sin aviso entre pestañas;
+- cambio de cuenta durante la renovación, entre el token y `/me`, y durante la restauración;
+- renovaciones simultáneas, fallidas y tardías;
+- cierre de sesión con operaciones pendientes, tardío, caducado o con las cookies de otra cuenta;
+- inscripción, su consulta derivada y la confirmación de novedades;
+- `403` ordinario y sesión realmente caducada.
+
+**E2E con la sesión y el CSRF reales de Laravel:** al sustituir las cookies por las de otra cuenta
+sin aviso, el servidor rechaza la escritura con `419`, no se repite, la otra sesión sigue abierta y la
+pestaña pasa a mostrarla. Un `401` tardío no cierra la cuenta nueva. El `401` y el `419` del caso
+de reintento manual son respuestas simuladas.
+
+## 6.D-G1 — Regresión integral previa a la auditoría
+
+Ejecutada en local el 2026-12-27, sobre `feature/notifications@6754188` con los cambios de este
+bloque sin consolidar. Datos sintéticos, sin acceso a staging ni producción. En la base de
+desarrollo solo hubo consultas de lectura. No es la auditoría global independiente, que sigue
+pendiente.
+
+### Resultados finales
+
+Todas las cifras son de ejecuciones completas sobre el código final.
+
+| Suite | Resultado | Tiempo |
+| --- | --- | ---: |
+| Backend, tres particiones | 270 clases, 5693 pruebas, 114 515 aserciones, PASS | 1225 s |
+| Vitest | 106 archivos, 1020 pruebas, PASS | 13 s |
+| Playwright | **97 de 97 PASS**, sin omitidas, sin ejecutar ni reintentos | 308 s |
+| ESLint | PASS | 6 s |
+| Build de producción, con `legal:check` y `seo:check` | PASS | 1 s |
+| `knowledge:check` | PASS | < 1 s |
+
+Backend, con el [método oficial](#regresión-backend-completa-por-particiones), MariaDB
+11.4.10 desechable y límite de 256 MB:
+
+| Partición | Clases | Pruebas | Aserciones | Duración (s) | Gate |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Unit | 31 | 745 | 3.253 | 15,96 | `result=0 cleanup=0 gate=0` |
+| Feature 1 | 120 | 2.412 | 66.433 | 563,67 | `result=0 cleanup=0 gate=0` |
+| Feature 2 | 119 | 2.536 | 44.829 | 645,48 | `result=0 cleanup=0 gate=0` |
+| **Total** | **270** | **5.693** | **114.515** | **1.225,11** | **PASS** |
+
+`Feature` se divide en los primeros 120 archivos y los 119 restantes, en orden `LC_ALL=C`. La
+unión contiene exactamente los 270 archivos `*Test.php`, sin omisiones ni duplicidades.
+
+### Ejecuciones anteriores fallidas
+
+No forman parte del resultado. Después de corregir cada causa se repitió la suite entera.
+
+| Ejecución | Resultado | Causa |
+| --- | --- | --- |
+| Playwright, primera | 92 PASS, 1 fallo y 4 sin ejecutar | Prueba dependiente del orden, en `notifications` |
+| Backend, primera | 5 fallos de 5693, en `VenueOccupancyConcurrencyTest` | Instrumento de prueba sin adaptar a los avisos |
+
+El backend tampoco llegó a arrancar en un intento simultáneo con Playwright: la guarda de
+aislamiento lo rechazó. Las dos suites se ejecutan una detrás de otra.
+
+### Fallos y clasificación
+
+| Prueba | Clasificación | Corrección |
+| --- | --- | --- |
+| `cms-navigation` | Prueba obsoleta. El menú CMS llega abierto en su sección y tapa «Crear bloque» | La prueba lo cierra con Escape, como haría una persona. El panel no cambia |
+| `profile-photo`, respuesta | Prueba obsoleta: faltaban `width` y `height`, ya en el contrato | Se exigen sus valores exactos |
+| `profile-photo`, imagen | **Defecto previo de configuración**, de los entornos con `media_local` | Cabecera CORS en Nginx de desarrollo y de E2E |
+| `sponsors` | Prueba obsoleta: el logo se guarda en WebP sin pérdida si ocupa menos que el PNG | Se exige `image/webp` |
+| `notifications` | Prueba dependiente del orden. El panel enseña seis avisos, y `cup` y `league-withdrawal` generan antes otros para la misma cuenta | El aviso de calendario se abre desde el historial. Se conservan las aserciones |
+| `VenueOccupancyConcurrencyTest` | Prueba obsoleta desde 6.D.3-b, cuya selección dirigida no la incluía. Sumaba las transacciones de los avisos a la de la operación | Los avisos se entregan de verdad y se cuentan aparte, como en las demás carreras. Se añade el número exacto de avisos y que salen tras el commit |
+
+**Imagen de la foto.** Al resolver `X-Accel-Redirect`, Nginx descarta
+`Access-Control-Allow-Credentials` de Laravel, y el navegador rechaza la imagen pedida con cookies
+desde otro origen. Se comprobó en ambos sentidos: con la configuración anterior la prueba falla, y con la
+cabecera pasa. Con `media_s3`, Laravel transmite la imagen sin ese salto y no le afecta. Las plantillas
+de producción y de aceptación conservaban la carencia. La de aceptación sí estaba afectada, porque ese
+entorno usa `media_local`, y se corrigió en [6.D-G3](#6d-g3--resolución-de-hallazgos). La de producción solo lo
+estaría si lo usara.
+
+### Comprobaciones de AUTH-1
+
+Se revisaron los dos huecos señalados y ambos existían. Cabían en el instante entre recibir el
+token y usarlo:
+
+- un token de la sesión anterior podía sustituir al de la que empezaba en ese momento;
+- una renovación obsoleta podía preguntar todavía por `/me`, aunque su respuesta se descartaba.
+
+Se añadió una comprobación en cada punto. Las dos pruebas nuevas de `sessionIsolation.test.jsx`
+fallan sin ella. Ninguno de los dos podía ejecutar una escritura con otra identidad.
+
+Las suites finales cubren además A → B → A, la confirmación de novedades, la inscripción pendiente,
+el registro de resultados, y la subida, sustitución y borrado de la foto con la imagen visible.
+
+**Aceptación manual.** Roberto validó AUTH-1 de forma manual, incluida la foto de perfil.
+
+**Límite residual.** Entre el cambio de cookies en otra pestaña y su aviso, una lectura puede
+responder con datos de la cuenta nueva. Aquí se afirmaba que ninguna escritura podía hacerlo; la
+[auditoría 6.D-G2](#6d-g2--auditoría-global-independiente) encontró una excepción, corregida en
+[AUTH-2](#auth-2--token-propio-para-entrar-y-registrarse).
+
+### Migraciones y guardas
+
+| Comprobación | Evidencia |
+| --- | --- |
+| Aplicación sobre un esquema anterior con registros, reversión y nueva aplicación | `CompetitionPublicationMigrationTest` y `ClubUpdateViewTest`, en MariaDB aislada |
+| Registros previos conservados y sin fecha inventada | Las mismas pruebas y la copia local: 5 campeonatos y 6 categorías, todos sin fecha |
+| Relaciones e índices | Clave foránea con borrado en cascada en `club_update_views`; índice por destinatario en `notifications`, que es polimórfica y no tiene clave foránea |
+| Borrado de una cuenta | Elimina solo sus avisos y su referencia, también con una entrega o confirmación en espera. Ningún aviso huérfano en la copia local |
+| Guardas de generación de calendarios | `ScheduleGenerationPrerequisitesTest` y las carreras de Liga y Copa |
+
+**Orden de despliegue:** las tres migraciones deben aplicarse antes de activar el backend nuevo. El
+contador de la campana consulta esas tablas y fallaría sin ellas.
+
+## 6.D-G2 — Auditoría global independiente
+
+Realizada por Codex con GPT-6.2 Astra xhigh sobre `feature/notifications@15fe500`, con `74a9152`
+como base: 11 commits y 133 archivos. Fue estática y de solo lectura, sin ejecutar suites ni acceder a
+bases de datos, staging o producción. Este apartado es el registro principal del informe; los demás
+documentos remiten a él.
+
+**Dictamen original: NO-GO para integrar `15fe500` en `develop`,** por G2-B1. Producción tampoco queda
+autorizada. El dictamen se conserva: AUTH-2 corrige su causa, pero no lo convierte en un GO.
+
+**Lo que la auditoría respalda:** la integridad del resultado deportivo, la separación entre las
+transacciones deportivas y las de entrega, el avance sin retroceso de `club_update_views`, la
+adaptación de `VenueOccupancyConcurrencyTest` y la evidencia de [6.D-G1](#6d-g1--regresión-integral-previa-a-la-auditoría)
+sobre los recorridos que cubre.
+
+### Estado de los hallazgos
+
+A 2026-12-28, después de AUTH-2, de [6.D-G3](#6d-g3--resolución-de-hallazgos) y de
+[6.D-G7](#6d-g7--cierre-de-staging-y-preparación-de-producción):
+
+| Hallazgo | Tipo | Estado |
+| --- | --- | --- |
+| G2-B1 | Bloqueante | Reproducido contra Laravel real y corregido en [AUTH-2](#auth-2--token-propio-para-entrar-y-registrarse) |
+| G2-N1 | No bloqueante | Reproducido y corregido en 6.D-G3 |
+| G2-N2 | No bloqueante | Reproducido, evaluado y corregido en 6.D-G3 |
+| G2-N3 | No bloqueante | Corregidos sus tres escenarios en AUTH-2 |
+| G2-N4 | No bloqueante | Reproducido y corregido en 6.D-G3 |
+| G2-N5 | No bloqueante | **Aplazado, no corregido.** Roberto lo acepta como mejora futura independiente de Mi Panel |
+| G2-N6 | No bloqueante | Reproducido y corregido en 6.D-G3, en Liga y en Copa |
+| G2-P1 y P2 | Previos a producción | Procedimiento preparado en 6.D-G7. Sin ejecutar |
+| G2-P3 | Previo a producción | Plantilla de aceptación corregida en 6.D-G3 y comprobaciones preparadas en 6.D-G7. Sin verificar en producción |
+| G2-P4 | Previo a producción | Criterios aprobados por Roberto en 6.D-G7.1. Falta la ratificación del Club |
+
+### Hallazgos
+
+La auditoría dedujo estos efectos del código `15fe500`, sin ejecutarlos. Se conservan como los describió.
+
+**G2-B1. Token preparatorio del registro.** Con las cookies ya de B y la pestaña mostrando a A,
+preparar un registro guardaba el token de B como el común. Un `422` bastaba para que una escritura
+posterior saliera con cookie y token válidos de B bajo la interfaz de A. Además, `login()` y
+`register()` adoptaban su respuesta sin comprobar si el intento seguía vigente.
+
+**G2-N1. Primera fecha de lectura.** Dos marcados individuales simultáneos, o uno que coincide con el
+global, pueden leer el mismo `read_at` nulo. Si se guardan en segundos distintos, el segundo sustituye la
+primera fecha, que el contrato promete conservar. La cuenta y el estado leído son correctos.
+*Corrección propuesta:* actualización condicionada a destinatario, ID y `read_at IS NULL`, y relectura.
+*Cierre:* prueba con dos conexiones de ambos cruces.
+
+**G2-N2. Primera publicación concurrente.** La visibilidad del padre se valida antes de guardar y no se
+vuelve a comprobar bajo bloqueo. Si otra persona oculta entretanto la temporada o el campeonato, el hijo
+queda fechado sin haber sido visible. Sigue oculto, pero al restaurar la rama aparece con una fecha
+adelantada. Afecta a [ADR-066](07-decisions.md#adr-066--fecha-de-primera-publicación-y-novedades-públicas-por-consulta).
+*Propuesta del auditor:* revalidar las raíces dentro de la transacción, en orden ancestral, y probar la
+ocultación concurrente. **No se autoriza modificar las guardas ni los órdenes de bloqueo sin
+justificación.**
+
+**G2-N3. Peticiones derivadas de operaciones invalidadas.** Un `419` tardío al cerrar sesión, un `404`
+tardío del detalle de un partido y el fallo tardío de una variante de la foto podían iniciar lecturas
+con la sesión siguiente.
+
+**G2-N4. Confirmación tardía del indicador.** Si el servidor responde que no queda nada pendiente, después
+se publica otra novedad y una lectura posterior ya ha encendido el punto, la confirmación atrasada puede
+apagarlo. La referencia guardada y la lista son correctas, y el siguiente refresco lo corrige.
+*Corrección propuesta:* ante un solapamiento ambiguo, volver a leer el indicador. *Cierre:* prueba de esa
+secuencia; las actuales cubren el orden inverso y dos confirmaciones.
+
+**G2-N5. Destino de inscripción tras reasignar un jugador.** La solicitud sigue siendo de la cuenta que la
+hizo. Si administración reasigna después su jugador, Mi Panel omite las inscripciones y el enlace del
+aviso no la muestra. El endpoint sí responde con el alcance correcto. *Propuesta:* permitir consultar la
+solicitud histórica desde el enlace, y probar esa secuencia.
+
+**G2-N6. Destinatarios de generaciones consecutivas.** Los destinatarios de un aviso de calendario o de fase de
+Copa se calculan con los partidos vigentes después del commit. Si otra generación termina entretanto,
+puede entrar alguien de la segunda con la exclusión de actor de la primera: un aviso mal atribuido,
+incluso de una acción propia. No cambia el cuadro ni el calendario. *Corrección propuesta:* conservar
+las entradas insertadas por la operación confirmada y mantener la entrega y la comprobación de cuenta
+activa tras el commit. *Cierre:* dos generaciones con distinta composición y una barrera antes de resolver los
+destinatarios de la primera.
+
+### Condiciones previas a producción
+
+**G2-P1. Esquema antes del tráfico.** Railway comprueba `/up`, que responde `200` sin consultar el esquema,
+y Vercel y Railway pueden terminar en distinto orden. El contador depende de las tres migraciones.
+*Evidencia exigible en staging:*
+
+- el backend nuevo queda fuera de tráfico hasta validar el esquema y el registro de migraciones, con
+  `migrate:status` y `deploy:check` repetidos;
+- un esquema parcial detiene la promoción;
+- después, y en este orden: backend, prueba autenticada de contador, lista y marcados, y frontend.
+
+**G2-P2. Recuperación compatible con los datos escritos.** El código base convive con las columnas y tablas
+nuevas, pero al borrar una cuenta no elimina sus avisos, que no tienen clave foránea. Tampoco fecha
+publicaciones ni genera avisos, y su frontend repite escrituras tras un `419`, también en las pestañas que
+lo tengan cargado. *Evidencia exigible:*
+
+- límite de recuperación de la versión fijado por escrito;
+- tras escrituras nuevas, corrección hacia delante como opción preferente, con mantenimiento para contener;
+- decisión comprobada en un entorno aislado con avisos y fechas ya guardados.
+
+**G2-P3. Fotos y CORS por entorno.** Desarrollo y E2E conservan las cabeceras CORS de Laravel. La plantilla de
+aceptación no conserva `Access-Control-Allow-Credentials` y ese entorno sí prevé `media_local`, sesión
+SPA y orígenes distintos: está afectado si se usa para aceptar la foto. Producción prescribe `media_s3`, que
+transmite la imagen desde Laravel. *Evidencia exigible:*
+
+- driver efectivo confirmado antes de promover;
+- en cada entorno aplicable, foto y variante con sesión, cabeceras finales de privacidad y CORS, rechazo de un
+  origen ajeno y denegación del acceso directo a la ubicación interna.
+
+**G2-P4. Validación jurídica J1, J2 y J3.** *Evidencia exigible:* decisión del responsable, y su
+correspondencia con el procedimiento efectivo, sobre:
+
+- la base de los avisos operativos y su posible desactivación, incluida la retirada comunicada a toda la
+  categoría (J1);
+- el plazo de retención (J2). La purga es manual, simula por defecto, elimina por antigüedad avisos leídos
+  y pendientes, y no tiene programación ni plazo automático;
+- los destinatarios menores y los textos informativos (J3).
+
+El inventario debe incluir destinatario, tipo, referencias, estado de resolución cuando proceda, fechas de
+creación y de lectura, y `user_id` y `seen_at` de `club_update_views`. Esta fecha es la de la novedad más
+reciente mostrada y persiste hasta la baja de la cuenta.
+
+**Migraciones.** Las tres son aditivas y no rellenan datos. Revertirlas pierde historial, lecturas y
+deduplicación, primeras fechas y el avance de cada cuenta. `000001` hace dos `ALTER` independientes: si el
+segundo falla, la primera columna ya existe y un reintento ciego puede tropezar con ella. Los DDL
+necesitan bloqueos de metadatos y no se ha medido su espera en la ventana real. Ante una interrupción, hay
+que mantener el tráfico contenido, contrastar el esquema con el registro de migraciones y recuperar
+hacia delante. `withdrawals:migrate` no corresponde a esta versión.
+
+### Riesgo residual de lecturas
+
+**Puede mostrarse información personal bajo la identidad visual incorrecta.** Ocurre si A y B comparten
+las cookies del navegador, una pestaña sigue mostrando a A y una lectura sale después de que las cookies
+pasen a B. El historial puede enseñar avisos y contexto deportivo de B. Una pestaña de Mi Panel ya abierta
+puede cargar sus inscripciones, con campeonato, estado de solicitud y estado de pago. Si se pierde el
+aviso entre pestañas, puede durar hasta una resincronización. El refresco de la campana no verifica la
+identidad.
+
+El servidor autoriza siempre a la identidad real de la petición: quien solo tiene las cookies de A no
+obtiene por esta vía datos de B. La auditoría no encontró acceso entre navegadores independientes. El
+impacto es de privacidad visual, sobre todo en un dispositivo compartido con menores. AUTH-2 no lo corrige.
+
+El auditor lo considera aceptable mediante una decisión documentada previa a producción. ChatGPT
+recomienda aceptarlo provisionalmente en el contexto de navegador compartido. **La aceptación definitiva está
+pendiente** de la decisión expresa de Roberto y de la validación de privacidad previa a producción. Si no
+se acepta, la intervención acotada es vincular las respuestas privadas sensibles a la identidad que las
+pidió y descartarlas si no coincide. Consultar `/me` al recuperar el foco solo reduce la ventana.
+
+**Actualización del 2026-12-28 (6.D-G7.1).** Roberto acepta expresamente el riesgo técnico para esta versión y no
+lo considera bloqueante. No está corregido, y la validación del Club como responsable del tratamiento no consta.
+[Límites y resolución futura](43-notifications-strategy.md#1223-cierre-previo-a-producción).
+
+### Acciones pendientes
+
+1. Aplazamiento de N5: **aceptado** por Roberto.
+2. Integración en `develop`: **realizada** en `db80b6f`, tras [6.D-G4](#6d-g4--validación-integral-definitiva).
+3. Riesgo residual de lecturas: **aceptación técnica** de Roberto. Validación del Club, **pendiente.**
+4. Cerrar G2-P1 a P4 con el [procedimiento preparado](27-production-readiness-and-deployment-runbook.md#despliegue-de-notificaciones-en-producción). **Pendiente.**
+
+## AUTH-2 — Token propio para entrar y registrarse
+
+Validado en local el 2026-12-28, con cuentas sintéticas y sin cambios de backend. Aceptado
+provisionalmente por ChatGPT. Sin acceso a staging ni producción. La regresión integral de backend y la E2E completa se
+reservan para después de 6.D-G3.
+
+| Ejecución | Resultado |
+| --- | --- |
+| Vitest, suite completa | 106 archivos, 1038 pruebas, PASS |
+| Playwright: sesión y registro, `mvp-smoke`, Mi Panel, foto, retirada, Copa, notificaciones, Escuela e identidad pública | 63 de 63 PASS |
+| ESLint, build de producción, `legal:check`, `seo:check` y `git diff --check` | PASS |
+
+**Reproducción de G2-B1 contra Laravel real.** La pestaña muestra a A, las cookies pasan a B sin aviso y
+se envía un registro que el servidor rechaza con `422`. Con el código anterior, pulsar después «Salir»
+cerraba la sesión de B con un `200`. Ahora recibe un `419`, B sigue dentro y la pestaña pasa a mostrarla.
+
+Doce casos de `sessionIsolation.test.jsx` fallan con el código anterior y pasan con la corrección.
+Con el cliente y `AuthProvider` reales, sus pruebas cubren:
+
+- login y registro rechazados, con las cookies de A o ya de B: se conservan la cuenta y su token, y
+  ninguna escritura posterior se ejecuta como B;
+- cambio de sesión durante la preparación: la petición no se envía;
+- respuesta obsoleta: no se impone, y la pestaña muestra la cuenta que confirma `/me`;
+- formulario de registro con y sin perfil de jugador, con respuesta obsoleta y con la sesión
+  terminada justo al registrarse: el perfil solo se crea en la cuenta recién registrada;
+- `419` tardío al cerrar sesión, `404` tardío de un partido y fallo tardío de una variante de la foto:
+  no inician peticiones de la sesión siguiente.
+
+**Hallazgo adicional, corregido.** El `401` de unas credenciales incorrectas se interpretaba como el
+final de la sesión mostrada y la cerraba en la pestaña.
+
+**Límites.** Descartar una respuesta no deshace lo que el servidor ya hizo: un registro con respuesta
+obsoleta deja la cuenta creada, y la interfaz lo explica. Si la respuesta no llega, por ejemplo por un
+fallo de red, la pestaña no comprueba de quién son las cookies hasta la siguiente operación.
+
+## 6.D-G3 — Resolución de hallazgos
+
+Validado en local el 2026-12-28 sobre `17abb91`, con datos sintéticos y MariaDB aislada. Aceptado por
+ChatGPT y consolidado en `4ca6f55`. Sin migraciones, dependencias ni acceso a staging o producción. No sustituye a la regresión
+integral de backend ni a la E2E completa, hechas después en [6.D-G4](#6d-g4--validación-integral-definitiva).
+
+| Ejecución | Resultado |
+| --- | --- |
+| Backend relacionado: notificaciones, novedades, Liga, Copa, retiradas, guardas de calendario, concurrencia, visibilidad y portadas | 126 clases, 3217 pruebas, PASS |
+| Vitest, suite completa | 106 archivos, 1043 pruebas, PASS |
+| Playwright: notificaciones, Copa, retirada, foto, `mvp-smoke`, sesión e identidad pública | 55 de 55 PASS |
+| PHP lint y Pint de los archivos modificados, ESLint, build, `legal:check`, `seo:check` y `git diff --check` | PASS |
+
+**Fallo detectado durante la validación.** 15 casos de `ResponsiveUploadLifecycleTest` fallaron con G2-N2:
+su fixture creaba una categoría pública bajo una temporada privada, algo que Blade y la API ya
+rechazaban. Se hizo pública esa temporada, sin cambiar aserciones, y la clase pasa completa (65).
+
+### Reproducción y cierre
+
+Los cuatro defectos se reprodujeron con pruebas que fallan con el código anterior y pasan con la corrección.
+
+| Hallazgo | Con el código anterior | Prueba de cierre |
+| --- | --- | --- |
+| G2-N1 | El marcado que esperaba sustituyó la primera fecha | `NotificationReadConcurrencyTest`: peticiones HTTP en procesos y conexiones distintas. Dos individuales, e individual tras global. El cruce contrario ya era correcto y queda cubierto |
+| G2-N2 | La API respondió `200` y fechó una categoría cuyo campeonato acababa de ocultarse | `CompetitionPublicationConcurrencyTest`: ocultar temporada o campeonato mientras se publica su hijo. El orden contrario también queda cubierto |
+| G2-N4 | La confirmación atrasada apagó el punto | `notifications.test.jsx`: la secuencia de la auditoría, su orden inverso y dos confirmaciones simultáneas |
+| G2-N6 | Liga avisó a quien había ejecutado su propia incorporación. En Copa, el primer cuadro avisó a la reserva del segundo y omitió a quien renunció después | `CompetitionNotificationTest`: una barrera completa la segunda generación antes de entregar la primera |
+
+En la prueba previa de dos confirmaciones en orden inverso, el servidor simulado responde ahora
+«nada pendiente» a la lectura adicional. Su aserción no cambia.
+
+### G2-N2: por qué se corrige
+
+- **Orden de bloqueo:** temporada, campeonato y categoría, el mismo que usan borrado, archivo y
+  generación. Quien bloquea un campeonato no pide después su temporada, salvo al cambiarlo de temporada
+  sin publicarlo, que ya ocurría antes.
+- **Guardas intactas:** esta corrección no toca los modelos, los generadores ni `ScheduleGenerationPrerequisites`.
+- **Coste:** guardar algo como público espera a una generación u ocultación en curso de su misma rama. La
+  temporada se bloquea en modo compartido, así que dos publicaciones no se esperan por ella.
+
+### G2-P3: plantilla de aceptación
+
+Se añade a la ubicación interna la misma línea que en desarrollo y E2E. Se comparó antes y después con
+`nginx:1.27-alpine` en una red aislada y un PHP simulado: el origen autorizado recibe
+`Access-Control-Allow-Credentials`, uno ajeno no recibe cabeceras CORS y el acceso directo da `404`.
+No prueba Laravel ni el entorno de aceptación real. Lo pendiente está en el
+[runbook](27-production-readiness-and-deployment-runbook.md#backend-y-railway).
+
+Los límites resultantes están en el
+[documento 43](43-notifications-strategy.md#1222-aceptación-técnica-conjunta).
+
+## 6.D-G4 — Validación integral definitiva
+
+Ejecutada en local el 2026-12-28 sobre `feature/notifications@4ca6f55`, con el árbol limpio y datos
+sintéticos. Sin acceso a staging, producción ni la base de desarrollo. No se modificó código ni pruebas, así
+que todas las cifras corresponden a ese commit.
+
+**Dictamen: PASS técnico en local.** Es distinto del [NO-GO de 6.D-G2](#6d-g2--auditoría-global-independiente)
+sobre `15fe500`, que se conserva. No es una segunda auditoría independiente, ni autoriza por sí mismo la
+integración en `develop`, la aceptación de staging o la producción.
+
+### Resultados
+
+| Suite | Resultado | Tiempo |
+| --- | --- | ---: |
+| Backend, tres particiones | 272 clases, 5706 pruebas, 114 595 aserciones, PASS | 1198 s |
+| Vitest | 106 archivos, 1043 pruebas, PASS | 13 s |
+| Playwright | **98 de 98 PASS**, sin fallos, omitidas, sin ejecutar ni reintentos | 316 s |
+| ESLint, build con `legal:check` y `seo:check`, y `knowledge:check` | PASS | < 15 s |
+| PHP lint de los 64 archivos PHP cambiados desde `74a9152`, y `git diff --check` del rango | PASS | — |
+
+Backend, con el [método oficial](#regresión-backend-completa-por-particiones) y sus criterios estrictos,
+MariaDB 11.4.10 desechable y límite de 256 MB:
+
+| Partición | Clases | Pruebas | Aserciones | Duración (s) | Gate |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Unit | 31 | 745 | 3.253 | 15,31 | `result=0 cleanup=0 gate=0` |
+| Feature 1 | 121 | 2.422 | 66.485 | 556,84 | `result=0 cleanup=0 gate=0` |
+| Feature 2 | 120 | 2.539 | 44.857 | 625,42 | `result=0 cleanup=0 gate=0` |
+| **Total** | **272** | **5.706** | **114.595** | **1.197,57** | **PASS** |
+
+`Feature` se divide en los primeros 121 archivos, hasta `CreateAdministratorCommandTest`, y los 120
+restantes, en orden `LC_ALL=C`. La lista de clases ejecutadas coincide exactamente con los 272 archivos
+`*Test.php`, sin omisiones ni duplicidades. Son 13 pruebas más que en 6.D-G1, las añadidas en 6.D-G3.
+
+**Incidencias.** Ninguna prueba falló. Un primer intento del backend no llegó a ejecutar ninguna: se pasó
+`--without-tty` al final, y el runner solo la admite como primera opción. Pint señala estilo en
+`CategoryEntryWithdrawalService` y `ChampionshipRegistrationRequestService`. Ambos ya tenían avisos en
+`74a9152`; es deuda ajena al bloque y no se corrige.
+
+### Contraste con la auditoría
+
+| Hallazgo | Evidencia dentro de esta regresión |
+| --- | --- |
+| G2-B1 | `sessionIsolation.test.jsx`, `client.test.js` y `auth-session.spec.js` contra Laravel real |
+| G2-N1 | `NotificationReadConcurrencyTest` |
+| G2-N2 | `CompetitionPublicationConcurrencyTest` |
+| G2-N3 | `sessionIsolation.test.jsx`: cierre de sesión, partido y foto |
+| G2-N4 | `notifications.test.jsx` |
+| G2-N6 | `CompetitionNotificationTest`, generaciones consecutivas de Liga y Copa |
+
+| Garantía | Pruebas representativas |
+| --- | --- |
+| Dominio deportivo y concurrencia | Clases de Liga, Copa, retiradas, resultados y rankings, y `VenueOccupancyConcurrencyTest` |
+| Guardas de calendario | `ScheduleGenerationPrerequisitesTest` |
+| Entrega tras el commit, fallos aislados y deduplicación | `MatchResultNotificationTest`, `RegistrationNotificationTest`, `CompetitionNotificationTest` |
+| Cuentas, sesiones y visibilidad | `MyNotificationsApiTest`, `PublicUpdatesApiTest`, `CompetitionPublicVisibilityTest` |
+| Novedades consultadas y borrado de cuentas | `ClubUpdateViewTest`, `MatchResultNotificationTest` |
+
+### Migraciones
+
+El esquema no ha cambiado desde `15fe500`: no hay diferencias en `backend/database`. Las tres migraciones se
+aplican desde cero en las bases aisladas de backend y de E2E, y el código final funciona sobre ellas.
+`CompetitionPublicationMigrationTest` y `ClubUpdateViewTest` comprueban además que las dos últimas se
+pueden revertir y volver a aplicar. No se ha ensayado su aplicación sobre una copia con datos reales, ni el
+orden de despliegue, que son G2-P1 y G2-P2.
+
+### Pendiente al cerrar 6.D-G4
+
+La integración en `develop` y el aplazamiento de G2-N5 se resolvieron después, según
+[6.D-G7](#6d-g7--cierre-de-staging-y-preparación-de-producción). Antes de producción quedaban el riesgo
+residual de lecturas, G2-P1 a P4 y J1 a J3. H7 sigue aplazado.
+
+## 6.D-G7 — Cierre de staging y preparación de producción
+
+Bloque documental y legal del 2026-12-28 sobre `db80b6f`. Sin cambios de lógica, esquema, dependencias
+ni API, y sin acceso del agente a staging ni producción.
+
+### Staging
+
+Evidencias confirmadas y comunicadas por ChatGPT:
+
+| Comprobación | Resultado |
+| --- | --- |
+| Railway staging | SUCCESS sobre `db80b6f` |
+| Vercel staging | READY sobre `db80b6f` |
+| Migraciones de notificaciones | Las tres aplicadas, en unos 330 ms en conjunto |
+| `migrate:status` | 67 aplicadas y ninguna pendiente |
+| `deploy:check` | PASS |
+
+**Candidato.** `db80b6f` integra en `develop` el commit `76611d9`, y sus árboles son idénticos. Respecto a
+`4ca6f55`, el commit de [6.D-G4](#6d-g4--validación-integral-definitiva), no cambia nada en `backend/`,
+`frontend/`, `legal/` ni `knowledge/`: se desplegó el código validado.
+
+**Simplificación respecto a G0.5,** aprobada por Roberto. No se hizo una copia específica de staging ni otro
+ensayo de restauración, porque:
+
+- las tres migraciones son exclusivamente aditivas;
+- no transforman el histórico deportivo;
+- staging contiene datos de prueba;
+- las tres se aplicaron y validaron satisfactoriamente.
+
+**No consta** que se usara mantenimiento durante la migración, ni comprobaciones manuales de la campana, la foto
+o CORS en staging. No se dan por hechas.
+
+### Producción
+
+Sin desplegar. El backup automático del 2026-12-28 terminó correctamente a las 04:03, hora española, según lo
+comunicado. **Falta verificar el artefacto almacenado y su checksum.** El
+[procedimiento de diez pasos](27-production-readiness-and-deployment-runbook.md#despliegue-de-notificaciones-en-producción)
+está preparado y sin ejecutar.
+
+### Privacidad
+
+La política de privacidad pasa a `1.3.0`, aprobada por Roberto como propuesta, igual que los criterios R1 a R5
+(6.D-G7.1). El [documento 43](43-notifications-strategy.md#1210-privacidad) recoge las bases, su ponderación, la oposición y la
+conservación. No hay revisión jurídica profesional ni ratificación del Club. No se ha ejecutado ninguna purga.
+
+Al contrastar la política con el código aparecieron dos
+[limitaciones que deben resolverse](43-notifications-strategy.md#limitaciones-de-privacidad-que-deben-resolverse): no se pueden cumplir
+algunas solicitudes de oposición, y el nombre automático de una pareja puede contener el nombre y los apellidos de un menor.
+
+### Validación local
+
+| Ejecución | Resultado |
+| --- | --- |
+| Vitest, suite completa | 106 archivos, 1043 pruebas, PASS |
+| `legal:check` | PASS: 3 documentos, 46 504 bytes; 4 avisos sin cambios |
+| `seo:check` y build de producción | PASS: 28 rutas y 53 URLs |
+| PHP lint de `PurgeNotifications.php` | PASS |
+| `git diff --check`, UTF-8, LF y espacios finales | PASS |
+| Enlaces de los documentos modificados | PASS, salvo el ancla `#pendientes-tras-g05f`, rota desde antes y ajena al bloque |
+
+Con autorización expresa se actualizaron la versión y la fecha de la política en `LegalPage.test.jsx`, con las mismas
+aserciones, y un comentario obsoleto de `PurgeNotifications.php`. No se repitieron la regresión integral de backend ni Playwright.

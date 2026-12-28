@@ -29,6 +29,7 @@ use App\Services\LeagueIncident\LeagueIncidentResolutionService;
 use App\Services\MatchRescheduleRequestService;
 use App\Services\MatchResultReportService;
 use App\Services\MatchResultService;
+use App\Services\Notifications\NotificationDispatcher;
 use App\Services\OfficializeCupResultService;
 use App\Services\OfficializeLeagueResultService;
 use App\Services\OfficialResultProtectedDeletionService;
@@ -52,6 +53,7 @@ use Tests\Support\AncestorConcurrencyPdo;
 use Tests\Support\AncestorRaceState;
 use Tests\Support\AncestorRaceTestCase;
 use Tests\Support\CompetitionWriterActions;
+use Tests\Support\RecordingNotificationDispatcher;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
@@ -89,6 +91,9 @@ $wait = static function (string $name) use ($directory, $signal, &$waitTimings):
 $pdo = new AncestorConcurrencyPdo;
 DB::connection()->setPdo($pdo)->setReadPdo($pdo);
 DB::statement('SET SESSION innodb_lock_wait_timeout='.(int) ($payload['lock_timeout'] ?? 12));
+// Real deliveries, recorded apart: the exact cardinality asserted by the races is the operation's own.
+$notifications = new RecordingNotificationDispatcher($pdo);
+app()->instance(NotificationDispatcher::class, $notifications);
 config(['app.debug' => false, 'media.disk' => 'e6_ancestor_race', 'filesystems.disks.e6_ancestor_race' => [
     'driver' => 'local', 'root' => $payload['media_root'], 'throw' => true,
 ]]);
@@ -102,9 +107,12 @@ $disk->shouldReceive('delete')->andReturnUsing(function ($key) use ($realDisk, $
     return $realDisk->delete($key);
 });
 Storage::set('e6_ancestor_race', $disk);
-$diagnostics = [];
-Log::listen(static function ($event) use (&$diagnostics): void {
+$diagnostics = $deliveryFailures = [];
+Log::listen(static function ($event) use (&$diagnostics, &$deliveryFailures): void {
     $c = $event->context;
+    if (isset($c['event_id'], $c['type'])) {
+        $deliveryFailures[] = $c;
+    }
     if (isset($c['incident_id'], $c['outcome'])) {
         $diagnostics[] = ['incident_id' => $c['incident_id'], 'outcome' => $c['outcome'],
             'errno' => $c['databaseError'] ?? null, 'source' => $c['databaseErrorSource'] ?? null];
@@ -355,6 +363,7 @@ try {
     $outcome += ['connection' => $connection, 'pid' => getmypid(), 'http_failure' => $httpFailure,
         'physical_active_on_exit' => $pdo->inTransaction(), 'level_on_exit' => DB::transactionLevel(),
         'begins' => $pdo->begins, 'commits' => $pdo->commits, 'rollbacks' => $pdo->rollbacks,
+        'deliveries' => $notifications->deliveries, 'delivery_failures' => $deliveryFailures,
         'sql' => $pdo->sql, 'snapshots' => $pdo->snapshots, 'events' => $pdo->events, 'media_deletes' => $mediaDeletes,
         'diagnostics' => $diagnostics, 'files' => AncestorRaceState::files($payload['media_root']),
         'pending_records' => app('db.transactions')->getPendingTransactions()->count(),

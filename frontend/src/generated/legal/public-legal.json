@@ -341,10 +341,10 @@
       "id": "LEG-002",
       "title": "Política de privacidad",
       "slug": "privacidad",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "status": "vigente",
-      "publishedAt": "2026-09-19",
-      "reviewedAt": "2026-09-19",
+      "publishedAt": "2026-12-28",
+      "reviewedAt": "2026-12-28",
       "owner": "Club Galotxes de Monover",
       "summary": "Información sobre el tratamiento de datos personales, sus finalidades, bases jurídicas, conservación y derechos.",
       "route": "/legal/privacidad",
@@ -523,6 +523,15 @@
           "children": [
             {
               "type": "text",
+              "value": "Quienes disponen de una cuenta activa reciben notificaciones internas dentro de la propia web. Para ofrecerlas se tratan la cuenta destinataria, el tipo de notificación, las referencias a la inscripción, el partido, la categoría o la retirada de que se trate, el estado resultante cuando proceda y las fechas de creación y de lectura. De las novedades generales del Club se guarda únicamente, para cada cuenta, la fecha de la novedad más reciente que se le ha mostrado, sin registrar cuáles abre."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
               "value": "El usuario deberá facilitar únicamente datos adecuados y necesarios para la finalidad correspondiente."
             }
           ]
@@ -580,6 +589,60 @@
             {
               "type": "text",
               "value": " Gestionar altas, inscripciones, participación en actividades y competiciones y, en general, la relación deportiva o asociativa con el Club. La base jurídica será la ejecución de la relación con el interesado o la aplicación de medidas solicitadas por este y, cuando corresponda, el cumplimiento de las obligaciones legales aplicables."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "strong",
+              "children": [
+                {
+                  "type": "text",
+                  "value": "Notificaciones deportivas internas."
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "value": " Informar a cada persona, dentro de su cuenta en la web, de los hechos que afectan a su participación: la decisión sobre su inscripción; el registro de un resultado, una discrepancia o su resolución; el aplazamiento o la cancelación de un partido; la disponibilidad de su calendario; su clasificación para una fase de Copa; y las retiradas en su categoría de Liga. La base jurídica será la ejecución de la relación deportiva con el interesado."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "strong",
+              "children": [
+                {
+                  "type": "text",
+                  "value": "Comunicación de una retirada a los demás participantes."
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "value": " Cuando alguien se retira de la Liga, se avisa también a quienes participan en su misma categoría, porque la retirada altera su competición. El aviso no indica el motivo. En las categorías públicas nombra a la persona o pareja del mismo modo que la competición pública; en las demás, no la identifica ante el resto. La base jurídica será el interés legítimo del Club y de los participantes en conocer los cambios de la competición en la que intervienen."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "strong",
+              "children": [
+                {
+                  "type": "text",
+                  "value": "Novedades generales del Club en la cuenta."
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "value": " Mostrar a las cuentas activas las noticias, las competiciones publicadas y los resultados oficiales, que ya son públicos en la web, e indicar si hay alguna novedad que todavía no se les ha mostrado. Son las mismas para todas las cuentas, no tienen carácter comercial y no se utilizan para elaborar perfiles. La base jurídica será el interés legítimo del Club en mantener informadas a las personas registradas sobre su actividad."
             }
           ]
         },
@@ -662,6 +725,15 @@
           "children": [
             {
               "type": "text",
+              "value": "Las notificaciones internas no se basan en el consentimiento. Las dirigidas a un menor se destinan únicamente a su propia cuenta y no se envían a sus representantes. Cuando un aviso nombre individualmente a un menor ante otras personas, solo se mostrará la identidad pública que esté autorizada y vigente; en otro caso figurará como “Participante”. En dobles se muestra el nombre de la pareja. Al valorar el interés legítimo del Club se tendrán especialmente en cuenta los intereses y derechos de los menores."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
               "value": "Los formularios destinados a menores deberán solicitar únicamente los datos necesarios para gestionar su inscripción, participación o actividad deportiva."
             }
           ]
@@ -700,6 +772,15 @@
           "children": [
             {
               "type": "text",
+              "value": "Las notificaciones deportivas internas, leídas o no, se conservarán durante seis meses desde su creación. Su eliminación se realiza en revisiones periódicas, previstas cada mes, por lo que pueden permanecer hasta la siguiente revisión. La fecha de la última novedad general mostrada se conservará mientras exista la cuenta. Al eliminar la cuenta se eliminan tanto sus notificaciones como esa fecha. Una cuenta vinculada al historial deportivo puede desactivarse en lugar de eliminarse: deja de recibir notificaciones, las ya recibidas siguen el mismo plazo y la fecha se conserva con la cuenta. Las copias de seguridad pueden conservar estos datos durante un tiempo adicional, hasta su renovación."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
               "value": "Los datos tratados sobre la base del consentimiento se conservarán mientras este no sea retirado, sin perjuicio de los plazos que puedan resultar necesarios para atender posibles responsabilidades."
             }
           ]
@@ -730,6 +811,15 @@
             {
               "type": "text",
               "value": "Cuando corresponda, podrán comunicarse a federaciones y entidades deportivas, administraciones públicas, entidades aseguradoras y demás organismos o entidades cuya intervención resulte necesaria para gestionar la inscripción, participación o actividad deportiva."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "Cada notificación deportiva interna se dirige únicamente a la cuenta destinataria."
             }
           ]
         },
@@ -797,6 +887,15 @@
             {
               "type": "text",
               "value": "Puede ejercer, cuando correspondan, sus derechos de acceso, rectificación, supresión, oposición, limitación del tratamiento y portabilidad, así como retirar en cualquier momento el consentimiento otorgado, sin que ello afecte a la licitud del tratamiento realizado con anterioridad."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "Cuando el tratamiento se base en el interés legítimo, como ocurre con las novedades generales o con la comunicación de una retirada a los demás participantes, puede oponerse a él por motivos relacionados con su situación particular. El Club valorará cada solicitud de forma individual."
             }
           ]
         },

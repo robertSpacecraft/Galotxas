@@ -11,6 +11,14 @@ vi.mock('../../features/cmsNavigation/useCmsNavigation', () => ({
   useCmsNavigation: vi.fn(() => []),
 }));
 
+vi.mock('../../features/notifications/useNotifications', () => ({
+  useNotifications: () => ({ unreadCount: 3, isRead: () => true, refreshIndicators: vi.fn() }),
+}));
+
+vi.mock('../../features/notifications/notificationsService', () => ({
+  notificationsService: { getPage: () => Promise.resolve({ items: [], meta: { last_page: 1 } }) },
+}));
+
 const anonymousAuth = {
   user: null,
   isAuthenticated: false,
@@ -65,6 +73,46 @@ describe('Navbar', () => {
     expect(within(editorialNavigation).queryByRole('link', { name: 'Aprende' })).not.toBeInTheDocument();
     expect(within(editorialNavigation).queryByText(/Aviso legal|Privacidad|Cookies/))
       .not.toBeInTheDocument();
+  });
+
+  it('keeps the bell outside the main menu, only for signed-in users, and one disclosure open', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderWithProviders(<Navbar />, { authValue: anonymousAuth });
+    expect(screen.queryByRole('button', { name: /Notificaciones/ })).not.toBeInTheDocument();
+    unmount();
+
+    renderWithProviders(<><Navbar /><p>Contenido</p></>, {
+      authValue: { user: { id: 7, name: 'Vera' }, isAuthenticated: true, logout: vi.fn() },
+    });
+    const bell = within(screen.getByRole('group', { name: 'Cuenta' }))
+      .getByRole('button', { name: 'Notificaciones, 3 sin leer' });
+    expect(bell).toHaveAttribute('aria-expanded', 'false');
+    expect(bell).not.toHaveAttribute('aria-haspopup');
+
+    // Teclado: abrir, y Escape cierra y devuelve el foco.
+    bell.focus();
+    await user.keyboard('{Enter}');
+    expect(bell).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByRole('region', { name: 'Notificaciones' })).toBeVisible();
+    expect(await screen.findByText('No tienes notificaciones.')).toBeInTheDocument();
+    await user.tab();
+    expect(screen.getByRole('tab', { name: 'Personales' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(bell).toHaveAttribute('aria-expanded', 'false');
+    expect(bell).toHaveFocus();
+
+    // Pulsar fuera, también en la propia cabecera, u otro desplegable.
+    await user.click(bell);
+    await user.click(screen.getByText('Contenido'));
+    expect(bell).toHaveAttribute('aria-expanded', 'false');
+    await user.click(bell);
+    await openMainMenu(user);
+    expect(bell).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'Cerrar menú de navegación' })).toBeInTheDocument();
+    await user.click(bell);
+    expect(screen.getByRole('button', { name: 'Abrir menú de navegación' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Competición' }));
+    expect(bell).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('opens each disclosure with its canonical children and keeps only one open', async () => {

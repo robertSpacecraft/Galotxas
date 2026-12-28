@@ -183,8 +183,21 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**No hay ningún bloque de resultados pendiente.** Queda como deuda técnica la puesta al día de
-[tres specs E2E obsoletos](06-roadmap.md#simplificación-futura-de-reportes-de-resultado).
+**Notificaciones (6.D): en `develop` y en staging con `db80b6f`. Producción, sin iniciar.**
+[Cierre de staging y evidencias](05-testing.md#6d-g7--cierre-de-staging-y-preparación-de-producción).
+
+Roberto aprobó el 2026-12-28 los [criterios R1 a R5](43-notifications-strategy.md#1210-privacidad) y aceptó el
+[riesgo residual entre pestañas](43-notifications-strategy.md#1223-cierre-previo-a-producción), que no está corregido.
+
+**Siguiente paso:** el Club los ratifica como responsable del tratamiento y se revisan los
+[nombres de las parejas](43-notifications-strategy.md#limitaciones-de-privacidad-que-deben-resolverse) con menores. Después,
+Roberto autoriza o no el
+[despliegue en producción](27-production-readiness-and-deployment-runbook.md#despliegue-de-notificaciones-en-producción),
+que empieza por verificar la copia y su checksum. El
+[estado de cada hallazgo](06-roadmap.md#hallazgos-de-la-auditoría-6d-g2) está en el roadmap. G2-N5 y H7
+quedan aplazados.
+
+**No hay ningún bloque de resultados pendiente.**
 
 **No hay ningún bloque de retiradas autorizado.** Lo que queda está en los
 [pendientes tras G0.5f](06-roadmap.md#pendientes-tras-g05f): decisiones de producto, mejoras no
@@ -205,5 +218,22 @@ bloqueantes y tareas del entorno local.
   siguen en los [documentos 33](33-responsive-backfill-runner.md),
   [34](34-responsive-backfill-apply-design.md) y
   [35](35-responsive-backfill-reconciliation.md).
+- **6.D, notificaciones:** privadas (6.D.3) implementadas y validadas funcionalmente en local el 2026-12-27,
+  y generales (6.D.4) implementadas en local ese mismo día. Desplegadas en staging, no en producción. Las generales son para
+  cuentas activas, no para visitantes, por rectificación aprobada. Incluyen tres migraciones
+  nuevas y la interfaz React.
+  Sigue pendiente [H7](06-roadmap.md#zona-horaria-de-los-plazos-de-inscripción), la zona horaria de
+  los plazos de inscripción.
+  Antes de producción falta la [ratificación del Club](43-notifications-strategy.md#1210-privacidad).
+  [Indicador](43-notifications-strategy.md#1221-implementación-de-6d4-c),
+  [generales](43-notifications-strategy.md#1220-implementación-de-6d4-b),
+  [fecha de publicación](43-notifications-strategy.md#1219-implementación-de-6d4-a),
+  [cierre de las privadas](43-notifications-strategy.md#1218-consolidación-de-6d3-d),
+  [interfaz](43-notifications-strategy.md#1217-implementación-de-6d3-c),
+  [acontecimientos](43-notifications-strategy.md#1216-implementación-de-6d3-b),
+  [pruebas](05-testing.md#6d3-d--consolidación-de-notificaciones-privadas),
+  [Decisiones](43-notifications-strategy.md#1211-decisiones-aprobadas),
+  [diseño](43-notifications-strategy.md) y
+  [fases](06-roadmap.md#13-6d--sistema-general-de-correo-y-notificaciones).
 
 El usuario y ChatGPT gestionan Git y publican los checkpoints. Las reglas de trabajo, traspaso y Git viven en [AGENTS.md](../AGENTS.md).

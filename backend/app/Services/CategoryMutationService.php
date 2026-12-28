@@ -29,7 +29,11 @@ class CategoryMutationService
 
     private function persist(Category $category, array $attributes, ?UploadedFile $image, bool $removeImage, ?User $actor = null): Category
     {
-        return $this->covers->mutate($image, $removeImage, function (?string $newKey, callable $obsolete) use ($category, $attributes, $removeImage, $actor): Category {
+        $isPublic = (bool) $attributes['is_public'];
+        $seasonId = $isPublic ? Championship::query()->whereKey($category->championship_id)->value('season_id') : null;
+
+        return $this->covers->mutate($image, $removeImage, function (?string $newKey, callable $obsolete) use ($category, $attributes, $removeImage, $actor, $isPublic, $seasonId): Category {
+            $publicBranch = $isPublic && CompetitionPublication::lockPublicBranch((int) $category->championship_id, $seasonId);
             $parent = $category->exists ? null : Championship::query()->lockForUpdate()->findOrFail($category->championship_id);
             $category = $category->exists
                 ? Category::query()->lockForUpdate()->findOrFail($category->getKey())
@@ -47,7 +51,7 @@ class CategoryMutationService
             if ($category->isDirty(['level', 'gender', 'age_group', 'status'])) {
                 CategoryArchivedException::assertActive($category);
             }
-            $category->is_public = (bool) $attributes['is_public'];
+            CompetitionPublication::declare($category, $isPublic, $publicBranch);
             $this->covers->saveWithImage($category, $newKey, $removeImage, $obsolete);
 
             if ($parent !== null) {

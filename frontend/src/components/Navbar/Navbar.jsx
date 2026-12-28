@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
+import { NotificationBell } from '../../features/notifications/NotificationBell';
 import { useCmsNavigation } from '../../features/cmsNavigation/useCmsNavigation';
 import {
   composePublicNavigation,
@@ -13,6 +14,8 @@ import {
 } from '../../navigation/publicNavigation';
 import styles from './Navbar.module.css';
 import logo from '../../assets/images/Logo_Galotxas_Femenino.png';
+
+const NOTIFICATIONS_DISCLOSURE = 'notifications';
 
 const closedNavigationState = (pathname) => ({
   pathname,
@@ -27,6 +30,7 @@ export const Navbar = () => {
   const headerRef = useRef(null);
   const menuToggleRef = useRef(null);
   const disclosureTriggerRefs = useRef({});
+  const notificationsRef = useRef(null);
   const cmsNavigation = useCmsNavigation();
   const composedNavigation = useMemo(
     () => composePublicNavigation(publicNavigation, cmsNavigation),
@@ -39,6 +43,18 @@ export const Navbar = () => {
     ? navigationState
     : closedNavigationState(location.pathname);
   const { menuOpen: isMenuOpen, disclosureId: openDisclosureId } = currentState;
+  const accountId = user?.id ?? null;
+  const [panelAccountId, setPanelAccountId] = useState(accountId);
+
+  // El panel de avisos se cierra con su sesión: no se reabre solo para otra cuenta, ni al
+  // volver a la misma.
+  if (panelAccountId !== accountId) {
+    setPanelAccountId(accountId);
+    if (openDisclosureId === NOTIFICATIONS_DISCLOSURE) {
+      setNavigationState(closedNavigationState(location.pathname));
+    }
+  }
+
   const activeItem = getActivePublicNavigationItem(location.pathname, composedNavigation);
   const visibleNavigation = getVisiblePublicNavigation(composedNavigation);
 
@@ -65,8 +81,11 @@ export const Navbar = () => {
   useEffect(() => {
     if (!isMenuOpen && !openDisclosureId) return undefined;
 
+    // El panel de avisos se superpone: también lo cierra el resto de la cabecera.
+    const openArea = openDisclosureId === NOTIFICATIONS_DISCLOSURE ? notificationsRef : headerRef;
+
     const handlePointerDown = (event) => {
-      if (!headerRef.current?.contains(event.target)) {
+      if (!openArea.current?.contains(event.target)) {
         setNavigationState(closedNavigationState(location.pathname));
       }
     };
@@ -109,6 +128,12 @@ export const Navbar = () => {
     pathname: location.pathname,
     menuOpen: isMenuOpen,
     disclosureId: openDisclosureId === itemId ? null : itemId,
+  });
+
+  const toggleNotifications = () => setNavigationState({
+    pathname: location.pathname,
+    menuOpen: false,
+    disclosureId: openDisclosureId === NOTIFICATIONS_DISCLOSURE ? null : NOTIFICATIONS_DISCLOSURE,
   });
 
   const handleLogout = async () => {
@@ -232,6 +257,16 @@ export const Navbar = () => {
               <span className={styles.welcomeText}>
                 Hola, <span className={styles.userName} title={user?.name}>{user?.name}</span>!
               </span>
+              <NotificationBell
+                key={user?.id}
+                containerRef={notificationsRef}
+                triggerRef={(element) => {
+                  disclosureTriggerRefs.current[NOTIFICATIONS_DISCLOSURE] = element;
+                }}
+                isOpen={openDisclosureId === NOTIFICATIONS_DISCLOSURE}
+                onToggle={toggleNotifications}
+                onClose={closeNavigation}
+              />
               <Link to="/player" className={styles.miPanelLink} onClick={closeNavigation}>Mi Panel</Link>
               <button type="button" onClick={handleLogout} className={styles.logoutBtn}>Salir</button>
               {logoutErrorUserId !== null && logoutErrorUserId === (user?.id ?? 'unknown') && (

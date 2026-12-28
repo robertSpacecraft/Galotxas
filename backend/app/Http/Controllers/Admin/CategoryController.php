@@ -256,7 +256,7 @@ class CategoryController extends Controller
     public function generateFinals(Request $request, Category $category, GenerateCupService $cupService, ScheduleMutationResponse $response)
     {
         try {
-            $cupService->generateFinals($category);
+            $cupService->generateFinals($category, $request->user());
         } catch (Throwable $failure) {
             return $response->fromCupRootFailure($request, $failure, [
                 Category::class => (int) $category->id,

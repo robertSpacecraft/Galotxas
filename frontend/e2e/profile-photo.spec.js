@@ -120,6 +120,8 @@ test('gestiona la foto privada en Mi Panel sin exponer claves ni identidad públ
     data: {
       profile_photo: {
         url: expect.stringMatching(/\/api\/v1\/me\/profile-photo\/image$/),
+        width: 48,
+        height: 24,
       },
     },
   });

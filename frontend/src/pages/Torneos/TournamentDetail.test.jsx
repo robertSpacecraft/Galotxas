@@ -1,6 +1,9 @@
-import { screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { championshipsService } from '../../api/championships';
+import { AuthContext } from '../../context/authContext';
+import { SeoProvider } from '../../seo/SeoProvider';
 import { renderWithProviders } from '../../test/renderWithProviders';
 import { TournamentDetail } from './TournamentDetail';
 
@@ -22,6 +25,7 @@ describe('TournamentDetail', () => {
   beforeEach(() => {
     championshipsService.getChampionship.mockReset();
     championshipsService.getChampionshipRanking.mockReset();
+    championshipsService.getRegistrationStatus.mockReset();
   });
 
   it('renders valid dates and safe fallbacks without Unix epoch dates', async () => {
@@ -176,5 +180,41 @@ describe('TournamentDetail', () => {
       'No se ha podido cargar el ranking del campeonato.',
     );
     expect(screen.getByRole('heading', { name: 'Categorías' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['cerrar sesión', { ...anonymousAuth }],
+    ['cambiar de cuenta', { user: { id: 2, player: null }, isAuthenticated: true }],
+  ])('al %s descarta la inscripción de la cuenta anterior y sus respuestas tardías', async (_, next) => {
+    championshipsService.getChampionship.mockResolvedValue({
+      id: 9, name: 'Torneo RC', type: 'singles', status: 'active', registration_status: 'open', registration_is_open: true, categories: [],
+    });
+    championshipsService.getChampionshipRanking.mockResolvedValue([]);
+    const status = { request: { status: 'approved' } };
+    let resolveLate;
+    championshipsService.getRegistrationStatus
+      .mockResolvedValueOnce(status)
+      .mockReturnValueOnce(new Promise((resolve) => { resolveLate = resolve; }));
+    const tree = (auth) => (
+      <MemoryRouter initialEntries={['/torneos/9']}>
+        <SeoProvider>
+          <AuthContext.Provider value={auth}>
+            <Routes><Route path="/torneos/:championshipId" element={<TournamentDetail />} /></Routes>
+          </AuthContext.Provider>
+        </SeoProvider>
+      </MemoryRouter>
+    );
+    const first = (player) => ({ user: { id: 1, player }, isAuthenticated: true });
+    const { rerender } = render(tree(first({ id: 7 })));
+    expect(await screen.findByRole('heading', { name: 'Tu inscripción' })).toBeInTheDocument();
+    rerender(tree(first({ id: 7, nickname: 'Nuevo' })));
+    expect(championshipsService.getRegistrationStatus).toHaveBeenCalledTimes(2);
+
+    rerender(tree(next));
+    expect(screen.queryByRole('heading', { name: 'Tu inscripción' })).not.toBeInTheDocument();
+    await act(async () => resolveLate(status));
+    expect(screen.queryByRole('heading', { name: 'Tu inscripción' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Inscribirme' })).toBeEnabled();
+    expect(championshipsService.getChampionship).toHaveBeenCalledOnce();
   });
 });

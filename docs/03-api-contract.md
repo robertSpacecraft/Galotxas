@@ -188,6 +188,8 @@ Las rutas restantes de esta tabla exigen conjuntamente una identidad autenticada
 | Método | Ruta | Salida principal |
 |---|---|---|
 | `GET` | `/me` | `MeResource` |
+| `GET` | `/updates` | colección `PublicUpdateResource`, máximo 20 ([contrato](#novedades-públicas-6d4-a)) |
+| `POST` | `/updates/seen` | confirma la consulta de novedades de la propia cuenta |
 | `GET` | `/me/player-profile` | `PlayerProfileResource` |
 | `POST` | `/me/player-profile` | `PlayerProfileResource` |
 | `PATCH` | `/me/player-profile` | `PlayerProfileResource`; payload cerrado de apodo, mano dominante, licencia, nacimiento y soporte heredado de notas |
@@ -196,6 +198,10 @@ Las rutas restantes de esta tabla exigen conjuntamente una identidad autenticada
 | `GET` | `/me/matches/pending-actions` | colección `PendingMatchActionResource` |
 | `GET` | `/me/calendar` | colección `CalendarDayResource`, con partidos en `ParticipantMatchResource` |
 | `GET` | `/me/rankings` | colección `MyRankingResource` |
+| `GET` | `/me/notifications` | colección paginada `UserNotificationResource` ([contrato](#notificaciones-personales-6d3)) |
+| `GET` | `/me/notifications/unread-count` | `unread_count` |
+| `PATCH` | `/me/notifications/{id}/read` | `UserNotificationResource` |
+| `POST` | `/me/notifications/read-all` | `unread_count` restante |
 | `GET` | `/matches/{gameMatch}/workflow` | `PublicMatchResource` o Resources mínimos de participante según contexto |
 | `POST` | `/matches/{gameMatch}/submit-result` | `ParticipantMatchResource` y `ParticipantMatchResultReportResource` |
 | `POST` | `/matches/{gameMatch}/confirm-result` | `ParticipantMatchResource` y `ParticipantMatchResultReportResource` |
@@ -524,12 +530,16 @@ Estrategia actual del cliente React:
 - el token CSRF devuelto por `GET /auth/csrf` (y por login, registro y logout) se mantiene sólo en memoria y se envía como `X-CSRF-TOKEN` únicamente en `POST`, `PUT`, `PATCH` y `DELETE` de sesión; no es una credencial de autenticación;
 - el cliente Axios obtiene su URL base de `VITE_API_BASE_URL`; sin variable usa el backend local durante desarrollo y `/api/v1` en producción;
 - login, registro y logout usan `POST /auth/session/login|register|logout`; no se recibe ningún PAT;
-- ante un primer `419` el cliente refresca el CSRF una vez (las peticiones concurrentes comparten el refresh) y reintenta la petición una vez; `/auth/csrf` no se reintenta y un segundo `419` invalida la sesión local sin bucle;
-- ante `401` o el `403` contractual `El usuario está inactivo.`, React borra el estado en memoria, el CSRF y la expectativa de sesión, y avisa a las demás pestañas;
+- ante un `419` el cliente **no repite** la petición: la rechaza con un mensaje comprensible, renueva el CSRF una vez (las respuestas concurrentes comparten la renovación) y confirma la cuenta con `/me` antes de adoptarlo. La persona usuaria repite la acción;
+- el `419` protege una escritura solo si el cliente envía el token de la cuenta que muestra: el servidor compara token y cookies, no sabe qué cuenta ve la persona. Por eso el token de `/auth/csrf` no se adopta sin confirmar antes la cuenta con `/me`;
+- login y registro usan un token propio, pedido para esa petición, que no sustituye al de la cuenta mostrada. Si se rechazan, también con `401` o `403`, esa cuenta conserva su token y su sesión;
+- una respuesta de una sesión anterior de la pestaña no invalida la vigente, no renueva su token ni avisa a otras pestañas. Si es un login o un registro correctos, las cookies han podido cambiar: se vuelve a pedir `/me` y se avisa a las demás pestañas;
+- las lecturas no llevan token: si las cookies ya son de otra cuenta y no ha llegado el aviso, la respuesta es de esa otra cuenta;
+- ante `401` o el `403` contractual `El usuario está inactivo.`, React borra el estado en memoria, el CSRF y la expectativa de sesión, y pide a las demás pestañas que comprueben la suya;
 - un `403` de autorización ordinario conserva la sesión y propaga el error, sin redirigir a login;
 - el estado de restauración es `restoring`, `anonymous`, `authenticated` o `failed`; un fallo de red o 5xx de `/me` es `failed` (con reintento), nunca anónimo confirmado;
-- las pestañas se sincronizan por `BroadcastChannel` `galotxas-auth` (sólo tipo de evento e identificador de pestaña); sin soporte hay consistencia eventual en la siguiente petición;
-- un logout sin confirmación del servidor conserva la sesión local; `401`/`419` en logout dejan el estado anónimo;
+- las pestañas se sincronizan por `BroadcastChannel` `galotxas-auth` (sólo tipo de evento e identificador de pestaña); ante un cambio o un cierre de sesión, la cuenta mostrada se retira antes de volver a pedir `/me`; sin soporte hay consistencia eventual en la siguiente petición;
+- un logout sin confirmación del servidor conserva la sesión local; un `401` en logout deja el estado anónimo; tras un `419` se muestra la cuenta que confirme `/me`, y si sigue siendo la misma se avisa de que no se ha cerrado;
 - limpieza: `localStorage.token` y `localStorage.user` heredados se eliminan sin leerse, reutilizarse ni transmitirse; no se llama a `/auth/logout` ni se envía ninguna cabecera `Authorization`. El token antiguo nunca se restaura ni se canjea por una sesión.
 
 En este contrato, `401` identifica credencial ausente, inválida o revocada;
@@ -1129,6 +1139,108 @@ Un reporte pendiente anterior a R1 se completa de dos formas:
 Solo puede actuar un participante del lado correspondiente. Un usuario sin perfil o ajeno no obtiene datos privados y no puede reportar; el mismo lado no puede confirmar su propio reporte. Los estados `validated`, `cancelled`, `postponed` y `under_review` no admiten nuevos envíos ni confirmaciones.
 
 Los errores de validación y de regla de dominio se devuelven con estado `422` y un mensaje apto para mostrar al usuario; los fallos de autenticación o autorización conservan los estados HTTP establecidos por el middleware. La creación del reporte y las transiciones asociadas son atómicas.
+
+### Notificaciones personales (6.D.3)
+
+Avisos internos del usuario autenticado. Implementado en local, sin desplegar.
+Exige las mismas condiciones que el resto de `/me/*`: `401`
+sin sesión y `403` con la cuenta inactiva. Todas las respuestas llevan
+`Cache-Control: no-store`.
+
+`GET /api/v1/me/notifications?page=1` devuelve 20 elementos por página, del más
+reciente al más antiguo, con el identificador como desempate:
+
+```json
+{
+  "message": null,
+  "data": [
+    {
+      "id": "b9c32b6a-ad8f-51e2-9e09-d20adc992458",
+      "type": "match.dispute_resolved",
+      "created_at": "2026-12-27T10:00:00.123456Z",
+      "read_at": null,
+      "context": {
+        "match": {
+          "scheduled_date": "2027-07-02T17:00:00+02:00",
+          "home_name": "Participante",
+          "away_name": "Ada L.",
+          "category_name": "Primera",
+          "championship_name": "Liga"
+        },
+        "resolution_status": "validated"
+      },
+      "target": { "type": "match", "id": 12 }
+    }
+  ],
+  "meta": { "current_page": 1, "last_page": 1, "per_page": 20, "total": 1, "has_more": false }
+}
+```
+
+| `type` | Significado |
+|---|---|
+| `match.result_recorded` | Un participante ha establecido el resultado |
+| `match.result_disputed` | Hay una discrepancia y la organización debe resolverla |
+| `match.dispute_resolved` | La organización ha cerrado la discrepancia |
+| `match.postponed` | La organización ha aplazado el partido |
+| `match.cancelled` | La organización ha cancelado el partido |
+| `registration.approved` | La inscripción en un campeonato se ha aceptado |
+| `registration.rejected` | La inscripción en un campeonato se ha rechazado |
+| `league.entry_withdrawn` | Una persona o pareja se ha retirado de la Liga |
+| `league.calendar_available` | El calendario de Liga del participante está disponible |
+| `cup.phase_qualified` | El participante figura en una nueva fase de Copa |
+
+| Tipos | `context` | `target` |
+|---|---|---|
+| `match.*` | `match`, y `resolution_status` si procede | `match` |
+| `registration.*` | `registration`: `championship_name` | `championship_registration`: `id` de la solicitud, como en `/me/championship-registrations` |
+| `league.entry_withdrawn` | `withdrawal`: `own`, `participant_name`, `category_name`, `championship_name` | `category`, o `null` si la categoría no es pública |
+| `league.calendar_available` | `calendar`: `category_name`, `championship_name` | `category_calendar`: `id` de la categoría dentro de `/me/calendar` |
+| `cup.phase_qualified` | `cup`: `stage` (`semifinal`, `final` o `third_place`), y `match` vigente de esa fase | `match` |
+
+- En `league.entry_withdrawn`, `own` indica que la retirada es la del propio usuario o
+  su pareja. `participant_name` es `null` en categorías no públicas. Nunca se incluye el
+  motivo.
+
+- `context.resolution_status` solo aparece en `match.dispute_resolved`. Es el estado
+  que dejó la resolución: **solo `validated` significa que hay un resultado validado**.
+  `submitted`, `scheduled`, `postponed` y `cancelled` no lo acreditan.
+- Los nombres siguen la política de identidad pública. No se incluyen tanteos,
+  comentarios ni quién actuó.
+- `context` y `target` son `null` si el recurso ya no existe o el usuario ya no tiene
+  acceso a él. Una categoría archivada retira el del calendario. El consumidor muestra entonces un texto genérico según `type`. El
+  mismo tratamiento vale para un `type` que no conozca.
+- `target` identifica el recurso, no una URL. `GET /matches/{id}` responde `404` en
+  una categoría no pública, también a sus participantes. Ellos obtienen el detalle con
+  `GET /matches/{id}/workflow`.
+
+`GET /me/notifications/unread-count` devuelve en `data` los dos indicadores de la campana:
+
+```json
+{ "unread_count": 1, "has_new_club_updates": true }
+```
+
+`unread_count` cuenta sobre el mismo conjunto que el listado. `has_new_club_updates`, añadido en
+6.D.4-c, indica si hay [novedades](#novedades-públicas-6d4-a) que la cuenta no ha consultado. Son
+independientes y no se suman. Las demás respuestas de este apartado no cambian.
+
+`PATCH /me/notifications/{id}/read` es idempotente y conserva la primera fecha de
+lectura. Un identificador ajeno, inexistente o mal formado recibe el mismo `404`. La fecha se
+conserva también si coinciden varios marcados, individuales o globales, desde conexiones distintas
+([6.D-G3](05-testing.md#6d-g3--resolución-de-hallazgos)).
+
+`POST /me/notifications/read-all` exige `until`, el `created_at` de la notificación más
+reciente que ha visto el usuario:
+
+```json
+{ "until": "2026-12-27T10:00:00.123456Z" }
+```
+
+Marca las no leídas creadas hasta ese instante **incluido** y devuelve las que quedan.
+Lo que llegue después sigue sin leer. `until` debe reenviarse **sin modificar**: un
+`Date` de JavaScript pierde los microsegundos y otro formato recibe `422`.
+
+Las dos escrituras y `POST /updates/seen` comparten un límite de 60 por minuto y usuario (`429`). Las lecturas
+no consumen esa cuota. Marcar como leído no resuelve ninguna acción pendiente.
 
 ### Reprogramación de partidos
 
@@ -1731,6 +1843,67 @@ sus dimensiones persistidas, alt y crédito, sin `variants`.
 Ninguna respuesta expone `status`, timestamps internos, `image_key`,
 `image_source`, confirmación/responsable de derechos, disco o URL firmada
 persistida. No existe endpoint por ID ni endpoint público de borradores.
+
+### Novedades públicas (6.D.4-a)
+
+`GET /api/v1/updates` devuelve lo más reciente que es público en este momento. No admite
+parámetros. Devuelve como máximo 20 elementos, sin paginación ni `meta`, con
+`Cache-Control: no-store`. Sin novedades responde `200` y `data: []`.
+
+**Acceso, desde 6.D.4-b:** exige sesión y cuenta activa, como `/me/*`: `401` sin sesión y `403`
+con la cuenta inactiva. Todas las cuentas activas reciben lo mismo, con o sin perfil de jugador.
+Sustituye al acceso anónimo de 6.D.4-a, que no llegó a desplegarse. El resto del contrato no
+cambia, y los recursos anunciados siguen siendo públicos en sus propios endpoints.
+
+```json
+{
+  "message": null,
+  "data": [
+    {
+      "type": "league.result_officialized",
+      "occurred_at": "2026-10-04T10:00:00.000000Z",
+      "context": { "category_name": "Primera", "championship_name": "Liga de otoño" },
+      "target": { "type": "category", "id": 12 }
+    },
+    {
+      "type": "news.published",
+      "occurred_at": "2026-10-02T09:00:00.000000Z",
+      "context": { "title": "Jornada de galotxes" },
+      "target": { "type": "news", "slug": "jornada-de-galotxes" }
+    }
+  ]
+}
+```
+
+| `type` | `occurred_at` | `context` | `target` |
+|---|---|---|---|
+| `news.published` | Publicación efectiva | `title` | `news`, `slug` |
+| `championship.published` | Primera publicación | `championship_name` | `championship`, `id` |
+| `category.published` | Primera publicación | `category_name`, `championship_name` | `category`, `id` |
+| `league.result_officialized` | Oficialización vigente | `category_name`, `championship_name` | `category`, `id` |
+| `cup.result_officialized` | Oficialización vigente | `category_name`, `championship_name` | `category`, `id` |
+
+- **Orden:** `occurred_at` descendente, con precisión de segundos. A igualdad, el orden de la
+  tabla y después el registro más reciente. Es estable entre peticiones.
+- **Destino:** siempre presente y accesible sin sesión en el momento de la respuesta. Un recurso
+  que deja de ser público no aparece con destino nulo: desaparece.
+- **Resultados oficiales:** solo se comunica el hecho. No incluyen nombres de participantes,
+  posiciones, marcadores, quién oficializó ni motivos. Una reapertura los retira.
+- **Identidad:** un elemento no tiene identificador propio. `type` y `target` lo distinguen
+  dentro de una respuesta.
+- Un consumidor debe tolerar los `type` que no conozca, con un texto genérico u omitiéndolos.
+- **Confirmar la consulta, desde 6.D.4-c:** `POST /api/v1/updates/seen` con `until`, el
+  `occurred_at` del primer elemento mostrado y **sin modificar** (`422` en otro formato):
+
+  ```json
+  { "until": "2026-10-04T10:00:00.000000Z" }
+  ```
+
+  Responde `{"has_new_club_updates": false}` en `data`, o `true` si queda algo posterior, por
+  ejemplo publicado entre la carga y la confirmación. Afecta solo a la cuenta autenticada, es
+  idempotente y nunca retrocede. Una fecha futura se limita al instante actual. Consultar la
+  lista no confirma nada por sí solo.
+- No incluye inscripciones, por el [defecto de zona horaria H7](06-roadmap.md#zona-horaria-de-los-plazos-de-inscripción).
 
 ### Identidad pública desde 7D.2B y 7D.2C2A
 

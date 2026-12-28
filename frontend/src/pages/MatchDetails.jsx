@@ -3,8 +3,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { MatchWorkflow } from '../components/MatchWorkflow/MatchWorkflow';
 import { PageMetadata } from '../components/PublicLanding/PageMetadata';
+import { captureSession } from '../api/authSession';
 import { matchesService } from '../api/matches';
 import { useAuth } from '../hooks/useAuth';
+import { dashboardTabIds, getDashboardPath } from '../navigation/accountRoutes';
 import {
     getCategorySchedulePath,
     TOURNAMENTS_PATH,
@@ -17,46 +19,77 @@ const formatDateTime = (value) => formatCompetitionDateTime(value, value || 'Fec
 
 const scoreValue = (value) => value ?? '-';
 
-export default function MatchDetails() {
-    const { matchId } = useParams();
-    const { isAuthenticated } = useAuth();
+const PUBLIC_DESCRIPTION = 'Consulta el detalle público de un partido con identidad minimizada.';
+const PARTICIPANT_DESCRIPTION = 'Consulta el detalle de tu partido.';
 
+// Un 404 del detalle público también significa «no es público». Solo el workflow
+// autenticado decide si quien pregunta participa; para cualquier otro sigue siendo 404.
+const loadMatch = async (matchId, isAuthenticated) => {
+    const isSessionCurrent = captureSession();
+
+    try {
+        return { match: await matchesService.getMatch(matchId), isPublic: true };
+    } catch (error) {
+        if (!isAuthenticated || error.response?.status !== 404 || !isSessionCurrent()) {
+            throw error;
+        }
+
+        const { match } = await matchesService.getWorkflow(matchId);
+
+        return { match, isPublic: false };
+    }
+};
+
+const MatchLoading = () => (
+    <div className={styles.container}>
+        <PageMetadata
+            title="Partido"
+            description="Consulta el detalle de un partido público de Galotxas."
+        />
+        <p className={styles.stateMessage} role="status">Cargando partido…</p>
+    </div>
+);
+
+const MatchDetailsView = ({ matchId, isAuthenticated }) => {
     const [match, setMatch] = useState(null);
+    const [isPublic, setIsPublic] = useState(true);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
-
-    const fetchMatch = useCallback(async () => {
-        try {
-            setLoading(true);
-            setError(null);
-            const data = await matchesService.getMatch(matchId);
-            setMatch(data);
-        } catch (err) {
-            setError(err.response?.data?.message || 'No se ha podido cargar el partido.');
-            setMatch(null);
-        } finally {
-            setLoading(false);
-        }
-    }, [matchId]);
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
-        fetchMatch();
-    }, [fetchMatch]);
+        let active = true;
+
+        loadMatch(matchId, isAuthenticated)
+            .then((loaded) => {
+                if (!active) return;
+                setMatch(loaded.match);
+                setIsPublic(loaded.isPublic);
+            })
+            .catch((err) => {
+                if (active) setError(err.response?.data?.message || 'No se ha podido cargar el partido.');
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [matchId, isAuthenticated, attempt]);
+
+    const retry = () => {
+        setLoading(true);
+        setError(null);
+        setAttempt((current) => current + 1);
+    };
 
     const handleWorkflowMatchChange = useCallback((updatedMatch) => {
         setMatch(updatedMatch);
     }, []);
 
     if (loading) {
-        return (
-            <div className={styles.container}>
-                <PageMetadata
-                    title="Partido"
-                    description="Consulta el detalle de un partido público de Galotxas."
-                />
-                <p className={styles.stateMessage} role="status">Cargando partido…</p>
-            </div>
-        );
+        return <MatchLoading />;
     }
 
     if (error) {
@@ -69,7 +102,7 @@ export default function MatchDetails() {
                 <Link to={TOURNAMENTS_PATH} className={styles.backLink}>← Volver a Campeonatos</Link>
                 <div className={styles.error} role="alert">
                     <p>{error}</p>
-                    <button type="button" className={styles.retryButton} onClick={fetchMatch}>
+                    <button type="button" className={styles.retryButton} onClick={retry}>
                         Reintentar
                     </button>
                 </div>
@@ -87,8 +120,11 @@ export default function MatchDetails() {
 
     const category = match.round?.category;
     const championship = category?.championship;
-    const backTarget = getCategorySchedulePath(category?.id) || TOURNAMENTS_PATH;
-    const backLabel = category?.id ? 'Volver al calendario de la categoría' : 'Volver a Campeonatos';
+    const publicBackTarget = getCategorySchedulePath(category?.id) || TOURNAMENTS_PATH;
+    const publicBackLabel = category?.id ? 'Volver al calendario de la categoría' : 'Volver a Campeonatos';
+    // Las rutas públicas de una categoría no pública responderían 404.
+    const backTarget = isPublic ? publicBackTarget : getDashboardPath(dashboardTabIds.matches);
+    const backLabel = isPublic ? publicBackLabel : 'Volver a Mis Partidos';
     const homeName = getCompetitionEntryLabel(getPublicCompetitionDisplayName(match.home_entry), match.home_entry);
     const awayName = getCompetitionEntryLabel(getPublicCompetitionDisplayName(match.away_entry), match.away_entry);
     const resolution = getMatchResolutionLabel(match);
@@ -97,7 +133,7 @@ export default function MatchDetails() {
         <div className={styles.container}>
             <PageMetadata
                 title="Partido"
-                description="Consulta el detalle público de un partido con identidad minimizada."
+                description={isPublic ? PUBLIC_DESCRIPTION : PARTICIPANT_DESCRIPTION}
             />
             <h1 className={styles.visuallyHidden}>Partido: {homeName} contra {awayName}</h1>
 
@@ -177,5 +213,24 @@ export default function MatchDetails() {
                 </div>
             </section>
         </div>
+    );
+};
+
+export default function MatchDetails() {
+    const { matchId } = useParams();
+    const { user, isAuthenticated, authStatus } = useAuth();
+
+    // Hasta saber quién consulta no se puede distinguir un 404 de un partido propio no público.
+    if (authStatus === 'restoring') {
+        return <MatchLoading />;
+    }
+
+    // Al cambiar de cuenta o cerrar sesión se desmonta: ni datos ni respuestas anteriores sobreviven.
+    return (
+        <MatchDetailsView
+            key={`${matchId}:${isAuthenticated ? user?.id : 'anonymous'}`}
+            matchId={matchId}
+            isAuthenticated={isAuthenticated}
+        />
     );
 }

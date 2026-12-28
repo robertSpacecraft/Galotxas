@@ -26,6 +26,7 @@ use App\Services\LeagueCompetition\VerifyLeagueOfficialSportV2;
 use App\Services\MatchResultReportService;
 use App\Services\MatchResultService;
 use App\Services\MatchScoreRulesService;
+use App\Services\Notifications\NotificationDispatcher;
 use App\Services\OfficializeLeagueResultService;
 use App\Services\OfficialResultProtectedDeletionService;
 use App\Services\OfficialResultSourceDigestService;
@@ -36,6 +37,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Ramsey\Uuid\Uuid;
@@ -839,6 +841,8 @@ class LeagueOfficialEvidenceV2Test extends AncestorRaceTestCase
     private function completedLeague(string $scenario): array
     {
         $this->travelTo(CarbonImmutable::parse('2026-12-01 12:00:00', 'Europe/Madrid'));
+        // Laravel draws one global UUID per notification sent, which would shift this frozen sequence.
+        $this->app->instance(NotificationDispatcher::class, Mockery::mock(NotificationDispatcher::class)->shouldIgnoreMissing());
         $counter = 0;
         Str::createUuidsUsing(static function () use (&$counter) {
             return Uuid::fromString(sprintf('10000000-0000-4000-8000-%012d', ++$counter));

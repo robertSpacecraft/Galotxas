@@ -2861,7 +2861,7 @@ Contexto:
 
 Decisión:
 - Corte del navegador de Bearer/`localStorage` a la cookie de sesión SPA HttpOnly: `credentials: include`, `X-Galotxas-Auth-Mode: session`, `/auth/session/login|register|logout` y `/me`. Login y registro no reciben ni guardan ningún PAT, y el cliente normal no emite `Authorization`.
-- El token CSRF (no es una credencial de autenticación) se obtiene de `/auth/csrf`, se mantiene sólo en memoria y se envía como `X-CSRF-TOKEN` únicamente en peticiones mutantes. Un primer `419` refresca el CSRF una vez (refresh de vuelo único compartido por las peticiones concurrentes) y reintenta una vez; `/auth/csrf` nunca se reintenta; un segundo `419` invalida la sesión local sin bucle. `401` y el `403` de usuario inactivo invalidan; un `403` ordinario no.
+- El token CSRF (no es una credencial de autenticación) se obtiene de `/auth/csrf`, se mantiene sólo en memoria y se envía como `X-CSRF-TOKEN` únicamente en peticiones mutantes. Un primer `419` refresca el CSRF una vez (refresh de vuelo único compartido por las peticiones concurrentes) y reintenta una vez; `/auth/csrf` nunca se reintenta; un segundo `419` invalida la sesión local sin bucle (reintento e invalidación por `419` sustituidos por [ADR-067](#adr-067--peticiones-ligadas-a-su-sesión-y-sin-reintentos-automáticos)). `401` y el `403` de usuario inactivo invalidan; un `403` ordinario no.
 - Arranque con verdad del servidor: `GET /me` forzado en modo sesión. Sin cookie SPA el backend permanece sin estado y responde `401`; no se pide `/auth/csrf` ni se crea sesión anónima, y no se persiste ningún indicador de sesión.
 - Modelo de restauración de cuatro estados (`restoring`, `anonymous`, `authenticated`, `failed`). `AuthProvider` siempre renderiza sus hijos: las rutas públicas se pintan al instante. Sólo esperan `ProtectedRoute`, el área de cuenta del Navbar y Login. Un fallo de red o 5xx no se representa como anónimo confirmado y ofrece reintento.
 - Sincronización entre pestañas con `BroadcastChannel` `galotxas-auth`, que sólo transporta el tipo de evento y un identificador de pestaña: un cierre de sesión limpia las demás y un cambio de sesión provoca un nuevo `/me`; sin soporte hay consistencia eventual en la siguiente petición.
@@ -3723,3 +3723,166 @@ Presentación (R2):
 - **La confirmación precede solo al primer envío.** Discrepar y responder a un pendiente antiguo ya son acciones explícitas con su propio formulario.
 - **Un tanteo escrito para una operación no se traslada a otra**, aunque la recarga cambie las acciones disponibles.
 - **`<dialog>` nativo** para la ventana: aporta foco, Escape y fondo inerte sin dependencias.
+
+---
+
+# ADR-065 — Sistema de notificaciones interno, progresivo y separado por canales
+
+Estado: Aceptada. Completada tras la auditoría 6.D.2. Avisos privados e interfaz implementados y validados en local en 6.D.3, y notificaciones generales en 6.D.4 ([ADR-066](#adr-066--fecha-de-primera-publicación-y-novedades-públicas-por-consulta)). Desplegado en staging, no en producción.
+
+Fecha: 2026-12-26, ampliada y rectificada el 2026-12-27 y el 2026-12-28
+
+Contexto:
+- Los participantes solo conocen los cambios que les afectan si entran a consultarlos. ADR-064 dejó sin aviso al rival (D4).
+- El orden anterior de 6.D mezclaba correo, avisos de competición y newsletter en una sola secuencia.
+- Producción funciona con cola síncrona, sin worker ni scheduler.
+
+Decisión:
+- Construir progresivamente notificaciones públicas y privadas, distinguiendo tres canales: interno, Web Push y correo.
+- Priorizar el canal interno. Web Push es una ampliación futura y no se anticipa su infraestructura.
+- Dejar el correo nuevo fuera del alcance inicial y conservar los usos operativos existentes.
+- Mantener Laravel como fuente de verdad, sobre MariaDB, React y la API autenticada actual. Aprovechar Laravel Notifications y su canal de base de datos cuando resulten adecuados.
+- Generar avisos solo por acontecimientos efectivos del dominio, sin duplicados y nunca desde operaciones fallidas o revertidas.
+- Impedir que un fallo de entrega comprometa una operación deportiva.
+- Separar la generación del acontecimiento de su distribución por canales.
+- Apoyar los avisos públicos en las fuentes existentes, según su publicación efectiva, sin copiar contenido ni crear innecesariamente una fila por usuario.
+- Restringir cada notificación privada a su destinatario y a los permisos vigentes del recurso.
+- No reutilizar la autorización de identidad pública deportiva como autorización para notificar.
+- Separar comunicaciones operativas y promocionales, con base jurídica propia.
+
+Decisiones tras la auditoría 6.D.2 (2026-12-27):
+- **Generación:** una llamada explícita posterior a la confirmación definitiva de la operación. Sin observers ni eventos de Eloquent, y nunca dentro de operaciones E6.
+- **Garantía best effort:** el fallo del aviso queda aislado de la operación deportiva y se registra en el logging existente, sin información personal innecesaria. Se acepta expresamente perder un aviso si el proceso falla después del commit.
+- **Sin duplicados:** un acontecimiento produce como máximo un aviso por destinatario, también ante reintentos y concurrencia.
+- **Fuente de verdad:** el dominio y Mi Panel. Un aviso no infiere resultados ni clasificaciones, y leerlo no resuelve una acción pendiente.
+- **Destinatarios:** personas afectadas con cuenta activa, sin avisar a nadie de sus propias acciones. Una retirada en Liga se comunica a los miembros de la categoría, incluido quien se retira cuando la registra la organización, con un único aviso y sin su motivo. Solo se excluye a quien ejecuta la operación. En categorías no públicas no se identifica a nadie ante los demás. Archivar una categoría no genera avisos.
+- **Contenido:** tipo e identificadores mínimos. El texto se compone al presentar y el acceso al recurso se comprueba al leer.
+- **Partidas no públicas:** un participante autorizado accede a la información que le corresponde, sin ampliar la API pública.
+- **Web Push y recordatorios programados:** fuera del plan activo y sin fecha. El diseño admite canales posteriores sin anticipar su infraestructura.
+
+Rectificación aprobada por Roberto (2026-12-27, 6.D.4-b):
+- **Motivo:** «públicas» se había interpretado como dirigidas a cualquier visitante. La intención era distinguir lo que interesa a toda la comunidad registrada de lo que afecta a personas concretas.
+- **Generales:** disponibles para todas las cuentas activas, sean o no jugadores. Sustituyen a las «públicas».
+- **Personales:** dirigidas a usuarios concretos según el acontecimiento. Sustituyen a las «privadas» y no dependen de tener perfil de jugador.
+- **Visitantes:** no tienen campana ni acceso a `GET /api/v1/updates`. Esto sustituye el acceso anónimo previsto en 6.D.2 e implementado en 6.D.4-a, que no llegó a desplegarse.
+- **Sin cambios:** el contenido público de la web sigue accesible sin cuenta. Las generales siguen sin copias, filas por usuario, lectura, contador ni historial.
+
+Modificación acotada aprobada por Roberto (2026-12-27, 6.D.4-c):
+- **Motivo:** al validar 6.D.4-b publicó una noticia y nada en la campana lo indicaba. Había que abrir la sección para descubrirlo.
+- **Decisión:** un indicador sin número, basado en una única referencia temporal por cuenta: la fecha de la novedad más reciente que se le ha mostrado.
+- **Única excepción:** siguen sin existir lectura por novedad, filas por acontecimiento, contador e historial de las generales. Tampoco se guarda nada en el navegador.
+- **Persistencia:** tabla auxiliar con una fila por cuenta. Se descartó una columna en `users` porque obliga a revisar un modelo protegido por las guardas de calendario y expone el dato al serializar la cuenta.
+- **Empates:** la referencia incluye su segundo completo, la precisión de las cinco fuentes. ADR-066 no cambia.
+
+Los textos anteriores a esta fecha conservan los términos «públicas» y «privadas».
+
+Decisiones de Roberto previas a producción (2026-12-28, 6.D-G7):
+- **Conservación:** seis meses para el historial personal, con limpieza manual mediante el comando existente. Sin scheduler ni borrado automático.
+- **G2-N5:** aplazado como mejora futura e independiente de Mi Panel. No está corregido.
+- **Despliegue:** [procedimiento simplificado](27-production-readiness-and-deployment-runbook.md#despliegue-de-notificaciones-en-producción), porque las migraciones son aditivas y no transforman el histórico deportivo.
+- **Bases jurídicas:** relación deportiva para los avisos propios; interés legítimo, con su [ponderación](43-notifications-strategy.md#1210-privacidad), para las retiradas ajenas y las novedades generales.
+- **Oposición:** atención individual, sin ajustes de notificaciones. Las solicitudes que hoy no se pueden cumplir constan como limitación que debe resolverse.
+- **Menores:** no se amplían los datos del registro. La gestión de sus cuentas se revisará aparte.
+- **Riesgo residual de lecturas entre pestañas:** aceptado técnicamente para esta versión. No está corregido y queda como deuda técnica.
+- **Alcance de estas decisiones:** son criterios de proyecto. No equivalen a una revisión jurídica profesional ni a la ratificación del Club como responsable del tratamiento, que siguen sin constar.
+
+Alternativas descartadas para el inicio:
+- Redis, WebSockets o polling continuo: añaden infraestructura o carga sin una necesidad demostrada de tiempo real.
+- Firebase, aplicaciones nativas o plataformas comerciales: introducen terceros antes de validar el canal.
+- Guardar el aviso dentro de la transacción deportiva: un fallo del aviso revertiría la operación.
+- Transactional outbox, broker, colas persistentes o recuperación automática: su coste no se justifica frente a la pérdida ocasional aceptada.
+- Un motor genérico de reglas: anticipa una complejidad que los casos previstos no justifican.
+- Empezar por el correo: exige resolver antes consentimiento, preferencias y entrega.
+- Incluir los movimientos de ranking: su volumen puede generar ruido.
+
+Consecuencias:
+- 6.D se reordena y sus funciones de correo quedan aplazadas en el roadmap.
+- La activación en producción exige validar antes la base jurídica, la retención, los avisos a menores y los textos legales.
+- Retomar recordatorios exige decidir antes cómo se ejecutan las tareas programadas.
+- Los avisos de reprogramación dependen de la evolución de 5.7-D.
+- El alcance, la matriz de acontecimientos, el diseño técnico propuesto y las cuestiones pendientes viven en el [documento 43](43-notifications-strategy.md).
+
+---
+
+# ADR-066 — Fecha de primera publicación y novedades públicas por consulta
+
+Estado: Aceptada. Aplicada en local en 6.D.4-a, sin desplegar. La rectificación de ADR-065 reserva la consulta a cuentas activas y no altera esta decisión: las fuentes, su fecha y su visibilidad son las mismas.
+
+Fecha: 2026-12-27
+
+Desarrolla ADR-065 y complementa ADR-027, que no cambia.
+
+Contexto:
+- `is_public` no guardaba cuándo se publicó un campeonato o una categoría (H6).
+- `created_at` precede a la publicación y `updated_at` cambia con cualquier edición.
+- La visibilidad efectiva depende de los padres, y ocultarlos no modifica a los descendientes.
+- `Championship.php` y `Category.php` están en la huella que protege la generación de calendarios.
+
+Decisión:
+- Añadir `published_at`, nullable, a `championships` y `categories`. Se asigna una sola vez, en el paso de privado a público, en los Services de escritura y con la fila bloqueada.
+- Interpretarla como primera publicación. Como un hijo solo puede declararse público bajo una rama pública, coincide con su primera visibilidad efectiva.
+- Conservarla al ocultar y republicar, propia o por herencia. Republicar no es novedad, igual que en Noticias.
+- Dejar en `NULL` los registros existentes. No se inventan fechas y el despliegue no genera novedades.
+- Obtener las novedades por consulta de lo que es público en cada momento, sin persistirlas.
+
+Alternativas descartadas:
+- `created_at` o `updated_at`: no representan la publicación.
+- Observers o eventos de Eloquent: incompatibles con las guardas de calendario y excluidos por ADR-065.
+- Tabla de eventos de publicación: exigiría invalidar cada fila cuando su origen se oculta.
+- Fecha en temporadas, o fecha efectiva como la más reciente de la rama: ocultar y restaurar una temporada anunciaría de nuevo todo su contenido.
+- Renovar la fecha en cada publicación: ocultar un instante para corregir algo la anunciaría otra vez.
+- Propagar escrituras a los descendientes: contradice ADR-027.
+
+Consecuencias:
+- Una entidad anterior a la migración que se oculte y vuelva a publicarse recibe entonces su fecha, porque la original no se conoce.
+- Una entidad anterior cuya primera visibilidad llegue solo al publicar su padre no se anuncia.
+- Toda vía nueva que cambie `is_public` debe pasar por `CompetitionPublication`.
+- Revertir la migración pierde las fechas registradas. No afecta a la visibilidad.
+
+Precisión, 2026-12-28 (6.D-G3), por el hallazgo G2-N2 de la
+[auditoría 6.D-G2](05-testing.md#6d-g2--auditoría-global-independiente):
+- «Un hijo solo puede declararse público bajo una rama pública» se comprobaba al validar la petición, no al guardar. Ocultar el padre entre ambos momentos dejaba una fecha anterior a la primera visibilidad.
+- La rama se vuelve a comprobar en la transacción que publica, bloqueando temporada, campeonato y categoría en ese orden. Toda vía nueva que publique debe respetarlo.
+- Editar algo que ya era público bajo una rama oculta no cambia su fecha ni su visibilidad.
+
+## ADR-067 — Peticiones ligadas a su sesión y sin reintentos automáticos
+
+Fecha: 2026-12-27
+
+Sustituye la política de `419` del corte del navegador a la sesión SPA (5.7-J J3).
+
+Contexto:
+- Un `401` tardío de una sesión anterior cerraba la vigente.
+- Tras un `419`, el cliente renovaba el token y repetía la escritura con las cookies del momento, que podían ser de otra cuenta.
+- El aviso entre pestañas no es instantáneo ni infalible.
+- El identificador de la cuenta no distingue A → B → A.
+
+Decisión:
+- Ligar cada petición a la sesión de la pestaña en que se originó, con un objeto en memoria.
+- Descartar los efectos sobre la autenticación de las respuestas de sesiones anteriores.
+- No repetir automáticamente ninguna escritura. El `419` garantiza que no se ejecutó, y la persona usuaria la repite viendo la cuenta real.
+- Tratar el `419` como una duda, no como el final de la sesión: lo resuelve `/me`.
+- Adoptar un token solo si `/me`, preguntado después de obtenerlo, responde por la cuenta mostrada.
+- Que las demás pestañas comprueben su sesión en lugar de darla por cerrada.
+
+El backend no cambia. La garantía se apoya en que el token CSRF pertenece a una única sesión y se renueva al entrar y salir.
+
+Alternativas descartadas:
+- Repetir si coincide el identificador de la cuenta: no distingue sesiones sucesivas y exige más estado.
+- Devolver la identidad en `/auth/csrf`, o enviar en cada petición la cuenta esperada: cambia el contrato sin ser necesario.
+- Cancelar las peticiones pendientes: no revierte lo que el servidor ya ha recibido.
+
+Consecuencias:
+- En un caso poco frecuente, normalmente otra pestaña que ha vuelto a entrar, hay que repetir la acción. El formulario se conserva si la cuenta es la misma.
+- Al restaurar una sesión se hace una petición `/me` más. Los visitantes no hacen ninguna adicional.
+- Toda operación nueva que encadene peticiones debe usar `captureSession()`.
+
+Ampliación, 2026-12-28 (AUTH-2), por el hallazgo bloqueante G2-B1 de la
+[auditoría 6.D-G2](05-testing.md#6d-g2--auditoría-global-independiente):
+- Contexto: login y registro guardaban como token común el de las cookies vigentes, sin confirmar la cuenta. Con las cookies ya de B, un registro rechazado dejaba a la pestaña de A con el token de B, y su siguiente escritura se ejecutaba como B.
+- Precisión: el `419` solo garantiza el aislamiento si el token enviado es de la cuenta mostrada. No toda escritura hecha con las cookies de otra cuenta se rechaza por sí misma.
+- Decisión: el token que prepara un login o un registro pertenece a esa petición y no se guarda. El token común solo cambia al empezar o terminar una sesión, o cuando `/me` confirma la cuenta.
+- Decisión: el rechazo de un login o de un registro no afecta a la sesión mostrada, y su respuesta obsoleta no se impone: decide `/me`.
+- Alternativa descartada: impedir el acceso a `/register` con una cuenta abierta. Es navegación y no aísla el cliente HTTP.
+- Consecuencia: toda petición nueva que obtenga un token de `/auth/csrf` debe usarlo solo para sí o confirmar antes la cuenta.
+- Riesgo que se mantiene: las lecturas hechas antes de que llegue el aviso entre pestañas.

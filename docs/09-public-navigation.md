@@ -129,7 +129,7 @@ separada; Prensa y Federaciones no se publican como enlaces vacíos.
 | `/categories/:categoryId/standings` | `pages/Standings.jsx` | Público | Categoría y clasificación | Navegación cruzada desde schedule; `CategoryCard` no montada | Funcional secundaria. Tiene navegación local, pero su otro consumidor localizado pertenece a una Home huérfana. |
 | `/categories/:categoryId/schedule` | `pages/Schedule.jsx` | Público | Categoría y rondas de Liga del calendario | Navegación local de categoría; smoke E2E | Funcional secundaria. Distingue carga, error, vacío y contenido y no renderiza Copa. |
 | `/categories/:categoryId/cup` | `pages/Cup/CupPage.jsx` diferida | Público | Categoría y rondas estructurales de Copa del schedule común | Navegación local de categoría | Vista dedicada con carga, error/retry, vacío, semifinales, Final, 3.º/4.º y campeón oficial; no infiere datos legados ambiguos. |
-| `/matches/:matchId` | `pages/MatchDetails.jsx` | Público; workflow ampliado para participante autenticado | Partido público y, con sesión, workflow de resultado | Tarjetas de partido y acciones pendientes | Funcional secundaria. Regresa a categoría si existe contexto o a `/torneos`; el backend responde 404 si la rama no es pública para un visitante. |
+| `/matches/:matchId` | `pages/MatchDetails.jsx` | Público; workflow ampliado para participante autenticado | Partido público y, con sesión, workflow de resultado | Tarjetas de partido, acciones pendientes y avisos | Funcional secundaria. Un partido no público solo se muestra a sus participantes y regresa a Mis Partidos. El público regresa a categoría si existe contexto o a `/torneos`; el backend responde 404 si la rama no es pública para un visitante. |
 | `/rankings` | `pages/Rankings/Rankings.jsx` | Público | Rankings histórico, por temporada, campeonato y categoría mediante los endpoints deportivos existentes | Disclosure y bloque histórico de Competición | Centro funcional con cuatro pestañas accesibles, selectores jerárquicos, orden backend, invalidación de respuestas obsoletas y estados recuperables. |
 | `/contenidos` | `pages/CmsPageIndex/CmsPageIndex.jsx` | Público | `GET /cms/pages` | Acceso directo y enlaces heredados externos | Técnica y heredada. Lista toda página publicable, sin agrupación por área pública. |
 | `/contenidos/:slug` | `pages/CmsPage/CmsPage.jsx` | Público | `GET /cms/pages/{slug}` | Índice CMS, URLs de Resource y accesos directos | Técnica y heredada. Muestra carga, 404 de vista, error y bloques, pero la SPA sigue entregando el documento base. |
@@ -137,7 +137,8 @@ separada; Prensa y Federaciones no se publican como enlaces vacíos.
 | `/register` | `pages/Register.jsx` | Público/anónimo | Auth y perfil API | Login | Ruta de cuenta. Tras éxito fuerza navegación a `/player`. |
 | `/forgot-password` | `pages/ForgotPassword.jsx` | Público/anónimo | Auth API | Login y reset inválido | Ruta de cuenta. |
 | `/reset-password` | `pages/ResetPassword.jsx` | Público/anónimo | Query `email` y `token`; Auth API | Enlace enviado por correo | Ruta de cuenta con entrada externa prevista. Usa `h2`, no `h1`, y redirige a login tras éxito. |
-| `/player` | `pages/Dashboard.jsx` dentro de `ProtectedRoute` | Autenticado | Endpoints `/me`, perfil, inscripciones, partidos, calendario, rankings y acciones | Zona de cuenta, login, registro e inscripción | Mi Panel. El visitante se redirige a `/login`; cinco pestañas accesibles mantienen visibles Resumen, Inscripciones, Partidos, Calendario y Rankings sin scroll horizontal oculto. |
+| `/player` | `pages/Dashboard.jsx` dentro de `ProtectedRoute` | Autenticado | Endpoints `/me`, perfil, inscripciones, partidos, calendario, rankings y acciones | Zona de cuenta, login, registro e inscripción | Mi Panel. `?tab=` abre una de las cinco pestañas. El visitante se redirige a `/login`; cinco pestañas accesibles mantienen visibles Resumen, Inscripciones, Partidos, Calendario y Rankings sin scroll horizontal oculto. |
+| `/player/notificaciones` | `features/notifications/NotificationsPage.jsx` dentro de `ProtectedRoute` | Autenticado | Endpoints `/me/notifications` | Panel de la campana | Historial personal paginado (`?page=`). Vuelve a Mi Panel. |
 | `*` | `pages/NotFound/NotFoundPage.jsx` | Público | Estructura local | Cualquier URL React no reconocida | Fallback accesible con `h1` y enlaces de recuperación; no redirige ni cambia el estado HTTP inicial del documento SPA. |
 
 No existe ruta React administrativa. El panel administrador es Blade bajo `/admin`.
@@ -154,6 +155,7 @@ Existe una ruta wildcard React final. Una URL no reconocida conserva Navbar y mu
 | Navbar editorial | Aprende | Aprende a jugar, Manual y reglas, Escuela | Disclosure sin ruta; activo en `/aprende-a-jugar/*` y `/escuela/*`. |
 | Navbar editorial | Club | Quiénes somos, Contacto, Federarse, Documentos | Disclosure sin ruta; activo en `/club/*`. |
 | Cuenta anónima | Iniciar sesión | `/login` | Grupo hermano, nunca activa el menú. |
+| Cuenta autenticada | Campana de notificaciones | Contador de avisos personales sin leer y punto de novedades del club pendientes, independientes. Panel con dos secciones: «Personales» (avisos recientes e historial) y «Novedades del club» | Solo con sesión. Fuera del menú, también en móvil. Un solo desplegable abierto a la vez. Las novedades enlazan a noticia, campeonato, categoría, clasificación o Copa, sin rutas nuevas. |
 | Cuenta autenticada | Mi Panel / Salir | `/player` / `logout` | Conserva saludo e identidad actual. |
 | Menú móvil | Menú | `public-navigation` | Mismo árbol, cierre total al navegar y Escape en dos niveles. |
 | Home | Ver competición / Aprender a jugar | `/competicion` / `/aprende-a-jugar` | CTAs principales. |
@@ -174,7 +176,7 @@ paneles cerrados usan `hidden`.
 | Canónicas implementadas | `/`, `/competicion`, `/aprende-a-jugar`, `/aprende-a-jugar/manual`, `/escuela` | Inicio, Competición y las tres hijas futuras de Aprende ya tienen experiencias funcionales. |
 | Canónicas Club implementadas | `/club/quienes-somos`, `/club/contacto`, `/club/federarse`, `/club/documentos` | Registradas en 7C.2 sobre CMS publicado y descubribles desde Navbar/footer en 7D.1. |
 | Funcionales secundarias | `/torneos`, `/torneos/:championshipId`, `/categories/:categoryId`, sus rutas de standings/schedule/cup, `/matches/:matchId`, `/rankings` | Conservar rutas y contratos. Relacionarlas semánticamente con Competición. |
-| Cuenta | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/player` | Conservar separadas del menú editorial. |
+| Cuenta | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/player`, `/player/notificaciones` | Conservar separadas del menú editorial. |
 | Técnica heredada | `/contenidos`, `/contenidos/:slug` | Retirar del primer nivel cuando existan destinos canónicos, pero mantener acceso y CMS hasta completar la migración. |
 | Duplicada | `/nosotros` y `/contenidos/nosotros` | Elegir CMS como fuente futura; conservar ambas hasta migración y paridad verificadas. |
 | Vistas complementarias | `/categories/:id` frente a `/categories/:id/standings`, `/schedule` y `/cup` | Resumen, clasificación, Liga y Copa quedan separados y conectados sin redirects. |
@@ -475,6 +477,8 @@ redimensiona, procesa o amplía el fichero en el cliente.
 Navbar muestra sus dos enlaces en una sola fila por encima de 1024 px y activa el menú colapsable a 1024 px. A 640 px oculta visualmente la palabra “Menú”, conservando el nombre accesible. La cuenta queda fuera de la lista colapsable. El logo mide 140 px en escritorio, 100 px en tablet y 80 px en móvil.
 
 Playwright cubre 320, 375, 768, 1024, 1280 y 1440 px con una identidad deliberadamente larga. No detecta desbordamiento horizontal ni solapamiento entre los grupos visibles del Navbar. La futura implementación de los disclosures Aprende/Club deberá repetir esta matriz.
+
+El panel de la campana se comprueba a 320, 360, 768 y 1440 px en sus dos secciones: cabe entero en la ventana, su lista se desplaza dentro y sus controles miden al menos 44 px de alto.
 
 Fase 4C repite esa matriz en landing, listado de Torneos, campeonato, categoría, standings, schedule, partido y Rankings. Las tablas conservan su overflow dentro del contenedor sin provocar overflow documental; tarjetas, acciones y textos largos se adaptan hasta 320 px. El E2E comprueba además foco visible y una ampliación visual del 200 % en la navegación de categoría.
 

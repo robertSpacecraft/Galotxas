@@ -156,6 +156,7 @@ class VenueOccupancyConcurrencyTest extends TestCase
         $this->assertSame('ok', $secondOutcome['status']);
         foreach ([$firstOutcome, $secondOutcome] as $leagueResult) {
             $this->assertSame(['begins' => 1, 'commits' => 1, 'rollbacks' => 0, 'physical_active' => false, 'level' => 0], $leagueResult['root']);
+            $this->assertNotified(4, $leagueResult);
         }
         $occupying = GameMatch::query()
             ->whereIn('status', ['scheduled', 'submitted', 'under_review', 'validated'])
@@ -189,6 +190,8 @@ class VenueOccupancyConcurrencyTest extends TestCase
         $this->assertSame(ScheduleGenerationException::class, $loser['class']);
         $this->assertSame(['begins' => 1, 'commits' => 1, 'rollbacks' => 0, 'physical_active' => false, 'level' => 0], $winner['root']);
         $this->assertSame(['begins' => 1, 'commits' => 0, 'rollbacks' => 1, 'physical_active' => false, 'level' => 0], $loser['root']);
+        $this->assertNotified(10, $winner);
+        $this->assertNotified(0, $loser);
         $this->assertSame(0, $second->rounds()->count());
         $this->assertSame(45, GameMatch::query()->count());
     }
@@ -206,6 +209,9 @@ class VenueOccupancyConcurrencyTest extends TestCase
         foreach ([$first, $second] as $leagueResult) {
             $this->assertSame(['begins' => 1, 'commits' => 1, 'rollbacks' => 0, 'physical_active' => false, 'level' => 0], $leagueResult['root']);
         }
+        // The replacement has the same participants, who already know about their calendar.
+        $this->assertNotified(4, $first);
+        $this->assertNotified(0, $second);
         $this->assertSame(3, $category->rounds()->count());
         $this->assertSame(6, GameMatch::count());
     }
@@ -378,6 +384,7 @@ class VenueOccupancyConcurrencyTest extends TestCase
         $this->assertSame('ok', $next['status'], json_encode($next));
         foreach ([$winner, $next] as $cupResult) {
             $this->assertSame(['begins' => 1, 'commits' => 1, 'rollbacks' => 0, 'physical_active' => false, 'level' => 0], $cupResult['root']);
+            $this->assertNotified(4, $cupResult);
         }
         $matches = GameMatch::orderBy('scheduled_date')->get();
         $this->assertCount(4, $matches);
@@ -412,6 +419,8 @@ class VenueOccupancyConcurrencyTest extends TestCase
         $this->assertSame(ScheduleGenerationException::class, $loser['class']);
         $this->assertStringContainsString('No hay pistas permitidas libres para Final', $loser['message']);
         $this->assertSame(['begins' => 1, 'commits' => 0, 'rollbacks' => 1, 'physical_active' => false, 'level' => 0], $loser['root']);
+        $this->assertNotified(4, $winner);
+        $this->assertNotified(0, $loser);
         $this->assertSame(1, GameMatch::where('venue_id', $required->id)->where('scheduled_date', '2026-09-11 20:00:00')->count());
         $this->assertSame(3, $first->rounds()->count());
         $this->assertSame(1, $second->rounds()->count());
@@ -711,6 +720,18 @@ class VenueOccupancyConcurrencyTest extends TestCase
     }
 
     /** @return array<string, mixed> */
+    /** ADR-065 A3: each notice has its own transaction, only after the operation's physical COMMIT. */
+    private function assertNotified(int $accounts, array $outcome): void
+    {
+        $this->assertSame([], $outcome['delivery_failures']);
+        $this->assertSame($accounts, array_sum(array_column($outcome['deliveries'], 'commits')));
+        foreach ($outcome['deliveries'] as $delivery) {
+            $this->assertFalse($delivery['physical_on_start']);
+            $this->assertSame('commit_ack', $delivery['previous_event']);
+            $this->assertSame([$delivery['begins'], 0], [$delivery['commits'], $delivery['rollbacks']]);
+        }
+    }
+
     private function decodeOutcome(Process $process): array
     {
         $outcome = json_decode(trim($process->getOutput()), true, flags: JSON_THROW_ON_ERROR);

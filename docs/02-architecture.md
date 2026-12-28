@@ -722,7 +722,39 @@ ni transmitirlos (no llama a `/auth/logout`). El estado de restauración (`resto
 `authenticated`, `failed`) permite pintar al instante el contenido público;
 sólo `ProtectedRoute`, la cuenta del Navbar y Login esperan. Un `403` ordinario
 conserva Cuenta; `401` y el `403` de usuario inactivo limpian la sesión local y
-las demás pestañas (`BroadcastChannel` `galotxas-auth`).
+piden a las demás pestañas que comprueben la suya (`BroadcastChannel` `galotxas-auth`).
+
+Desde AUTH-1 cada petición queda ligada a la sesión que la originó
+([ADR-067](07-decisions.md#adr-067--peticiones-ligadas-a-su-sesión-y-sin-reintentos-automáticos)):
+
+- `authSession.js` mantiene en memoria un objeto por sesión. Entrar, salir, restaurar o
+  recibir un aviso de otra pestaña lo sustituye, también al volver a la misma cuenta. No es
+  una credencial ni sale del navegador.
+- `client.js` lo captura, junto con el token CSRF, al hacer la petición. Una respuesta de una
+  sesión anterior se entrega a quien la pidió, pero no invalida, avisa ni renueva nada.
+- Ninguna escritura se repite automáticamente. Un `419` pide a `AuthContext` que compruebe la
+  sesión.
+- **Token preparatorio (AUTH-2).** `requestSpaCsrfToken()` devuelve el token de las cookies vigentes,
+  que puede ser de otra cuenta, y nunca lo guarda. Login y registro lo envían solo en su petición
+  (`csrfToken` en su configuración), donde prevalece sobre el de la cuenta mostrada. Si se
+  rechazan, esa cuenta conserva su token y su sesión. El token común solo cambia al empezar o
+  terminar una sesión y en `verifySession()`.
+- Una respuesta de login o registro que llega con otra sesión ya vigente no se impone: la pestaña
+  vuelve a preguntar a `/me` y avisa a las demás.
+- `verifySession()` pide primero el token y después `/me`, y solo lo adopta si responde la cuenta
+  mostrada. Entrar y salir renuevan el token en el servidor: si la cuenta cambia entre ambas
+  peticiones, el token obtenido ya no sirve. Si la cuenta es otra, la pestaña pasa a mostrarla.
+- Las renovaciones simultáneas de una sesión comparten petición; las de sesiones distintas, no.
+- Una operación con pasos posteriores usa `captureSession()` para no continuar si su sesión ha
+  terminado: inscripción, resultados, detalle de partido, foto y creación del perfil, también tras
+  registrarse.
+
+`AuthContext` identifica cada sesión con un objeto propio: una respuesta que llega
+cuando esa sesión ya no está vigente no cambia el usuario. Si otra pestaña cambia
+de sesión, la cuenta mostrada se retira y el estado pasa a `restoring` hasta que
+`/me` responde; una pestaña anónima no se interrumpe. `ProtectedRoute` vuelve a
+montar su contenido con cada cuenta. Una vista pública que guarde datos propios
+debe vincularlos a la cuenta que los pidió, como `TournamentDetail`.
 
 Estado final de autenticación (5.7-J J4, ADR-061): la sesión por cookie SPA es la
 autenticación normal del navegador y el Bearer legacy está retirado por defecto.
@@ -839,6 +871,44 @@ La interfaz Blade de conflictos entra por `Admin\MatchConflictController`: lista
 
 Los Resources específicos por contexto siguen delimitando la salida: los participantes reciben el contrato privado mínimo y los usuarios ajenos conservan únicamente el detalle público.
 
+## Notificaciones internas (6.D.3)
+
+Aplica [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales) sobre el canal `database` de Laravel. El detalle funcional vive en el [documento 43](43-notifications-strategy.md#1216-implementación-de-6d3-b).
+
+| Pieza | Responsabilidad |
+|---|---|
+| `MatchResultReportService`, `MatchResultService` | Crean el `operation_id`, lo registran en el diario y, al volver de su transacción, llaman al notificador |
+| `ChampionshipRegistrationRequestService` | Detecta con la fila bloqueada si el estado cambia y llama a `Notifications\RegistrationNotifier` |
+| `CategoryEntryWithdrawalService`, `GenerateLeagueScheduleService`, `GenerateCupService` | Al volver de su operación llaman a `Notifications\CompetitionNotifier`. Las dos generaciones le pasan, desde su propia transacción, las entradas que incorporan por primera vez, y Copa además su cuadro. No se consultan los partidos vigentes, que pueden ser ya de otra generación |
+| `Notifications\MatchResultNotifier`, `RegistrationNotifier`, `CompetitionNotifier` | Traducen el acontecimiento a tipo, datos y destinatarios |
+| `Notifications\NotificationDispatcher` | Entrega posterior al commit, exclusiones, duplicados y aislamiento de fallos |
+| `App\Notifications\InternalNotification` | Una instancia por destinatario, con identificador determinista |
+| `Notifications\NotificationContextResolver` | Comprueba el permiso vigente y resuelve el contexto al leer |
+
+Los servicios viven en `App\Services`. `NotificationDispatcher` usa `DB::afterCommit`: una transacción exterior revertida no genera avisos. No hay observers, listeners ni entregas dentro de operaciones E6. Las operaciones E6 lo llaman cuando su `run()` ya ha terminado.
+
+Cada entrega abre una transacción breve que bloquea la fila de la cuenta, primero sin esperar. Las cuentas bloqueadas se reintentan al final y comparten un máximo de unos cinco segundos por operación, no por destinatario. El bloqueo serializa la entrega con el borrado o la desactivación de la cuenta, y `created_at` sigue el orden de confirmación.
+
+El frontend vive en `frontend/src/features/notifications/`:
+
+| Pieza | Responsabilidad |
+|---|---|
+| `notificationsService.js` | Los cuatro endpoints personales |
+| `NotificationsProvider` | Contador personal, indicador de novedades y lecturas de la sesión, compartidos por campana, panel e historial. Estado visible y operativo propios de cada sesión; descarta respuestas tardías |
+| `useNotificationPage` | Carga de una página. Cada vista tiene su propio listado |
+| `notificationPresentation.js` | Textos y destinos, sin JSX |
+| `NotificationBell`, `NotificationPanel`, `NotificationsPage` | Vistas. La apertura del panel la gobierna `Navbar`, como en sus otros desplegables, y pertenece a la cuenta que lo abrió |
+| `PersonalNotificationsSection` | Sección personal del panel: avisos recientes, lectura y enlace al historial |
+| `ClubUpdatesSection`, `ClubUpdateItem` | Sección «Novedades del club» |
+| `clubUpdatesService.js`, `useClubUpdates` | Consulta de `/updates` mientras su sección está abierta |
+| `clubUpdatePresentation.js` | Textos y destinos de las novedades, sin JSX |
+
+`NotificationPanel` monta solo la sección visible. Las dos no comparten estado ni ciclo de carga: el fallo de una no afecta a la otra. La lista de novedades no pasa por `NotificationsProvider`; vive en memoria mientras su sección está abierta, y cerrarla, cerrar sesión o cambiar de cuenta cancela la consulta y la descarta.
+
+El contador personal y el indicador general llegan en la misma lectura, pero cada uno ordena sus respuestas por separado: una escritura en uno no descarta el dato del otro. La confirmación de novedades solo parte de una lista cargada en la sesión vigente, y el indicador solo se apaga con la respuesta del servidor. Tras un `419` no se repite: la siguiente apertura vuelve a confirmar. Si mientras espera se inicia otra lectura u otra confirmación, no se sabe cuál es más reciente: su respuesta no se aplica y se hace una sola lectura más del indicador. El panel se cierra al terminar la sesión que lo abrió, también en el ciclo A → B → A.
+
+`navigation/accountRoutes.js` reúne las rutas de cuenta y las pestañas admitidas de Mi Panel. `MatchDetails` se vuelve a montar al cambiar de usuario, y solo recurre al `workflow` autenticado cuando el detalle público responde `404` ([A4](43-notifications-strategy.md#1217-implementación-de-6d3-c)).
+
 ---
 
 # 8. Organización del frontend
@@ -857,6 +927,34 @@ Los elementos principales son:
 Cada capa debe tener una responsabilidad clara.
 
 Mi Panel consulta `GET /api/v1/me/matches/pending-actions` al montar el Dashboard del jugador. El backend determina el tipo de intervención y lo serializa mediante `PendingMatchActionResource`; React se limita a representar la etiqueta, los estados remotos y el enlace a `/matches/{id}`. Al abandonar el detalle y volver a Mi Panel, el Dashboard se monta de nuevo y vuelve a solicitar el resumen, sin polling ni estado deportivo duplicado en el cliente.
+
+## Novedades públicas (6.D.4-a)
+
+`GET /api/v1/updates` es una lectura sobre las fuentes existentes, sin tabla propia, caché ni relación con las notificaciones personales ([ADR-066](07-decisions.md#adr-066--fecha-de-primera-publicación-y-novedades-públicas-por-consulta)).
+
+Desde 6.D.4-b está en el grupo autenticado de la API (`RejectLegacyBearer`, `auth:sanctum`, `EnsureUserIsActive`). La cuenta solo abre el acceso: el controlador no la consulta y la respuesta es la misma para todas. Las clases conservan el nombre `Public…` porque describe sus fuentes, que siguen siendo públicas.
+
+| Pieza | Responsabilidad |
+|---|---|
+| `PublicUpdatesService` | Una consulta por fuente con el filtro público existente, su orden y el mismo máximo; combina, ordena y recorta |
+| `PublicUpdateType` | Nombres estables de los tipos |
+| `ClubUpdateViewService` | Referencia de consulta por cuenta e indicador de novedades pendientes |
+| `PublicUpdateResource`, `PublicUpdateController` | Serialización y `Cache-Control: no-store` |
+| `CompetitionPublication` | Único punto que asigna `is_public` y la primera `published_at` de campeonatos y categorías |
+
+- **Corte exacto:** cada fuente aporta sus 20 elementos más recientes, así que los 20 del conjunto siempre están entre ellos.
+- **Coste acotado:** cuatro consultas y la carga por lotes de los padres. No crece con el contenido.
+- **Coherencia:** las lecturas comparten una transacción, para que un elemento y el nombre de su campeonato pertenezcan al mismo instante.
+- **Escritura:** `ChampionshipMutationService` y `CategoryMutationService`, comunes a Blade y a la API administrativa, llaman a `CompetitionPublication` con la fila bloqueada. No hay observers ni listeners.
+- **Rama comprobada bajo bloqueo:** al publicar se vuelve a leer la visibilidad de los padres dentro de la transacción, en el orden temporada (compartido), campeonato y categoría. Si se han ocultado después de validar la petición, se rechaza con el mismo error de validación y no se asigna fecha. Ningún flujo que bloquea un campeonato pide después su temporada, salvo cambiarlo de temporada sin publicarlo.
+- **Referencia por cuenta:** `club_update_views` guarda una fila por cuenta, con clave primaria `user_id`, borrado en cascada y `seen_at`. Es una tabla auxiliar para no tocar `User`, que está en la huella de las guardas de calendario, ni exponer el dato al serializarlo.
+- **Escritura monótona:** una sola sentencia conserva la fecha mayor, tras bloquear la cuenta en modo compartido. El orden de bloqueo coincide con el del borrado de cuentas.
+- **Indicador ligero:** `existsAfter()` hace como máximo una comprobación de existencia por fuente, con las mismas consultas base que la lista. No carga novedades.
+- **Modelos sin cambios:** `Championship` y `Category` forman parte de la huella de `ScheduleGenerationPrerequisites`. Por eso `published_at` no tiene cast y se interpreta en UTC al leerla.
+
+Cualquier vía nueva que cambie `is_public` debe usar `CompetitionPublication`.
+
+---
 
 ## Configuración del cliente API
 
