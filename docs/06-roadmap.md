@@ -1221,16 +1221,15 @@ traducciones vinculadas sin duplicar fuentes.
 
 ### 13. 6.D — Sistema general de correo y notificaciones
 
-**Estado: 6.D.3 y 6.D.4 implementados y validados en local, sin desplegar.** Prioriza las
+**Estado: 6.D.3 y 6.D.4 integrados en `develop` y desplegados en staging. Producción, sin iniciar.** Prioriza las
 notificaciones internas de la aplicación. Las decisiones están en
 [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales)
 y el alcance funcional en el [documento 43](43-notifications-strategy.md).
 
-**Siguiente paso:** decidir la integración en `develop`. La
-[validación integral definitiva](05-testing.md#6d-g4--validación-integral-definitiva) sobre `4ca6f55`
-terminó en PASS técnico local el 2026-12-28. Después quedan, por separado, la aceptación de staging y la
-autorización de producción. Cada fase
-requiere su propia autorización de inicio:
+**Siguiente paso:** obtener la ratificación del Club sobre los [criterios aprobados](43-notifications-strategy.md#1210-privacidad) y
+autorizar, o no, el [despliegue en producción](27-production-readiness-and-deployment-runbook.md#despliegue-de-notificaciones-en-producción).
+[6.D-G7](05-testing.md#6d-g7--cierre-de-staging-y-preparación-de-producción) registra el cierre de staging sobre `db80b6f`.
+Cada fase requiere su propia autorización de inicio:
 
 1. **6.D.1 — Consolidación documental:** cerrada el 2026-12-26.
 2. **6.D.2 — Auditoría técnica y de privacidad:** cerrada el 2026-12-27, con las
@@ -1268,10 +1267,8 @@ requiere su propia autorización de inicio:
 la [asociación entre peticiones y sesión](#asociación-entre-peticiones-y-sesión-del-cliente) está
 corregida en AUTH-1, aceptado, y ampliada en AUTH-2, aceptado provisionalmente.
 
-**Requisito previo a producción:** validar la base jurídica (J1), la retención propuesta
-de seis meses (J2), y los avisos a cuentas de menores y los textos legales (J3), que deben
-incluir la referencia de consulta `club_update_views`. Las tres migraciones se aplican antes de
-activar el backend nuevo.
+**Requisito previo a producción:** Roberto aprobó el 2026-12-28 los criterios de bases jurídicas (J1), retención
+(J2), menores y política `1.3.0` (J3). Falta que el Club los ratifique como responsable del tratamiento. Las tres migraciones se aplican antes de abrir el tráfico al backend nuevo.
 
 #### Ampliaciones de notificaciones aplazadas
 
@@ -1282,6 +1279,16 @@ activo:
 - Web Push;
 - cambios de fecha o pista hechos por la organización;
 - movimientos de ranking, resúmenes competitivos y otros hitos.
+
+#### Privacidad de las notificaciones, pendientes
+
+Cuestiones independientes, sin fase ni fecha. Las dos primeras son
+[limitaciones que deben resolverse](43-notifications-strategy.md#limitaciones-de-privacidad-que-deben-resolverse):
+
+- un mecanismo para cumplir una oposición procedente a las novedades o a los avisos de retirada;
+- el nombre automático de las parejas, que puede publicar el nombre y los apellidos de un menor sin autorización;
+- la gestión de cuentas de menores: edad desconocida, menores de 14 años y papel de sus representantes;
+- preferencias de notificaciones configurables, como posible mejora.
 
 #### Notificaciones y 5.7-D
 
@@ -1341,7 +1348,8 @@ Dictamen original NO-GO sobre `15fe500`. La
 [descripción, las pruebas de cierre y las evidencias exigibles](05-testing.md#6d-g2--auditoría-global-independiente) están en
 el registro de la auditoría. Estado posterior a
 [6.D-G3](05-testing.md#6d-g3--resolución-de-hallazgos), aceptado, y verificado en
-[6.D-G4](05-testing.md#6d-g4--validación-integral-definitiva):
+[6.D-G4](05-testing.md#6d-g4--validación-integral-definitiva), con las decisiones de
+[6.D-G7](05-testing.md#6d-g7--cierre-de-staging-y-preparación-de-producción):
 
 | Hallazgo | Estado | Cuándo |
 |---|---|---|
@@ -1351,12 +1359,12 @@ el registro de la auditoría. Estado posterior a
 | G2-N4, indicador ante una confirmación obsoleta | Corregido en 6.D-G3 | — |
 | G2-N6, destinatarios de generaciones consecutivas | Corregido en 6.D-G3 | — |
 | G2-N2, primera publicación concurrente | Evaluado y corregido en 6.D-G3, sin cambiar guardas ni invertir órdenes de bloqueo | — |
-| G2-N5, solicitud tras reasignar un jugador | Aplazamiento propuesto como mejora de Mi Panel, pendiente de aceptación definitiva | Por decidir |
-| Riesgo residual de lecturas entre sesiones | Aceptación provisional recomendada. Falta la decisión expresa de Roberto y la validación de privacidad | Antes de producción |
-| G2-P1, esquema antes del tráfico | Pendiente | Antes de producción |
-| G2-P2, recuperación compatible con los datos | Pendiente | Antes de producción |
-| G2-P3, fotos y CORS por entorno | Plantilla de aceptación corregida en 6.D-G3. Falta comprobar el driver efectivo y las respuestas reales de cada entorno | Antes de producción |
-| G2-P4, validación jurídica J1 a J3 | Pendiente | Antes de producción |
+| G2-N5, solicitud tras reasignar un jugador | **Aplazado, no corregido.** Aceptado por Roberto como mejora futura independiente de Mi Panel | Sin fecha |
+| Riesgo residual de lecturas entre sesiones | **Aceptado por Roberto** para esta versión, [no corregido](43-notifications-strategy.md#1223-cierre-previo-a-producción). Deuda técnica. Falta la validación del Club | Sin fecha |
+| G2-P1, esquema antes del tráfico | Procedimiento preparado, sin ejecutar | Durante el despliegue |
+| G2-P2, recuperación compatible con los datos | Límite de recuperación fijado: hacia delante desde la reapertura | Durante el despliegue |
+| G2-P3, fotos y CORS por entorno | Plantilla de aceptación corregida en 6.D-G3. Comprobaciones de producción preparadas, sin ejecutar | Durante el despliegue |
+| G2-P4, validación jurídica J1 a J3 | [Criterios R1 a R5](43-notifications-strategy.md#1210-privacidad) aprobados por Roberto. Falta la ratificación del Club | Antes de producción |
 
 La regresión integral de backend y la E2E completa se han repetido en 6.D-G4 sobre `4ca6f55`, en verde.
 
@@ -1443,6 +1451,9 @@ avanzada de perfil permanece tras una gate de producto; no se repiten aquí:
   (ADR-061). Esto elimina la exposición a XSS causada específicamente por ese
   almacenamiento, sin pretender eliminar todo riesgo XSS/CSRF. Quedan fuera de J
   el prefijo `__Host-` de la cookie y la heurística same-site simple (ADR-059);
+- **aislamiento de lecturas entre pestañas:** en un navegador compartido, una lectura puede mostrar datos de otra
+  cuenta bajo la identidad anterior. Riesgo [aceptado, no corregido](43-notifications-strategy.md#1223-cierre-previo-a-producción).
+  La solución prevista es vincular las respuestas privadas a la identidad que las pidió;
 - normalización genérica de envelopes y OpenAPI son P3 no bloqueante y deberán
   dividirse por contratos concretos si se priorizan;
 - `SeasonResource.slug`, la rectificación administrativa y el motivo de

@@ -180,6 +180,8 @@ aislamiento entre sesiones está en
   rechazado.
 - **Limitación:** no hay un aislamiento visual absoluto. En un navegador compartido, una lectura puede
   mostrar datos de otra cuenta si las cookies han cambiado y el aviso entre pestañas no ha llegado.
+  Su [alcance y mitigaciones](43-notifications-strategy.md#1223-cierre-previo-a-producción) están documentados.
+  Roberto lo acepta técnicamente para esta versión, sin corregirlo. La validación del Club no consta.
 
 ## 15. Sanctum
 
@@ -375,3 +377,11 @@ comentarios, las resoluciones de incidencia y las huellas no salen de Blade.
 Las pruebas de G0.4 comprueban que el calendario, el partido, el flujo del
 participante y los resultados oficiales no los contienen.
 [Contrato](42-league-incidents-and-withdrawal-administration.md#3-api-y-react).
+
+## Notificaciones internas (6.D)
+
+Los avisos guardan referencias, no nombres ni comentarios: la identidad se resuelve al leer, con la regla
+pública vigente. El aviso de retirada nombra a quien se retira solo en categorías públicas, y nunca indica el
+motivo. En individuales, los menores sin autorización efectiva figuran como `Participante`. En dobles se muestra el
+nombre de la pareja, que puede [contener el nombre de un menor](43-notifications-strategy.md#limitaciones-de-privacidad-que-deben-resolverse).
+El tratamiento, sus bases y la conservación están en el [documento 43](43-notifications-strategy.md#1210-privacidad).

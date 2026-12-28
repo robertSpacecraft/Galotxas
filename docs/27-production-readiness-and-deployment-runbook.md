@@ -256,8 +256,10 @@ refleja un origen no autorizado. Con la sesión por cookies debe conservar tambi
 aceptación. La plantilla de producción no lo hace: habría que añadirlo antes de
 usar `media_local` en ella.
 
-**G2-P3, pendiente antes de producción.** Corregir la plantilla de aceptación no lo
-cierra. En cada entorno aplicable hay que comprobar, con el despliegue real:
+**G2-P3, pendiente en producción.** Corregir la plantilla de aceptación no lo
+cierra. Los pasos 1 y 9 del
+[despliegue de notificaciones](#despliegue-de-notificaciones-en-producción) lo
+comprueban en producción. En cada entorno aplicable hay que verificar, con el despliegue real:
 
 - el `MEDIA_DISK` efectivo: `media_local` en aceptación, `media_s3` en staging y producción;
 - foto y variante con sesión desde el frontend, y sus cabeceras finales de privacidad y CORS;
@@ -853,17 +855,45 @@ sanitizados, no destinatarios ni cuerpos completos.
 
 ### Limpieza manual de notificaciones
 
-**No ejecutar en producción hasta validar el plazo de retención (J2).** El comando no
-tiene plazo por defecto y no debe programarse.
+**Objetivo aprobado: seis meses desde la creación (J2).** Limpieza manual, una vez al mes, por el
+administrador responsable. El comando no tiene plazo por defecto y no se programa. Todavía no se ha ejecutado en
+ningún entorno persistente. En producción no habrá nada que eliminar hasta seis meses después
+de la activación.
 
 ```bash
+# [API] en la consola de backend-production
 php artisan notifications:purge --before=AAAA-MM-DD                                 # simulacro
 php artisan notifications:purge --before=AAAA-MM-DD --confirm=PURGE-NOTIFICATIONS   # eliminación
 ```
 
 Elimina las notificaciones creadas antes de las 00:00 UTC de ese día, **leídas o no**, y
-solo muestra recuentos. Antes de confirmar, comprobar la copia de seguridad y anotar el
-resultado del simulacro. Borra por lotes: si se interrumpe, se puede repetir.
+solo muestra recuentos.
+
+1. **Elegir la fecha.** El mismo día de seis meses antes: el 5 de julio de 2027,
+   `--before=2027-01-05`. Hacerlo entre los días 1 y 28 evita fechas inexistentes. Escribirla a
+   mano, sin calcularla con otro comando.
+2. **Comprobar la copia.** El último backup automático debe haber terminado correctamente.
+3. **Simular.** Comprobar el límite que muestra y anotar el total y las no leídas. Si es cero, terminar.
+4. **Confirmar.** El administrador responsable revisa los recuentos y repite la orden
+   con `--confirm`, con la misma fecha.
+5. **Verificar.** Las eliminadas deben coincidir con las previstas, y un nuevo simulacro debe dar cero.
+6. **Registrar** fecha, límite, recuentos y quién lo ejecutó, sin datos personales.
+
+Un recuento inesperado detiene el procedimiento antes de confirmar. Borra por lotes: si se
+interrumpe, se puede repetir. No necesita mantenimiento.
+
+- **Datos activos:** con una limpieza mensual, un aviso dura entre seis y unos siete meses. Si se omite
+  una, más. La [política de privacidad](../legal/privacidad.md) lo indica.
+- **Copias de seguridad:** el job conserva 14 diarias, 8 semanales y 12 mensuales, según sus valores por
+  defecto y el [contrato vigente](#job-externo-de-backup-en-producción). Lo eliminado puede seguir en ellas
+  hasta unos doce meses. No se ha comprobado si producción cambia esos valores con variables propias; hay
+  que mirarlo en el servicio `backup-production`. Una copia protegida a mano no caduca sola.
+- **Tras restaurar una copia,** y antes de reabrir, reaplicar las supresiones posteriores a su fecha: la
+  última limpieza, con simulacro y confirmación, las cuentas eliminadas o desactivadas, las autorizaciones de
+  identidad retiradas y las oposiciones atendidas. La copia no las contiene. Para poder hacerlo, el Club
+  debe anotarlas fuera de la base de datos con fecha e identificador interno, sin más datos.
+- **`club_update_views` no se purga.** Tiene una fila por cuenta, se conserva mientras exista la
+  cuenta y se elimina con ella.
 
 Purgar también elimina la protección contra duplicados de esos avisos
 ([límites](43-notifications-strategy.md#1216-implementación-de-6d3-b)).
@@ -1058,6 +1088,142 @@ Una DB completamente vacía puede registrar “sin datos que preservar”, pero 
 permite saltarse el restore drill previo al Go ni la activación de la política
 para los siguientes cambios.
 
+### Despliegue de notificaciones en producción
+
+**Preparado el 2026-12-28 (6.D-G7). Sin ejecutar: requiere la autorización expresa de Roberto.**
+Sustituye para esta versión al [gate genérico](#gate-predeploy-con-cambios-de-esquema). No usa
+`withdrawals:migrate`, que se bloquearía.
+
+**Por qué es más sencillo que G0.5.** Roberto aprobó la simplificación. Las tres migraciones solo
+añaden columnas y tablas, no transforman el histórico deportivo y ya se aplicaron
+[en staging](05-testing.md#6d-g7--cierre-de-staging-y-preparación-de-producción). No hacen falta el
+permiso `PROCESS`, las sondas históricas, detener PHP-FPM ni un nuevo ensayo de restauración. Se
+mantienen la copia verificada, el mantenimiento y las paradas.
+
+**Candidato.** El `develop` que contenga `db80b6f` y el checkpoint documental de 6.D-G7, desplegado
+antes en staging. Respecto a `db80b6f`, en `backend/` y `frontend/` solo puede cambiar la
+proyección legal generada, la prueba que fija su versión y un comentario de `PurgeNotifications.php`:
+
+```bash
+# [PC]
+git fetch origin
+git diff --stat db80b6f origin/develop -- backend frontend
+```
+
+**Antes de empezar.** Tener registrada la ratificación del Club sobre los
+[criterios de privacidad](43-notifications-strategy.md#1210-privacidad), haber revisado los
+[nombres de las parejas](43-notifications-strategy.md#limitaciones-de-privacidad-que-deben-resolverse) y
+comprobar que la fecha de la política `1.3.0` es la de publicación. Elegir una
+hora sin competición y lejos del backup de las 04:00. `[PC]`, `[API]`, `[Panel]` y **CONFIRMAR**
+significan lo mismo que en el [procedimiento de retiradas](#migraciones-de-retiradas-withdrawalsmigrate).
+Un resultado distinto del esperado detiene el proceso, y no se repite la orden.
+
+| N.º | Acción | Esperado |
+| --- | --- | --- |
+| 1 | **Identidad y configuración.** **[Panel]** Proyecto, servicio y rama. **[API]** [Comprobaciones previas](#comprobaciones-previas). | `Galotxas Production`, `backend-production`, una réplica, `main`. Entorno `production`, mantenimiento `cache` y `database`, `media_s3`, 64 migraciones y ninguna pendiente. |
+| 2 | **Copia.** **[PC]** [Verificar el último backup](#verificar-la-copia). | De menos de 24 horas y con el SHA-256 de su manifiesto. |
+| 3 | **Mantenimiento.** **[API]** `php artisan down` | 503 en `/` y en la API; 200 en `/up`. |
+| 4 | **CONFIRMAR. Integrar `develop` en `main`** y publicar. **[PC]** `git fetch origin && git diff --stat origin/develop origin/main` | Sin diferencias. |
+| 5 | **Despliegues.** **[Panel]** Esperar a Railway y Vercel. **[API]** Reconectar y ejecutar `printenv RAILWAY_GIT_COMMIT_SHA`. | Ambos correctos y del commit integrado. `/` y la API siguen en 503. |
+| 6 | **Migraciones.** **[API]** `php artisan migrate:status`. Si coincide, `php artisan migrate --force`. | Antes, solo las [tres pendientes](#las-tres-migraciones). Después, las tres `DONE`. |
+| 7 | **Comprobación.** **[API]** `php artisan migrate:status` y `php artisan deploy:check --allow-live-features` | 67 aplicadas, ninguna pendiente y todas las comprobaciones correctas. |
+| 8 | **CONFIRMAR la reapertura.** **[API]** `php artisan up` | 200 en `/` y en la API. |
+| 9 | **[Comprobaciones funcionales](#comprobaciones-funcionales)** no destructivas. | Según sus criterios. |
+| 10 | **Cierre.** Registrar el resultado en la documentación y sincronizar las ramas. | `main` y `develop` con el mismo contenido. |
+
+**Mientras dure el mantenimiento** no ejecutar `cache:clear` ni `optimize:clear`: está guardado en la
+tabla `cache`. Si en el paso 5 algo responde 200 en `/` o en la API, ejecutar `php artisan down` y
+detenerse. La web de Vercel sigue visible, con errores al cargar datos, hasta la reapertura.
+
+El mantenimiento persistente es lo que cumple G2-P1: ni `/up`, que responde 200 sin mirar el esquema,
+ni el orden en que terminen Railway y Vercel abren el tráfico antes de migrar.
+
+#### Comprobaciones previas
+
+```bash
+# [API]
+printenv RAILWAY_GIT_COMMIT_SHA
+php artisan about --only=environment
+php artisan config:show app.maintenance
+php artisan config:show media.disk
+php artisan migrate:status
+```
+
+Anotar el commit: es la versión anterior. La última migración debe ser `2026_12_20_000000`.
+
+#### Verificar la copia
+
+El backup automático de producción del 2026-12-28 terminó correctamente a las 04:03, hora española.
+**Falta verificar el artefacto almacenado y su checksum.** Si la ventana es otro día, se usa el
+último de ese momento.
+
+```bash
+# [PC] Restic pide la contraseña; el dump no se guarda en el equipo
+export RESTIC_REPOSITORY=rclone:gdrive-galotxes-backup:galotxes-backup-drivefile/production
+restic snapshots --host galotxas-production-backup --tag galotxas-production --latest 1
+restic ls <id> | grep -E 'manifest.json|\.sql$'
+restic dump <id> <ruta>/manifest.json
+restic dump <id> <ruta>/database/galotxas.sql | sha256sum
+restic check
+```
+
+El SHA-256 calculado debe coincidir con `database_dump_sha256`, y `restic check` debe terminar sin
+errores. Anotar el ID del snapshot. No lanzar otro backup el mismo día UTC: la retención conservaría
+solo el último. **Lo escrito entre esa copia y el mantenimiento no está en ella.** Si no se acepta,
+tomar una copia nueva tras el paso 3 y [protegerla](#copia-previa).
+
+#### Las tres migraciones
+
+```text
+2026_12_27_000000_create_notifications_table
+2026_12_27_000001_add_published_at_to_competition_tables
+2026_12_27_000002_create_club_update_views_table
+```
+
+En staging tardaron unos 330 ms en conjunto. Es una referencia, no una garantía.
+
+#### Comprobaciones funcionales
+
+Con una cuenta propia de la organización y sin crear ni modificar datos deportivos:
+
+- del [smoke general](#smoke-no-destructivo-post-deploy): portada, competición, una categoría, las
+  tres páginas legales, inicio y cierre de sesión, y navegación por el panel de administración;
+- la política de privacidad muestra la versión `1.3.0`;
+- sin sesión no hay campana y `GET /api/v1/updates` responde `401`;
+- con sesión: la campana, las dos secciones, el historial y Mi Panel cargan sin errores. Abrir
+  «Novedades del club» actualiza la referencia de consulta de esa cuenta: es el efecto previsto;
+- **G2-P3:** la foto propia y su variante se ven con sesión. Sin ella, su ruta responde `401`;
+- los logs no muestran errores repetidos ni datos personales.
+
+```bash
+# [PC] G2-P3: origen ajeno y ubicación interna
+API=https://api.galotxesmonover.es
+curl -s -o /dev/null -D - -H 'Origin: https://origen-ajeno.invalid' "$API/api/v1/seasons" | grep -i '^access-control-allow'
+curl -s -o /dev/null -w '%{http_code}\n' "$API/_private-media/prueba"
+```
+
+La primera orden puede mostrar `https://galotxesmonover.es`, pero nunca el origen ajeno ni `*`. La
+segunda debe dar `404`. En las herramientas del navegador, la respuesta de la foto debe indicar ese
+mismo origen, `Access-Control-Allow-Credentials: true` y ninguna URL del bucket.
+
+No se provocan avisos. El primero real se comprobará con la actividad ordinaria.
+
+#### Recuperación
+
+| Momento del fallo | Qué hacer |
+| --- | --- |
+| Antes del paso 4 | `php artisan up`. No ha cambiado nada. |
+| Entre los pasos 4 y 6, sin migrar | Mantener el mantenimiento. Corregir, o revertir la integración y esperar a los dos despliegues antes de reabrir. |
+| Migración interrumpida | **Parar**, sin repetir la orden. Comparar `migrate:status` con el esquema real. `000001` hace dos `ALTER` separados: puede existir la primera columna sin que la migración conste como aplicada. |
+| Migrado y sin reabrir | Mantener el mantenimiento y corregir hacia delante. |
+| Después de reabrir | `php artisan down` si hay que contener el daño, y **corregir hacia delante**. |
+
+**Límite de recuperación (G2-P2).** Una vez reabierto, no se vuelve a una versión anterior de backend
+ni de frontend: el código antiguo no borra los avisos al eliminar una cuenta, no fecha publicaciones
+y repite escrituras tras un `419`. No se ha ensayado esa convivencia con datos ya guardados, por eso
+no es una vía de recuperación. Restaurar la copia queda para un daño irreversible, con decisión de
+Roberto, porque pierde todo lo escrito después. Nunca `migrate:rollback`.
+
 ### Migraciones de retiradas: `withdrawals:migrate`
 
 **Procedimiento canónico** de las diez migraciones `2026_11_08`–`2026_12_20` y de
@@ -1076,7 +1242,8 @@ recuperación.
 migración posterior, como la de [notificaciones](43-notifications-strategy.md#1215-implementación-de-6d3-a),
 `withdrawals:migrate` se bloquea antes del primer DDL y su postflight deja de ser
 aplicable. Las migraciones posteriores siguen el
-[gate genérico](#gate-predeploy-con-cambios-de-esquema).
+[gate genérico](#gate-predeploy-con-cambios-de-esquema) o su propio procedimiento, como el de
+[notificaciones](#despliegue-de-notificaciones-en-producción).
 
 **No usar `migrate --force` para ellas.** La primera migración no tiene guarda:
 fuera del procedimiento se aplica y el proceso se detiene en la segunda, con un

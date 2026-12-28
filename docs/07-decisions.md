@@ -3728,9 +3728,9 @@ Presentación (R2):
 
 # ADR-065 — Sistema de notificaciones interno, progresivo y separado por canales
 
-Estado: Aceptada. Completada tras la auditoría 6.D.2. Avisos privados e interfaz implementados y validados en local en 6.D.3, y notificaciones generales en 6.D.4 ([ADR-066](#adr-066--fecha-de-primera-publicación-y-novedades-públicas-por-consulta)), sin desplegar.
+Estado: Aceptada. Completada tras la auditoría 6.D.2. Avisos privados e interfaz implementados y validados en local en 6.D.3, y notificaciones generales en 6.D.4 ([ADR-066](#adr-066--fecha-de-primera-publicación-y-novedades-públicas-por-consulta)). Desplegado en staging, no en producción.
 
-Fecha: 2026-12-26, ampliada y rectificada el 2026-12-27
+Fecha: 2026-12-26, ampliada y rectificada el 2026-12-27 y el 2026-12-28
 
 Contexto:
 - Los participantes solo conocen los cambios que les afectan si entran a consultarlos. ADR-064 dejó sin aviso al rival (D4).
@@ -3775,6 +3775,16 @@ Modificación acotada aprobada por Roberto (2026-12-27, 6.D.4-c):
 - **Empates:** la referencia incluye su segundo completo, la precisión de las cinco fuentes. ADR-066 no cambia.
 
 Los textos anteriores a esta fecha conservan los términos «públicas» y «privadas».
+
+Decisiones de Roberto previas a producción (2026-12-28, 6.D-G7):
+- **Conservación:** seis meses para el historial personal, con limpieza manual mediante el comando existente. Sin scheduler ni borrado automático.
+- **G2-N5:** aplazado como mejora futura e independiente de Mi Panel. No está corregido.
+- **Despliegue:** [procedimiento simplificado](27-production-readiness-and-deployment-runbook.md#despliegue-de-notificaciones-en-producción), porque las migraciones son aditivas y no transforman el histórico deportivo.
+- **Bases jurídicas:** relación deportiva para los avisos propios; interés legítimo, con su [ponderación](43-notifications-strategy.md#1210-privacidad), para las retiradas ajenas y las novedades generales.
+- **Oposición:** atención individual, sin ajustes de notificaciones. Las solicitudes que hoy no se pueden cumplir constan como limitación que debe resolverse.
+- **Menores:** no se amplían los datos del registro. La gestión de sus cuentas se revisará aparte.
+- **Riesgo residual de lecturas entre pestañas:** aceptado técnicamente para esta versión. No está corregido y queda como deuda técnica.
+- **Alcance de estas decisiones:** son criterios de proyecto. No equivalen a una revisión jurídica profesional ni a la ratificación del Club como responsable del tratamiento, que siguen sin constar.
 
 Alternativas descartadas para el inicio:
 - Redis, WebSockets o polling continuo: añaden infraestructura o carga sin una necesidad demostrada de tiempo real.

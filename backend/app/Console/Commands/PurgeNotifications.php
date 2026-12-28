@@ -8,7 +8,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
-/** Manual and never scheduled: the retention period still awaits its legal validation (J2). */
+/** Manual and never scheduled: the operator applies the six-month retention period (J2) through --before. */
 class PurgeNotifications extends Command
 {
     public const CONFIRMATION = 'PURGE-NOTIFICATIONS';
