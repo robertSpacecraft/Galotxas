@@ -10,7 +10,7 @@ import {
   setCsrfToken,
   setSessionExpected,
 } from './authSession';
-import api, { refreshSpaCsrfToken } from './client';
+import api, { requestSpaCsrfToken } from './client';
 
 const response = (config, data = { data: null }) => ({
   config,
@@ -108,17 +108,18 @@ describe('SPA session API client', () => {
     });
   });
 
-  describe('CSRF refresh', () => {
-    it('stores the token in memory only, forcing session mode', async () => {
+  describe('CSRF request', () => {
+    it('hands the token over without storing it, forcing session mode', async () => {
+      setCsrfToken('live');
       const adapter = vi.fn((config) => Promise.resolve(response(config, csrfBody('fresh'))));
       api.defaults.adapter = adapter;
 
-      await expect(refreshSpaCsrfToken()).resolves.toBe('fresh');
+      await expect(requestSpaCsrfToken()).resolves.toBe('fresh');
 
       const config = adapter.mock.calls[0][0];
       expect(config.url).toBe('/auth/csrf');
       expect(config.headers.get('X-Galotxas-Auth-Mode')).toBe('session');
-      expect(getCsrfToken()).toBe('fresh');
+      expect(getCsrfToken()).toBe('live');
       expect(localStorage).toHaveLength(0);
       expect(sessionStorage).toHaveLength(0);
     });
@@ -126,21 +127,35 @@ describe('SPA session API client', () => {
     it('fails closed without a usable token and releases the shared promise', async () => {
       api.defaults.adapter = vi.fn((config) => Promise.resolve(response(config, { data: {} })));
 
-      await expect(refreshSpaCsrfToken()).rejects.toThrow();
+      await expect(requestSpaCsrfToken()).rejects.toThrow();
       expect(getCsrfToken()).toBeNull();
 
       api.defaults.adapter = vi.fn((config) => Promise.resolve(response(config, csrfBody('again'))));
-      await expect(refreshSpaCsrfToken()).resolves.toBe('again');
+      await expect(requestSpaCsrfToken()).resolves.toBe('again');
     });
 
     it('shares one request between simultaneous refreshes', async () => {
       const adapter = vi.fn((config) => Promise.resolve(response(config, csrfBody('shared'))));
       api.defaults.adapter = adapter;
 
-      await Promise.all([refreshSpaCsrfToken(), refreshSpaCsrfToken(), refreshSpaCsrfToken()]);
+      await Promise.all([requestSpaCsrfToken(), requestSpaCsrfToken(), requestSpaCsrfToken()]);
 
       expect(adapter).toHaveBeenCalledOnce();
     });
+  });
+
+  it('sends the token of a sign-in request instead of the live one, and its rejection ends nothing', async () => {
+    setSessionExpected(true);
+    setCsrfToken('live');
+    const adapter = vi.fn((config) => rejected(config, 401, 'Credenciales incorrectas.'));
+    api.defaults.adapter = adapter;
+
+    await expect(api.post('/auth/session/login', {}, { sessionMode: true, csrfToken: 'own' })).rejects.toBeTruthy();
+
+    expect(adapter.mock.calls[0][0].headers.get('X-CSRF-TOKEN')).toBe('own');
+    expect(listener).not.toHaveBeenCalled();
+    expect(getCsrfToken()).toBe('live');
+    expect(isSessionExpected()).toBe(true);
   });
 
   describe('HTTP 419', () => {
@@ -234,22 +249,22 @@ describe('SPA session API client', () => {
       send.mockRestore();
     });
 
-    it('does not share a CSRF refresh between sessions, nor lets the earlier one overwrite the token', async () => {
+    it('does not share a CSRF request between sessions, and the earlier one fails', async () => {
       const answers = [];
       const adapter = vi.fn((config) => new Promise((resolve) => {
         answers.push((token) => resolve(response(config, csrfBody(token))));
       }));
       api.defaults.adapter = adapter;
-      const first = expect(refreshSpaCsrfToken()).rejects.toThrow('La sesión ha cambiado');
+      const first = expect(requestSpaCsrfToken()).rejects.toThrow(SESSION_MISMATCH_MESSAGE);
       startNext('csrf-b');
-      const second = refreshSpaCsrfToken();
+      const second = requestSpaCsrfToken();
       expect(adapter).toHaveBeenCalledTimes(2);
       answers[1]('fresh-b');
-      await second;
+      await expect(second).resolves.toBe('fresh-b');
       answers[0]('late-a');
       await first;
 
-      expect(getCsrfToken()).toBe('fresh-b');
+      expect(getCsrfToken()).toBe('csrf-b');
     });
   });
 

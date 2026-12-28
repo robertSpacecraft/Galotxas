@@ -936,11 +936,32 @@ cuenta, hasta que consulte la sección.
 
 **Las notificaciones personales y generales superan la regresión integral local del 2026-12-27.**
 [Resultados](05-testing.md#6d-g1--regresión-integral-previa-a-la-auditoría). Sin cambios
-funcionales en las notificaciones. La auditoría global independiente sigue pendiente.
+funcionales en las notificaciones.
+
+**La [auditoría global independiente](05-testing.md#6d-g2--auditoría-global-independiente) dio después NO-GO** por
+G2-B1, un defecto del cliente de autenticación, no de las notificaciones. Les afectaba porque marcar
+avisos como leídos y confirmar novedades dependen de que la escritura lleve el token de la cuenta
+mostrada. Está corregido en [AUTH-2](05-testing.md#auth-2--token-propio-para-entrar-y-registrarse), aceptado provisionalmente.
+
+Siguen abiertos estos hallazgos no bloqueantes, con su
+[estado](06-roadmap.md#hallazgos-de-la-auditoría-6d-g2):
+
+- **G2-N1:** dos lecturas simultáneas de un aviso pueden cambiar su primera fecha de lectura.
+- **G2-N2:** una publicación que coincide con la ocultación de su padre puede quedar fechada antes de
+  ser visible.
+- **G2-N4:** una confirmación atrasada puede apagar el punto hasta el siguiente refresco.
+- **G2-N5:** tras reasignar un jugador, el enlace de un aviso de inscripción puede no mostrar la
+  solicitud. Se propone aplazarlo como mejora de Mi Panel.
+- **G2-N6:** dos generaciones seguidas de Liga o Copa pueden atribuir mal un aviso.
+
+**Riesgo residual.** En un navegador compartido, el historial puede mostrar avisos de otra cuenta si las
+cookies cambian sin que llegue el aviso entre pestañas. Su aceptación definitiva está
+[pendiente](05-testing.md#6d-g2--auditoría-global-independiente).
 
 Se mantienen las limitaciones de los apartados anteriores y estas condiciones para producción:
 
 - J1, J2 y J3. J3 debe incluir la referencia de consulta `club_update_views`;
-- aplicar las tres migraciones antes de activar el backend nuevo.
+- aplicar las tres migraciones antes de activar el backend nuevo;
+- G2-P1 a P4, de la auditoría, con sus [evidencias exigibles](05-testing.md#6d-g2--auditoría-global-independiente).
 
 H7 y las funciones aplazadas quedan fuera de este cierre.

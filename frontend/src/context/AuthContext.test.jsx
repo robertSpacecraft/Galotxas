@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import api, { refreshSpaCsrfToken, requestSpaCsrfToken } from '../api/client';
+import api, { requestSpaCsrfToken } from '../api/client';
 import {
   AUTH_EVENT_SESSION_CHANGED,
   AUTH_EVENT_SESSION_ENDED,
@@ -38,7 +38,6 @@ vi.mock('../api/client', () => ({
     },
     post: vi.fn(),
   },
-  refreshSpaCsrfToken: vi.fn(),
   requestSpaCsrfToken: vi.fn(),
 }));
 
@@ -198,8 +197,6 @@ describe('AuthProvider cookie-session bootstrap', () => {
     getMe.mockReset();
     api.post.mockReset();
     primeCsrf();
-    refreshSpaCsrfToken.mockReset();
-    refreshSpaCsrfToken.mockResolvedValue('primed-csrf');
     meService.updatePlayerProfile.mockReset();
     vi.spyOn(axios, 'post').mockResolvedValue({});
   });
@@ -303,11 +300,11 @@ describe('AuthProvider cookie-session bootstrap', () => {
 
     expect(await screen.findByTestId('auth-state')).toHaveTextContent('autenticada');
     expect(screen.getByTestId('auth-name')).toHaveTextContent('Login correcto');
-    expect(refreshSpaCsrfToken).toHaveBeenCalledOnce();
+    expect(requestSpaCsrfToken).toHaveBeenCalledOnce();
     expect(api.post).toHaveBeenCalledWith(
       '/auth/session/login',
       { email: 'player@example.test', password: 'secret' },
-      { sessionMode: true },
+      { sessionMode: true, csrfToken: 'primed-csrf' },
     );
     expect(getCsrfToken()).toBe('login-csrf');
     expect(isSessionExpected()).toBe(true);
@@ -328,7 +325,7 @@ describe('AuthProvider cookie-session bootstrap', () => {
     expect(api.post).toHaveBeenCalledWith(
       '/auth/session/register',
       { name: 'Nueva', email: 'new@example.test', password: 'secret' },
-      { sessionMode: true },
+      { sessionMode: true, csrfToken: 'primed-csrf' },
     );
     expect(getCsrfToken()).toBe('register-csrf');
     expect(localStorage).toHaveLength(0);
@@ -744,8 +741,6 @@ describe('AuthProvider restoration state', () => {
     resetSessionState();
     getMe.mockReset();
     primeCsrf();
-    refreshSpaCsrfToken.mockReset();
-    refreshSpaCsrfToken.mockResolvedValue('csrf');
     vi.stubGlobal('BroadcastChannel', undefined);
     vi.spyOn(axios, 'post').mockResolvedValue({});
   });

@@ -7,11 +7,20 @@ export const AUTH_EVENT_SESSION_CHANGED = 'session-changed';
 export const AUTH_EVENT_SESSION_ENDED = 'session-ended';
 export const AUTH_SESSION_CHECK_EVENT = 'galotxas:auth-session-check';
 export const SESSION_MISMATCH_MESSAGE = 'No se ha guardado nada porque tu sesión ha cambiado. Comprueba tu cuenta y vuelve a intentarlo.';
+export const SESSION_CHANGED_MESSAGE = 'Se ha completado, pero tu sesión ha cambiado mientras tanto. Comprueba tu cuenta antes de continuar.';
 export const INACTIVE_USER_AUTH_MESSAGE = 'El usuario está inactivo.';
 
 // Claves del contrato Bearer anterior. Sólo se usan para borrar almacenamiento obsoleto.
 const LEGACY_TOKEN_STORAGE_KEY = 'token';
 const LEGACY_USER_STORAGE_KEY = 'user';
+
+/** La sesión en la que empezó la operación ya no es la vigente. Su mensaje es para quien la hacía. */
+export class SessionChangedError extends Error {
+  constructor(message = SESSION_MISMATCH_MESSAGE) {
+    super(message);
+    this.name = 'SessionChangedError';
+  }
+}
 
 const SAFE_METHODS = new Set(['get', 'head', 'options']);
 

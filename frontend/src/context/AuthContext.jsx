@@ -1,12 +1,15 @@
 import { useCallback, useState, useEffect, useRef } from 'react';
-import api, { refreshSpaCsrfToken, requestSpaCsrfToken } from '../api/client';
+import api, { requestSpaCsrfToken } from '../api/client';
 import { meService } from '../api/me';
 import {
     AUTH_EVENT_SESSION_CHANGED,
     AUTH_EVENT_SESSION_ENDED,
     AUTH_SESSION_CHECK_EVENT,
     AUTH_SESSION_CLEARED_EVENT,
+    SESSION_CHANGED_MESSAGE,
+    SessionChangedError,
     broadcastAuthEvent,
+    captureSession,
     cleanupLegacyAuthStorage,
     clearAuthSession,
     resetSessionState,
@@ -174,31 +177,41 @@ export const AuthProvider = ({ children }) => {
         }
     }), [restoreSession]);
 
-    const login = async (email, password) => {
-        await refreshSpaCsrfToken();
+    // Entra o se registra. El token que lo prepara es de las cookies vigentes, quizá de otra
+    // cuenta: solo sirve para esta petición y, si se rechaza, la cuenta mostrada conserva el suyo.
+    const openSession = async (url, data) => {
+        const session = currentSession.current;
+        const csrfToken = await requestSpaCsrfToken();
 
-        const response = await api.post('/auth/session/login', { email, password }, { sessionMode: true });
+        if (currentSession.current !== session) throw new SessionChangedError();
+
+        const response = await api.post(url, data, { sessionMode: true, csrfToken });
+
+        if (currentSession.current !== session) {
+            // El servidor ha abierto la sesión, pero esta pestaña ya había empezado otra: solo él
+            // sabe de quién son ahora las cookies.
+            void restoreSession({ reason: 'sync' });
+            broadcastAuthEvent(AUTH_EVENT_SESSION_CHANGED);
+
+            throw new SessionChangedError(SESSION_CHANGED_MESSAGE);
+        }
+
         const rawData = response.data.data;
         const userData = normalizeAuthUser(rawData);
 
         startSession(userData, { csrfToken: rawData.csrf_token });
+        const isSessionCurrent = captureSession();
         broadcastAuthEvent(AUTH_EVENT_SESSION_CHANGED);
 
-        return userData;
+        return { user: userData, isSessionCurrent };
     };
 
-    const register = async (userDataInput) => {
-        await refreshSpaCsrfToken();
+    const login = async (email, password) => (
+        (await openSession('/auth/session/login', { email, password })).user
+    );
 
-        const response = await api.post('/auth/session/register', userDataInput, { sessionMode: true });
-        const rawData = response.data.data;
-        const userData = normalizeAuthUser(rawData);
-
-        startSession(userData, { csrfToken: rawData.csrf_token });
-        broadcastAuthEvent(AUTH_EVENT_SESSION_CHANGED);
-
-        return userData;
-    };
+    /** `isSessionCurrent` dice si lo que se haga después sigue siendo de la cuenta registrada. */
+    const register = (userDataInput) => openSession('/auth/session/register', userDataInput);
 
     const createPlayerProfile = async (playerData) => {
         const session = currentSession.current;
@@ -224,7 +237,7 @@ export const AuthProvider = ({ children }) => {
         } catch (error) {
             const status = error.response?.status;
 
-            if (status === 419) {
+            if (status === 419 && currentSession.current === session) {
                 // No se ha cerrado nada. Puede haber caducado, ser de otra cuenta o seguir abierta.
                 await verifySession();
             }

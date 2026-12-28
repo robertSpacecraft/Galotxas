@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useEffect } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,11 +11,13 @@ import {
   getCsrfToken,
   requestSessionCheck,
   resetSessionState,
-  setCsrfToken,
 } from '../api/authSession';
-import api, { refreshSpaCsrfToken, requestSpaCsrfToken } from '../api/client';
+import api, { requestSpaCsrfToken } from '../api/client';
 import { clubUpdatesService } from '../features/notifications/clubUpdatesService';
+import { useProfilePhoto } from '../features/profilePhoto/useProfilePhoto';
 import { useAuth } from '../hooks/useAuth';
+import MatchDetails from '../pages/MatchDetails';
+import Register from '../pages/Register';
 import { TournamentDetail } from '../pages/Torneos/TournamentDetail';
 import { SeoProvider } from '../seo/SeoProvider';
 import { AuthProvider } from './AuthContext';
@@ -26,6 +28,7 @@ import { AuthProvider } from './AuthContext';
  * salir lo renueva.
  */
 const channels = [];
+let onSent;
 
 class FakeBroadcastChannel {
   constructor() {
@@ -35,6 +38,9 @@ class FakeBroadcastChannel {
 
   postMessage(data) {
     this.sent.push(data.type);
+    const notify = onSent;
+    onSent = null;
+    notify?.();
   }
 
   close() {}
@@ -50,6 +56,9 @@ let server;
 let held;
 let auth;
 
+// Cuenta que el servidor no admite, ni al entrar ni al registrarse.
+const REJECTED = 'rechazada@example.test';
+
 const answer = (config, status, data, message = null) => {
   const response = { config, status, data: { message, data }, headers: {} };
 
@@ -57,6 +66,10 @@ const answer = (config, status, data, message = null) => {
 };
 
 const registration = { id: 5, status: 'pending' };
+const photoUrl = 'https://api.test/api/v1/me/profile-photo/image';
+const photo = {
+  url: photoUrl, width: 512, height: 512, variants: [{ url: `${photoUrl}/128`, width: 128, height: 128, mime_type: 'image/webp' }],
+};
 
 const handle = async (config) => {
   const { url, method } = config;
@@ -71,14 +84,17 @@ const handle = async (config) => {
 
       return () => answer(config, 200, { csrf_token: csrf });
     }
-    if (url === '/auth/session/login') {
-      server.enter(JSON.parse(config.data).email);
+    if (['/auth/session/login', '/auth/session/register'].includes(url)) {
+      const { email } = JSON.parse(config.data);
+      if (email === REJECTED) return () => answer(config, url.endsWith('login') ? 401 : 422, null, 'Datos no válidos.');
+      server.enter(email);
       const { account, csrf } = server;
 
       return () => answer(config, 200, { user: { id: account, name: account }, player: { id: 1 }, csrf_token: csrf });
     }
     if (url === '/championships/3') return () => answer(config, 200, { id: 3, name: 'Liga', categories: [], registration_is_open: true });
     if (url === '/championships/3/ranking') return () => answer(config, 200, []);
+    if (url === '/matches/7') return () => answer(config, 404, null, 'No encontrado.');
     if (server.account === null) return () => answer(config, 401, null, 'Unauthenticated.');
     if (url === '/me') {
       const { account } = server;
@@ -87,6 +103,7 @@ const handle = async (config) => {
     }
     if (url === '/auth/session/logout') server.enter(null);
     if (method !== 'get') call.accepted = true;
+    if (url === '/me/profile-photo') return () => answer(config, 200, { profile_photo: photo });
 
     return () => answer(config, 200, null);
   };
@@ -120,6 +137,13 @@ const Probe = () => {
   return <p data-testid="cuenta">{`${value.user?.name ?? 'nadie'} ${value.authStatus}`}</p>;
 };
 
+const PhotoProbe = () => {
+  const { user, updateProfilePhoto } = useAuth();
+  const { upload } = useProfilePhoto({ profilePhoto: user?.profile_photo ?? null, onProfilePhotoChange: updateProfilePhoto });
+
+  return <button type="button" onClick={() => upload(new File(['x'], 'foto.png'))}>Subir</button>;
+};
+
 const start = async (path = '/') => {
   render(
     <MemoryRouter initialEntries={[path]}>
@@ -128,6 +152,9 @@ const start = async (path = '/') => {
           <Probe />
           <Routes>
             <Route path="/campeonatos/:championshipId" element={<TournamentDetail />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/matches/:matchId" element={<MatchDetails />} />
+            <Route path="/foto" element={<PhotoProbe />} />
             <Route path="*" element={null} />
           </Routes>
         </AuthProvider>
@@ -151,6 +178,7 @@ describe('aislamiento de las peticiones por sesión', () => {
   beforeEach(() => {
     channels.length = 0;
     held = {};
+    onSent = null;
     server = {
       account: 'A',
       sessions: 0,
@@ -263,18 +291,15 @@ describe('aislamiento de las peticiones por sesión', () => {
   });
 
   // La sesión puede cambiar cuando la renovación ya se ha dado por buena, justo antes de usarla.
-  it('un token ya recibido no sustituye al de la sesión que empieza en ese instante', async () => {
+  it('un token ya recibido no sirve para entrar si la sesión termina en ese instante', async () => {
     await start();
-    requestSpaCsrfToken().then(() => {
-      resetSessionState();
-      setCsrfToken('csrf-B');
-    });
+    requestSpaCsrfToken().then(() => clearAuthSession('prueba'));
+    const result = attempt(() => auth.login('C', 'x'));
+    await act(async () => {});
 
-    await act(async () => {
-      await expect(refreshSpaCsrfToken()).rejects.toThrow('La sesión ha cambiado');
-    });
-
-    expect(getCsrfToken()).toBe('csrf-B');
+    expect(result.error).toBeInstanceOf(Error);
+    expect(calls('/auth/session/login')).toHaveLength(0);
+    expect(getCsrfToken()).toBeNull();
   });
 
   it('una renovación ya recibida no pregunta por la cuenta si la sesión termina en ese instante', async () => {
@@ -326,7 +351,172 @@ describe('aislamiento de las peticiones por sesión', () => {
     expect(shown()).toBe('nadie anonymous');
   });
 
+  describe.each([
+    ['login', '/auth/session/login', 401, (email) => auth.login(email, 'x')],
+    ['registro', '/auth/session/register', 422, (email) => auth.register({ email })],
+  ])('%s', (_, url, rejection, submit) => {
+    it('rechazado conserva la cuenta mostrada, su token y sus escrituras', async () => {
+      await start();
+      const token = getCsrfToken();
+      const result = attempt(() => submit(REJECTED));
+      await act(async () => {});
+
+      expect(result.error.response.status).toBe(rejection);
+      expect(shown()).toBe('A authenticated');
+      expect(getCsrfToken()).toBe(token);
+      expect(sentToOtherTabs()).toEqual([]);
+      await act(async () => { await api.post('/escritura', {}); });
+      expect(calls('/escritura')[0]).toMatchObject({ account: 'A', accepted: true });
+    });
+
+    it('rechazado con las cookies ya de B y sin aviso: lo que se haga después desde A no se ejecuta como B', async () => {
+      await start();
+      const token = getCsrfToken();
+      server.enter('B');
+      const result = attempt(() => submit(REJECTED));
+      await act(async () => {});
+
+      // El intento sí usó el token de las cookies vigentes.
+      expect(result.error.response.status).toBe(rejection);
+      expect(shown()).toBe('A authenticated');
+      expect(getCsrfToken()).toBe(token);
+
+      attempt(() => api.post('/escritura', {}));
+      await act(async () => {});
+      expect(calls('/escritura')).toHaveLength(1);
+      expect(server.calls.filter(({ accepted }) => accepted)).toEqual([]);
+      expect(shown()).toBe('B authenticated');
+    });
+
+    it('cuya preparación termina en otra sesión no se envía', async () => {
+      await start();
+      const late = hold('/auth/csrf');
+      const result = attempt(() => submit('C'));
+      await act(async () => {});
+      server.enter('B');
+      await fromOtherTab(AUTH_EVENT_SESSION_CHANGED);
+      await late.release();
+
+      expect(result.error).toBeInstanceOf(Error);
+      expect(calls(url)).toHaveLength(0);
+      expect(shown()).toBe('B authenticated');
+      expect(getCsrfToken()).toBe(server.csrf);
+    });
+
+    it.each(['B', 'C'])('con respuesta obsoleta no se impone: muestra a %s, de quien son las cookies', async (owner) => {
+      await start();
+      const late = hold(url);
+      const result = attempt(() => submit('C'));
+      await act(async () => {});
+      server.enter('B');
+      await fromOtherTab(AUTH_EVENT_SESSION_CHANGED);
+      expect(shown()).toBe('B authenticated');
+      if (owner === 'C') server.enter('C');
+      const asked = calls('/me').length;
+      await late.release();
+
+      expect(result.error).toBeInstanceOf(Error);
+      expect(calls(url)).toHaveLength(1);
+      expect(calls('/me').length).toBeGreaterThan(asked);
+      expect(shown()).toBe(`${owner} authenticated`);
+      expect(getCsrfToken()).toBe(server.csrf);
+    });
+  });
+
+  describe('formulario de registro', () => {
+    const profile = '/me/player-profile';
+    const email = 'c@example.test';
+    const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    const send = async ({ isPlayer }) => {
+      await start('/register');
+      type('Nombre *', 'Cuenta');
+      type('Apellidos *', 'Sintética');
+      type('Correo Electrónico *', email);
+      type('Confirmar Correo *', email);
+      type(/^Contraseña \*/, 'password123');
+      type('Confirmar Contraseña *', 'password123');
+      if (isPlayer) {
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Soy jugador' }));
+        type('Fecha de Nacimiento *', '1990-01-01');
+        fireEvent.click(screen.getByRole('checkbox', { name: /fecha de nacimiento indicada/i }));
+      }
+      await act(async () => fireEvent.submit(screen.getByRole('button', { name: 'Registrarse' }).closest('form')));
+    };
+
+    it('crea el perfil de jugador en la cuenta recién registrada', async () => {
+      await send({ isPlayer: true });
+
+      expect(shown()).toBe(`${email} authenticated`);
+      expect(calls(profile)).toEqual([expect.objectContaining({ account: email, accepted: true })]);
+    });
+
+    it('sin perfil de jugador solo registra la cuenta', async () => {
+      await send({ isPlayer: false });
+
+      expect(shown()).toBe(`${email} authenticated`);
+      expect(calls(profile)).toEqual([]);
+    });
+
+    it('con la respuesta obsoleta no crea el perfil y explica qué ha pasado', async () => {
+      const late = hold('/auth/session/register');
+      await send({ isPlayer: true });
+      server.enter('B');
+      await fromOtherTab(AUTH_EVENT_SESSION_CHANGED);
+      await late.release();
+
+      expect(calls(profile)).toEqual([]);
+      expect(shown()).toBe('B authenticated');
+      expect(screen.getByText(/tu sesión ha cambiado/)).toBeInTheDocument();
+    });
+
+    it('si la sesión termina justo al registrarse, no crea el perfil', async () => {
+      onSent = () => clearAuthSession('prueba');
+      await send({ isPlayer: true });
+
+      expect(calls('/auth/session/register')).toHaveLength(1);
+      expect(calls(profile)).toEqual([]);
+      expect(screen.getByText(/no se ha guardado el perfil de jugador/)).toBeInTheDocument();
+    });
+  });
+
+  it('el 404 público tardío de un partido no consulta el partido de la sesión siguiente', async () => {
+    const late = hold('/matches/7');
+    await start('/matches/7');
+    await enterAs('B');
+    const total = server.calls.length;
+    await late.release();
+
+    expect(calls('/matches/7/workflow').every(({ account }) => account === 'B')).toBe(true);
+    expect(server.calls).toHaveLength(total);
+  });
+
+  it('el fallo tardío de una variante de la foto no descarga el original con la sesión siguiente', async () => {
+    await start('/foto');
+    const late = hold('/me/profile-photo/image/128');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Subir' })));
+    expect(calls('/me/profile-photo/image/128')).not.toHaveLength(0);
+    await enterAs('B');
+    const total = server.calls.length;
+    await late.release({ status: 500 });
+
+    expect(server.calls).toHaveLength(total);
+  });
+
   describe('cierre de sesión', () => {
+    it('con un 419 tardío no pregunta nada sobre la sesión siguiente', async () => {
+      await start();
+      const late = hold('/auth/session/logout');
+      const result = attempt(() => auth.logout());
+      await act(async () => {});
+      await enterAs('B');
+      const total = server.calls.length;
+      await late.release({ status: 419 });
+
+      expect(result.value).toBe(true);
+      expect(server.calls).toHaveLength(total);
+      expect(shown()).toBe('B authenticated');
+    });
+
     const leave = async () => {
       let result;
       await act(async () => { result = await auth.logout(); });

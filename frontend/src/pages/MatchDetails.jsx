@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { MatchWorkflow } from '../components/MatchWorkflow/MatchWorkflow';
 import { PageMetadata } from '../components/PublicLanding/PageMetadata';
+import { captureSession } from '../api/authSession';
 import { matchesService } from '../api/matches';
 import { useAuth } from '../hooks/useAuth';
 import { dashboardTabIds, getDashboardPath } from '../navigation/accountRoutes';
@@ -24,10 +25,12 @@ const PARTICIPANT_DESCRIPTION = 'Consulta el detalle de tu partido.';
 // Un 404 del detalle público también significa «no es público». Solo el workflow
 // autenticado decide si quien pregunta participa; para cualquier otro sigue siendo 404.
 const loadMatch = async (matchId, isAuthenticated) => {
+    const isSessionCurrent = captureSession();
+
     try {
         return { match: await matchesService.getMatch(matchId), isPublic: true };
     } catch (error) {
-        if (!isAuthenticated || error.response?.status !== 404) {
+        if (!isAuthenticated || error.response?.status !== 404 || !isSessionCurrent()) {
             throw error;
         }
 

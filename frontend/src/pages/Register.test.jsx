@@ -17,7 +17,7 @@ describe('Register', () => {
   beforeEach(() => {
     register.mockReset();
     createPlayerProfile.mockReset();
-    register.mockResolvedValue({});
+    register.mockResolvedValue({ isSessionCurrent: () => true });
     createPlayerProfile.mockResolvedValue({});
   });
 

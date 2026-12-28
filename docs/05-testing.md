@@ -12553,7 +12553,9 @@ aislamiento lo rechazó. Las dos suites se ejecutan una detrás de otra.
 `Access-Control-Allow-Credentials` de Laravel, y el navegador rechaza la imagen pedida con cookies
 desde otro origen. Se comprobó en ambos sentidos: con la configuración anterior la prueba falla, y con la
 cabecera pasa. Con `media_s3`, Laravel transmite la imagen sin ese salto y no le afecta. Las plantillas
-de producción y de aceptación conservan la carencia, solo relevante si usaran `media_local`.
+de producción y de aceptación conservan la carencia. La de aceptación sí está afectada, porque ese
+entorno usa `media_local` ([G2-P3](#condiciones-previas-a-producción)). La de producción solo lo
+estaría si lo usara.
 
 ### Comprobaciones de AUTH-1
 
@@ -12572,7 +12574,9 @@ el registro de resultados, y la subida, sustitución y borrado de la foto con la
 **Aceptación manual.** Roberto validó AUTH-1 de forma manual, incluida la foto de perfil.
 
 **Límite residual.** Entre el cambio de cookies en otra pestaña y su aviso, una lectura puede
-responder con datos de la cuenta nueva. Las escrituras no: el servidor las rechaza con `419`.
+responder con datos de la cuenta nueva. Aquí se afirmaba que ninguna escritura podía hacerlo; la
+[auditoría 6.D-G2](#6d-g2--auditoría-global-independiente) encontró una excepción, corregida en
+[AUTH-2](#auth-2--token-propio-para-entrar-y-registrarse).
 
 ### Migraciones y guardas
 
@@ -12586,3 +12590,190 @@ responder con datos de la cuenta nueva. Las escrituras no: el servidor las recha
 
 **Orden de despliegue:** las tres migraciones deben aplicarse antes de activar el backend nuevo. El
 contador de la campana consulta esas tablas y fallaría sin ellas.
+
+## 6.D-G2 — Auditoría global independiente
+
+Realizada por Codex con GPT-6.2 Astra xhigh sobre `feature/notifications@15fe500`, con `74a9152`
+como base: 11 commits y 133 archivos. Fue estática y de solo lectura, sin ejecutar suites ni acceder a
+bases de datos, staging o producción. Este apartado es el registro principal del informe; los demás
+documentos remiten a él.
+
+**Dictamen original: NO-GO para integrar `15fe500` en `develop`,** por G2-B1. Producción tampoco queda
+autorizada. El dictamen se conserva: AUTH-2 corrige su causa, pero no lo convierte en un GO.
+
+**Lo que la auditoría respalda:** la integridad del resultado deportivo, la separación entre las
+transacciones deportivas y las de entrega, el avance sin retroceso de `club_update_views`, la
+adaptación de `VenueOccupancyConcurrencyTest` y la evidencia de [6.D-G1](#6d-g1--regresión-integral-previa-a-la-auditoría)
+sobre los recorridos que cubre.
+
+### Estado de los hallazgos
+
+A 2026-12-28, después de AUTH-2:
+
+| Hallazgo | Tipo | Estado |
+| --- | --- | --- |
+| G2-B1 | Bloqueante | Reproducido contra Laravel real y corregido en [AUTH-2](#auth-2--token-propio-para-entrar-y-registrarse) |
+| G2-N1 | No bloqueante | Pendiente de corrección |
+| G2-N2 | No bloqueante | Pendiente de evaluación acotada |
+| G2-N3 | No bloqueante | Corregidos sus tres escenarios en AUTH-2 |
+| G2-N4 | No bloqueante | Pendiente de corrección |
+| G2-N5 | No bloqueante | Propuesto su aplazamiento como mejora de Mi Panel, pendiente de aceptación definitiva |
+| G2-N6 | No bloqueante | Pendiente de corrección |
+| G2-P1 a P4 | Previos a producción | Pendientes |
+
+### Hallazgos
+
+La auditoría dedujo estos efectos del código, sin ejecutarlos.
+
+**G2-B1. Token preparatorio del registro.** Con las cookies ya de B y la pestaña mostrando a A,
+preparar un registro guardaba el token de B como el común. Un `422` bastaba para que una escritura
+posterior saliera con cookie y token válidos de B bajo la interfaz de A. Además, `login()` y
+`register()` adoptaban su respuesta sin comprobar si el intento seguía vigente.
+
+**G2-N1. Primera fecha de lectura.** Dos marcados individuales simultáneos, o uno que coincide con el
+global, pueden leer el mismo `read_at` nulo. Si se guardan en segundos distintos, el segundo sustituye la
+primera fecha, que el contrato promete conservar. La cuenta y el estado leído son correctos.
+*Corrección propuesta:* actualización condicionada a destinatario, ID y `read_at IS NULL`, y relectura.
+*Cierre:* prueba con dos conexiones de ambos cruces.
+
+**G2-N2. Primera publicación concurrente.** La visibilidad del padre se valida antes de guardar y no se
+vuelve a comprobar bajo bloqueo. Si otra persona oculta entretanto la temporada o el campeonato, el hijo
+queda fechado sin haber sido visible. Sigue oculto, pero al restaurar la rama aparece con una fecha
+adelantada. Afecta a [ADR-066](07-decisions.md#adr-066--fecha-de-primera-publicación-y-novedades-públicas-por-consulta).
+*Propuesta del auditor:* revalidar las raíces dentro de la transacción, en orden ancestral, y probar la
+ocultación concurrente. **No se autoriza modificar las guardas ni los órdenes de bloqueo sin
+justificación.**
+
+**G2-N3. Peticiones derivadas de operaciones invalidadas.** Un `419` tardío al cerrar sesión, un `404`
+tardío del detalle de un partido y el fallo tardío de una variante de la foto podían iniciar lecturas
+con la sesión siguiente.
+
+**G2-N4. Confirmación tardía del indicador.** Si el servidor responde que no queda nada pendiente, después
+se publica otra novedad y una lectura posterior ya ha encendido el punto, la confirmación atrasada puede
+apagarlo. La referencia guardada y la lista son correctas, y el siguiente refresco lo corrige.
+*Corrección propuesta:* ante un solapamiento ambiguo, volver a leer el indicador. *Cierre:* prueba de esa
+secuencia; las actuales cubren el orden inverso y dos confirmaciones.
+
+**G2-N5. Destino de inscripción tras reasignar un jugador.** La solicitud sigue siendo de la cuenta que la
+hizo. Si administración reasigna después su jugador, Mi Panel omite las inscripciones y el enlace del
+aviso no la muestra. El endpoint sí responde con el alcance correcto. *Propuesta:* permitir consultar la
+solicitud histórica desde el enlace, y probar esa secuencia.
+
+**G2-N6. Destinatarios de generaciones consecutivas.** Los destinatarios de un aviso de calendario o de fase de
+Copa se calculan con los partidos vigentes después del commit. Si otra generación termina entretanto,
+puede entrar alguien de la segunda con la exclusión de actor de la primera: un aviso mal atribuido,
+incluso de una acción propia. No cambia el cuadro ni el calendario. *Corrección propuesta:* conservar
+las entradas insertadas por la operación confirmada y mantener la entrega y la comprobación de cuenta
+activa tras el commit. *Cierre:* dos generaciones con distinta composición y una barrera antes de resolver los
+destinatarios de la primera.
+
+### Condiciones previas a producción
+
+**G2-P1. Esquema antes del tráfico.** Railway comprueba `/up`, que responde `200` sin consultar el esquema,
+y Vercel y Railway pueden terminar en distinto orden. El contador depende de las tres migraciones.
+*Evidencia exigible en staging:*
+
+- el backend nuevo queda fuera de tráfico hasta validar el esquema y el registro de migraciones, con
+  `migrate:status` y `deploy:check` repetidos;
+- un esquema parcial detiene la promoción;
+- después, y en este orden: backend, prueba autenticada de contador, lista y marcados, y frontend.
+
+**G2-P2. Recuperación compatible con los datos escritos.** El código base convive con las columnas y tablas
+nuevas, pero al borrar una cuenta no elimina sus avisos, que no tienen clave foránea. Tampoco fecha
+publicaciones ni genera avisos, y su frontend repite escrituras tras un `419`, también en las pestañas que
+lo tengan cargado. *Evidencia exigible:*
+
+- límite de recuperación de la versión fijado por escrito;
+- tras escrituras nuevas, corrección hacia delante como opción preferente, con mantenimiento para contener;
+- decisión comprobada en un entorno aislado con avisos y fechas ya guardados.
+
+**G2-P3. Fotos y CORS por entorno.** Desarrollo y E2E conservan las cabeceras CORS de Laravel. La plantilla de
+aceptación no conserva `Access-Control-Allow-Credentials` y ese entorno sí prevé `media_local`, sesión
+SPA y orígenes distintos: está afectado si se usa para aceptar la foto. Producción prescribe `media_s3`, que
+transmite la imagen desde Laravel. *Evidencia exigible:*
+
+- driver efectivo confirmado antes de promover;
+- en cada entorno aplicable, foto y variante con sesión, cabeceras finales de privacidad y CORS, rechazo de un
+  origen ajeno y denegación del acceso directo a la ubicación interna.
+
+**G2-P4. Validación jurídica J1, J2 y J3.** *Evidencia exigible:* decisión del responsable, y su
+correspondencia con el procedimiento efectivo, sobre:
+
+- la base de los avisos operativos y su posible desactivación, incluida la retirada comunicada a toda la
+  categoría (J1);
+- el plazo de retención (J2). La purga es manual, simula por defecto, elimina por antigüedad avisos leídos
+  y pendientes, y no tiene programación ni plazo automático;
+- los destinatarios menores y los textos informativos (J3).
+
+El inventario debe incluir destinatario, tipo, referencias, estado de resolución cuando proceda, fechas de
+creación y de lectura, y `user_id` y `seen_at` de `club_update_views`. Esta fecha es la de la novedad más
+reciente mostrada y persiste hasta la baja de la cuenta.
+
+**Migraciones.** Las tres son aditivas y no rellenan datos. Revertirlas pierde historial, lecturas y
+deduplicación, primeras fechas y el avance de cada cuenta. `000001` hace dos `ALTER` independientes: si el
+segundo falla, la primera columna ya existe y un reintento ciego puede tropezar con ella. Los DDL
+necesitan bloqueos de metadatos y no se ha medido su espera en la ventana real. Ante una interrupción, hay
+que mantener el tráfico contenido, contrastar el esquema con el registro de migraciones y recuperar
+hacia delante. `withdrawals:migrate` no corresponde a esta versión.
+
+### Riesgo residual de lecturas
+
+**Puede mostrarse información personal bajo la identidad visual incorrecta.** Ocurre si A y B comparten
+las cookies del navegador, una pestaña sigue mostrando a A y una lectura sale después de que las cookies
+pasen a B. El historial puede enseñar avisos y contexto deportivo de B. Una pestaña de Mi Panel ya abierta
+puede cargar sus inscripciones, con campeonato, estado de solicitud y estado de pago. Si se pierde el
+aviso entre pestañas, puede durar hasta una resincronización. El refresco de la campana no verifica la
+identidad.
+
+El servidor autoriza siempre a la identidad real de la petición: quien solo tiene las cookies de A no
+obtiene por esta vía datos de B. La auditoría no encontró acceso entre navegadores independientes. El
+impacto es de privacidad visual, sobre todo en un dispositivo compartido con menores. AUTH-2 no lo corrige.
+
+El auditor lo considera aceptable mediante una decisión documentada previa a producción. ChatGPT
+recomienda aceptarlo provisionalmente en el contexto de navegador compartido. **La aceptación definitiva está
+pendiente** de la decisión expresa de Roberto y de la validación de privacidad previa a producción. Si no
+se acepta, la intervención acotada es vincular las respuestas privadas sensibles a la identidad que las
+pidió y descartarlas si no coincide. Consultar `/me` al recuperar el foco solo reduce la ventana.
+
+### Acciones pendientes
+
+1. Decidir el tratamiento de N1, N2, N4, N5 y N6. 6.D-G3 no está iniciado.
+2. Repetir después la regresión integral de backend y la E2E completa, y revisar el nuevo checkpoint frente
+   a este dictamen antes de integrar en `develop`.
+3. Registrar la decisión sobre el riesgo residual de lecturas.
+4. Cerrar G2-P1 a P4 antes de producción.
+
+## AUTH-2 — Token propio para entrar y registrarse
+
+Validado en local el 2026-12-28, con cuentas sintéticas y sin cambios de backend. Aceptado
+provisionalmente por ChatGPT. Sin acceso a staging ni producción. La regresión integral de backend y la E2E completa se
+reservan para después de 6.D-G3.
+
+| Ejecución | Resultado |
+| --- | --- |
+| Vitest, suite completa | 106 archivos, 1038 pruebas, PASS |
+| Playwright: sesión y registro, `mvp-smoke`, Mi Panel, foto, retirada, Copa, notificaciones, Escuela e identidad pública | 63 de 63 PASS |
+| ESLint, build de producción, `legal:check`, `seo:check` y `git diff --check` | PASS |
+
+**Reproducción de G2-B1 contra Laravel real.** La pestaña muestra a A, las cookies pasan a B sin aviso y
+se envía un registro que el servidor rechaza con `422`. Con el código anterior, pulsar después «Salir»
+cerraba la sesión de B con un `200`. Ahora recibe un `419`, B sigue dentro y la pestaña pasa a mostrarla.
+
+Doce casos de `sessionIsolation.test.jsx` fallan con el código anterior y pasan con la corrección.
+Con el cliente y `AuthProvider` reales, sus pruebas cubren:
+
+- login y registro rechazados, con las cookies de A o ya de B: se conservan la cuenta y su token, y
+  ninguna escritura posterior se ejecuta como B;
+- cambio de sesión durante la preparación: la petición no se envía;
+- respuesta obsoleta: no se impone, y la pestaña muestra la cuenta que confirma `/me`;
+- formulario de registro con y sin perfil de jugador, con respuesta obsoleta y con la sesión
+  terminada justo al registrarse: el perfil solo se crea en la cuenta recién registrada;
+- `419` tardío al cerrar sesión, `404` tardío de un partido y fallo tardío de una variante de la foto:
+  no inician peticiones de la sesión siguiente.
+
+**Hallazgo adicional, corregido.** El `401` de unas credenciales incorrectas se interpretaba como el
+final de la sesión mostrada y la cerraba en la pestaña.
+
+**Límites.** Descartar una respuesta no deshace lo que el servidor ya hizo: un registro con respuesta
+obsoleta deja la cuenta creada, y la interfaz lo explica. Si la respuesta no llega, por ejemplo por un
+fallo de red, la pestaña no comprueba de quién son las cookies hasta la siguiente operación.

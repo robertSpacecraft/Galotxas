@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, Navigate, Link, useLocation } from 'react-router-dom';
+import { SessionChangedError } from '../api/authSession';
 import { useAuth } from '../hooks/useAuth';
 import { AuthRestoreFeedback } from '../components/AuthRestoreFeedback/AuthRestoreFeedback';
 import styles from './Login.module.css';
@@ -34,7 +35,9 @@ export default function Login() {
             const from = location.state?.from || '/player';
             navigate(from, { replace: true });
         } catch (err) {
-            setError(err.response?.data?.message || 'Credenciales incorrectas o error de conexión');
+            setError(err instanceof SessionChangedError
+                ? err.message
+                : err.response?.data?.message || 'Credenciales incorrectas o error de conexión');
         } finally {
             setLoading(false);
         }

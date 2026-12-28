@@ -186,12 +186,16 @@ delimitan la evidencia y sus incertidumbres.
 **Notificaciones:** 6.D cerrado funcionalmente en local, con 6.D.4-c aceptado y validado por
 Roberto. H7 queda como mejora; J1, J2 y J3 son previas a producción.
 
-**Autenticación:** AUTH-1 aceptado
-([ADR-067](07-decisions.md#adr-067--peticiones-ligadas-a-su-sesión-y-sin-reintentos-automáticos)).
+**Auditoría global 6.D-G2:** [NO-GO](05-testing.md#6d-g2--auditoría-global-independiente) sobre `15fe500`, por G2-B1.
+[AUTH-2](05-testing.md#auth-2--token-propio-para-entrar-y-registrarse) corrige G2-B1 y G2-N3 en local desde el 2026-12-28,
+aceptado provisionalmente ([ADR-067](07-decisions.md#adr-067--peticiones-ligadas-a-su-sesión-y-sin-reintentos-automáticos)).
+No hay todavía un GO. Falta decidir 6.D-G3, sin iniciar, con los
+[hallazgos pendientes](06-roadmap.md#hallazgos-de-la-auditoría-6d-g2) N1, N2, N4, N5 y N6, y repetir la
+regresión integral antes de integrar en `develop`. Antes de producción faltan G2-P1 a P4 y la decisión de
+Roberto sobre el riesgo residual de lecturas entre sesiones.
 
 **Regresión integral:** [6.D-G1](05-testing.md#6d-g1--regresión-integral-previa-a-la-auditoría)
-en verde en local el 2026-12-27, pendiente de revisión. Después procede la auditoría global
-independiente, no iniciada, antes de integrar en `develop`.
+en verde en local el 2026-12-27, anterior a AUTH-2.
 
 **No hay ningún bloque de resultados pendiente.**
 

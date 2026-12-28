@@ -175,6 +175,12 @@ Este apartado describe el contrato anterior. React usa hoy la cookie de sesión 
 aislamiento entre sesiones está en
 [ADR-067](07-decisions.md#adr-067--peticiones-ligadas-a-su-sesión-y-sin-reintentos-automáticos).
 
+- **Garantía:** una escritura autenticada lleva el token de la cuenta que muestra la pestaña. Si las
+  cookies son de otra, el servidor la rechaza. Desde AUTH-2 tampoco lo altera un login o un registro
+  rechazado.
+- **Limitación:** no hay un aislamiento visual absoluto. En un navegador compartido, una lectura puede
+  mostrar datos de otra cuenta si las cookies han cambiado y el aviso entre pestañas no ha llegado.
+
 ## 15. Sanctum
 
 `config/sanctum.php` mantiene `expiration = null`; no se inventa caducidad.

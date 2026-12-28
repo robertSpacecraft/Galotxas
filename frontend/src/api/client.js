@@ -4,13 +4,13 @@ import {
     AUTH_MODE_SESSION,
     CSRF_HEADER,
     SESSION_MISMATCH_MESSAGE,
+    SessionChangedError,
     captureSession,
     clearAuthSession,
     getCsrfToken,
     isSafeMethod,
     isSessionExpected,
     requestSessionCheck,
-    setCsrfToken,
     shouldInvalidateAuthSession,
 } from './authSession';
 import { resolveApiBaseUrl } from './apiBaseUrl';
@@ -51,7 +51,8 @@ api.interceptors.request.use(config => {
     if (usesSessionMode(config)) {
         config.headers.set(AUTH_MODE_HEADER, AUTH_MODE_SESSION);
 
-        const csrfToken = getCsrfToken();
+        // Entrar o registrarse trae su propio token: el de la cuenta mostrada no interviene.
+        const csrfToken = config.csrfToken ?? getCsrfToken();
         if (csrfToken && !isSafeMethod(config.method)) {
             config.headers.set(CSRF_HEADER, csrfToken);
         }
@@ -60,17 +61,13 @@ api.interceptors.request.use(config => {
     return config;
 }, null, { synchronous: true });
 
-const assertSessionCurrent = (isSessionCurrent) => {
-    if (!isSessionCurrent()) {
-        throw new Error('La sesión ha cambiado durante la renovación CSRF.');
-    }
-};
-
 let csrfRequest = null;
 
 /**
- * Pide el token CSRF de la sesión de las cookies, sin guardarlo. Las llamadas simultáneas de
- * una misma sesión comparten la petición. Falla si la sesión cambia mientras tanto.
+ * Pide el token CSRF de la sesión de las cookies, que puede no ser la de la cuenta mostrada.
+ * Por eso no lo guarda: quien lo pide lo usa solo en su petición o comprueba antes la cuenta.
+ * Las llamadas simultáneas de una misma sesión comparten la petición. Falla si la sesión
+ * cambia mientras tanto.
  */
 export const requestSpaCsrfToken = () => {
     if (csrfRequest?.isSessionCurrent()) return csrfRequest.promise;
@@ -85,7 +82,7 @@ export const requestSpaCsrfToken = () => {
             if (typeof token !== 'string' || token === '') {
                 throw new Error('Respuesta CSRF no válida.');
             }
-            assertSessionCurrent(isSessionCurrent);
+            if (!isSessionCurrent()) throw new SessionChangedError();
 
             return token;
         })
@@ -95,18 +92,6 @@ export const requestSpaCsrfToken = () => {
     csrfRequest = request;
 
     return request.promise;
-};
-
-/** Prepara un inicio de sesión o un registro, que aún no actúan en nombre de ninguna cuenta. */
-export const refreshSpaCsrfToken = async () => {
-    const isSessionCurrent = captureSession();
-    const token = await requestSpaCsrfToken();
-
-    // Entre la respuesta y este punto ha podido empezar otra sesión, con su propio token.
-    assertSessionCurrent(isSessionCurrent);
-    setCsrfToken(token);
-
-    return token;
 };
 
 api.interceptors.response.use(
@@ -125,7 +110,8 @@ api.interceptors.response.use(
         if (isSessionExpected() && config?.isSessionCurrent?.()) {
             if (isMismatch) {
                 requestSessionCheck();
-            } else if (shouldInvalidateAuthSession(error)) {
+            } else if (config.csrfToken === undefined && shouldInvalidateAuthSession(error)) {
+                // Unas credenciales rechazadas al entrar no dicen nada de la cuenta mostrada.
                 clearAuthSession(`http-${status}`);
             }
         }

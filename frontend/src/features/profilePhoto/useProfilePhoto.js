@@ -70,6 +70,7 @@ export const useProfilePhoto = ({ profilePhoto, onProfilePhotoChange }) => {
     responsive = true,
     availableVariants = profilePhoto?.variants,
   }) => {
+    const isSessionCurrent = captureSession();
     const variants = responsive && Array.isArray(availableVariants)
       ? availableVariants
       : [];
@@ -82,7 +83,8 @@ export const useProfilePhoto = ({ profilePhoto, onProfilePhotoChange }) => {
         replaceImage(blob, reference, selected.width);
         return;
       } catch (error) {
-        if (signal?.aborted) throw error;
+        // El original se pediría ya para otra cuenta.
+        if (signal?.aborted || !isSessionCurrent()) throw error;
       }
     }
 

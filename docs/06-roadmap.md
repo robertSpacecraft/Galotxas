@@ -1226,9 +1226,9 @@ notificaciones internas de la aplicación. Las decisiones están en
 [ADR-065](07-decisions.md#adr-065--sistema-de-notificaciones-interno-progresivo-y-separado-por-canales)
 y el alcance funcional en el [documento 43](43-notifications-strategy.md).
 
-**Siguiente paso:** revisar la
-[regresión integral](05-testing.md#6d-g1--regresión-integral-previa-a-la-auditoría), completada el
-2026-12-27, y autorizar la auditoría global independiente, que no se ha iniciado. Cada fase
+**Siguiente paso:** decidir el alcance de 6.D-G3 con los
+[hallazgos pendientes](#hallazgos-de-la-auditoría-6d-g2) de la auditoría global. AUTH-2, aceptado
+provisionalmente, corrige el motivo de su NO-GO. Cada fase
 requiere su propia autorización de inicio:
 
 1. **6.D.1 — Consolidación documental:** cerrada el 2026-12-26.
@@ -1265,7 +1265,7 @@ requiere su propia autorización de inicio:
 
 **Requisito obligatorio antes de la auditoría global y de integrar en `develop`:**
 la [asociación entre peticiones y sesión](#asociación-entre-peticiones-y-sesión-del-cliente) está
-corregida en AUTH-1, aceptado.
+corregida en AUTH-1, aceptado, y ampliada en AUTH-2, aceptado provisionalmente.
 
 **Requisito previo a producción:** validar la base jurídica (J1), la retención propuesta
 de seis meses (J2), y los avisos a cuentas de menores y los textos legales (J3), que deben
@@ -1333,6 +1333,30 @@ Corrige tres defectos del cliente HTTP de React:
 - en `TournamentDetail.jsx`, una operación pendiente de una sesión de la cuenta A podía afectar a
   una sesión posterior de la misma cuenta A, tras pasar por B. El identificador de la cuenta no
   equivale al de la sesión.
+
+#### Hallazgos de la auditoría 6.D-G2
+
+Dictamen original NO-GO sobre `15fe500`. La
+[descripción, las pruebas de cierre y las evidencias exigibles](05-testing.md#6d-g2--auditoría-global-independiente) están en
+el registro de la auditoría. Estado posterior a AUTH-2:
+
+| Hallazgo | Estado | Cuándo |
+|---|---|---|
+| G2-B1, bloqueante | Corregido en [AUTH-2](05-testing.md#auth-2--token-propio-para-entrar-y-registrarse), aceptado provisionalmente | — |
+| G2-N3, continuaciones obsoletas | Corregido en AUTH-2 | — |
+| G2-N1, primera fecha de lectura | Pendiente de corrección | Por decidir, propuesto para 6.D-G3 |
+| G2-N4, indicador ante una confirmación obsoleta | Pendiente de corrección | Por decidir, propuesto para 6.D-G3 |
+| G2-N6, destinatarios de generaciones consecutivas | Pendiente de corrección | Por decidir, propuesto para 6.D-G3 |
+| G2-N2, primera publicación concurrente | Pendiente de evaluación acotada. Sin autorización para cambiar guardas ni órdenes de bloqueo sin justificarlo | Por decidir |
+| G2-N5, solicitud tras reasignar un jugador | Aplazamiento propuesto como mejora de Mi Panel, pendiente de aceptación definitiva | Por decidir |
+| Riesgo residual de lecturas entre sesiones | Aceptación provisional recomendada. Falta la decisión expresa de Roberto y la validación de privacidad | Antes de producción |
+| G2-P1, esquema antes del tráfico | Pendiente | Antes de producción |
+| G2-P2, recuperación compatible con los datos | Pendiente | Antes de producción |
+| G2-P3, fotos y CORS por entorno | Pendiente | Antes de producción |
+| G2-P4, validación jurídica J1 a J3 | Pendiente | Antes de producción |
+
+La regresión integral de backend y la E2E completa se repiten después de 6.D-G3 y antes de integrar en
+`develop`.
 
 #### Correo aplazado
 

@@ -243,6 +243,44 @@ test.describe('sesión SPA de cookie HttpOnly', () => {
     expect((await me.json()).data.user.email).toBe(player2.email);
   });
 
+  test('un registro rechazado con las cookies de otra cuenta no permite actuar después en su nombre', async ({ page, baseURL }) => {
+    await uiLogin(page, player1);
+    await page.waitForLoadState('networkidle');
+    await createSessionApiClient(page.request, {
+      apiBaseURL: `${backendBaseURL}/api/v1`, origin: new URL(baseURL).origin, ...player2,
+    });
+    const writes = [];
+    page.on('response', (response) => {
+      if (response.request().method() === 'POST') writes.push([new URL(response.url()).pathname, response.status()]);
+    });
+    // Navegación interna: recargar la página ya mostraría la cuenta de las cookies.
+    await page.evaluate(() => {
+      window.history.pushState({}, '', '/register');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await page.getByLabel('Nombre *').fill('Registro');
+    await page.getByLabel('Apellidos *').fill('Repetido E2E');
+    await page.getByLabel('Correo Electrónico *').fill(admin.email);
+    await page.getByLabel('Confirmar Correo *').fill(admin.email);
+    await page.getByLabel(/^Contraseña \*/).fill(PASSWORD);
+    await page.getByLabel('Confirmar Contraseña *').fill(PASSWORD);
+    await page.getByLabel(/He leído la/).check();
+    const rejected = page.waitForResponse((response) => response.url().endsWith('/auth/session/register'));
+    await page.getByRole('button', { name: 'Registrarse' }).click();
+    expect((await rejected).status()).toBe(422);
+    await expect(page.getByRole('button', { name: 'Registrarse' })).toBeEnabled();
+
+    // «Salir» es una escritura real: con el token de la otra cuenta cerraría su sesión.
+    await page.getByRole('button', { name: 'Salir' }).click();
+    await page.waitForLoadState('networkidle');
+    await expect.poll(() => writes).toEqual([['/api/v1/auth/session/register', 422], ['/api/v1/auth/session/logout', 419]]);
+    await panelLink(page).click();
+    await expect(page.getByText(player2.email)).toBeVisible();
+    const me = await page.request.get(`${backendBaseURL}/api/v1/me`, { headers: sessionRequestHeaders(page) });
+    expect((await me.json()).data.user.email).toBe(player2.email);
+    await expectNoStoredAuth(page);
+  });
+
   test('un 401 tardío de la cuenta anterior no cierra la nueva', async ({ page }) => {
     await uiLogin(page, player1);
     let release;

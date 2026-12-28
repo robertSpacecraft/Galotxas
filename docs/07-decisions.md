@@ -3860,3 +3860,13 @@ Consecuencias:
 - En un caso poco frecuente, normalmente otra pestaña que ha vuelto a entrar, hay que repetir la acción. El formulario se conserva si la cuenta es la misma.
 - Al restaurar una sesión se hace una petición `/me` más. Los visitantes no hacen ninguna adicional.
 - Toda operación nueva que encadene peticiones debe usar `captureSession()`.
+
+Ampliación, 2026-12-28 (AUTH-2), por el hallazgo bloqueante G2-B1 de la
+[auditoría 6.D-G2](05-testing.md#6d-g2--auditoría-global-independiente):
+- Contexto: login y registro guardaban como token común el de las cookies vigentes, sin confirmar la cuenta. Con las cookies ya de B, un registro rechazado dejaba a la pestaña de A con el token de B, y su siguiente escritura se ejecutaba como B.
+- Precisión: el `419` solo garantiza el aislamiento si el token enviado es de la cuenta mostrada. No toda escritura hecha con las cookies de otra cuenta se rechaza por sí misma.
+- Decisión: el token que prepara un login o un registro pertenece a esa petición y no se guarda. El token común solo cambia al empezar o terminar una sesión, o cuando `/me` confirma la cuenta.
+- Decisión: el rechazo de un login o de un registro no afecta a la sesión mostrada, y su respuesta obsoleta no se impone: decide `/me`.
+- Alternativa descartada: impedir el acceso a `/register` con una cuenta abierta. Es navegación y no aísla el cliente HTTP.
+- Consecuencia: toda petición nueva que obtenga un token de `/auth/csrf` debe usarlo solo para sí o confirmar antes la cuenta.
+- Riesgo que se mantiene: las lecturas hechas antes de que llegue el aviso entre pestañas.

@@ -531,7 +531,10 @@ Estrategia actual del cliente React:
 - el cliente Axios obtiene su URL base de `VITE_API_BASE_URL`; sin variable usa el backend local durante desarrollo y `/api/v1` en producción;
 - login, registro y logout usan `POST /auth/session/login|register|logout`; no se recibe ningún PAT;
 - ante un `419` el cliente **no repite** la petición: la rechaza con un mensaje comprensible, renueva el CSRF una vez (las respuestas concurrentes comparten la renovación) y confirma la cuenta con `/me` antes de adoptarlo. La persona usuaria repite la acción;
-- una respuesta de una sesión anterior de la pestaña no invalida la vigente, no renueva su token ni avisa a otras pestañas;
+- el `419` protege una escritura solo si el cliente envía el token de la cuenta que muestra: el servidor compara token y cookies, no sabe qué cuenta ve la persona. Por eso el token de `/auth/csrf` no se adopta sin confirmar antes la cuenta con `/me`;
+- login y registro usan un token propio, pedido para esa petición, que no sustituye al de la cuenta mostrada. Si se rechazan, también con `401` o `403`, esa cuenta conserva su token y su sesión;
+- una respuesta de una sesión anterior de la pestaña no invalida la vigente, no renueva su token ni avisa a otras pestañas. Si es un login o un registro correctos, las cookies han podido cambiar: se vuelve a pedir `/me` y se avisa a las demás pestañas;
+- las lecturas no llevan token: si las cookies ya son de otra cuenta y no ha llegado el aviso, la respuesta es de esa otra cuenta;
 - ante `401` o el `403` contractual `El usuario está inactivo.`, React borra el estado en memoria, el CSRF y la expectativa de sesión, y pide a las demás pestañas que comprueben la suya;
 - un `403` de autorización ordinario conserva la sesión y propaga el error, sin redirigir a login;
 - el estado de restauración es `restoring`, `anonymous`, `authenticated` o `failed`; un fallo de red o 5xx de `/me` es `failed` (con reintento), nunca anónimo confirmado;
@@ -1221,7 +1224,9 @@ reciente al más antiguo, con el identificador como desempate:
 independientes y no se suman. Las demás respuestas de este apartado no cambian.
 
 `PATCH /me/notifications/{id}/read` es idempotente y conserva la primera fecha de
-lectura. Un identificador ajeno, inexistente o mal formado recibe el mismo `404`.
+lectura. Un identificador ajeno, inexistente o mal formado recibe el mismo `404`. Excepción conocida,
+pendiente de corregir: dos marcados simultáneos pueden cambiar esa fecha
+([G2-N1](05-testing.md#6d-g2--auditoría-global-independiente)).
 
 `POST /me/notifications/read-all` exige `until`, el `created_at` de la notificación más
 reciente que ha visto el usuario:

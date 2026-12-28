@@ -734,12 +734,20 @@ Desde AUTH-1 cada petición queda ligada a la sesión que la originó
   sesión anterior se entrega a quien la pidió, pero no invalida, avisa ni renueva nada.
 - Ninguna escritura se repite automáticamente. Un `419` pide a `AuthContext` que compruebe la
   sesión.
+- **Token preparatorio (AUTH-2).** `requestSpaCsrfToken()` devuelve el token de las cookies vigentes,
+  que puede ser de otra cuenta, y nunca lo guarda. Login y registro lo envían solo en su petición
+  (`csrfToken` en su configuración), donde prevalece sobre el de la cuenta mostrada. Si se
+  rechazan, esa cuenta conserva su token y su sesión. El token común solo cambia al empezar o
+  terminar una sesión y en `verifySession()`.
+- Una respuesta de login o registro que llega con otra sesión ya vigente no se impone: la pestaña
+  vuelve a preguntar a `/me` y avisa a las demás.
 - `verifySession()` pide primero el token y después `/me`, y solo lo adopta si responde la cuenta
   mostrada. Entrar y salir renuevan el token en el servidor: si la cuenta cambia entre ambas
   peticiones, el token obtenido ya no sirve. Si la cuenta es otra, la pestaña pasa a mostrarla.
 - Las renovaciones simultáneas de una sesión comparten petición; las de sesiones distintas, no.
 - Una operación con pasos posteriores usa `captureSession()` para no continuar si su sesión ha
-  terminado: inscripción, resultados, foto y creación del perfil.
+  terminado: inscripción, resultados, detalle de partido, foto y creación del perfil, también tras
+  registrarse.
 
 `AuthContext` identifica cada sesión con un objeto propio: una respuesta que llega
 cuando esa sesión ya no está vigente no cambia el usuario. Si otra pestaña cambia
