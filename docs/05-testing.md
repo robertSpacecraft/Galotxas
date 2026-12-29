@@ -13275,3 +13275,47 @@ Evaluación de solo lectura de los 29 avisos de `laravel/framework` 12.69.0, ver
 - Sin probar: S3 real, WhatsApp, Facebook, otros navegadores y lector de pantalla.
 - Los 29 avisos de Laravel siguen abiertos.
 - N4.1 no sustituye la auditoría global independiente (N4.2).
+
+## N4.2.1 — Corrección de los hallazgos de la auditoría
+
+2026-12-29, en local, sobre `f84ec24`, con los cambios sin consolidar. Laravel 12.69.0, PHP 8.2 con 256 MB y MariaDB 11.4
+aislada. Sin migraciones ni cambios de dependencias. **N4.2 sigue abierto hasta que se revisen las correcciones.** El
+informe de la auditoría no está en el repositorio; los hallazgos proceden del encargo de N4.2.1.
+
+| Hallazgo | Corrección | Evidencia |
+| --- | --- | --- |
+| **1. Lecturas públicas incoherentes.** Publicación, bloques e imágenes se leían en consultas separadas. Un guardado intermedio podía exponer un borrador | `PublishedNewsReader`, compartido por el detalle y las imágenes interiores: una transacción `REPEATABLE READ, READ ONLY`, cerrada antes de usar storage | `PublicNewsReadConsistencyTest` |
+| **2. `body` demasiado largo para el frontend en producción.** El servidor contaba caracteres y aquel cuenta unidades UTF-16 | Límite de 20.000 unidades UTF-16, sin partir caracteres compuestos. Son 60.000 bytes como máximo y caben en la columna. Los bloques no cambian | `NewsBlockDocumentTest` y el contrato de `a426575` |
+| **3. Puertos no válidos en los enlaces** | Solo de 1 a 65535, en `NewsBlockDocument` y `normalizeNewsLink` | `NewsBlockDocumentTest` y `newsBlocksContract.test.js` |
+| **4. Cabeceras comprobadas con `HEAD`,** que el middleware no atiende | Un único `GET` guarda cabeceras y HTML | [Procedimiento](27-production-readiness-and-deployment-runbook.md#comprobación-de-open-graph-en-vercel-n4-pendiente), con el comando ensayado ante un servidor local |
+
+**Concurrencia.** Al terminar una consulta concreta del lector, el servicio real guarda y confirma otra versión desde una
+segunda conexión. No hay esperas ni depende del reloj. La sesión del lector usa `READ COMMITTED` por defecto, para probar
+que el aislamiento no depende del servidor.
+
+- Con el código anterior fallaron los ocho casos de mezcla: el detalle devolvía bloques del borrador o perdía la imagen, y
+  la imagen pendiente citada por primera vez en un borrador se entregaba con `200`, en original y en variante.
+- Con la corrección, el detalle devuelve íntegra la versión publicada, y la imagen pendiente responde `404`.
+- El guardado se confirma con la lectura abierta y una espera máxima de 2 s: el lector no lo bloquea.
+- Storage se consulta con la transacción cerrada.
+
+**Compatibilidad.** El `body` generado antes y después de la corrección se pasó por el `newsContract.js` extraído de
+`a426575`. ASCII, `ñ` y `界` se aceptaban y se aceptan. Emojis simples, familias, banderas y texto mixto se rechazaban
+(de 22.857 a 32.766 unidades) y ahora se aceptan (19.999 o 20.000). Como control, 20.001 letras se rechazan.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Backend dirigido: Noticias, concurrencia, multimedia, contratos y Open Graph | 1.047 pruebas y 13.918 aserciones, PASS. `result=0 cleanup=0 gate=0` |
+| Vitest completo | 109 archivos y 1.123 pruebas, PASS |
+| ESLint y build, con `legal:check` y `seo:check` | PASS |
+| Playwright: `news`, `seo-accessibility` y `mvp-smoke` | 33 / 33, PASS |
+
+**Límites:**
+
+- Una lectura iniciada antes de despublicar puede terminar entregando la versión que era pública, y una URL firmada de S3
+  ya emitida sirve hasta que caduca.
+- Las noticias por bloques ya guardadas en local conservan su `body` hasta el siguiente guardado. En staging y producción
+  no hay ninguna: la migración no se ha aplicado.
+- S3 real y el middleware en Vercel siguen sin probarse.
+- La regresión completa de N4.1 no se ha repetido.
+- El reloj de WSL volvió a registrar saltos durante la sesión. Hay que comprobarlo antes de la regresión final.

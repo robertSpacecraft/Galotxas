@@ -19,9 +19,11 @@ final class NewsBlockDocument
 
     public const MAX_GALLERY_IMAGES = 20;
 
-    public const MAX_BODY_CHARACTERS = 20000;
-
-    private const MAX_BODY_BYTES = 65535;
+    /**
+     * UTF-16 units, as JavaScript counts them: the frontend in production rejects a longer `body`.
+     * At most three bytes each, so the projection also fits its TEXT column (65,535 bytes).
+     */
+    private const MAX_BODY_UNITS = 20000;
 
     private const MAX_TEXT_CHARACTERS = 20000;
 
@@ -190,9 +192,7 @@ final class NewsBlockDocument
             }
         }
 
-        $text = mb_substr(implode("\n\n", $parts), 0, self::MAX_BODY_CHARACTERS);
-        // `body` is a TEXT column: 20,000 four-byte characters would not fit.
-        $text = rtrim(mb_strcut($text, 0, self::MAX_BODY_BYTES));
+        $text = rtrim(self::limitBody(implode("\n\n", $parts)));
 
         return $text !== '' ? $text : $fallback;
     }
@@ -363,6 +363,24 @@ final class NewsBlockDocument
         return ['ordered' => $data['ordered'], 'items' => $items];
     }
 
+    private static function limitBody(string $text): string
+    {
+        $utf16 = mb_convert_encoding($text, 'UTF-16BE', 'UTF-8');
+        if (strlen($utf16) <= 2 * self::MAX_BODY_UNITS) {
+            return $text;
+        }
+
+        $head = substr($utf16, 0, 2 * self::MAX_BODY_UNITS);
+        if (preg_match('/[\xD8-\xDB].$/sD', $head) === 1) {
+            // The first half of a surrogate pair.
+            $head = substr($head, 0, -2);
+        }
+        $head = mb_convert_encoding($head, 'UTF-8', 'UTF-16BE');
+
+        // Do not split an accent, a flag or a joined emoji either, unless it is all there is.
+        return grapheme_extract($text, strlen($head), GRAPHEME_EXTR_MAXBYTES) ?: $head;
+    }
+
     /** Only http(s), internal paths and, where it makes sense, a plain e-mail address. */
     private static function link(mixed $value, bool $allowMail = true): string
     {
@@ -379,8 +397,10 @@ final class NewsBlockDocument
             return $url;
         }
         // The host is mandatory and credentials are not allowed.
-        if ($clean && preg_match('~^https?://[^/?#@:]+(?::\d{1,5})?(?:[/?#]|$)~i', $url) === 1) {
-            return $url;
+        if ($clean && preg_match('~^https?://[^/?#@:]+(?::(\d{1,5}))?(?:[/?#]|$)~i', $url, $match) === 1) {
+            $port = (int) (($match[1] ?? '') === '' ? 443 : $match[1]);
+
+            return $port >= 1 && $port <= 65535 ? $url : throw new InvalidArgumentException('el puerto del enlace no es válido.');
         }
         if ($clean && $allowMail && str_starts_with($url, 'mailto:')
             && filter_var(substr($url, 7), FILTER_VALIDATE_EMAIL) !== false) {

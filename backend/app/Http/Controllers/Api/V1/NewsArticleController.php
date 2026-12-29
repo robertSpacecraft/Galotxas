@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\PublicNewsArticleResource;
 use App\Http\Resources\PublicNewsArticleSummaryResource;
 use App\Models\NewsArticle;
+use App\Services\PublishedNewsReader;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -33,18 +34,10 @@ class NewsArticleController extends Controller
         )->header('Cache-Control', 'no-store');
     }
 
-    public function show(string $slug): JsonResponse
+    public function show(string $slug, PublishedNewsReader $reader): JsonResponse
     {
-        $article = NewsArticle::query()
-            ->effectivelyPublished()
-            ->where('slug', $slug)
-            ->firstOrFail();
-        if ($article->usesBlocks()) {
-            $article->load(['blocks', 'images']);
-        }
-
         return $this->successResponse(
-            new PublicNewsArticleResource($article)
+            new PublicNewsArticleResource($reader->find($slug))
         )->header('Cache-Control', 'no-store');
     }
 }

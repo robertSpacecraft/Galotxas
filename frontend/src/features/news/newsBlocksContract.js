@@ -10,7 +10,10 @@ export const normalizeNewsLink = (value, { allowMail = true } = {}) => {
   if (/^\/(?!\/)/.test(value)) return value;
   if (allowMail && /^mailto:[^@/?#:]+@[^@/?#:]+$/.test(value)) return value;
 
-  return /^https?:\/\/[^/?#@:]+(?::\d{1,5})?(?:[/?#]|$)/i.test(value) ? value : null;
+  const match = /^https?:\/\/[^/?#@:]+(?::(\d{1,5}))?(?:[/?#]|$)/i.exec(value);
+  const port = Number(match?.[1] ?? 443);
+
+  return match !== null && port >= 1 && port <= 65535 ? value : null;
 };
 
 const normalizeFragment = (fragment) => {

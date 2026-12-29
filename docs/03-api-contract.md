@@ -1862,7 +1862,8 @@ o la versión no es la vigente, y `503` saneado si falla storage o la imagen no 
 Solo afectan al detalle. El listado y Home no cambian.
 
 - `content_format`: `text` o `blocks`.
-- `body`: cadena no vacía en ambos formatos. En `blocks` es la proyección textual que genera el servidor.
+- `body`: cadena no vacía en ambos formatos. En `blocks` es la proyección textual que genera el servidor, de hasta 20.000
+  unidades UTF-16 (`body.length` en JavaScript), sin cortar ningún carácter.
 - `blocks`: `[]` en `text`. En `blocks`, los bloques en su orden, cada uno con `type` y `data`:
 
 | `type` | `data` |
@@ -1875,7 +1876,10 @@ Solo afectan al detalle. El listado y Home no cambian.
 | `button` | `label` y `url` |
 | `document_link` | `label` y `url` |
 
-Ningún texto contiene HTML. Los enlaces son `http(s)`, rutas internas o `mailto`; `document_link` no admite `mailto`.
+El detalle corresponde siempre a una única versión publicada, aunque se guarde otra durante la lectura.
+
+Ningún texto contiene HTML. Los enlaces son `http(s)`, rutas internas o `mailto`; `document_link` no admite `mailto`. En
+`http(s)`, el puerto, si aparece, está entre 1 y 65535.
 Un cliente debe omitir los tipos que no conozca y, si no puede representar ningún bloque, mostrar `body`.
 
 ```json
@@ -1902,7 +1906,8 @@ Un cliente debe omitir los tipos que no conozca y, si no puede representar ning�
 
 `GET /api/v1/news/{slug}/images/{image}` y su variante `/{width}` responden solo si la noticia está efectivamente
 publicada, la imagen le pertenece, la cita algún bloque guardado y su clave es válida para el perfil `content`. En otro
-caso devuelven `404`: borradores, programadas, eliminadas, imágenes ajenas o pendientes, y anchos fuera del manifest. La
+caso devuelven `404`: borradores, programadas, eliminadas, imágenes ajenas o pendientes, y anchos fuera del manifest.
+Las condiciones que dependen de la base de datos se comprueban sobre una misma versión de la noticia. La
 entrega es la misma que la de la portada: interna en local, redirect temporal en S3 y `503` saneado si falla storage.
 La procedencia, la confirmación de derechos, la clave y la versión de edición no se exponen.
 

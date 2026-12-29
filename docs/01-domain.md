@@ -2087,7 +2087,7 @@ Las noticias nuevas usan bloques; las anteriores conservan el formato de texto y
   `button` y `document_link`.
 - `NewsArticleImage` es una imagen interior propiedad de una sola noticia. Está pendiente hasta que la cite el
   contenido guardado. Cada guardado retira las que no se usen, y eliminar la noticia las retira todas.
-- `body` contiene una proyección generada con encabezados, párrafos y listas, de hasta 20.000 caracteres. Sin ese
+- `body` contiene una proyección generada con encabezados, párrafos y listas, de hasta 20.000 unidades UTF-16. Sin ese
   texto, contiene el resumen. Los pies y las etiquetas de botones y documentos no se proyectan.
 - Para publicar o programar se exige, además de lo anterior para la portada, al menos un bloque, y alt, procedencia y
   derechos confirmados en cada imagen usada. Un borrador puede tener esos datos incompletos.

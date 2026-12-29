@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Models\NewsArticle;
 use App\Models\NewsArticleImage;
 use App\Models\NewsBlock;
 use App\Services\Media\Exceptions\MediaObjectNotFound;
@@ -13,6 +12,7 @@ use App\Services\Media\MediaObjectKeyGenerator;
 use App\Services\Media\ResponsiveImageProfile;
 use App\Services\Media\ResponsiveMediaResolver;
 use App\Services\NewsBlockDocument;
+use App\Services\PublishedNewsReader;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
@@ -20,6 +20,8 @@ use Illuminate\Http\Response;
 /** Interior images: public only while the saved content of a published article cites them. */
 class NewsContentImageController extends Controller
 {
+    public function __construct(private readonly PublishedNewsReader $reader) {}
+
     public function __invoke(
         string $slug,
         string $image,
@@ -51,12 +53,10 @@ class NewsContentImageController extends Controller
 
     private function citedImage(string $slug, int $id): NewsArticleImage
     {
-        $article = NewsArticle::query()
-            ->effectivelyPublished()
-            ->where('slug', $slug)
-            ->firstOrFail();
+        $article = $this->reader->find($slug);
         abort_unless($article->usesBlocks(), 404);
-        $image = $article->images()->findOrFail($id);
+        $image = $article->images->find($id);
+        abort_unless($image !== null, 404);
 
         $cited = $article->blocks->contains(
             fn (NewsBlock $block): bool => in_array($id, NewsBlockDocument::imageIds($block->type, $block->data), true)

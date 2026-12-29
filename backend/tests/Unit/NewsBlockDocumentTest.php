@@ -104,7 +104,8 @@ class NewsBlockDocumentTest extends TestCase
             'javascript:alert(1)', 'JaVaScRiPt:alert(1)', "java\nscript:alert(1)", ' javascript:alert(1)', 'data:text/html,x',
             'vbscript:x', 'file:///etc/passwd', '//evil.test', '/\\evil.test', '\\\\evil.test', "/\tevil", 'https:evil.test',
             'https://', 'https:///evil.test', 'https://user@evil.test', 'https://club.test:pass@evil.test', 'https://club.test:1@evil.test',
-            'https://a b.test', "https://evil.test/\u{202E}gpj", 'mailto:', 'mailto:a@example.test?bcc=b@example.test', 'club', '#x', '',
+            'https://a b.test', "https://evil.test/\u{202E}gpj", 'https://evil.test:0/', 'https://evil.test:65536', 'http://evil.test:99999/x', 'https://evil.test:123456', 'https://evil.test:', 'https://evil.test:-1',
+            'https://evil.test:80a', 'mailto:', 'mailto:a@example.test?bcc=b@example.test', 'club', '#x', '',
         ] as $link) {
             yield json_encode($link) => [$link];
         }
@@ -115,6 +116,27 @@ class NewsBlockDocumentTest extends TestCase
     {
         $this->expectException(ValidationException::class);
         $this->document([['type' => 'button', 'data' => ['label' => 'x', 'url' => $url]]], []);
+    }
+
+    public static function allowedLinks(): iterable
+    {
+        foreach ([
+            'https://example.test', 'http://example.test/a?b=1#c', 'HTTPS://example.test:443', 'https://example.test:1/', 'http://example.test:8080/x',
+            'https://example.test:65535?a=1', 'https://example.test:00443/', 'https://example.test/a:99999', '/club', '/club:99999', 'mailto:club@example.test',
+        ] as $link) {
+            yield $link => [$link];
+        }
+    }
+
+    #[DataProvider('allowedLinks')]
+    public function test_allowed_links_are_kept_as_written(string $url): void
+    {
+        $document = $this->document([
+            ['type' => 'button', 'data' => ['label' => 'x', 'url' => $url]],
+            ['type' => 'text', 'data' => ['paragraphs' => [[['text' => 'x', 'href' => $url]]]]],
+        ], []);
+
+        $this->assertSame([$url, $url], [$document->blocks[0]['data']['url'], $document->blocks[1]['data']['paragraphs'][0][0]['href']]);
     }
 
     public function test_the_document_itself_is_closed_and_bounded(): void
@@ -145,13 +167,60 @@ class NewsBlockDocumentTest extends TestCase
             ['type' => 'button', 'data' => ['label' => 'Inscríbete', 'url' => '/club']],
         ], [$this->image(1)])->plainText('Resumen'));
 
-        $text = fn (string $character): array => [
-            'type' => 'text', 'data' => ['paragraphs' => [[['text' => str_repeat($character, 15000)]]]],
-        ];
-        $this->assertSame(20000, mb_strlen($this->document([$text('ñ'), $text('ñ')], [])->plainText('R')));
-        $body = $this->document([$text('🏐'), $text('🏐')], [])->plainText('R');
-        $this->assertLessThanOrEqual(65535, strlen($body));
-        $this->assertTrue(mb_check_encoding($body, 'UTF-8'));
+    }
+
+    /**
+     * The frontend in production rejects `body.length > 20000`, in UTF-16 units. A first block and
+     * its separator take 10,002, so the second one has 9,998 left.
+     */
+    public static function longBodies(): iterable
+    {
+        // Text, repetitions, and expected repetitions once projected.
+        yield 'ascii below' => ['a', 9997, 9997];
+        yield 'ascii exact' => ['a', 9998, 9998];
+        yield 'ascii over' => ['a', 9999, 9998];
+        yield 'two bytes' => ['ñ', 9999, 9998];
+        yield 'three bytes' => ['界', 9999, 9998];
+        yield 'emoji below' => ['🏐', 4998, 4998];
+        yield 'emoji exact' => ['🏐', 4999, 4999];
+        yield 'emoji over' => ['🏐', 5000, 4999];
+        yield 'emoji far over' => ['🏐', 15000, 4999];
+        yield 'joined emoji, 8 units' => ['👨‍👩‍👧', 1250, 1249];
+        yield 'combining accent, 2 units' => ["e\u{0301}", 5000, 4999];
+    }
+
+    #[DataProvider('longBodies')]
+    public function test_projection_fits_the_previous_frontend_and_the_column(string $character, int $times, int $expected): void
+    {
+        $document = $this->longDocument(str_repeat($character, $times));
+
+        $this->assertProjection(str_repeat($character, $expected), $document);
+        $this->assertSame(str_repeat($character, $times), $document->blocks[1]['data']['paragraphs'][0][0]['text']);
+    }
+
+    public function test_the_whole_limit_of_three_byte_characters_fits_the_column(): void
+    {
+        $body = $this->document([
+            ['type' => 'text', 'data' => ['paragraphs' => [[['text' => str_repeat('界', 20000)]]]]],
+            ['type' => 'heading', 'data' => ['level' => 2, 'text' => 'Fuera']],
+        ], [])->plainText('R');
+
+        $this->assertSame(str_repeat('界', 20000), $body);
+        $this->assertSame(60000, strlen($body));
+    }
+
+    public function test_projection_is_never_cut_inside_a_character(): void
+    {
+        foreach (['🏐', '👨‍👩‍👧', '🇪🇸', "e\u{0301}", '👍🏽'] as $character) {
+            foreach (range(1, 8) as $free) {
+                $prefix = str_repeat('a', 9998 - $free);
+                $fitting = intdiv($free, $this->units($character));
+                $this->assertProjection(
+                    $prefix.str_repeat($character, $fitting),
+                    $this->longDocument($prefix.str_repeat($character, 10)),
+                );
+            }
+        }
     }
 
     public function test_publication_requires_content_and_complete_images(): void
@@ -163,6 +232,28 @@ class NewsBlockDocumentTest extends TestCase
             $document = $this->document($gallery, [$this->image(1), [...$this->image(2), ...$missing]]);
             $this->assertSame(['blocks.0'], array_keys($document->publicationErrors()));
         }
+    }
+
+    private function longDocument(string $text): NewsBlockDocument
+    {
+        return $this->document([
+            ['type' => 'text', 'data' => ['paragraphs' => [[['text' => str_repeat('x', 10000)]]]]],
+            ['type' => 'text', 'data' => ['paragraphs' => [[['text' => $text]]]]],
+        ], []);
+    }
+
+    private function assertProjection(string $expected, NewsBlockDocument $document): void
+    {
+        $body = $document->plainText('R');
+        $this->assertSame(str_repeat('x', 10000)."\n\n".$expected, $body);
+        $this->assertTrue(mb_check_encoding($body, 'UTF-8'));
+        $this->assertLessThanOrEqual(20000, $this->units($body));
+        $this->assertLessThanOrEqual(65535, strlen($body));
+    }
+
+    private function units(string $text): int
+    {
+        return intdiv(strlen(mb_convert_encoding($text, 'UTF-16LE', 'UTF-8')), 2);
     }
 
     private function document(array $blocks, array $images): NewsBlockDocument

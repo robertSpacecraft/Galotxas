@@ -2018,18 +2018,25 @@ superior en el proyecto. Desplegar antes el backend: sin `social_image`, el midd
 Primero en staging, con una noticia de texto y otra por bloques publicadas:
 
 1. En el despliegue, confirmar que aparece el middleware y que el build termina sin avisos sobre él.
-2. Pedir el HTML sin JavaScript y revisar título, `og:*` y `twitter:*`. Con Deployment Protection, añadir la cabecera
-   `x-vercel-protection-bypass` sin registrar su valor:
+2. Pedir la noticia con un único `GET` y revisar en esa misma respuesta el estado `200`, las cabeceras de seguridad de
+   `vercel.json` y, sin JavaScript, el título, `og:*` y `twitter:*`. No usar `curl -I`: envía `HEAD`, que el middleware no
+   atiende, y sus cabeceras no serían las de la página que recibe el visitante. Con Deployment Protection, añadir la
+   cabecera `x-vercel-protection-bypass` sin registrar su valor:
 
    ```bash
-   curl -sS "$SITE/noticias/<slug>" | sed -n '/galotxas-head:start/,/galotxas-head:end/p'
+   RESPUESTA="$(mktemp -d)"
+   curl -sS -D "$RESPUESTA/cabeceras.txt" -o "$RESPUESTA/pagina.html" "$SITE/noticias/<slug>"
+   grep -iE '^(HTTP/|content-type|x-content-type-options|x-frame-options|referrer-policy|permissions-policy)' \
+     "$RESPUESTA/cabeceras.txt"
+   sed -n '/galotxas-head:start/,/galotxas-head:end/p' "$RESPUESTA/pagina.html"
+   rm -r "$RESPUESTA"
    ```
 
 3. Comprobar que `og:url` y `og:image` son HTTPS, que la imagen responde `200 image/jpeg` a 1200 × 630 px y menos de
    600 KB, y que staging conserva `noindex`.
 4. Repetir con Home, `/noticias`, un slug inexistente, un borrador y una programada: etiquetas generales, sin datos de la
    noticia.
-5. Confirmar con `curl -I` las cabeceras de seguridad de `vercel.json` y que la SPA carga y navega.
+5. Confirmar en un navegador que la SPA carga y navega.
 6. Sustituir la portada: `og:image` cambia y la URL anterior responde `404`.
 7. Con la API de staging detenida, solo si se autoriza: la página carga con las etiquetas generales en unos dos segundos.
 8. Revisar en los logs de Vercel que no hay errores ni agotamientos de tiempo.

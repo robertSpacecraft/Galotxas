@@ -80,6 +80,7 @@ describe('newsBlocksContract', () => {
       { type: 'list', data: { ordered: false, items: [] } },
       { type: 'button', data: { label: 'No', url: 'javascript:alert(1)' } },
       { type: 'document_link', data: { label: 'No', url: 'mailto:club@example.test' } },
+      { type: 'document_link', data: { label: 'No', url: 'https://example.test:99999/bases.pdf' } },
       { type: 'image', data: image(1, { alt: '' }) },
       { type: 'image', data: image(1, { url: 'https://api.example.test/api/v1/news/otra/images/1' }) },
       { type: 'image', data: image(1, { url: `${base}/images/1?X-Amz-Signature=x` }) },
@@ -94,13 +95,17 @@ describe('newsBlocksContract', () => {
     ])[0].data.paragraphs).toEqual([[{ text: 'Texto', bold: false, italic: false, href: null }]]);
   });
 
-  it.each(['/', '/club?a=1#b', 'https://example.test', 'HTTP://example.test:8080/x', 'mailto:a@b.es'])(
+  it.each([
+    '/', '/club?a=1#b', '/club:99999', 'https://example.test', 'HTTP://example.test:8080/x', 'https://example.test:1/',
+    'https://example.test:65535?a=1', 'https://example.test:00443/', 'https://example.test/a:99999', 'mailto:a@b.es',
+  ])(
     'accepts the link %s',
     (url) => expect(normalizeNewsLink(url)).toBe(url),
   );
 
   it.each([
     'javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'data:text/html,x', '//evil.test', '/\\evil.test', '/\t/evil.test',
-    'https://user:pass@evil.test', 'https:evil.test', 'mailto:a@b.es?bcc=c@d.es', 'club', '#x', ' /club', '', null, {},
+    'https://user:pass@evil.test', 'https:evil.test', 'https://evil.test:0/', 'https://evil.test:65536',
+    'http://evil.test:99999/x', 'https://evil.test:123456', 'https://evil.test:', 'https://evil.test:80a', 'mailto:a@b.es?bcc=c@d.es', 'club', '#x', ' /club', '', null, {},
   ])('rejects the link %s', (url) => expect(normalizeNewsLink(url)).toBeNull());
 });
