@@ -3,7 +3,9 @@ import { PageMetadata } from '../../components/PublicLanding/PageMetadata';
 import { NotFoundPage } from '../../pages/NotFound/NotFoundPage';
 import { seoRouteClassifications } from '../../seo/seoManifest';
 import { formatDate } from '../../utils/formatDate';
+import { NewsBlocks } from './NewsBlocks';
 import { NewsImage } from './NewsImage';
+import { NewsTextBody } from './NewsTextBody';
 import { newsArticlePath, newsPath } from './newsRoutes';
 import { useNewsArticle } from './useNewsArticle';
 import styles from './NewsPages.module.css';
@@ -35,11 +37,6 @@ const NewsDetailPage = () => {
       </div>
     );
   }
-
-  const paragraphs = article.body
-    .split(/\r?\n\s*\r?\n/u)
-    .map((paragraph) => paragraph.trim())
-    .filter(Boolean);
 
   return (
     <div className={styles.page}>
@@ -74,9 +71,9 @@ const NewsDetailPage = () => {
           {article.image.credit ? <figcaption>{article.image.credit}</figcaption> : null}
         </figure>
 
-        <div className={styles.body}>{paragraphs.map((paragraph, index) => (
-          <p key={`${article.slug}-${index}`}>{paragraph}</p>
-        ))}</div>
+        {article.blocks?.length > 0
+          ? <NewsBlocks blocks={article.blocks} />
+          : <NewsTextBody body={article.body} />}
 
         <Link className={styles.backLink} to={newsPath()}>Volver a Noticias</Link>
       </article>

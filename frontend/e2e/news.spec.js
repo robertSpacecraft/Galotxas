@@ -439,3 +439,126 @@ test('edita una noticia por bloques sin perder contenido ante errores o guardado
     await deleteIfPresent(await context.newPage(), title);
   }
 });
+
+test('publica una noticia por bloques y la representa completa en la web', async ({ page, context }) => {
+  const title = 'Noticia E2E Bloques';
+  const publicPath = '/noticias/noticia-e2e-bloques';
+  const apiUrl = `${backendBaseURL}/api/v1/news/noticia-e2e-bloques`;
+  const consoleErrors = [];
+  collectConsoleErrors(page, consoleErrors);
+  await loginAdmin(page);
+
+  const blocks = page.locator('.news-block');
+  const add = async (type) => {
+    const inserter = page.locator('.news-inserter').last();
+    await inserter.getByRole('button', { name: '+ Añadir bloque' }).click();
+    await inserter.getByRole('button', { name: type, exact: true }).click();
+
+    return blocks.last();
+  };
+  const describeImage = async (scope, alt) => {
+    await scope.getByLabel('Texto alternativo').fill(alt);
+    await scope.getByLabel('Procedencia privada').fill('PRIVADO-E2E');
+    await scope.getByLabel(/He verificado los derechos/).check();
+  };
+
+  try {
+    await createDraft(page, {
+      title,
+      slug: 'noticia-e2e-bloques',
+      excerpt: 'Resumen de la noticia por bloques.',
+      body: 'Visita la web del club',
+      image: upload('cover.png', 96, 54, [15, 95, 180, 255]),
+      alt: 'Portada azul.',
+      source: 'PRIVADO-E2E',
+    });
+    const textBlock = blocks.first();
+    await textBlock.getByRole('textbox', { name: 'Texto del bloque' }).click();
+    await page.keyboard.press('Control+a');
+    await textBlock.getByRole('button', { name: 'Enlace', exact: true }).click();
+    await textBlock.getByLabel('Dirección del enlace').fill('/club');
+    await textBlock.getByLabel('Dirección del enlace').press('Enter');
+
+    await (await add('Encabezado')).getByLabel('Texto del encabezado').fill('Las partidas');
+    const imageBlock = await add('Imagen');
+    await imageBlock.getByLabel('Subir imagen').setInputFiles(upload('wide.png', 700, 400, [20, 150, 75, 255]));
+    await describeImage(imageBlock, 'Interior verde.');
+    await imageBlock.getByLabel('Pie de fotografía (opcional)').fill('Pie de la imagen.');
+    await imageBlock.getByLabel('Crédito público (opcional)').fill('Foto del club');
+    const gallery = await add('Galería');
+    await gallery.getByLabel('Añadir imágenes a la galería').setInputFiles([
+      upload('one.png', 400, 300, [170, 75, 25, 255]),
+      upload('two.png', 300, 400, [130, 35, 175, 255]),
+    ]);
+    await expect(gallery.locator('.news-image')).toHaveCount(2);
+    await describeImage(gallery.locator('.news-image').nth(0), 'Galería naranja.');
+    await describeImage(gallery.locator('.news-image').nth(1), 'Galería violeta.');
+    const list = await add('Lista');
+    await list.getByLabel('Tipo de lista').selectOption('1');
+    await list.getByLabel('Elementos').fill('Uno\nDos');
+    const button = await add('Botón');
+    await button.getByLabel('Texto del botón').fill('Más noticias');
+    await button.getByLabel('Enlace').fill('/noticias');
+    const documentBlock = await add('Documento enlazado');
+    await documentBlock.getByLabel('Nombre del documento').fill('Bases');
+    await documentBlock.getByLabel('Enlace').fill('https://example.test/bases.pdf');
+    await saveArticle(page);
+    const imageId = JSON.parse(await page.locator('#news-document').textContent()).images[0].id;
+    expect((await page.request.get(`${apiUrl}/images/${imageId}`)).status()).toBe(404);
+    await publishOpenArticle(page);
+
+    const response = await page.request.get(apiUrl);
+    const payload = await response.text();
+    const { data } = JSON.parse(payload);
+    expect(data.body).toContain('Las partidas');
+    expect(data.blocks.map(({ type }) => type))
+      .toEqual(['text', 'heading', 'image', 'gallery', 'list', 'button', 'document_link']);
+    for (const privateValue of ['PRIVADO-E2E', 'image_key', 'rights', 'edit_version']) {
+      expect(payload).not.toContain(privateValue);
+    }
+
+    await page.goto(publicPath);
+    const article = page.getByRole('article');
+    await expect(article.getByRole('heading', { level: 1 })).toHaveText(title);
+    await expect(article.getByRole('heading', { name: 'Las partidas', level: 2 })).toBeVisible();
+    await expect(article.getByRole('link', { name: 'Visita la web del club' })).toHaveAttribute('href', '/club');
+    await expect(article.getByText('Pie de la imagen.')).toBeVisible();
+    await expect(article.getByText('Foto del club')).toBeVisible();
+    await expect(article.locator('ol > li')).toHaveText(['Uno', 'Dos']);
+    await expect(article.getByRole('link', { name: 'Documento Bases' }))
+      .toHaveAttribute('href', 'https://example.test/bases.pdf');
+    for (const name of ['Interior verde.', 'Galería naranja.', 'Galería violeta.']) {
+      const image = article.getByRole('img', { name });
+      await image.scrollIntoViewIfNeeded();
+      await expect.poll(() => image.evaluate((element) => element.naturalWidth)).toBeGreaterThan(0);
+    }
+    await expect(article.getByRole('img', { name: 'Interior verde.' })).toHaveAttribute('srcset', /\/320 320w/);
+
+    // Real modal: keyboard, contained focus and focus back to the thumbnail.
+    const opener = page.getByRole('button', { name: /Ampliar imagen 1 de 2/ });
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Imagen ampliada' });
+    await expect(dialog.getByRole('img', { name: 'Galería naranja.' })).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await expect(dialog.getByRole('img', { name: 'Galería violeta.' })).toBeVisible();
+    await expect(dialog.getByRole('status')).toHaveText('2 de 2');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+
+    await page.setViewportSize({ width: 320, height: 800 });
+    await expect.poll(() => page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    )).toBe(true);
+    await opener.click();
+    await expect(dialog.getByRole('button', { name: 'Cerrar' })).toBeInViewport();
+    await dialog.getByRole('button', { name: 'Cerrar' }).click();
+    await article.getByRole('link', { name: 'Más noticias' }).click();
+    await expect(page).toHaveURL(/\/noticias$/);
+    await expect(page.getByRole('link', { name: `Leer noticia: ${title}` })).toBeVisible();
+    expect(consoleErrors).toEqual([]);
+  } finally {
+    await deleteIfPresent(await context.newPage(), title);
+  }
+});

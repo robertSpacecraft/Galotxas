@@ -39,6 +39,9 @@ class NewsArticleController extends Controller
             ->effectivelyPublished()
             ->where('slug', $slug)
             ->firstOrFail();
+        if ($article->usesBlocks()) {
+            $article->load(['blocks', 'images']);
+        }
 
         return $this->successResponse(
             new PublicNewsArticleResource($article)

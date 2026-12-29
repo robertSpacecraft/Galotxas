@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\V1\MyDashboardController;
 use App\Http\Controllers\Api\V1\MyNotificationController;
 use App\Http\Controllers\Api\V1\NewsArticleController;
 use App\Http\Controllers\Api\V1\NewsArticleImageController;
+use App\Http\Controllers\Api\V1\NewsContentImageController;
 use App\Http\Controllers\Api\V1\ProfilePhotoController;
 use App\Http\Controllers\Api\V1\ProfilePhotoImageController;
 use App\Http\Controllers\Api\V1\PublicIdentityConfirmationController;
@@ -119,6 +120,11 @@ Route::prefix('v1')->group(function () {
         ->name('api.v1.news.image');
     Route::get('/news/{slug}/image/{width}', [NewsArticleImageController::class, 'variant'])
         ->whereNumber('width')->name('api.v1.news.image.variant');
+    Route::get('/news/{slug}/images/{image}', NewsContentImageController::class)
+        ->where('image', '[1-9][0-9]{0,17}')->name('api.v1.news.content-image');
+    Route::get('/news/{slug}/images/{image}/{width}', [NewsContentImageController::class, 'variant'])
+        ->where(['image' => '[1-9][0-9]{0,17}', 'width' => '[1-9][0-9]{0,4}'])
+        ->name('api.v1.news.content-image.variant');
     Route::get('/news/{slug}', [NewsArticleController::class, 'show']);
 
     Route::prefix('public-identity/confirmation')->group(function () {

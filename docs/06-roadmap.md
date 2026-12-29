@@ -1386,8 +1386,11 @@ sistema funcional completo.
 ### 14. N — Editor de noticias por bloques
 
 **Estado: N0 cerrado el 2026-12-28. N1 implementado y aceptado manualmente por Roberto en local el 2026-12-29.
-N2, N3 y N4 sin empezar.** [Pruebas de N1](05-testing.md#n1--editor-de-noticias-por-bloques) y
-[aceptación manual](05-testing.md#aceptación-manual-de-n1). Hasta N2, la web muestra solo la proyección textual.
+N2 implementado, aceptado manualmente por Roberto y cerrado en local el 2026-12-29. N3 es la siguiente etapa,
+pendiente de autorización. N3 y N4 sin empezar.**
+[Pruebas de N1](05-testing.md#n1--editor-de-noticias-por-bloques), [aceptación de N1](05-testing.md#aceptación-manual-de-n1),
+[pruebas de N2](05-testing.md#n2--api-y-representación-pública-de-las-noticias-por-bloques) y
+[aceptación de N2](05-testing.md#aceptación-manual-de-n2).
 Bloque aprobado por Roberto fuera del orden del 2026-08-29. Las decisiones están en
 [ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial).
 
@@ -1404,7 +1407,7 @@ para noticias nuevas. Las existentes permanecen intactas, con su formato, su edi
    - pruebas: noticias existentes sin cambios, proyección con y sin texto, tipos y límites, enlaces y
      texto hostiles, guardado desfasado, imágenes ajenas o sin derechos, edición de imágenes en una noticia
      publicada, compensación y limpieza, y novedades sin duplicados.
-2. **N2 — API, React y compatibilidad:**
+2. **N2 — API, React y compatibilidad (aceptado en local):**
    - `content_format` y `blocks` en el detalle, con `body` siempre presente. Home y el listado no cambian;
    - rutas de imagen interior condicionadas a la publicación efectiva y al uso en la noticia;
    - representación React de ambos formatos;

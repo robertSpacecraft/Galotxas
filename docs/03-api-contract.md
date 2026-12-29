@@ -104,6 +104,8 @@ El inventario siguiente corresponde a `backend/routes/api.php` y a la salida de 
 | `GET` | `/sponsors/{sponsor}/logo/{width}` | variante efectiva validada por manifest |
 | `GET` | `/news/{slug}/image` | portada de noticia efectiva por ruta estable |
 | `GET` | `/news/{slug}/image/{width}` | variante de noticia validada por manifest |
+| `GET` | `/news/{slug}/images/{image}` | imagen interior citada por una noticia por bloques efectiva |
+| `GET` | `/news/{slug}/images/{image}/{width}` | variante de imagen interior validada por manifest |
 | `GET` | `/seasons/{season}/ranking` | colección `ChampionshipRankingResource` |
 | `GET` | `/rankings/all-time` | colección `AllTimeRankingResource` |
 
@@ -1831,8 +1833,8 @@ Una página fuera de rango responde `200`, `data: []` y metadata coherente:
 }
 ```
 
-`GET /api/v1/news/{slug}` usa la misma proyección y añade `body`, `seo_title`
-y `seo_description`. Borradores, futuras, eliminadas y slugs inexistentes
+`GET /api/v1/news/{slug}` usa la misma proyección y añade `content_format`,
+`body`, `blocks`, `seo_title` y `seo_description`. Borradores, futuras, eliminadas y slugs inexistentes
 devuelven el mismo `404`. `GET /api/v1/news/{slug}/image` exige igualmente una
 noticia efectiva; devuelve `404` si falta registro u objeto y `503` saneado si
 falla storage. Local usa entrega interna y S3 un redirect temporal público.
@@ -1843,6 +1845,55 @@ sus dimensiones persistidas, alt y crédito, sin `variants`.
 Ninguna respuesta expone `status`, timestamps internos, `image_key`,
 `image_source`, confirmación/responsable de derechos, disco o URL firmada
 persistida. No existe endpoint por ID ni endpoint público de borradores.
+
+#### Noticias por bloques
+
+Solo afectan al detalle. El listado y Home no cambian.
+
+- `content_format`: `text` o `blocks`.
+- `body`: cadena no vacía en ambos formatos. En `blocks` es la proyección textual que genera el servidor.
+- `blocks`: `[]` en `text`. En `blocks`, los bloques en su orden, cada uno con `type` y `data`:
+
+| `type` | `data` |
+| --- | --- |
+| `heading` | `level` (2, 3 o 4) y `text` |
+| `text` | `paragraphs`: lista de párrafos; cada uno es una lista de fragmentos con `text` y, si procede, `bold`, `italic` y `href` |
+| `image` | imagen: `url`, `width`, `height`, `variants` opcional, `alt`, `credit` y `caption` |
+| `gallery` | `images`: lista ordenada de imágenes con la forma anterior |
+| `list` | `ordered` e `items` |
+| `button` | `label` y `url` |
+| `document_link` | `label` y `url` |
+
+Ningún texto contiene HTML. Los enlaces son `http(s)`, rutas internas o `mailto`; `document_link` no admite `mailto`.
+Un cliente debe omitir los tipos que no conozca y, si no puede representar ningún bloque, mostrar `body`.
+
+```json
+{
+  "type": "image",
+  "data": {
+    "url": "https://api.example.test/api/v1/news/jornada-de-galotxes/images/7",
+    "width": 700,
+    "height": 400,
+    "variants": [
+      {
+        "url": "https://api.example.test/api/v1/news/jornada-de-galotxes/images/7/320",
+        "width": 320,
+        "height": 183,
+        "mime_type": "image/webp"
+      }
+    ],
+    "alt": "Pista preparada para la jornada",
+    "credit": null,
+    "caption": "La pista, antes de empezar."
+  }
+}
+```
+
+`GET /api/v1/news/{slug}/images/{image}` y su variante `/{width}` responden solo si la noticia está efectivamente
+publicada, la imagen le pertenece, la cita algún bloque guardado y su clave es válida para el perfil `content`. En otro
+caso devuelven `404`: borradores, programadas, eliminadas, imágenes ajenas o pendientes, y anchos fuera del manifest. La
+entrega es la misma que la de la portada: interna en local, redirect temporal en S3 y `503` saneado si falla storage.
+La procedencia, la confirmación de derechos, la clave y la versión de edición no se exponen.
 
 ### Novedades públicas (6.D.4-a)
 

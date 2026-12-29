@@ -148,6 +148,19 @@ final class NewsBlockDocument
         return $errors;
     }
 
+    /**
+     * @param  array<string, mixed>  $data  Data of a validated block.
+     * @return list<int>
+     */
+    public static function imageIds(NewsBlockType $type, array $data): array
+    {
+        return match ($type) {
+            NewsBlockType::IMAGE => [$data['image_id']],
+            NewsBlockType::GALLERY => array_column($data['images'], 'image_id'),
+            default => [],
+        };
+    }
+
     /** @return array<int, int> First block position by cited image id. */
     public function citedImages(): array
     {
@@ -449,12 +462,7 @@ final class NewsBlockDocument
     {
         $positions = [];
         foreach ($blocks as $index => ['type' => $type, 'data' => $data]) {
-            $ids = match ($type) {
-                NewsBlockType::IMAGE->value => [$data['image_id']],
-                NewsBlockType::GALLERY->value => array_column($data['images'], 'image_id'),
-                default => [],
-            };
-            foreach ($ids as $id) {
+            foreach (self::imageIds(NewsBlockType::from($type), $data) as $id) {
                 $positions[$id] ??= $index;
             }
         }

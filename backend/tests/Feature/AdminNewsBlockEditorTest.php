@@ -240,7 +240,7 @@ class AdminNewsBlockEditorTest extends TestCase
         $second = $this->upload($article);
         // The public keeps the saved version while the new image is pending.
         $this->getJson('/api/v1/news/'.$article->slug)->assertOk()->assertJsonPath('data.body', 'Uno')
-            ->assertJsonMissingPath('data.blocks')->assertDontSee('cms/', false);
+            ->assertJsonCount(2, 'data.blocks')->assertDontSee('cms/', false);
 
         $edit = ['status' => 'published', 'image_rights_confirmed' => '1', 'published_at' => '2026-12-29T10:00'];
         $this->save($article, [$this->heading('Dos'), $this->imageBlock($second->id)], [$second->id], $edit)->assertOk();

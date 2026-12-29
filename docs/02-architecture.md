@@ -1242,7 +1242,10 @@ migración y validar el flujo editorial completo.
 
 Desde N1, las imágenes interiores de las noticias por bloques usan el perfil `content` y el prefijo `cms/`, con el mismo
 `ResponsiveMediaLifecycle`: compensación si falla la escritura y limpieza tras el commit. Su referencia vive en
-`news_article_images`, no en `ManagedMediaDomain`. Todavía no tienen entrega pública (N2).
+`news_article_images`, no en `ManagedMediaDomain`.
+Desde N2 tienen rutas públicas propias, con la misma entrega que la portada, condicionadas a que la noticia esté publicada
+y su contenido guardado las cite. React representa los bloques con elementos propios, sin interpretar HTML ni compartir
+renderer con el CMS, y muestra `body` en las noticias de texto o si no hay ningún bloque válido.
 
 ### Portadas de competición en 6.C
 

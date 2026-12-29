@@ -13084,3 +13084,37 @@ imágenes interiores ni botones. Es el comportamiento esperado hasta N2, no un d
 - N3: vista previa y previsualización social;
 - N4: regresión completa, auditoría global, staging con `media_s3` y producción;
 - sin evidencia específica: otros navegadores y lector de pantalla.
+
+## N2 — API y representación pública de las noticias por bloques
+
+2026-12-29, en local, sobre `8016c61` con los cambios de N2 sin consolidar. MariaDB aislada 11.4.10.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Regresión dirigida de backend: Noticias, CMS, multimedia, colaboradores, foto, novedades, notificaciones, contacto y Escuela | 1.371 pruebas y 19.468 aserciones, PASS |
+| Playwright: Noticias, CMS, notificaciones, Home y navegación, SEO y accesibilidad | 26 / 26, PASS |
+| Vitest y ESLint | 1.078 pruebas, PASS. Sin errores |
+
+**Qué acreditan las pruebas nuevas:**
+
+- `PublicNewsBlocksApiTest`: orden y forma cerrada de los siete tipos, sin datos privados; listado sin cambios; una sola
+  consulta en las noticias de texto y tres en las de bloques; y `404` de la imagen y sus variantes en borradores,
+  programadas, eliminadas, ajenas y pendientes. También objetos ausentes o de otro prefijo, `503` saneado y S3 simulado.
+- `newsBlocksContract.test.js`: contrato anterior sin `content_format`, bloques desconocidos o inválidos, imágenes con URL
+  no estable y enlaces hostiles.
+- `NewsBlocks.test.jsx`: representación de cada tipo, HTML mostrado como texto, imagen responsive y ampliación de galería.
+- `e2e/news.spec.js`: creación en el panel con los siete tipos, `404` de la imagen antes de publicar, API, página pública,
+  galería con teclado y 320 px sin desbordamiento.
+
+La noticia de prueba que conserva Roberto se abrió solo para lectura, a 1280 y 390 px.
+
+**Límites:** solo Chromium. No se han probado `media_s3` real ni un lector de pantalla. La regresión completa y la
+auditoría quedan para N4.
+
+### Aceptación manual de N2
+
+El 2026-12-29 Roberto completó satisfactoriamente la validación manual de N2 en local. Es una aceptación general: no
+consta un registro por recorrido, tipo de bloque ni navegador. N2 queda cerrado en local.
+
+**Pendiente:** N3, sin autorizar; y N4, con la regresión completa, la auditoría global, staging con `media_s3` y
+producción. Siguen sin evidencia específica otros navegadores y el lector de pantalla.
