@@ -1,4 +1,5 @@
 import { joinPublicUrl } from './seoConfig.js';
+import { createSocialTags, formatPageTitle } from './socialMetadata.js';
 import {
   normalizePublicPathname,
   PUBLIC_SITE_NAME,
@@ -13,9 +14,7 @@ const noindexFollow = new Set([
 const formatDocumentTitle = (pageTitle, pathname) => {
   if (normalizePublicPathname(pathname) === '/') return PUBLIC_SITE_NAME;
 
-  return pageTitle === PUBLIC_SITE_NAME
-    ? PUBLIC_SITE_NAME
-    : `${pageTitle} | ${PUBLIC_SITE_NAME}`;
+  return formatPageTitle(pageTitle);
 };
 
 const getRobotsContent = (classification, indexingEnabled) => {
@@ -85,23 +84,25 @@ export const createSeoMetadata = ({ route, pathname, config, override = null }) 
   );
   const title = formatDocumentTitle(pageTitle, pathname);
   const article = override?.article ?? null;
+  // También con la indexación desactivada: compartir un enlace no depende de ella.
+  const social = createSocialTags({
+    siteUrl: config.siteUrl,
+    url: article && canonicalPath ? joinPublicUrl(config.siteUrl, canonicalPath)
+      : isIndexableCanonical ? canonicalUrl : null,
+    article: article && {
+      title: pageTitle,
+      description,
+      publishedAt: article.publishedAt,
+      image: article.socialImage,
+    },
+  });
 
   return Object.freeze({
     title,
     description,
     robots: getRobotsContent(classification, config.indexingEnabled),
     canonicalUrl,
-    openGraph: isIndexableCanonical ? Object.freeze({
-      type: article ? 'article' : 'website',
-      siteName: PUBLIC_SITE_NAME,
-      title,
-      description,
-      url: canonicalUrl,
-      ...(article ? {
-        image: article.image,
-        publishedTime: article.publishedAt,
-      } : {}),
-    }) : null,
+    social,
     jsonLd: isIndexableCanonical
       ? article
         ? createNewsArticleJsonLd({ article, description, url: canonicalUrl })

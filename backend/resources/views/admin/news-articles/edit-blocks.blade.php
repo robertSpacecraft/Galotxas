@@ -19,7 +19,18 @@
                 <h1 class="mb-2">Editar noticia</h1>
                 <p class="text-secondary mb-0">{{ $article->title }}</p>
             </div>
-            <a href="{{ route('admin.news-articles.index') }}" class="btn btn-outline-secondary">Volver</a>
+            <div class="d-flex flex-wrap gap-2">
+                <a
+                    href="{{ route('admin.news-articles.preview', $article) }}"
+                    class="btn btn-outline-primary"
+                    target="_blank"
+                    aria-describedby="news-preview-help"
+                >Vista previa</a>
+                <a href="{{ route('admin.news-articles.index') }}" class="btn btn-outline-secondary">Volver</a>
+            </div>
+            <p id="news-preview-help" class="form-text w-100 mt-0 mb-0">
+                La vista previa se abre en otra pestaña y muestra lo último guardado.
+            </p>
         </div>
 
         @if (session('success'))
@@ -271,6 +282,8 @@
                             </div>
                         </div>
                     </div>
+
+                    @include('admin.news-articles._social-card')
 
                     <div class="alert alert-warning small">
                         Confirmar los derechos de la portada o de una imagen interior no crea un consentimiento: declara

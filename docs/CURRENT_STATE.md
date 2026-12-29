@@ -186,12 +186,17 @@ delimitan la evidencia y sus incertidumbres.
 **Bloque en curso: editor de noticias por bloques (N).** N1 (persistencia, imágenes interiores y editor Blade)
 implementado y aceptado manualmente por Roberto en local el 2026-12-29. N2 (API, imágenes
 interiores públicas y representación en React) implementado, aceptado manualmente por Roberto y
-cerrado en local el mismo día. **Siguiente etapa: N3**, con Open Graph y las previsualizaciones, pendiente de autorización
-de Roberto y ChatGPT. N1 y N2 se integran juntos.
+cerrado en local el mismo día. N3 (Open Graph y vistas previas) implementado, aceptado manualmente por
+Roberto y cerrado en local el mismo día. **Siguiente etapa: N4**, pendiente de autorización de Roberto y ChatGPT. El bloque
+N sigue abierto. N1 y N2 se integran juntos.
 
+- **Pendiente de N4:** regresión integral, auditoría global independiente, avisos de `npm audit`, middleware real en Vercel,
+  entrega multimedia mediante S3 real, previsualizaciones en WhatsApp y Facebook, y despliegue y aceptación en producción.
 - Incluye una migración aditiva, `2026_12_29_000000_add_block_content_to_news_articles`, sin aplicar en staging ni producción.
 - [Pruebas de N1](05-testing.md#n1--editor-de-noticias-por-bloques) y [aceptación manual](05-testing.md#aceptación-manual-de-n1), con lo pendiente.
 - [Pruebas y límites de N2](05-testing.md#n2--api-y-representación-pública-de-las-noticias-por-bloques), [aceptación manual](05-testing.md#aceptación-manual-de-n2), con lo pendiente, y [contrato](03-api-contract.md#noticias-por-bloques).
+- [Pruebas y límites de N3](05-testing.md#n3--open-graph-y-previsualizaciones), [aceptación manual](05-testing.md#aceptación-manual-de-n3), [contrato de metadatos](25-public-seo-accessibility-and-indexing.md#16-open-graph) y
+  [comprobación pendiente en Vercel](27-production-readiness-and-deployment-runbook.md#comprobación-de-open-graph-en-vercel-n4-pendiente). Quien cambie la foto hero de Home debe actualizar su variante social.
 - [Plan por etapas y pendientes](06-roadmap.md#14-n--editor-de-noticias-por-bloques).
 - [Decisiones: ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial).
 - No modificar `User.php` ni los demás modelos protegidos por huella en `ScheduleGenerationPrerequisites`:

@@ -1,5 +1,6 @@
 import { normalizeNewsBlocks } from './newsBlocksContract';
 import { normalizeNewsImage } from './newsImageContract';
+import { normalizeNewsSocialImage } from './newsSocialImageContract';
 
 export class InvalidNewsResponseError extends Error {
   constructor() {
@@ -93,9 +94,15 @@ export const normalizeNewsArticleResponse = (payload) => {
   ) {
     fail();
   }
+  const { url, width, height, alt } = summary.image;
 
   return {
     ...summary,
+    // Sin la versión para redes, o con una API anterior, se comparte la portada.
+    social_image: {
+      ...(normalizeNewsSocialImage(payload.data.social_image, summary.slug) ?? { url, width, height }),
+      alt,
+    },
     body: payload.data.body,
     blocks: normalizeNewsBlocks(payload.data, summary.slug),
     seo_title: payload.data.seo_title,

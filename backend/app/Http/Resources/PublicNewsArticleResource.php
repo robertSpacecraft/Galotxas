@@ -6,6 +6,7 @@ use App\Enums\NewsBlockType;
 use App\Models\NewsArticleImage;
 use App\Services\Media\ResponsiveImageProfile;
 use App\Services\Media\ResponsiveMediaResolver;
+use App\Services\NewsSocialImage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 
@@ -23,6 +24,19 @@ class PublicNewsArticleResource extends PublicNewsArticleSummaryResource
             'blocks' => $this->usesBlocks() ? $this->publicBlocks() : [],
             'seo_title' => $this->seo_title,
             'seo_description' => $this->seo_description,
+            'social_image' => $this->socialImage(),
+        ];
+    }
+
+    /** @return array{url: string, width: int, height: int}|null */
+    private function socialImage(): ?array
+    {
+        $version = app(NewsSocialImage::class)->version($this->resource);
+
+        return $version === null ? null : [
+            'url' => route('api.v1.news.social-image', ['slug' => $this->slug, 'version' => $version]),
+            'width' => NewsSocialImage::WIDTH,
+            'height' => NewsSocialImage::HEIGHT,
         ];
     }
 

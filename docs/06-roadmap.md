@@ -1386,11 +1386,14 @@ sistema funcional completo.
 ### 14. N — Editor de noticias por bloques
 
 **Estado: N0 cerrado el 2026-12-28. N1 implementado y aceptado manualmente por Roberto en local el 2026-12-29.
-N2 implementado, aceptado manualmente por Roberto y cerrado en local el 2026-12-29. N3 es la siguiente etapa,
-pendiente de autorización. N3 y N4 sin empezar.**
+N2 implementado, aceptado manualmente por Roberto y cerrado en local el 2026-12-29. N3 implementado, aceptado
+manualmente por Roberto y cerrado en local el 2026-12-29. N4 es la siguiente etapa, pendiente de autorización y sin
+empezar. El bloque N sigue abierto.**
 [Pruebas de N1](05-testing.md#n1--editor-de-noticias-por-bloques), [aceptación de N1](05-testing.md#aceptación-manual-de-n1),
-[pruebas de N2](05-testing.md#n2--api-y-representación-pública-de-las-noticias-por-bloques) y
-[aceptación de N2](05-testing.md#aceptación-manual-de-n2).
+[pruebas de N2](05-testing.md#n2--api-y-representación-pública-de-las-noticias-por-bloques),
+[aceptación de N2](05-testing.md#aceptación-manual-de-n2),
+[pruebas de N3](05-testing.md#n3--open-graph-y-previsualizaciones) y
+[aceptación de N3](05-testing.md#aceptación-manual-de-n3).
 Bloque aprobado por Roberto fuera del orden del 2026-08-29. Las decisiones están en
 [ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial).
 
@@ -1412,21 +1415,25 @@ para noticias nuevas. Las existentes permanecen intactas, con su formato, su edi
    - rutas de imagen interior condicionadas a la publicación efectiva y al uso en la noticia;
    - representación React de ambos formatos;
    - pruebas: contrato de ambos formatos, 404 de imágenes pendientes o no públicas, bloques desconocidos y E2E.
-3. **N3 — Open Graph y previsualizaciones:**
-   - etiquetas generales con imagen corporativa en `index.html` y específicas para cada noticia;
+3. **N3 — Open Graph y previsualizaciones (aceptado en local):**
+   - etiquetas generales con la fotografía hero en `index.html` y específicas para cada noticia;
    - versión JPEG de la portada para redes;
    - vista previa del último contenido guardado y previsualización social orientativa en Blade;
-   - pruebas: HTML inicial sin JavaScript, escapado, API caída o lenta y navegación entre rutas. Comprobar
-     el middleware en un despliegue Vercel antes de aceptar la etapa.
-4. **N4 — Cierre:** regresión, auditoría global, staging, producción y validación en WhatsApp y Facebook.
+   - pruebas: HTML inicial sin JavaScript, escapado, API caída o lenta y navegación entre rutas.
+4. **N4 — Cierre (sin empezar):**
+   - regresión integral;
+   - auditoría global independiente;
+   - revisión de los avisos de `npm audit`;
+   - staging, con el
+     [funcionamiento real del middleware en Vercel](27-production-readiness-and-deployment-runbook.md#comprobación-de-open-graph-en-vercel-n4-pendiente)
+     y la entrega multimedia mediante S3 real;
+   - previsualizaciones en WhatsApp y Facebook;
+   - despliegue y aceptación en producción.
 
 N1 y N2 se integran juntos: sin el lector nuevo, la web mostraría solo el texto de las noticias por bloques.
 
-**Pendiente de Roberto, solo para N3:**
-
-- aprobar la imagen corporativa de 1200 × 630 px, en JPEG o PNG y de menos de 600 KB. Ningún recurso actual
-  cumple esos requisitos;
-- confirmar que las páginas que no son noticias compartan título y descripción generales del Club.
+**Decidido por Roberto para N3 (2026-12-29):** la imagen general es la fotografía hero de Home, y las páginas que no son
+noticias comparten el título y la descripción generales del Club.
 
 **Despliegue:** migración, backend y frontend, en ese orden. No publicar noticias por bloques hasta que el
 frontend nuevo esté activo. Si hubiera que volver a una versión anterior, esas noticias se verían como texto.

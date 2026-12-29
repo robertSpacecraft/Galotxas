@@ -1246,6 +1246,9 @@ Desde N1, las imágenes interiores de las noticias por bloques usan el perfil `c
 Desde N2 tienen rutas públicas propias, con la misma entrega que la portada, condicionadas a que la noticia esté publicada
 y su contenido guardado las cite. React representa los bloques con elementos propios, sin interpretar HTML ni compartir
 renderer con el CMS, y muestra `body` en las noticias de texto o si no hay ningún bloque válido.
+Desde N3, `NewsSocialImage` genera al pedirla una versión JPEG de la portada para redes, a partir de la master y sin
+guardar nada. Un Routing Middleware de Vercel limitado a `/noticias/:slug` escribe los metadatos de la noticia en el HTML
+inicial ([contrato](25-public-seo-accessibility-and-indexing.md#16-open-graph)).
 
 ### Portadas de competición en 6.C
 

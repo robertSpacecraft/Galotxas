@@ -2009,6 +2009,40 @@ ejecutado (como evidenció el error 500 inicial por la ausencia de la tabla `new
 La salvedad del backup no reabre la feature, pero permanece dentro del P0
 transversal de recuperación que debe ensayarse antes del Go.
 
+## Comprobación de Open Graph en Vercel (N4, pendiente)
+
+`frontend/middleware.js` se despliega con el frontend. No necesita variables nuevas: usa `VITE_API_BASE_URL` y
+`VITE_PUBLIC_SITE_URL`, que deben estar disponibles también en ejecución, no solo en el build. Requiere Node.js 22 o
+superior en el proyecto. Desplegar antes el backend: sin `social_image`, el middleware no interviene.
+
+Primero en staging, con una noticia de texto y otra por bloques publicadas:
+
+1. En el despliegue, confirmar que aparece el middleware y que el build termina sin avisos sobre él.
+2. Pedir el HTML sin JavaScript y revisar título, `og:*` y `twitter:*`. Con Deployment Protection, añadir la cabecera
+   `x-vercel-protection-bypass` sin registrar su valor:
+
+   ```bash
+   curl -sS "$SITE/noticias/<slug>" | sed -n '/galotxas-head:start/,/galotxas-head:end/p'
+   ```
+
+3. Comprobar que `og:url` y `og:image` son HTTPS, que la imagen responde `200 image/jpeg` a 1200 × 630 px y menos de
+   600 KB, y que staging conserva `noindex`.
+4. Repetir con Home, `/noticias`, un slug inexistente, un borrador y una programada: etiquetas generales, sin datos de la
+   noticia.
+5. Confirmar con `curl -I` las cabeceras de seguridad de `vercel.json` y que la SPA carga y navega.
+6. Sustituir la portada: `og:image` cambia y la URL anterior responde `404`.
+7. Con la API de staging detenida, solo si se autoriza: la página carga con las etiquetas generales en unos dos segundos.
+8. Revisar en los logs de Vercel que no hay errores ni agotamientos de tiempo.
+
+WhatsApp y Facebook necesitan una URL accesible sin protección:
+
+- **Facebook:** pasar la URL por el [depurador de contenido compartido](https://developers.facebook.com/tools/debug/) y
+  pedir una nueva lectura si ya la había guardado.
+- **WhatsApp:** enviar el enlace en un chat propio y revisar título, descripción e imagen. Conserva la vista previa
+  anterior; para repetir la prueba, añadir un parámetro como `?v=2`.
+
+Si el middleware fallara, basta retirarlo del frontend: la web sigue funcionando con las etiquetas generales.
+
 ## Gate de staging de Navegación CMS 7F.2F
 
 Este checklist queda documentado para la futura promoción. Se ha ejecutado

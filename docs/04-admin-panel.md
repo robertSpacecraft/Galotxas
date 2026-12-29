@@ -848,6 +848,9 @@ Subir y Bajar.
 - Los derechos de una imagen interior se confirman una vez por imagen; los de la portada, en cada guardado como
   publicada, igual que en las noticias de texto.
 - No hay autoguardado. El navegador avisa antes de salir con cambios sin guardar.
+- **Vista previa** (N3) abre en otra pestaña el último contenido guardado, también en borrador. **Al compartir el enlace**
+  muestra el título, la descripción y la imagen que recibirían las redes. Ambas son orientativas, exigen administrador,
+  usan rutas de `/admin` y no publican nada. Las noticias de texto no las tienen.
 
 ---
 

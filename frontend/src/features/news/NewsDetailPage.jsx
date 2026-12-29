@@ -50,6 +50,7 @@ const NewsDetailPage = () => {
             headline: article.title,
             publishedAt: article.published_at,
             image: article.image.url,
+            socialImage: article.social_image,
           }}
         />
         <Link className={styles.contextLink} to={newsPath()}>Noticias</Link>

@@ -13118,3 +13118,54 @@ consta un registro por recorrido, tipo de bloque ni navegador. N2 queda cerrado 
 
 **Pendiente:** N3, sin autorizar; y N4, con la regresión completa, la auditoría global, staging con `media_s3` y
 producción. Siguen sin evidencia específica otros navegadores y el lector de pantalla.
+
+## N3 — Open Graph y previsualizaciones
+
+2026-12-29, en local, sobre `977c33d` con los cambios de N3 sin consolidar. MariaDB aislada 11.4.10.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Regresión dirigida de backend: la misma selección que en N2 | 1.377 pruebas y 19.543 aserciones, PASS |
+| Playwright: Noticias, CMS, Home y navegación, SEO y accesibilidad | 17 de 19 en la primera ejecución; los 2 restantes, PASS tras corregir las pruebas |
+| Vitest y ESLint | 1.110 pruebas, PASS. Sin errores |
+| `vercel build` local (CLI 69.10.0), en una copia y sin desplegar | PASS. El middleware se empaqueta y responde al invocarlo con respuestas simuladas |
+
+Los dos fallos de Playwright eran de las pruebas: un localizador ambiguo y un
+permiso de red local de Chromium. Tras corregirlos se repitió `news.spec.js`, 4 / 4; el resto no se repitió.
+Una ejecución de Vitest simultánea a la suite de backend falló en dos pruebas por la carga: el límite de tiempo del
+middleware, que ya no depende del reloj, y una de Escuela, ajena a N3, que pasó al repetirla.
+
+**Qué acreditan las pruebas nuevas:**
+
+- `NewsSocialPreviewTest`: JPEG de 1200 × 630 px y menos de 600 KB en ambos formatos, también con ruido y en vertical;
+  portada original intacta; URL nueva y `404` de la anterior al sustituirla; `404` en borradores, programadas y
+  eliminadas; `503` saneado; y vista previa solo para administradores, con el contenido escapado.
+- `middleware.test.js`: metadatos de texto y bloques, escapado, y paso sin cambios con la API caída, lenta, inválida o sin
+  configurar, y con noticias no públicas. Las cookies de la visita no llegan a la API.
+- `assets.test.js`: etiquetas generales únicas en `index.html`, sin `og:url`; imagen general ligera y sin EXIF; y aviso si
+  cambia el hero sin revisar su variante.
+- `NewsSeo.test.jsx` y `e2e/news.spec.js`: React conserva las mismas etiquetas que el HTML inicial, sin duplicados, y las
+  sustituye al navegar.
+
+La vista previa y el editor se revisaron a 1280 y 390 px, sin desbordamiento.
+
+**Límites:** el middleware no se ha ejecutado en Vercel; los E2E lo invocan directamente. Solo Chromium. No se han probado
+`media_s3` real, WhatsApp ni Facebook. `npm audit --omit=dev` avisa de `axios`, `follow-redirects`, `react-router` y
+`react-router-dom`, ya presentes antes de N3; el aviso que añadía la dependencia nueva, `cross-spawn`, se corrigió en el lock.
+
+### Aceptación manual de N3
+
+El 2026-12-29 Roberto validó satisfactoriamente las funcionalidades de N3 disponibles en el entorno local. Es una
+aceptación general: no consta un registro por recorrido ni navegador. N3 queda cerrado en local. La aceptación no alcanza
+al middleware en Vercel, que no se ejecuta en local.
+
+**Pendiente de N4:**
+
+- regresión integral;
+- auditoría global independiente;
+- revisión de los avisos de `npm audit`;
+- funcionamiento real del middleware en Vercel
+  ([procedimiento](27-production-readiness-and-deployment-runbook.md#comprobación-de-open-graph-en-vercel-n4-pendiente));
+- entrega multimedia mediante S3 real;
+- previsualizaciones en WhatsApp y Facebook;
+- despliegue y aceptación en producción.

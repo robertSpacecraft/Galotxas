@@ -3891,7 +3891,7 @@ Ampliación, 2026-12-28 (AUTH-2), por el hallazgo bloqueante G2-B1 de la
 
 # ADR-068 — Noticias por bloques y Open Graph en el HTML inicial
 
-Estado: Aceptada por Roberto y ChatGPT el 2026-12-28, con las puntualizaciones de cierre de N0 incorporadas. Persistencia, imágenes y editor (N1), y API y React (N2), implementados en local; Open Graph, pendiente.
+Estado: Aceptada por Roberto y ChatGPT el 2026-12-28, con las puntualizaciones de cierre de N0 incorporadas. Persistencia, imágenes y editor (N1), y API y React (N2), implementados en local; Open Graph y vistas previas (N3), implementados en local y pendientes de revisión y de comprobación en Vercel.
 
 Fecha: 2026-12-28
 
@@ -3927,7 +3927,8 @@ Decisión sobre la API y las novedades:
 - No tocar las novedades generales: se consultan a partir de `published_at`, que no cambia al editar una noticia ya publicada.
 
 Decisión sobre Open Graph:
-- Incluir en `index.html` etiquetas generales e imagen corporativa, sin `og:url`: una URL fija atribuiría a la portada cualquier página compartida.
+- Incluir en `index.html` etiquetas generales, sin `og:url`: una URL fija atribuiría a la portada cualquier página compartida.
+- Usar como imagen general la fotografía del hero de Home, y compartir en todas las páginas que no son noticias el título y la descripción generales del Club (decisión de Roberto, 2026-12-29). La variante es `frontend/public/media/social/club-galotxes.jpg`, recortada de `hero-desktop.webp`. **Toda sustitución de la fotografía hero debe actualizar su variante social en el mismo cambio.** Una prueba falla si cambia solo el hero.
 - Completar el HTML de `/noticias/:slug` con un Routing Middleware de Vercel que consulta la API. Ante cualquier fallo o demora no interviene y se sirve la SPA habitual.
 - Aplicarlo a todas las visitas directas, sin una lista de rastreadores que mantener.
 - Servir desde Laravel una versión JPEG de la portada, de menos de 600 KB, con una URL que cambia al sustituirla. Se genera al pedirla, sin modificar la imagen ni los datos de ninguna noticia. Facebook documenta JPEG, PNG y GIF, y las variantes actuales son WebP o PNG.
@@ -3943,5 +3944,6 @@ Alternativas descartadas:
 
 Consecuencias:
 - El editor necesita JavaScript. Las noticias tradicionales no.
-- Cada carga directa de una noticia ejecuta el middleware y una consulta a la API.
+- Cada carga directa de una noticia ejecuta el middleware y una consulta a la API, y espera como máximo dos segundos si la API no responde.
+- El middleware usa `@vercel/functions`, la vía documentada por Vercel para continuar sin intervenir.
 - Las versiones anteriores muestran las noticias por bloques como texto, sin imágenes, enlaces ni formato. Tampoco deben editarlas ni eliminarlas: cambiarían solo la proyección o dejarían imágenes sin limpiar. El [roadmap](06-roadmap.md#14-n--editor-de-noticias-por-bloques) fija el orden de despliegue y el límite de vuelta atrás.

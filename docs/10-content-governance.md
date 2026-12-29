@@ -648,13 +648,15 @@ fuente. El sitemap build-time incluye `/noticias`; resolver slugs runtime en un
 sitemap dinámico queda como deuda P1. Tags, categorías, autoría pública,
 newsletter, rich text y navegación CMS pertenecen a evoluciones posteriores.
 
-**Noticias por bloques (N1 y N2, implementados en local):** las noticias creadas desde el panel usan bloques, su única fuente
+**Noticias por bloques (N1 a N3, implementados en local):** las noticias creadas desde el panel usan bloques, su única fuente
 editable. `body` es una proyección que genera el servidor y no se edita. Cada imagen interior pertenece a una noticia y
 tiene procedencia y derechos propios. Una noticia publicada se edita sin pasarla a borrador: el público ve la versión
 guardada hasta que se confirma la nueva. Los documentos se enlazan, no se suben. Las noticias anteriores permanecen
 intactas, en texto plano. La web representa los siete tipos de bloque en
 su orden y omite los que no reconozca; `body` queda como respaldo textual. Una imagen interior solo es pública mientras la
 cite el contenido guardado de una noticia publicada.
+Al compartir una noticia, de cualquier formato, se usan su SEO, o su título y resumen, y su portada; las demás páginas
+comparten los datos generales del Club. La imagen general deriva del hero de Home y se sustituye a la vez que él.
 [ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial).
 
 ## 27. Descubribilidad CMS controlada tras 7F.2F

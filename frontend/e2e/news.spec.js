@@ -128,7 +128,7 @@ const openAdminArticle = async (page, title) => {
   const row = page.getByRole('row').filter({ hasText: title });
   await row.getByRole('link', { name: 'Editar' }).click();
   await expect(page.getByRole('heading', { name: 'Editar noticia' })).toBeVisible();
-  await expect(page.getByText(title, { exact: true })).toBeVisible();
+  await expect(page.getByRole('paragraph').filter({ hasText: title }).first()).toBeVisible();
 };
 
 const deleteIfPresent = async (page, title) => {
@@ -242,7 +242,7 @@ test('publica Noticias desde Blade con orden, privacidad, SEO y lifecycle multim
     );
     await expect(page.locator('meta[property="og:type"]')).toHaveAttribute('content', 'article');
     await expect(page.locator('meta[property="og:image"]'))
-      .toHaveAttribute('content', /\/api\/v1\/news\/noticia-e2e-segunda\/image$/);
+      .toHaveAttribute('content', /\/api\/v1\/news\/noticia-e2e-segunda\/social\/[0-9a-f]{16}$/);
     const jsonLd = JSON.parse(
       await page.locator('script[data-public-seo-jsonld]').textContent(),
     );
@@ -560,5 +560,89 @@ test('publica una noticia por bloques y la representa completa en la web', async
     expect(consoleErrors).toEqual([]);
   } finally {
     await deleteIfPresent(await context.newPage(), title);
+  }
+});
+
+test('comparte cada noticia con sus metadatos en el HTML inicial y en la navegación', async ({ page, context, browser }) => {
+  const title = 'Noticia E2E "Social" & <b>segura</b>';
+  const slug = 'noticia-e2e-social';
+  const consoleErrors = [];
+  collectConsoleErrors(page, consoleErrors);
+  await loginAdmin(page);
+  process.env.VITE_API_BASE_URL = `${backendBaseURL}/api/v1`;
+  process.env.VITE_PUBLIC_SITE_URL = 'https://example.test';
+  const { default: middleware } = await import('../middleware.js');
+  // The test server is not Vercel: the same middleware answers the direct visit.
+  const visit = (origin) => middleware(new Request(`${origin}/noticias/${slug}`));
+  const social = (target) => target.locator('head').evaluate((head) => (
+    [...head.querySelectorAll('meta[property], meta[name^="twitter:"]')]
+      .map((meta) => [meta.getAttribute('property') ?? meta.name, meta.content])
+  ));
+
+  try {
+    await createDraft(page, {
+      title: 'Noticia E2E Social',
+      slug,
+      excerpt: 'Resumen social.',
+      body: 'Contenido social.',
+      image: upload('social.png', 320, 180, [15, 95, 180, 255]),
+      alt: 'Portada "azul".',
+      source: 'Fixture E2E.',
+      seoTitle: title,
+    });
+    await page.goto('/noticias');
+    const webOrigin = await page.evaluate(() => window.location.origin);
+    expect((await visit(webOrigin)).headers.get('x-middleware-next')).toBe('1');
+
+    // The panel previews the draft and its social card.
+    await openAdminArticle(page, 'Noticia E2E Social');
+    await expect(page.locator('.news-social-card')).toContainText(title);
+    const card = page.getByRole('img', { name: /al compartir la noticia/ });
+    await card.scrollIntoViewIfNeeded();
+    await expect.poll(() => card.evaluate((image) => [image.naturalWidth, image.naturalHeight])).toEqual([1200, 630]);
+    const [preview] = await Promise.all([
+      context.waitForEvent('page'),
+      page.getByRole('link', { name: 'Vista previa' }).click(),
+    ]);
+    await expect(preview.getByRole('heading', { name: 'Noticia E2E Social', level: 1 })).toBeVisible();
+    await expect(preview.getByText('Contenido social.')).toBeVisible();
+    await preview.close();
+    await publishOpenArticle(page);
+
+    const html = await (await visit(webOrigin)).text();
+    const visitor = await browser.newContext({ javaScriptEnabled: false });
+    const crawler = await visitor.newPage();
+    await crawler.setContent(html);
+    const initial = await social(crawler);
+    await visitor.close();
+    expect(Object.fromEntries(initial)).toMatchObject({
+      'og:type': 'article',
+      'og:title': title,
+      'og:description': 'Resumen social.',
+      'og:url': `https://example.test/noticias/${slug}`,
+      'og:image:alt': 'Portada "azul".',
+      'twitter:card': 'summary_large_image',
+    });
+    const image = await page.request.get(Object.fromEntries(initial)['og:image']);
+    expect([image.status(), image.headers()['content-type']]).toEqual([200, 'image/jpeg']);
+
+    // React takes over the same tags, without duplicates or leftovers. Chromium treats a stubbed
+    // document as public, so it needs permission to reach the local API.
+    await context.grantPermissions(['local-network-access'], { origin: webOrigin });
+    await page.route(`**/noticias/${slug}`, (route) => route.fulfill({ contentType: 'text/html', body: html }));
+    await page.goto(`/noticias/${slug}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Noticia E2E Social');
+    await expect.poll(() => social(page)).toEqual(initial);
+    await expect(page).toHaveTitle(`${title} | Club Galotxes Monòver`);
+    await expect(page.locator('title')).toHaveCount(1);
+    await expect(page.locator('meta[name="description"]')).toHaveCount(1);
+    await page.getByRole('link', { name: 'Volver a Noticias' }).click();
+    await expect.poll(async () => Object.fromEntries(await social(page))['og:title']).toBe('Club Galotxes Monòver');
+    const general = Object.fromEntries(await social(page));
+    expect(general['og:image']).toBe('https://example.test/media/social/club-galotxes.jpg');
+    expect(general).not.toHaveProperty('article:published_time');
+    expect(consoleErrors).toEqual([]);
+  } finally {
+    await deleteIfPresent(await context.newPage(), 'Noticia E2E Social');
   }
 });

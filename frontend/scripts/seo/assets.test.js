@@ -1,9 +1,11 @@
 // @vitest-environment node
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import publicKnowledge from '../../src/generated/knowledge/public-knowledge.json';
 import publicLegal from '../../src/generated/legal/public-legal.json';
 import { createPublicSiteConfig } from '../../src/seo/seoConfig.js';
+import { DEFAULT_SOCIAL_IMAGE } from '../../src/seo/socialMetadata.js';
 import { checkPublicSeo } from './check.js';
 import {
   createRobotsTxt,
@@ -76,5 +78,36 @@ describe('public SEO assets', () => {
     });
     expect(createRobotsTxt({ indexingEnabled: false, siteUrl: null }))
       .not.toContain('Sitemap:');
+  });
+
+  it('puts one complete set of general social tags in the initial HTML, without og:url', () => {
+    const html = renderInitialHtmlSeo(indexHtml, createPublicSiteConfig({
+      VITE_PUBLIC_SITE_URL: 'https://staging.example.test',
+    }));
+    const keys = [...html.matchAll(/<meta (?:name|property)="([^"]+)"/g)].map(([, key]) => key);
+
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(html.match(/<title>/g)).toHaveLength(1);
+    expect(html).toContain('<meta property="og:title" content="Club Galotxes Monòver" />');
+    expect(html).toContain('<meta property="og:description" content="Campeonatos, resultados, rankings, noticias y escuela del Club Galotxes Monòver." />');
+    expect(html).toContain('<meta property="og:image" content="https://staging.example.test/media/social/club-galotxes.jpg" />');
+    expect(html).toContain('<meta name="twitter:card" content="summary_large_image" />');
+    expect(html).toContain('<meta name="robots" content="noindex, nofollow" />');
+    expect(html).not.toContain('og:url');
+    expect(renderInitialHtmlSeo(indexHtml, createPublicSiteConfig({}))).not.toContain('og:image');
+  });
+
+  it('keeps the general social image light, clean and in step with the Home hero', () => {
+    const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url));
+    const jpeg = read(`public${DEFAULT_SOCIAL_IMAGE.path}`);
+    const frame = jpeg.findIndex((byte, index) => byte === 0xff && [0xc0, 0xc2].includes(jpeg[index + 1]));
+
+    expect(jpeg.subarray(0, 3).toString('hex')).toBe('ffd8ff');
+    expect([jpeg.readUInt16BE(frame + 7), jpeg.readUInt16BE(frame + 5)]).toEqual([1200, 630]);
+    expect(jpeg.length).toBeLessThan(600_000);
+    expect(jpeg.includes('Exif')).toBe(false);
+    // Si cambia el hero, regenera club-galotxes.jpg a partir de él y actualiza después esta huella.
+    expect(createHash('sha256').update(read('src/assets/home/hero-desktop.webp')).digest('hex'))
+      .toBe('eed59aaaead3c8306021198bdb4c6009a4cfeb192dd4ccddce6cf8c131c00ba1');
   });
 });

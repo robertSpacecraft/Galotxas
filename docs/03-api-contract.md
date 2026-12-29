@@ -104,6 +104,7 @@ El inventario siguiente corresponde a `backend/routes/api.php` y a la salida de 
 | `GET` | `/sponsors/{sponsor}/logo/{width}` | variante efectiva validada por manifest |
 | `GET` | `/news/{slug}/image` | portada de noticia efectiva por ruta estable |
 | `GET` | `/news/{slug}/image/{width}` | variante de noticia validada por manifest |
+| `GET` | `/news/{slug}/social/{version}` | portada JPEG para redes de una noticia efectiva; 60 peticiones por minuto e IP |
 | `GET` | `/news/{slug}/images/{image}` | imagen interior citada por una noticia por bloques efectiva |
 | `GET` | `/news/{slug}/images/{image}/{width}` | variante de imagen interior validada por manifest |
 | `GET` | `/seasons/{season}/ranking` | colección `ChampionshipRankingResource` |
@@ -1834,7 +1835,7 @@ Una página fuera de rango responde `200`, `data: []` y metadata coherente:
 ```
 
 `GET /api/v1/news/{slug}` usa la misma proyección y añade `content_format`,
-`body`, `blocks`, `seo_title` y `seo_description`. Borradores, futuras, eliminadas y slugs inexistentes
+`body`, `blocks`, `seo_title`, `seo_description` y `social_image`. Borradores, futuras, eliminadas y slugs inexistentes
 devuelven el mismo `404`. `GET /api/v1/news/{slug}/image` exige igualmente una
 noticia efectiva; devuelve `404` si falta registro u objeto y `503` saneado si
 falla storage. Local usa entrega interna y S3 un redirect temporal público.
@@ -1845,6 +1846,16 @@ sus dimensiones persistidas, alt y crédito, sin `variants`.
 Ninguna respuesta expone `status`, timestamps internos, `image_key`,
 `image_source`, confirmación/responsable de derechos, disco o URL firmada
 persistida. No existe endpoint por ID ni endpoint público de borradores.
+
+#### Portada para redes
+
+`social_image` aparece solo en el detalle, en ambos formatos: `url`, `width` (1200) y `height` (630), o `null` si no hay
+portada. La URL es `GET /api/v1/news/{slug}/social/{version}`. `version` son 16 caracteres hexadecimales derivados de la
+portada: cambia al sustituirla y no revela su clave.
+
+La respuesta es siempre un JPEG de menos de 600 KB, sin metadatos y sin redirect. Las portadas verticales se muestran
+enteras sobre fondo azul; las demás se recortan al centro. Devuelve `404` si la noticia no es pública, falta la portada
+o la versión no es la vigente, y `503` saneado si falla storage o la imagen no se puede procesar.
 
 #### Noticias por bloques
 

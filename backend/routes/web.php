@@ -23,6 +23,7 @@ use App\Http\Controllers\Admin\GameMatchController;
 use App\Http\Controllers\Admin\MatchConflictController;
 use App\Http\Controllers\Admin\NewsArticleController;
 use App\Http\Controllers\Admin\NewsArticleImageController;
+use App\Http\Controllers\Admin\NewsArticlePreviewController;
 use App\Http\Controllers\Admin\PlayerController;
 use App\Http\Controllers\Admin\PublicIdentityAuthorizationController;
 use App\Http\Controllers\Admin\RankingController as AdminRankingController;
@@ -98,6 +99,10 @@ Route::prefix('admin')->group(function () {
         // Noticias
         Route::get('/news-articles/{newsArticle}/image', [NewsArticleController::class, 'image'])
             ->name('admin.news-articles.image');
+        Route::get('/news-articles/{newsArticle}/preview', [NewsArticlePreviewController::class, 'show'])
+            ->name('admin.news-articles.preview');
+        Route::get('/news-articles/{newsArticle}/social-image', [NewsArticlePreviewController::class, 'socialImage'])
+            ->name('admin.news-articles.social-image');
         Route::post('/news-articles/{newsArticle}/images', [NewsArticleImageController::class, 'store'])
             ->name('admin.news-articles.images.store');
         Route::get('/news-articles/{newsArticle}/images/{image}', [NewsArticleImageController::class, 'show'])

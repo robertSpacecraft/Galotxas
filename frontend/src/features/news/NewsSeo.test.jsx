@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Route, Routes } from 'react-router-dom';
+import { Link, Route, Routes } from 'react-router-dom';
 import { NotFoundPage } from '../../pages/NotFound/NotFoundPage';
 import { createPublicSiteConfig } from '../../seo/seoConfig';
 import { renderWithProviders } from '../../test/renderWithProviders';
@@ -28,6 +28,7 @@ const managedSelector = [
   'meta[name="robots"]',
   'link[rel="canonical"]',
   'meta[property^="og:"]',
+  'meta[name^="twitter:"]',
   'meta[property="article:published_time"]',
   'script[data-public-seo-jsonld]',
 ].join(', ');
@@ -47,7 +48,19 @@ const article = {
     alt: 'Pelota sobre una pista vacía.',
     credit: null,
   },
+  social_image: {
+    url: 'https://api.example.test/api/v1/news/cronica-final/social/0123456789abcdef',
+    width: 1200,
+    height: 630,
+    alt: 'Pelota sobre una pista vacía.',
+  },
 };
+
+const defaultImage = 'https://example.test/media/social/club-galotxes.jpg';
+const social = () => Object.fromEntries(
+  [...document.head.querySelectorAll('meta[property], meta[name^="twitter:"]')]
+    .map((element) => [element.getAttribute('property') ?? element.name, element.content]),
+);
 
 describe('News SEO', () => {
   beforeEach(() => {
@@ -94,10 +107,18 @@ describe('News SEO', () => {
       .toHaveAttribute('href', 'https://example.test/noticias/cronica-final');
     expect(document.head.querySelector('meta[property="og:type"]'))
       .toHaveAttribute('content', 'article');
-    expect(document.head.querySelector('meta[property="og:image"]'))
-      .toHaveAttribute('content', article.image.url);
-    expect(document.head.querySelector('meta[property="article:published_time"]'))
-      .toHaveAttribute('content', article.published_at);
+    expect(social()).toMatchObject({
+      'og:title': article.seo_title,
+      'og:description': article.seo_description,
+      'og:url': 'https://example.test/noticias/cronica-final',
+      'og:image': article.social_image.url,
+      'og:image:width': '1200',
+      'og:image:height': '630',
+      'og:image:alt': article.social_image.alt,
+      'article:published_time': article.published_at,
+      'twitter:card': 'summary_large_image',
+      'twitter:image': article.social_image.url,
+    });
 
     const jsonLd = JSON.parse(
       document.head.querySelector('script[data-public-seo-jsonld]').textContent,
@@ -132,7 +153,7 @@ describe('News SEO', () => {
     await waitFor(() => expect(document.head.querySelector('meta[name="robots"]'))
       .toHaveAttribute('content', 'noindex, follow'));
     expect(document.head.querySelector('link[rel="canonical"]')).toBeNull();
-    expect(document.head.querySelector('meta[property="og:image"]')).toBeNull();
+    expect(social()).toMatchObject({ 'og:type': 'website', 'og:image': defaultImage });
     expect(document.head.querySelector('script[data-public-seo-jsonld]')).toBeNull();
   });
 
@@ -147,15 +168,70 @@ describe('News SEO', () => {
       { route: '/noticias/cronica-final', seoConfig: config },
     );
     await waitFor(() => expect(document.head.querySelector('meta[property="og:image"]'))
-      .toHaveAttribute('content', article.image.url));
+      .toHaveAttribute('content', article.social_image.url));
 
     await user.click(screen.getByRole('link', { name: 'Volver a Noticias' }));
 
     await waitFor(() => expect(document.title)
       .toBe('Página no encontrada | Club Galotxes Monòver'));
     expect(document.head.querySelector('link[rel="canonical"]')).toBeNull();
-    expect(document.head.querySelector('meta[property="og:image"]')).toBeNull();
-    expect(document.head.querySelector('meta[property="article:published_time"]')).toBeNull();
+    expect(social()).toMatchObject({ 'og:type': 'website', 'og:image': defaultImage });
+    expect(social()).not.toHaveProperty('og:url');
+    expect(social()).not.toHaveProperty('article:published_time');
+    expect(document.head.querySelector('script[data-public-seo-jsonld]')).toBeNull();
+  });
+
+  it('replaces every social tag when moving between two articles', async () => {
+    const user = userEvent.setup();
+    const other = {
+      ...article,
+      slug: 'otra',
+      title: 'Otra noticia',
+      seo_title: null,
+      seo_description: null,
+      social_image: { ...article.social_image, url: article.social_image.url.replace('cronica-final', 'otra') },
+    };
+    useNewsArticle.mockImplementation((slug) => ({
+      article: slug === 'otra' ? other : article,
+      status: 'content',
+      error: null,
+      reload: vi.fn(),
+    }));
+    renderWithProviders(
+      <>
+        <Link to="/noticias/otra">Otra</Link>
+        <Routes><Route path="/noticias/:slug" element={<NewsDetailPage />} /></Routes>
+      </>,
+      { route: '/noticias/cronica-final', seoConfig: config },
+    );
+    await waitFor(() => expect(social()['og:title']).toBe(article.seo_title));
+
+    await user.click(screen.getByRole('link', { name: 'Otra' }));
+
+    await waitFor(() => expect(social()['og:title']).toBe('Otra noticia'));
+    expect(social()).toMatchObject({
+      'og:description': other.excerpt,
+      'og:url': 'https://example.test/noticias/otra',
+      'og:image': other.social_image.url,
+      'twitter:title': 'Otra noticia',
+    });
+    const keys = [...document.head.querySelectorAll('meta[property], meta[name]')]
+      .map((element) => element.getAttribute('property') ?? element.name);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('shares article metadata without indexing it when indexing is disabled', async () => {
+    useNewsArticle.mockReturnValue({ article, status: 'content', error: null, reload: vi.fn() });
+    renderWithProviders(<NewsDetailPage />, {
+      route: '/noticias/cronica-final',
+      routePath: '/noticias/:slug',
+      seoConfig: createPublicSiteConfig({ VITE_PUBLIC_SITE_URL: 'https://staging.example.test' }),
+    });
+
+    await waitFor(() => expect(social()['og:type']).toBe('article'));
+    expect(social()['og:url']).toBe('https://staging.example.test/noticias/cronica-final');
+    expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
+    expect(document.head.querySelector('link[rel="canonical"]')).toBeNull();
     expect(document.head.querySelector('script[data-public-seo-jsonld]')).toBeNull();
   });
 });
