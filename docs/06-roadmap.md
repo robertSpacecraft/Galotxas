@@ -1385,14 +1385,16 @@ sistema funcional completo.
 
 ### 14. N — Editor de noticias por bloques
 
-**Estado: N0 cerrado el 2026-12-28, con el planteamiento aprobado por Roberto y ChatGPT y GO para N1. Nada implementado.**
+**Estado: N0 cerrado el 2026-12-28. N1 implementado y aceptado manualmente por Roberto en local el 2026-12-29.
+N2, N3 y N4 sin empezar.** [Pruebas de N1](05-testing.md#n1--editor-de-noticias-por-bloques) y
+[aceptación manual](05-testing.md#aceptación-manual-de-n1). Hasta N2, la web muestra solo la proyección textual.
 Bloque aprobado por Roberto fuera del orden del 2026-08-29. Las decisiones están en
 [ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial).
 
 **Alcance:** encabezado H2–H4, texto enriquecido, imagen, galería, lista, botón y documento enlazado. Solo
 para noticias nuevas. Las existentes permanecen intactas, con su formato, su edición y sus reglas actuales.
 
-1. **N1 — Persistencia, multimedia y editor Blade:**
+1. **N1 — Persistencia, multimedia y editor Blade (aceptado en local):**
    - migración aditiva: formato y versión de edición en `news_articles`, y las tablas `news_blocks` y
      `news_article_images`;
    - guardado atómico, validación por tipo y proyección de los bloques en `body`;

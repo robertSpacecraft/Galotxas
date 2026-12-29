@@ -1240,6 +1240,10 @@ build-time incluye el índice, no consulta Laravel y aplaza como P1 el inventari
 runtime de slugs. 7F.2E fue aceptada en staging tras aplicar explícitamente su
 migración y validar el flujo editorial completo.
 
+Desde N1, las imágenes interiores de las noticias por bloques usan el perfil `content` y el prefijo `cms/`, con el mismo
+`ResponsiveMediaLifecycle`: compensación si falla la escritura y limpieza tras el commit. Su referencia vive en
+`news_article_images`, no en `ManagedMediaDomain`. Todavía no tienen entrega pública (N2).
+
 ### Portadas de competición en 6.C
 
 `CompetitionImageService` aplica el núcleo multimedia existente a una portada

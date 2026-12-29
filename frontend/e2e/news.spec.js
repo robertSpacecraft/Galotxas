@@ -72,6 +72,15 @@ const loginAdmin = async (page) => {
   await expect(page).toHaveURL(/\/admin$/);
 };
 
+/** The editor reloads the page after saving; an earlier success message may still be visible. */
+const saveArticle = async (page) => {
+  await Promise.all([
+    page.waitForEvent('load'),
+    page.getByRole('button', { name: 'Guardar noticia' }).click(),
+  ]);
+  await expect(page.getByText('Noticia actualizada correctamente.')).toBeVisible();
+};
+
 const createDraft = async (page, {
   title,
   slug,
@@ -85,26 +94,33 @@ const createDraft = async (page, {
 }) => {
   await page.goto(`${backendBaseURL}/admin/news-articles/create`);
   await page.getByLabel('Título', { exact: true }).fill(title);
-  await page.getByLabel('Slug').fill(slug);
   await page.getByLabel('Resumen').fill(excerpt);
-  await page.getByLabel('Contenido').fill(body);
+  await page.getByRole('button', { name: 'Crear borrador' }).click();
+  await expect(page).toHaveURL(/\/admin\/news-articles\/\d+\/edit$/);
+  await expect(page.getByText('Noticia creada como borrador.')).toBeVisible();
+
+  await page.getByRole('button', { name: '+ Añadir bloque' }).click();
+  await page.getByRole('button', { name: 'Texto', exact: true }).click();
+  const paragraphs = body.split('\n\n');
+  for (const [index, paragraph] of paragraphs.entries()) {
+    if (index > 0) await page.keyboard.press('Enter');
+    await page.keyboard.type(paragraph);
+  }
+  await page.getByLabel('Slug').fill(slug);
   await page.getByLabel(/Imagen principal/).setInputFiles(image);
-  await page.getByLabel('Texto alternativo').fill(alt);
-  await page.getByLabel('Procedencia editorial privada').fill(source);
+  await page.getByLabel('Texto alternativo de la portada').fill(alt);
+  await page.getByLabel('Procedencia privada de la portada').fill(source);
   await page.getByLabel(/Confirmo que ya he verificado/).check();
   await page.getByLabel('Título SEO (opcional)').fill(seoTitle);
   await page.getByLabel('Descripción SEO (opcional)').fill(seoDescription);
-  await page.getByRole('button', { name: 'Guardar noticia' }).click();
-  await expect(page).toHaveURL(/\/admin\/news-articles\/\d+\/edit$/);
-  await expect(page.getByText('Noticia creada como borrador.')).toBeVisible();
+  await saveArticle(page);
 };
 
 const publishOpenArticle = async (page, publishedAt = '') => {
   await page.getByLabel('Estado editorial').selectOption('published');
   await page.getByLabel('Fecha de publicación').fill(publishedAt);
   await page.getByLabel(/Confirmo que ya he verificado/).check();
-  await page.getByRole('button', { name: 'Guardar noticia' }).click();
-  await expect(page.getByText('Noticia actualizada correctamente.')).toBeVisible();
+  await saveArticle(page);
 };
 
 const openAdminArticle = async (page, title) => {
@@ -260,12 +276,11 @@ test('publica Noticias desde Blade con orden, privacidad, SEO y lifecycle multim
     await page.getByLabel(/Imagen principal nueva/).setInputFiles(
       upload('news-first-replacement.png', 54, 96, [130, 35, 175, 255]),
     );
-    await page.getByLabel('Texto alternativo').fill('Ilustración violeta de reemplazo sin personas.');
-    await page.getByLabel('Procedencia editorial privada')
+    await page.getByLabel('Texto alternativo de la portada').fill('Ilustración violeta de reemplazo sin personas.');
+    await page.getByLabel('Procedencia privada de la portada')
       .fill('Segunda fixture E2E generada sin personas identificables.');
     await page.getByLabel(/Confirmo que ya he verificado/).check();
-    await page.getByRole('button', { name: 'Guardar noticia' }).click();
-    await expect(page.getByText('Noticia actualizada correctamente.')).toBeVisible();
+    await saveArticle(page);
 
     const replacementImage = await page.request.get(firstImageUrl);
     expect(replacementImage.status()).toBe(200);
@@ -292,5 +307,135 @@ test('publica Noticias desde Blade con orden, privacidad, SEO y lifecycle multim
     await deleteIfPresent(page, titles.first);
     await deleteIfPresent(page, titles.second);
     await deleteIfPresent(page, titles.future);
+  }
+});
+
+test('edita una noticia por bloques sin perder contenido ante errores o guardados desfasados', async ({ page, context }) => {
+  const title = 'Noticia E2E Editor';
+  const consoleErrors = [];
+  collectConsoleErrors(page, consoleErrors);
+  await loginAdmin(page);
+
+  const blocks = page.locator('.news-block');
+  const titles = () => page.locator('.news-block-title').allTextContents();
+  const add = async (type, after = -1) => {
+    const inserters = page.locator('.news-inserter');
+    const inserter = inserters.nth(after + 1);
+    await inserter.getByRole('button', { name: '+ Añadir bloque' }).click();
+    await inserter.getByRole('button', { name: type, exact: true }).click();
+  };
+
+  try {
+    await page.goto(`${backendBaseURL}/admin/news-articles/create`);
+    await page.getByLabel('Título', { exact: true }).fill(title);
+    await page.getByLabel('Resumen').fill('Resumen del editor E2E.');
+    await page.getByRole('button', { name: 'Crear borrador' }).click();
+    await expect(page.getByText('Noticia creada como borrador.')).toBeVisible();
+
+    // Keyboard, formatting, links and plain-text paste.
+    await add('Encabezado');
+    await page.keyboard.type('Primera parte');
+    await blocks.nth(0).getByLabel('Texto del encabezado').fill('Primera parte');
+    await add('Texto', 0);
+    const editor = blocks.nth(1).getByRole('textbox', { name: 'Texto del bloque' });
+    await page.keyboard.type('Hola ');
+    await page.keyboard.press('Control+b');
+    await page.keyboard.type('club');
+    await page.keyboard.press('Control+b');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Enlace');
+    await page.keyboard.press('Shift+Home');
+    await blocks.nth(1).getByRole('button', { name: 'Enlace', exact: true }).click();
+    const url = blocks.nth(1).getByLabel('Dirección del enlace');
+    await url.fill('javascript:alert(1)');
+    await url.press('Enter');
+    await expect(blocks.nth(1).getByText('Dirección no válida.')).toBeVisible();
+    await url.fill('/club');
+    await url.press('Enter');
+    await expect(editor.locator('a')).toHaveAttribute('href', '/club');
+    await page.keyboard.press('End');
+    await editor.evaluate((element) => {
+      const data = new DataTransfer();
+      data.setData('text/plain', '\nPegado en claro');
+      data.setData('text/html', '<img src=x onerror="window.hacked = true"><b>Pegado</b>');
+      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    });
+    await expect(editor.locator('p')).toHaveCount(3);
+    await expect(editor.locator('img')).toHaveCount(0);
+
+    await add('Lista', 1);
+    await blocks.nth(2).getByLabel('Elementos').fill('Uno\n\nDos');
+    await add('Botón', 2);
+    await blocks.nth(3).getByLabel('Texto del botón').fill('Ir');
+    await blocks.nth(3).getByLabel('Enlace').fill('javascript:alert(1)');
+    await add('Imagen', 3);
+    await blocks.nth(4).getByLabel('Subir imagen').setInputFiles(upload('interior.png', 80, 40, [10, 90, 90, 255]));
+    await blocks.nth(4).getByLabel('Texto alternativo').fill('Interior verde.');
+    await blocks.nth(4).getByLabel('Procedencia privada').fill('Fixture E2E.');
+    await blocks.nth(4).getByLabel(/He verificado los derechos/).check();
+    await expect(blocks.nth(4).getByRole('img')).toHaveJSProperty('complete', true);
+    expect(await blocks.nth(4).getByRole('img').evaluate((image) => image.naturalWidth)).toBe(80);
+
+    // A rejected save keeps everything, including the chosen cover file.
+    await page.getByLabel(/Imagen principal/).setInputFiles(upload('cover.png', 96, 54, [90, 20, 20, 255]));
+    await page.getByRole('button', { name: 'Guardar noticia' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'No se ha guardado la noticia' })).toBeFocused();
+    await expect(blocks.nth(3).getByText(/Bloque 4 \(Botón\)/)).toBeVisible();
+    await expect(editor.locator('p')).toHaveCount(3);
+    expect(await page.getByLabel(/Imagen principal/).evaluate((input) => input.files.length)).toBe(1);
+
+    // Duplicate, move with buttons, drag and delete.
+    await blocks.nth(3).getByLabel('Enlace').fill('https://example.test');
+    await blocks.nth(0).getByRole('button', { name: 'Duplicar' }).click();
+    await blocks.nth(1).getByLabel('Texto del encabezado').fill('Segunda parte');
+    await blocks.nth(1).getByRole('button', { name: 'Bajar' }).click();
+    await expect(blocks.nth(2).getByRole('button', { name: 'Bajar' })).toBeFocused();
+    expect(await titles()).toEqual(['1. Encabezado', '2. Texto', '3. Encabezado', '4. Lista', '5. Botón', '6. Imagen']);
+    // Origin and destination must be visible at once: the page does not scroll during the drag.
+    await page.setViewportSize({ width: 1280, height: 3000 });
+    await blocks.nth(5).locator('.news-block-handle')
+      .dragTo(blocks.nth(0).locator('.news-block-card'), { targetPosition: { x: 200, y: 5 } });
+    expect(await titles()).toEqual(['1. Imagen', '2. Encabezado', '3. Texto', '4. Encabezado', '5. Lista', '6. Botón']);
+    page.once('dialog', (dialog) => dialog.accept());
+    await blocks.nth(5).getByRole('button', { name: 'Eliminar' }).click();
+    await expect(blocks).toHaveCount(5);
+    await saveArticle(page);
+
+    await expect(blocks).toHaveCount(5);
+    expect(await titles()).toEqual(['1. Imagen', '2. Encabezado', '3. Texto', '4. Encabezado', '5. Lista']);
+    const saved = JSON.parse(await page.locator('#news-document').textContent());
+    expect(saved.blocks[2].data.paragraphs).toEqual([
+      [{ text: 'Hola ' }, { text: 'club', bold: true }],
+      [{ text: 'Enlace', href: '/club' }],
+      [{ text: 'Pegado en claro' }],
+    ]);
+    expect(saved.blocks[3].data.text).toBe('Segunda parte');
+    expect(saved.blocks[4].data.items).toEqual(['Uno', 'Dos']);
+    expect(saved.images).toHaveLength(1);
+    expect(await page.evaluate(() => window.hacked)).toBeUndefined();
+
+    // A second tab saves first; this one must neither overwrite it nor lose its text.
+    const other = await context.newPage();
+    await other.goto(page.url());
+    await other.getByLabel('Resumen').fill('Resumen de la otra pestaña.');
+    await saveArticle(other);
+    await other.close();
+    await page.getByLabel('Resumen').fill('Resumen desfasado.');
+    await page.getByRole('button', { name: 'Guardar noticia' }).click();
+    await expect(page.getByText(/se guardó desde otra pestaña/)).toBeVisible();
+    await expect(page.getByLabel('Resumen')).toHaveValue('Resumen desfasado.');
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.reload();
+    await expect(page.getByLabel('Resumen')).toHaveValue('Resumen de la otra pestaña.');
+
+    await page.setViewportSize({ width: 320, height: 900 });
+    await expect.poll(() => page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    )).toBe(true);
+    // Only the two rejected saves may reach the console.
+    expect(consoleErrors.filter((message) => ! /status of (422|409)/.test(message))).toEqual([]);
+  } finally {
+    // Another tab: this one may still ask before discarding unsaved changes.
+    await deleteIfPresent(await context.newPage(), title);
   }
 });

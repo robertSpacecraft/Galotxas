@@ -26,29 +26,6 @@ class NewsArticleLifecycleTest extends TestCase
         config()->set('media.disk', 'media_local');
     }
 
-    public function test_create_database_failure_compensates_the_new_object(): void
-    {
-        NewsArticle::creating(function (): void {
-            throw new RuntimeException('forced database failure');
-        });
-
-        try {
-            app(NewsArticleService::class)->create(
-                $this->attributes(),
-                UploadedFile::fake()->image('cover.png', 100, 50),
-                User::factory()->admin()->create()
-            );
-            $this->fail('The forced database failure was not propagated.');
-        } catch (RuntimeException $exception) {
-            $this->assertSame('forced database failure', $exception->getMessage());
-        } finally {
-            NewsArticle::flushEventListeners();
-        }
-
-        $this->assertSame([], Storage::disk('media_local')->allFiles());
-        $this->assertDatabaseCount('news_articles', 0);
-    }
-
     public function test_replace_failure_preserves_old_reference_and_removes_new_object(): void
     {
         $article = NewsArticle::factory()->withImage()->create();

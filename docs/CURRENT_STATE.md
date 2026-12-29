@@ -183,10 +183,14 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**Bloque en curso: editor de noticias por bloques (N).** N0 cerrado el 2026-12-28 y aprobado por
-Roberto y ChatGPT, con **GO para N1** tras consolidar el checkpoint documental. El editor solo se
-aplicará a noticias nuevas. No hay código, migraciones ni contrato API nuevos.
+**Bloque en curso: editor de noticias por bloques (N).** N1 (persistencia, imágenes interiores y editor Blade)
+implementado y aceptado manualmente por Roberto en local el 2026-12-29. **Siguiente etapa: N2**, con la API y la
+representación en React, cuando Roberto y ChatGPT la autoricen. N1 y N2 se integran juntos.
 
+- Hasta N2, la web muestra solo la proyección textual de las noticias por bloques. Es lo esperado, no un defecto.
+
+- Incluye una migración aditiva, `2026_12_29_000000_add_block_content_to_news_articles`, sin aplicar en staging ni producción.
+- [Pruebas de N1](05-testing.md#n1--editor-de-noticias-por-bloques) y [aceptación manual](05-testing.md#aceptación-manual-de-n1), con lo pendiente.
 - [Plan por etapas y pendientes](06-roadmap.md#14-n--editor-de-noticias-por-bloques).
 - [Decisiones: ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial).
 - No modificar `User.php` ni los demás modelos protegidos por huella en `ScheduleGenerationPrerequisites`:

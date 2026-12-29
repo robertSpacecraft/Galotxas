@@ -1,0 +1,144 @@
+.news-editor-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+}
+
+@media (min-width: 992px) {
+    .news-editor-layout {
+        grid-template-columns: minmax(0, 1fr) 22rem;
+        align-items: start;
+    }
+}
+
+.news-editor-preview {
+    display: block;
+    max-width: 100%;
+    width: auto;
+    height: auto;
+    max-height: 14rem;
+    border: 1px solid #dee2e6;
+    border-radius: 0.375rem;
+}
+
+.news-block-card {
+    border: 1px solid #ced4da;
+    border-radius: 0.5rem;
+    background: #fff;
+}
+
+.news-block-card.has-error {
+    border-color: #dc3545;
+}
+
+.news-block-card.is-dragging {
+    opacity: 0.45;
+}
+
+.news-block.drop-before > .news-block-card {
+    box-shadow: 0 -4px 0 #0d6efd;
+}
+
+.news-block.drop-after > .news-block-card {
+    box-shadow: 0 4px 0 #0d6efd;
+}
+
+.news-block-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid #dee2e6;
+    border-radius: 0.5rem 0.5rem 0 0;
+    background: #f8f9fa;
+}
+
+.news-block-handle {
+    padding: 0 0.4rem;
+    color: #495057;
+    cursor: grab;
+    user-select: none;
+}
+
+.news-block-title {
+    margin-right: auto;
+    font-weight: 600;
+}
+
+.news-block-body {
+    padding: 0.75rem;
+}
+
+.news-block-error {
+    padding: 0.5rem 0.75rem;
+    color: #b02a37;
+    font-size: 0.875rem;
+}
+
+.news-inserter {
+    padding-block: 0.4rem;
+    text-align: center;
+}
+
+.news-inserter-types {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.35rem;
+    margin-top: 0.4rem;
+}
+
+#news-editor [hidden] {
+    display: none;
+}
+
+.news-toolbar,
+.news-link-editor {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin-bottom: 0.5rem;
+}
+
+.news-link-editor .form-control {
+    flex: 1 1 12rem;
+    width: auto;
+}
+
+.news-rich-text {
+    min-height: 7rem;
+    overflow-wrap: anywhere;
+}
+
+.news-rich-text p {
+    margin: 0 0 0.75rem;
+}
+
+.news-rich-text p:last-child {
+    margin-bottom: 0;
+}
+
+.news-field {
+    margin-bottom: 0.75rem;
+}
+
+.news-image {
+    margin-bottom: 0.75rem;
+    padding: 0.75rem;
+    border: 1px solid #dee2e6;
+    border-radius: 0.375rem;
+}
+
+.news-image-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-block: 0.5rem 0.75rem;
+}
+
+#news-editor .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}

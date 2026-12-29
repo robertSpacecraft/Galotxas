@@ -2075,6 +2075,26 @@ de identidad deportiva. Actividades, galerías y documentos siguen siendo
 arquitectura objetivo. La matriz de fuentes y el flujo editorial se detallan
 en `10-content-governance.md`.
 
+### Noticias por bloques (N1, implementado en local)
+
+Las noticias nuevas usan bloques; las anteriores conservan el formato de texto y sus reglas.
+[ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial).
+
+- `NewsArticle.content_format` (`text` o `blocks`) se fija al crear y no cambia. `edit_version` aumenta en cada
+  guardado de una noticia por bloques; un guardado hecho sobre otra versión se rechaza.
+- `NewsBlock` guarda tipo, orden y datos. El documento se sustituye completo, en la misma transacción que la noticia.
+  `NewsBlockDocument` define la forma cerrada de los siete tipos: `heading`, `text`, `image`, `gallery`, `list`,
+  `button` y `document_link`.
+- `NewsArticleImage` es una imagen interior propiedad de una sola noticia. Está pendiente hasta que la cite el
+  contenido guardado. Cada guardado retira las que no se usen, y eliminar la noticia las retira todas.
+- `body` contiene una proyección generada con encabezados, párrafos y listas, de hasta 20.000 caracteres. Sin ese
+  texto, contiene el resumen. Los pies y las etiquetas de botones y documentos no se proyectan.
+- Para publicar o programar se exige, además de lo anterior para la portada, al menos un bloque, y alt, procedencia y
+  derechos confirmados en cada imagen usada. Un borrador puede tener esos datos incompletos.
+
+Límites: 512 KB y 100 bloques por documento, 20.000 caracteres por bloque de texto, 100 elementos por lista,
+20 imágenes por galería y 60 imágenes por noticia, incluidas las pendientes.
+
 ---
 
 # 14. Funcionalidades previstas

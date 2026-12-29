@@ -417,6 +417,9 @@ este MVP. No se admiten HTML, embeds, scripts, trackers, SVG ni metadatos del
 fichero original. Staging debe verificar derechos de sus imágenes de prueba,
 logs saneados y cleanup remoto antes de aceptar 7F.2E.
 
+Las imágenes interiores de las noticias por bloques (N1) siguen los mismos criterios: normalizadas sin EXIF/GPS, con
+procedencia, responsable y object key privados, y confirmación de derechos individual.
+
 
 ---
 

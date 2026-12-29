@@ -13041,3 +13041,46 @@ fecha de nacimiento. No cubre a quien no la tenga registrada ni a las parejas fu
 formar un nombre con datos de un menor **no está corregido**.
 
 Lo aplazado está en el [roadmap](06-roadmap.md#13-6d--sistema-general-de-correo-y-notificaciones).
+
+## N1 — Editor de noticias por bloques
+
+2026-12-29, en local, sobre `2b9bd71` con los cambios de N1 sin consolidar. MariaDB aislada 11.4.10.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Regresión dirigida de backend: Noticias, CMS, multimedia, backfill, colaboradores, foto, novedades y notificaciones | 1.537 pruebas y 20.139 aserciones, PASS |
+| Playwright: Noticias, CMS, notificaciones y colaboradores | 12 / 12, PASS |
+| Vitest y ESLint | 1.043 pruebas, PASS. Sin errores |
+| Migración en la base de desarrollo | Aplicada solo la incremental. La noticia existente conserva la misma huella SHA-256 |
+
+**Qué acreditan las pruebas nuevas:**
+
+- `NewsBlocksMigrationTest`: las filas existentes no cambian, incluidas las eliminadas. La reversión se niega si hay
+  noticias por bloques.
+- `NewsBlockDocumentTest`: los siete tipos, límites, HTML y enlaces hostiles, y proyección con y sin texto.
+- `AdminNewsBlockEditorTest`: guardado completo y atómico, versión desfasada con `409`, permisos y pertenencia de
+  imágenes, compensación y limpieza, condiciones de publicación, y edición de una noticia publicada sin mover
+  `published_at` ni duplicar novedades. También que las noticias de texto conservan su formulario.
+- `e2e/news.spec.js`: escritura, formato, enlace, pegado sin HTML, subida de imagen, duplicado, orden con botones y
+  arrastre, y conservación de todo lo escrito tras un guardado rechazado.
+
+El alta desde el panel ya no crea noticias de texto. Las pruebas que la usaban crean ahora la noticia con la factoría y
+suben la portada al editarla.
+
+**Límites:** el editor solo se ha probado en Chromium. La galería y el documento enlazado tienen pruebas de servidor, no
+de navegador. No se han probado `media_s3` ni un lector de pantalla. La regresión completa queda para N4.
+
+### Aceptación manual de N1
+
+El 2026-12-29 Roberto validó satisfactoriamente el editor administrativo en local y aprobó la experiencia editorial y el
+diseño. Es una aceptación general: no consta un registro por recorrido, tipo de bloque ni navegador.
+
+**Comprobado también:** la web actual muestra la proyección textual de `body`, sin formato enriquecido, enlaces activos,
+imágenes interiores ni botones. Es el comportamiento esperado hasta N2, no un defecto de N1.
+
+**Pendiente:**
+
+- N2: representación pública de los bloques y entrega pública de las imágenes interiores;
+- N3: vista previa y previsualización social;
+- N4: regresión completa, auditoría global, staging con `media_s3` y producción;
+- sin evidencia específica: otros navegadores y lector de pantalla.

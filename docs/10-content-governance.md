@@ -648,9 +648,11 @@ fuente. El sitemap build-time incluye `/noticias`; resolver slugs runtime en un
 sitemap dinámico queda como deuda P1. Tags, categorías, autoría pública,
 newsletter, rich text y navegación CMS pertenecen a evoluciones posteriores.
 
-**Aprobado, sin implementar (2026-12-28):** las noticias nuevas usarán bloques propios e imágenes interiores con
-procedencia y derechos individuales. Los bloques serán su única fuente editable; `body` contendrá una proyección
-automática de compatibilidad. Las existentes permanecen intactas, en texto plano.
+**Noticias por bloques (N1, implementado en local):** las noticias creadas desde el panel usan bloques, su única fuente
+editable. `body` es una proyección que genera el servidor y no se edita. Cada imagen interior pertenece a una noticia y
+tiene procedencia y derechos propios. Una noticia publicada se edita sin pasarla a borrador: el público ve la versión
+guardada hasta que se confirma la nueva. Los documentos se enlazan, no se suben. Las noticias anteriores permanecen
+intactas, en texto plano. Hasta N2, la web solo muestra la proyección, así que no deben publicarse noticias por bloques.
 [ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial).
 
 ## 27. Descubribilidad CMS controlada tras 7F.2F
