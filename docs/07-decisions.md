@@ -3891,7 +3891,7 @@ Ampliación, 2026-12-28 (AUTH-2), por el hallazgo bloqueante G2-B1 de la
 
 # ADR-068 — Noticias por bloques y Open Graph en el HTML inicial
 
-Estado: Aceptada por Roberto y ChatGPT el 2026-12-28, con las puntualizaciones de cierre de N0 incorporadas. Persistencia, imágenes y editor (N1), y API y React (N2), implementados en local; Open Graph y vistas previas (N3), implementados en local y pendientes de revisión y de comprobación en Vercel.
+Estado: Aceptada por Roberto y ChatGPT el 2026-12-28, con las puntualizaciones de cierre de N0 incorporadas. Persistencia, imágenes y editor (N1), API y React (N2), y Open Graph y vistas previas (N3), implementados y aceptados en local. Regresión integral (N4.1) superada en local. Pendientes de N4: la auditoría global (N4.2) y las comprobaciones externas: middleware en Vercel, S3 real, WhatsApp y Facebook, staging y producción.
 
 Fecha: 2026-12-28
 

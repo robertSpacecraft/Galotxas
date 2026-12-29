@@ -13169,3 +13169,109 @@ al middleware en Vercel, que no se ejecuta en local.
 - entrega multimedia mediante S3 real;
 - previsualizaciones en WhatsApp y Facebook;
 - despliegue y aceptación en producción.
+
+## N4.1 — Regresión integral y dependencias
+
+2026-12-29, en local, sobre `5926cb1` con los cambios de N4.1 sin consolidar. PHP 8.2.32 con 256 MB, MariaDB aislada
+11.4.10 y Laravel 12.69.0. **Resultado: PASS, GO técnico para N4.2,** pendiente de revisión. `Feature` 2 falló en su
+primer intento y se aceptó al repetirla completa con el reloj del equipo estable.
+
+### Ajustes y dependencias
+
+- `frontend/middleware.js`: la petición de `index.html` usa la URL de la visita y rechaza redirecciones, con pruebas
+  sobre servidores HTTP reales para `302` y `307`. Las pruebas fallan sin `redirect: 'error'`.
+- Frontend: `axios`, `follow-redirects`, `react-router`, `vite`, `vitest` y transitivas, sin saltos de versión mayor.
+- Backend: solo `composer.lock`. Symfony 7.4.27, Guzzle, Carbon, CommonMark, `email-validator` y otras. `composer.json` no
+  cambia.
+
+| Auditoría | Antes | Después |
+| --- | --- | --- |
+| `npm audit` | 16 avisos | 0 |
+| `composer audit` | 106 avisos en 20 paquetes | 29, todos de `laravel/framework` |
+
+### Regresión de backend
+
+Según la [regla de particiones](#regresión-backend-completa-por-particiones), con el runner ordinario, los criterios
+estrictos y `--log-events-verbose-text php://stdout`. `Feature` se divide en los primeros 123 y los 122 archivos
+restantes de la lista de rutas ordenada con `LC_ALL=C`.
+
+| Partición | Clases | PASS | Fallos | Omitidas | Aserciones | Pico (MiB) | Duración (s) | Gate |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Unit | 32 | 799 | 0 | 0 | 3.355 | 108,01 | 15,31 | `result=0 cleanup=0 gate=0` |
+| Feature 1 | 123 | 2.441 | 0 | 0 | 66.752 | 198,91 | 551,57 | `result=0 cleanup=0 gate=0` |
+| Feature 2, segundo intento | 122 | 2.545 | 0 | 0 | 44.936 | 179,84 | 655,53 | `result=0 cleanup=0 gate=0` |
+| **Total** | **277** | **5.785** | **0** | **0** | **115.043** | **198,91 máx.** | **1.222,41** | **PASS** |
+
+El primer intento de `Feature` 2 no cuenta como evidencia: 2.543 PASS, 2 fallos y 44.890 aserciones, con `result=2
+cleanup=0 gate=0`. `Unit` y `Feature` 1 no se repitieron, porque el código y las dependencias no cambiaron.
+
+Las clases ejecutadas coinciden con los 277 archivos `*Test.php`, sin omisiones ni duplicidades.
+
+### Fallos del primer intento de Feature 2
+
+Los dos casos pasaron antes en las dos ejecuciones monoproceso descritas abajo. Después, los nueve casos de ambos métodos
+pasaron en tres repeticiones aisladas (9 pruebas y 321 aserciones cada una). Esas repeticiones no convertían la partición
+en válida, y por eso se repitió entera. Ni las pruebas, ni su soporte, ni el código que ejercitan cambian en el bloque N.
+
+| Caso | Diagnóstico |
+| --- | --- |
+| `CupProtectedMutationConcurrencyTest::test_real_cup_lock_timeout_rolls_back_without_replay`, D08 | **Causa: salto del reloj de WSL2.** La espera de InnoDB, de 2 s, expiró con la prueba en 0,66 s monotónicos, antes de que el observador la viera. El worker registró el resultado a las 14:05:46,114 y el sistema un cambio de reloj a las 14:05:46,118. El rollback fue correcto. Materializa el riesgo N3 de [H-1](#e6-d07-d10-b1--h-1-reloj-monotónico-y-cierre-documental-conjunto) |
+| `LeagueProvenanceMigrationTest::test_runner_stops_without_replay_when_killed_before_create_or_after_acknowledged_create`, observaciones antes de `CREATE` | **Causa probable, no demostrada:** `GET_LOCK` sin espera cuando MariaDB aún no ha liberado el bloqueo de una sesión anterior cerrada o eliminada. El mismo mensaje ya constaba en este documento, en otra variante de la prueba |
+
+**Estado del reloj:** el sistema registró entre 122 y 207 cambios por hora durante la mañana. Dos mediciones de unos 50 s
+dieron desfases de 7,2 y 3,6 s entre el reloj de pared y el monotónico. Roberto reinició WSL. Después no hubo ningún salto
+en 240 s de medición previa ni durante `Feature` 2 y la E2E, vigiladas de principio a fin.
+
+**Riesgo abierto:** no se ha corregido ninguna de las dos pruebas. Los saltos pueden volver, y la causa del segundo fallo
+sigue sin demostrarse. Antes de una regresión conviene comprobar el reloj con
+`journalctl -b | grep "Clock change"`.
+
+### Incidente de memoria
+
+- **Desviación del procedimiento:** la primera regresión se lanzó por error en un único proceso, contra la regla de
+  particiones. Agotó los 256 MB en `NewsSocialPreviewTest`, la clase 228 de 277. No cuenta como evidencia.
+- **Diagnóstico:** la repetición con `MemoryProfileBootstrap` agotó la memoria en la misma clase, en
+  `test_noisy_covers_stay_under_the_limit_and_portraits_are_not_cropped`. El proceso pasó de 73,9 a 231,5 MB repartidos
+  entre muchas clases. Las diez de Noticias ejecutadas suman alrededor de 1 MB.
+- **Prueba aislada:** 6 pruebas, 75 aserciones y un pico de 71,4 MB.
+- **Producción:** sin indicios de impacto. Las operaciones de la imagen social alcanzan 43,2 MB con 1920 × 1920 px y
+  liberan la memoria al repetirse. No se probó carga simultánea.
+- **Límite:** no se midió la suite con las dependencias anteriores ni qué objetos quedan retenidos.
+- La huella de memoria de la suite sigue siendo la [deuda no bloqueante](06-roadmap.md#calidad) ya registrada.
+
+### Otras comprobaciones
+
+| Comprobación | Resultado |
+| --- | --- |
+| Vitest y ESLint | 109 archivos y 1.112 pruebas, PASS. Sin errores |
+| `npm ci` limpio, `deploy:build`, `knowledge:check` y `legal:check` | PASS |
+| `vercel build` local (CLI 69.10.0), sin desplegar | PASS |
+| Código de `main` sobre el esquema migrado | 58 pruebas y 853 aserciones, PASS |
+| Frontend de `main` con la API nueva, y al revés | PASS |
+| `composer validate --strict` | PASS |
+| Playwright completo, 16 archivos | 101 / 101, PASS, en 5,1 min. Sin reintentos ni omisiones |
+
+### Avisos de Laravel sin corregir
+
+Evaluación de solo lectura de los 29 avisos de `laravel/framework` 12.69.0, versión que ya usa `main`: 5 aplicables,
+4 potencialmente aplicables y 20 no aplicables. Es un análisis del código, sin pruebas de explotación.
+
+- **Sin autenticación:** GHSA-8h64-cpq2-9h2g (alta, cuerpo JSON manipulado, antes de los límites de peticiones) y
+  GHSA-cvfq-f547-rv2g (media, correos con dominios Unicode enormes). El efecto es la denegación de servicio.
+- **Solo desde administración:** GHSA-c25c-x5r7-2v5m, GHSA-95r9-r7qm-3h5q y GHSA-jrc9-gpx2-4p3r.
+- **El bloque N no añade exposición.** El informe técnico no exige actualizar antes de desplegarlo y recomienda un bloque
+  independiente y prioritario justo después. La decisión corresponde a Roberto y ChatGPT.
+- **Versión propuesta: 12.78.0.** La 12.77.0 corrige los 29 avisos, pero entre 12.73 y 12.77 un campo de texto puede ocultar
+  un archivo homónimo a la validación.
+- **Guarda del calendario:** desde 12.73.0 cambian `HasAttributes` y `GuardsAttributes`, y `ScheduleGenerationPrerequisites`
+  bloquea la generación de Liga y Copa. Exige la reauditoría del
+  [documento 39](39-competitive-history-deletion-guards.md#302-preflight-y-auditoría-del-grafo-real), nunca recalcular las
+  huellas automáticamente.
+- **Soporte:** PHP 8.2 deja de recibir correcciones de seguridad el 2026-12-31, y Laravel 12 el 2027-02-24.
+
+### Límites de N4.1
+
+- La E2E solo usa Chromium. El middleware se invoca directamente, no en Vercel.
+- Sin probar: S3 real, WhatsApp, Facebook, otros navegadores y lector de pantalla.
+- Los 29 avisos de Laravel siguen abiertos.
+- N4.1 no sustituye la auditoría global independiente (N4.2).

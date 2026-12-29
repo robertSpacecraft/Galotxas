@@ -50,7 +50,12 @@ const fetchDocument = async (request, signal) => {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
-  const response = await fetch(new URL('/index.html', request.url), { headers, signal });
+  const response = await fetch(new URL('/index.html', request.url), {
+    headers,
+    // `fetch` conservaría las cabeceras propias al seguir una redirección a otro origen.
+    redirect: 'error',
+    signal,
+  });
 
   return response.ok ? response.text() : null;
 };

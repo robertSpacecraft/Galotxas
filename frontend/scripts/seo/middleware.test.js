@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import middleware, { config, TIMEOUT_MS } from '../../middleware.js';
 import { createPublicSiteConfig } from '../../src/seo/seoConfig.js';
@@ -24,6 +25,7 @@ const article = (overrides = {}) => ({
   ...overrides,
 });
 
+const realFetch = globalThis.fetch;
 let api;
 let page;
 const request = (path = '/noticias/final', init) => new Request(`https://preview.example.test${path}`, init);
@@ -100,6 +102,34 @@ describe('news Routing Middleware', () => {
       .toEqual({ cookie: 'a=1', 'x-vercel-protection-bypass': 's' });
     expect(api.mock.calls[0][1].headers).toEqual({ Accept: 'application/json' });
     expect(api.mock.calls[0][1].redirect).toBe('error');
+  });
+
+  it.each([302, 307])('never carries protection credentials through a %i redirect', async (status) => {
+    const listen = (handler) => new Promise((resolve) => {
+      const server = createServer(handler).listen(0, '127.0.0.1', () => resolve(server));
+    });
+    const origin = (server) => `http://127.0.0.1:${server.address().port}`;
+    const elsewhere = vi.fn((_, response) => response.end(indexHtml));
+    const other = await listen(elsewhere);
+    const deployment = vi.fn((_, response) => {
+      response.writeHead(status, { Location: `${origin(other)}/index.html` }).end();
+    });
+    const own = await listen(deployment);
+    page.mockImplementation(realFetch);
+
+    try {
+      const response = await middleware(new Request(`${origin(own)}/noticias/final`, {
+        headers: { cookie: 'a=1', 'x-vercel-protection-bypass': 's' },
+      }));
+
+      expect(isPassThrough(response)).toBe(true);
+      expect(deployment).toHaveBeenCalledOnce();
+      expect(deployment.mock.calls[0][0].headers['x-vercel-protection-bypass']).toBe('s');
+      expect(elsewhere).not.toHaveBeenCalled();
+    } finally {
+      own.close();
+      other.close();
+    }
   });
 
   it.each([

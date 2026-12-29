@@ -1387,13 +1387,15 @@ sistema funcional completo.
 
 **Estado: N0 cerrado el 2026-12-28. N1 implementado y aceptado manualmente por Roberto en local el 2026-12-29.
 N2 implementado, aceptado manualmente por Roberto y cerrado en local el 2026-12-29. N3 implementado, aceptado
-manualmente por Roberto y cerrado en local el 2026-12-29. N4 es la siguiente etapa, pendiente de autorización y sin
-empezar. El bloque N sigue abierto.**
+manualmente por Roberto y cerrado en local el 2026-12-29. N4.1 (regresión integral y
+dependencias) completado en local el 2026-12-29, pendiente de revisión. N4.2 (auditoría global independiente) sin empezar.
+El bloque N sigue abierto.**
 [Pruebas de N1](05-testing.md#n1--editor-de-noticias-por-bloques), [aceptación de N1](05-testing.md#aceptación-manual-de-n1),
 [pruebas de N2](05-testing.md#n2--api-y-representación-pública-de-las-noticias-por-bloques),
 [aceptación de N2](05-testing.md#aceptación-manual-de-n2),
 [pruebas de N3](05-testing.md#n3--open-graph-y-previsualizaciones) y
 [aceptación de N3](05-testing.md#aceptación-manual-de-n3).
+[Resultados de N4.1](05-testing.md#n41--regresión-integral-y-dependencias).
 Bloque aprobado por Roberto fuera del orden del 2026-08-29. Las decisiones están en
 [ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial).
 
@@ -1420,10 +1422,12 @@ para noticias nuevas. Las existentes permanecen intactas, con su formato, su edi
    - versión JPEG de la portada para redes;
    - vista previa del último contenido guardado y previsualización social orientativa en Blade;
    - pruebas: HTML inicial sin JavaScript, escapado, API caída o lenta y navegación entre rutas.
-4. **N4 — Cierre (sin empezar):**
-   - regresión integral;
-   - auditoría global independiente;
-   - revisión de los avisos de `npm audit`;
+4. **N4 — Cierre (en curso):**
+   - **N4.1**, completado en local y pendiente de revisión: regresión de backend, Vitest y E2E en verde, y `npm audit` sin avisos;
+   - pendiente de decisión: actualizar Laravel a 12.78.0, que exige
+     [reauditar las guardas del calendario](05-testing.md#avisos-de-laravel-sin-corregir). Se recomienda un bloque
+     independiente y prioritario tras desplegar N;
+   - **N4.2**, sin empezar: auditoría global independiente;
    - staging, con el
      [funcionamiento real del middleware en Vercel](27-production-readiness-and-deployment-runbook.md#comprobación-de-open-graph-en-vercel-n4-pendiente)
      y la entrega multimedia mediante S3 real;
