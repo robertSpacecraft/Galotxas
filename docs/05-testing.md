@@ -13642,5 +13642,84 @@ mayor desvío fue de 0,11 ms.
 
 - **`vendor` con archivos de `root`:** `composer install` como usuario 1000 no pudo reemplazar `laravel/framework`, instalado antes como
   `root`. Se instaló desde el lock con el usuario del contenedor, sin cambiar permisos. El comando de `backend/README.md`, que usa
-  `--user`, fallará mientras se conserve esa propiedad.
+  `--user`, fallará mientras se conserve esa propiedad. **Resuelto en [M3](#m3--revalidación-de-e6-y-regresión-integral).**
 - **Sin probar:** regresión integral, Playwright, construcción en Railway, `arm64` y S3 real.
+
+## M3 — Revalidación de E6 y regresión integral
+
+2026-12-30, en local, sobre `ec16e8b` con los cambios de M3 sin consolidar. PHP 8.5.14, Laravel 12.78.0, 256 MB y MariaDB aislada
+11.4. **Resultado: PASS. Las garantías de E6 se conservan en local y el candidato es apto para la auditoría independiente (M4).** Sin desplegar.
+[Revalidación de las guardas](39-competitive-history-deletion-guards.md#m3--revalidación-sobre-laravel-12780).
+
+### Cambios
+
+- **Código:** las dos huellas de `ScheduleGenerationPrerequisites` y `offsetExists()` en `DeletionFailureDiagnostics`.
+- **Pruebas:** deprecaciones de `CompetitionOperationExceptionsTest`, `ImageNormalizerTest` y `ResponsiveImageFixtures`; un caso nuevo en
+  `ScheduleGenerationPrerequisitesTest` (cada huella por separado) y otro en `LeagueProvenanceOperationalTest` (altas y bajas por
+  HTTP con calendario); y `FrameworkInputHardeningTest`, nueva.
+- **Equivalencia de `offsetExists()`:** mismo resultado que `contains()` en cinco grafos de excepciones, con referencias repetidas y
+  fallos de limpieza, y sin avisos de deprecación.
+
+### Regresión de backend
+
+Según la [regla de particiones](#regresión-backend-completa-por-particiones), con el runner y los criterios estrictos de N4.2.
+`Feature` se divide en los primeros 123 y los 125 archivos restantes de la lista ordenada con `LC_ALL=C`.
+
+| Partición | Clases | PASS | Fallos | Omitidas | Aserciones | Memoria máx. (MiB) | Memoria final (MiB) | Duración (s) | Gate |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Unit | 32 | 830 | 0 | 0 | 3.688 | 109,40 | 68,49 | 16,24 | `result=0 cleanup=0 gate=0` |
+| Feature 1 | 123 | 2.438 | 0 | 0 | 66.748 | 201,82 | 168,02 | 577,94 | `result=0 cleanup=0 gate=0` |
+| Feature 2 | 125 | 2.573 | 0 | 0 | 45.223 | 186,55 | 186,55 | 662,25 | `result=0 cleanup=0 gate=0` |
+| **Total** | **280** | **5.841** | **0** | **0** | **115.659** | **201,82** | — | **1.256,43** | **PASS** |
+
+La memoria máxima es la mayor registrada en los eventos de PHPUnit, no la del final. Las clases ejecutadas coinciden con los 280
+archivos `*Test.php`, cada una exactamente una vez, sin advertencias.
+
+**Diferencias con [N4.2](#n42--regresión-final-y-cierre)** (278 clases, 5.829 pruebas y 115.460 aserciones):
+
+| Origen | Clases | Pruebas | Aserciones |
+| --- | ---: | ---: | ---: |
+| `CompetitionPdoDriverTest` (M2.1) | +1 | +1 | +18 |
+| `FrameworkInputHardeningTest` | +1 | +9 | +43 |
+| Cada huella por separado | — | +1 | +116 |
+| Altas y bajas por HTTP | — | +1 | +22 |
+| **Total** | **+2** | **+12** | **+199** |
+
+**Los 535 rechazos de M2.2 pasan todos,** cotejados uno a uno por identificador. No se ha excluido ninguna prueba ni ha cambiado
+ninguna expectativa.
+
+### Otras comprobaciones
+
+| Comprobación | Resultado |
+| --- | --- |
+| Vitest y ESLint | 109 archivos y 1.123 pruebas, PASS. Sin errores |
+| `npm ci` limpio, `deploy:build`, `knowledge:check` y `legal:check` | PASS |
+| Playwright completo, 16 archivos | 101 / 101, PASS, en 5,1 min. Sin reintentos ni omisiones |
+| `npm audit` y `composer audit` (lock e instalado) | 0 avisos |
+| Requisitos de plataforma, lock e instalado | Todos `success`, en desarrollo y en producción |
+| Paquetes iguales al lock | 127 en desarrollo y 92 en producción |
+| Reloj | Sin saltos ni retrocesos en los 26 min de `Feature` y Playwright, ni durante `Unit`. Desvío máximo, 0,12 ms |
+
+### Seguridad
+
+`FrameworkInputHardeningTest` fija las entradas que Laravel 12.69.0 no acotaba y que alcanzan rutas de Galotxas:
+
+- **JSON con claves muy anidadas, sin cuenta:** `413`. Sobre la imagen de producción, en 0,02 s y con el servicio operativo después.
+- **Correos enormes con dominio Unicode:** `422` en acceso, registro, recuperación y contacto.
+- **Listas grandes, duplicadas o con claves inválidas:** acotadas y rechazadas.
+- **Archivo y texto con el mismo nombre:** `422`.
+- **Proxy:** conserva HTTPS y descarta un `X-Forwarded-Prefix` hostil.
+
+**Sobre la imagen de producción,** sin red ni base de datos: cookies `Secure`, formularios con HTTPS y token, `419` sin CSRF, y todas
+las vistas Blade compiladas y válidas. La sesión, la revocación, los límites de peticiones, las subidas y el almacenamiento los cubren
+sus clases en la regresión.
+
+### Incidencias y límites
+
+- **`vendor`:** se cambió solo la propiedad de sus 6.214 entradas de `root`, sin tocar contenido ni permisos. `composer install` con
+  `--user` vuelve a funcionar ([procedimiento](13-docker-environment-isolation.md#imagen-de-php)).
+- **Exponentes extremos en niveles escolares:** Laravel corta el cálculo y responde `500`, sin escribir. Solo se alcanza con una
+  petición manipulada desde administración.
+- **Equipo sin el campo `name`:** responde `500` y revierte. El formulario siempre lo envía. Es anterior a este bloque.
+- **Rechazo de la guarda en altas y bajas:** sigue respondiendo `500` ([deuda](06-roadmap.md#15-mantenimiento-tecnológico)).
+- **Sin probar:** construcción en Railway, `arm64`, S3 real, carga simultánea y navegadores distintos de Chromium.

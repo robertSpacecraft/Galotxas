@@ -184,27 +184,25 @@ delimitan la evidencia y sus incertidumbres.
 ## Siguiente paso
 
 **Bloque en curso: [mantenimiento tecnológico](06-roadmap.md#15-mantenimiento-tecnológico),** en
-`feature/technology-maintenance`. M2.1 está aceptado y consolidado en `dfe21ca`. **M2.2 (Laravel 12.78.0) está implementado en local
-y pendiente de revisión. Nada está desplegado.** El siguiente checkpoint, M3, no ha empezado y necesita autorización.
+`feature/technology-maintenance`. M2.1 y M2.2 están consolidados en `dfe21ca` y `ec16e8b`. **M3 está implementado en local y pendiente
+de revisión. Nada está desplegado.** El siguiente checkpoint, la auditoría independiente M4, no ha empezado y necesita autorización.
 
-**No desplegar esta rama antes de M3.** `ScheduleGenerationPrerequisites` conserva las huellas originales y bloquea la generación y
-el borrado de calendarios (D07–D10), y las altas y bajas en categorías con calendario de Liga. No escribe nada, pero las altas y
-bajas [responden `500`](05-testing.md#rechazo-seguro).
+**No desplegar antes de M4.** Nunca desplegar `ec16e8b`: conserva las huellas antiguas y bloquea la generación de calendarios.
 
-| | Rama local (M2.2) | Staging y producción |
+| | Candidato local (M3) | Staging y producción |
 | --- | --- | --- |
 | PHP | 8.5.14, fijado por digest | 8.2 |
 | Composer de construcción | 2.11.4, sobre el mismo PHP del runtime | `composer:2`, en una imagen aparte |
 | Laravel | 12.78.0, sin avisos en `composer audit` | 12.69.0, con 29 avisos |
 | Demás dependencias | Sin cambios | Las mismas |
-| Generación de calendarios | Bloqueada hasta M3 | Operativa |
+| Generación de calendarios | Operativa, con dos huellas sustituidas | Operativa |
 
 - [Decisión](07-decisions.md#adr-069--mantenimiento-tecnológico-php-85-y-plataforma-de-construcción),
   [diseño](02-architecture.md#runtime-de-php-y-construcción-de-imágenes) y evidencias de
-  [M2.1](05-testing.md#m21--php-85-y-plataforma-de-construcción) y [M2.2](05-testing.md#m22--laravel-12780).
-- Las pruebas de M2.1 y M2.2 son focales. **E6 no está revalidada** sobre Laravel 12.78.0: la reauditoría de las huellas y la
-  regresión integral corresponden a M3.
-- **535 de las 2.853 pruebas focales fallan a propósito** hasta entonces, por el rechazo de la guarda. No recalcular las huellas para que pasen.
+  [M2.1](05-testing.md#m21--php-85-y-plataforma-de-construcción), [M2.2](05-testing.md#m22--laravel-12780) y M3.
+- **[M3](05-testing.md#m3--revalidación-de-e6-y-regresión-integral): 5.841 pruebas de backend, 1.123 de Vitest y 101 de Playwright, PASS, y los 535 rechazos de M2.2 resueltos.** E6 está
+  [revalidada en local](39-competitive-history-deletion-guards.md#m3--revalidación-sobre-laravel-12780) sobre el candidato. Falta staging.
+- Deuda: las altas y bajas responden [`500`](06-roadmap.md#15-mantenimiento-tecnológico) si la guarda de calendario las rechaza.
 - No modificar `User.php` ni los demás modelos protegidos.
 - [Avisos de Laravel que siguen en producción](05-testing.md#avisos-de-laravel-sin-corregir).
 - PHP 8.2, todavía en producción, deja de recibir correcciones de seguridad el 2026-12-31.

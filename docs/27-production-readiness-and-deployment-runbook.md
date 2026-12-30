@@ -208,8 +208,8 @@ El código de `/var/www` pertenece a root y no es escribible por PHP-FPM;
 
 ### Construcción de la imagen y requisitos de plataforma
 
-**NO-GO hasta cerrar M3.** La rama incluye Laravel 12.78.0 (M2.2) con las huellas de calendario originales, y desplegarla bloquearía la
-generación de Liga y Copa y las altas y bajas en categorías con calendario ([evidencias](05-testing.md#m22--laravel-12780)).
+**NO-GO hasta superar la auditoría M4.** M3 ha revalidado en local las guardas de calendario con Laravel 12.78.0
+([evidencias](05-testing.md#m3--revalidación-de-e6-y-regresión-integral)). **No desplegar `ec16e8b` ni otro commit anterior a M3:** bloquearían la generación de Liga y Copa.
 
 **Preparado en local, sin desplegar.** Staging y producción siguen con PHP 8.2, Laravel 12.69.0 y la construcción anterior. El
 [diseño](02-architecture.md#runtime-de-php-y-construcción-de-imágenes) cambia el Dockerfile, pero no el arranque, las
@@ -236,6 +236,16 @@ php artisan deploy:check --allow-live-features
 
 Se espera PHP 8.5.14, Laravel 12.78.0, `success` en todas las líneas del informe, las nueve extensiones, 256 MB, OPcache activo sin comprobar
 cambios y JIT desactivado con búfer 0. En el registro de construcción debe constar que se ejecutó `platform-check`.
+
+En **staging**, antes de producción, comprobar además con datos sintéticos:
+
+1. D01–D10: generar, regenerar y borrar calendarios de Liga y Copa, finales y tercer puesto, y los borrados permitidos y bloqueados.
+2. Un alta y una baja en una categoría con calendario.
+3. Acceso, cierre de sesión y cambio de contraseña en React y en Blade. El efecto sobre las sesiones ya abiertas no está ensayado.
+4. Subida de una imagen a S3 y su lectura.
+5. HTTPS y cookies `Secure` a través del proxy real, y si Railway deja pasar `X-Forwarded-Prefix`.
+
+En **producción**, comprobar que `php artisan --version` da 12.78.0 y que los 18 resultados oficiales y los rankings no cambian.
 
 **Sin acreditar:** la construcción en Railway, incluida la descarga por digest. Este checkpoint no modifica el esquema. La
 vuelta a la imagen anterior sigue sujeta a los [límites de rollback](#runbook-de-rollback-y-maintenance).

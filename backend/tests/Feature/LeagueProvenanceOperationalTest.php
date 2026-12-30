@@ -25,6 +25,7 @@ use App\Services\ResultRevisionCanonicalJson;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
+use Laravel\Sanctum\Sanctum;
 use Tests\Concerns\CleansTruncatedDatabase;
 use Tests\Concerns\CreatesWithdrawalWriterFixtures;
 use Tests\Support\AdministrativeMatchPrecondition;
@@ -277,6 +278,48 @@ class LeagueProvenanceOperationalTest extends TestCase
         }
         $this->assertDatabaseMissing('category_entries', ['team_id' => $new['team']->id]);
         $this->assertDatabaseCount('league_generation_manifests', 3);
+    }
+
+    public function test_composition_routes_regenerate_an_existing_league(): void
+    {
+        $singles = $this->writerFixture(withMatch: false);
+        $category = $singles['category'];
+        $this->courts();
+        $generate = fn ($category) => $this->actingAs($singles['admin'])
+            ->post(route('admin.championships.generate-league', $category->championship))->assertSessionHas('success');
+        $matches = fn ($category): int => GameMatch::query()->whereIn('round_id', $category->rounds()->select('id'))->count();
+        $generate($category);
+        $this->assertSame(6, $matches($category));
+
+        $registered = Player::factory()->create();
+        $this->withApprovedChampionshipRequest($category, $registered);
+        $this->post(route('admin.categories.registrations.store', $category), ['player_id' => $registered->id])
+            ->assertRedirect()->assertSessionHas('success')->assertSessionMissing('error');
+        $this->assertSame(10, $matches($category));
+        $registration = $category->registrations()->where('player_id', $registered->id)->sole();
+        $this->delete(route('admin.categories.registrations.destroy', [$category, $registration]))
+            ->assertRedirect()->assertSessionHas('success')->assertSessionMissing('error');
+        $this->assertSame(6, $matches($category));
+        $this->assertDatabaseMissing('category_entries', ['player_id' => $registered->id]);
+
+        $api = $this->registeredPlayer($category);
+        Sanctum::actingAs($singles['admin']);
+        $this->postJson("/api/v1/admin/categories/{$category->id}/entries", ['entry_type' => 'player', 'player_id' => $api->id])
+            ->assertSuccessful();
+        $this->assertSame(10, $matches($category));
+
+        $doubles = $this->writerFixture('doubles', withMatch: false)['category'];
+        $generate($doubles);
+        [$front, $back] = [$this->registeredPlayer($doubles), $this->registeredPlayer($doubles)];
+        $this->post(route('admin.categories.teams.store', $doubles), [
+            'name' => '', 'front_player_id' => $front->id, 'back_player_id' => $back->id,
+        ])
+            ->assertRedirect()->assertSessionHas('success')->assertSessionMissing('error');
+        $this->assertSame(10, $matches($doubles));
+        $team = $doubles->teams()->whereHas('players', fn ($query) => $query->whereKey($front->id))->sole();
+        $this->delete(route('admin.categories.teams.destroy', [$doubles, $team]))
+            ->assertRedirect()->assertSessionHas('success')->assertSessionMissing('error');
+        $this->assertSame(6, $matches($doubles));
     }
 
     public function test_protected_sibling_prevents_a_partial_composition_change(): void

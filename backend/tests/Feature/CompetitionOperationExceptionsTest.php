@@ -122,8 +122,8 @@ class CompetitionOperationExceptionsTest extends TestCase
             $identities = new SplObjectStorage;
             foreach ($exception->operationFailures as $failure) {
                 $this->assertNotSame($exception, $failure);
-                $this->assertFalse($identities->contains($failure), 'Duplicate diagnostic entry');
-                $identities->attach($failure);
+                $this->assertFalse($identities->offsetExists($failure), 'Duplicate diagnostic entry');
+                $identities[$failure] = null;
                 $this->assertAcyclic($failure);
             }
             $this->assertAcyclic($exception);
@@ -172,8 +172,8 @@ class CompetitionOperationExceptionsTest extends TestCase
     {
         $seen = new SplObjectStorage;
         for ($cause = $exception; $cause !== null; $cause = $cause->getPrevious()) {
-            $this->assertFalse($seen->contains($cause), 'Cyclic exception chain');
-            $seen->attach($cause);
+            $this->assertFalse($seen->offsetExists($cause), 'Cyclic exception chain');
+            $seen[$cause] = null;
         }
     }
 }

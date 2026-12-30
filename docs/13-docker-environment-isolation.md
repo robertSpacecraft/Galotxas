@@ -62,10 +62,13 @@ Desarrollo, tests y E2E construyen la misma imagen, `backend/docker/app/Dockerfi
 - El usuario `laravel` conserva el UID y el GID 1000. Las guardas, los montajes y las redes no cambian.
 - Son los digests de los índices multiarquitectura. Al cambiarlos, actualizar también `backend/Dockerfile`
   ([diseño](02-architecture.md#runtime-de-php-y-construcción-de-imágenes)).
-- **El runner reconstruye la imagen de tests en cada ejecución. El contenedor de desarrollo no:** sigue con PHP 8.2 hasta
+- **El runner reconstruye la imagen de tests en cada ejecución. El contenedor de desarrollo no:** conserva su versión de PHP hasta
   recrearlo con el [comando de desarrollo](#10-comandos-permitidos), `up -d --build`, que conserva el volumen de la base.
 - **No crear contenedores auxiliares desde `galotxas-test-test` durante una ejecución.** Heredan de la imagen la etiqueta del
   proyecto Compose. La guarda los trata como recursos ajenos, rechaza la ejecución y deja el gate pendiente de `reconcile`.
+- **Ejecutar Composer siempre con `--user`,** como en [`backend/README.md`](../backend/README.md#recuperar-una-instalación-local-existente).
+  Si `vendor` tiene archivos de `root`, ese comando no puede reemplazarlos. Se corrige solo la propiedad, y solo en `vendor`:
+  `docker exec galotxas-app-1 find /var/www/vendor -xdev -user root -exec chown -h 1000:1000 {} +`.
 
 ## 5. Proyecto E2E
 

@@ -1446,18 +1446,18 @@ Decisión y alcance: [ADR-069](07-decisions.md#adr-069--mantenimiento-tecnológi
 | --- | --- | --- |
 | M0 y M1 | Análisis y decisiones | Completados |
 | M2.1 | PHP 8.5.14, Composer 2.11.4 y construcción de imágenes, con las dependencias y el código sin cambios | Aceptado y consolidado en `dfe21ca` ([evidencias](05-testing.md#m21--php-85-y-plataforma-de-construcción)) |
-| M2.2 | Laravel 12.78.0, con las huellas de calendario originales | Implementado en local, pendiente de revisión. **No desplegable** ([evidencias](05-testing.md#m22--laravel-12780)) |
-| M3 | Reauditoría y sustitución individual de las huellas, revalidación de E6 y regresión integral | Siguiente. Sin empezar y pendiente de autorización |
+| M2.2 | Laravel 12.78.0, con las huellas de calendario originales | Aceptado y consolidado en `ec16e8b` ([evidencias](05-testing.md#m22--laravel-12780)) |
+| M3 | Sustitución individual de las dos huellas, revalidación de E6 y regresión integral | Implementado en local, pendiente de revisión ([evidencias](05-testing.md#m3--revalidación-de-e6-y-regresión-integral)) |
+| M4 | Auditoría independiente | Siguiente. Sin empezar y pendiente de autorización |
 
 Lo que sigue abierto hasta completar el bloque:
 
 - **Laravel:** la 12.78.0 deja `composer audit` sin avisos en la rama. Staging y producción siguen con la 12.69.0 y sus 29 avisos, 5
   aplicables y 4 potencialmente aplicables ([análisis](05-testing.md#avisos-de-laravel-sin-corregir)).
-- **Condición para desplegar:** la rama bloquea la generación de calendarios, y las altas y bajas que los regeneran, hasta
-  [reauditar las guardas](39-competitive-history-deletion-guards.md#302-preflight-y-auditoría-del-grafo-real). No basta con
-  recalcular las huellas.
-- **Por decidir:** la [deprecación de PHP 8.5 en producción](05-testing.md#deprecaciones-de-php-85) y el
-  [`500` de las altas y bajas](05-testing.md#rechazo-seguro) cuando la guarda rechaza la operación.
+- **Condición para desplegar:** superar M4 y la aceptación en staging. La generación de calendarios vuelve a funcionar en la rama.
+- **Deuda técnica, no bloqueante:** si la guarda de calendario rechaza un alta o una baja, `CategoryRegistrationController`,
+  `CategoryTeamController` y la API de inscripciones responden `500` en vez de un mensaje controlado, como el que ya da la generación.
+  No escriben nada. Solo puede reaparecer si cambia un archivo protegido, por ejemplo al actualizar Laravel.
 - **Soporte:** PHP 8.2, todavía en staging y producción, deja de recibir correcciones de seguridad el 2026-12-31, y Laravel 12,
   el 2027-02-24.
 

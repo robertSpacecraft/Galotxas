@@ -3951,7 +3951,7 @@ Consecuencias:
 
 # ADR-069 — Mantenimiento tecnológico: PHP 8.5 y plataforma de construcción
 
-Estado: Aceptada por Roberto y ChatGPT a partir del análisis M1. M2.1 está consolidado y M2.2 (Laravel 12.78.0), implementado en local y pendiente de revisión. Nada está desplegado. La reauditoría de las guardas y la regresión integral (M3) están pendientes.
+Estado: Aceptada por Roberto y ChatGPT a partir del análisis M1. M2.1 y M2.2 están consolidados. M3 está implementado en local y pendiente de revisión. Nada está desplegado, y la auditoría independiente (M4) está pendiente.
 
 Fecha: 2026-12-30
 
@@ -3982,3 +3982,9 @@ Decisión efectiva en M2.2:
 - Actualizar solo `laravel/framework`, de 12.69.0 a 12.78.0. `composer.json` y los otros 126 paquetes no cambian. La 12.77.0 también corrige los 29 avisos, pero entre 12.73 y 12.77 un campo de texto puede ocultar un archivo homónimo a la validación.
 - Conservar las huellas originales. Cambian los dos archivos protegidos previstos en M1, `HasAttributes` y `GuardsAttributes`, y la guarda rechaza las operaciones antes de abrir la transacción ([evidencias](05-testing.md#m22--laravel-12780)).
 - Aceptar que el checkpoint no se puede desplegar. Sustituir cada huella exige revisar su archivo y corresponde a M3, junto con la revalidación de E6 y los archivos sin huella que también han cambiado.
+
+Decisión efectiva en M3:
+- Sustituir solo las huellas de `HasAttributes` y `GuardsAttributes`, tras revisar cada cambio y comprobar que cada huella antigua basta para impedir las operaciones ([revalidación](39-competitive-history-deletion-guards.md#m3--revalidación-sobre-laravel-12780)).
+- Considerarlos compatibles porque Galotxas no usa los comportamientos que cambian y porque la regresión integral pasa sin modificar ninguna expectativa deportiva.
+- No añadir huellas a los archivos sin proteger que también cambian. Se han revisado a mano, y ampliar el inventario sería otra decisión.
+- Dejar como deuda el `500` de las altas y bajas cuando la guarda rechaza: no escribe, y corregirlo cambiaría el contrato de tres controladores.

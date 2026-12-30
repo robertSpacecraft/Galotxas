@@ -209,7 +209,6 @@ class ImageNormalizerTest extends TestCase
         };
 
         $bytes = ob_get_clean();
-        imagedestroy($image);
 
         if (! is_string($bytes)) {
             $this->fail('Could not encode a test image.');
