@@ -25,6 +25,7 @@
     "e2e:install": "docker compose --project-name galotxas-e2e --file ../backend/docker/docker-compose.e2e.yml --profile runner pull runner"
   },
   "dependencies": {
+    "@vercel/functions": "^4.0.8",
     "axios": "^1.18.1",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
@@ -44,7 +45,7 @@
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.4.0",
     "jsdom": "^29.1.1",
-    "vite": "^8.1.4",
-    "vitest": "^4.1.10"
+    "vite": "^8.1.7",
+    "vitest": "^4.1.12"
   }
 }

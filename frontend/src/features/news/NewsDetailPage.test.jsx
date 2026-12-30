@@ -59,6 +59,23 @@ describe('NewsDetailPage', () => {
     );
   });
 
+  it('renders blocks instead of the projection, with a single main heading', () => {
+    useNewsArticle.mockReturnValue({
+      article: { ...article, blocks: [{ type: 'heading', data: { level: 2, text: 'Primera parte' } }] },
+      status: 'content',
+      error: null,
+      reload: vi.fn(),
+    });
+    renderWithProviders(<NewsDetailPage />, {
+      route: '/noticias/cronica-final',
+      routePath: '/noticias/:slug',
+    });
+
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole('heading', { name: 'Primera parte', level: 2 })).toBeInTheDocument();
+    expect(screen.queryByText('Segundo párrafo.')).not.toBeInTheDocument();
+  });
+
   it('uses the existing 404 for a missing public article', () => {
     useNewsArticle.mockReturnValue({
       article: null,

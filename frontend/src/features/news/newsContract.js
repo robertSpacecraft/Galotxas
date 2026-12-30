@@ -1,4 +1,6 @@
-import { normalizeResponsiveVariants } from '../../utils/responsiveImageContract';
+import { normalizeNewsBlocks } from './newsBlocksContract';
+import { normalizeNewsImage } from './newsImageContract';
+import { normalizeNewsSocialImage } from './newsSocialImageContract';
 
 export class InvalidNewsResponseError extends Error {
   constructor() {
@@ -17,31 +19,6 @@ const isNonNegativeInteger = (value) => Number.isInteger(value) && value >= 0;
 const isNonEmptyString = (value) => typeof value === 'string' && value.trim() !== '';
 const nullableString = (value) => value === null || typeof value === 'string';
 
-const normalizeImageUrl = (value, slug) => {
-  if (!isNonEmptyString(value)) fail();
-
-  let parsed;
-  try {
-    parsed = new URL(value, window.location.origin);
-  } catch {
-    fail();
-  }
-
-  if (
-    !['http:', 'https:'].includes(parsed.protocol)
-    || parsed.username !== ''
-    || parsed.password !== ''
-    || parsed.search !== ''
-    || parsed.hash !== ''
-    || parsed.pathname !== `/api/v1/news/${slug}/image`
-    || /x-amz-/i.test(value)
-  ) {
-    fail();
-  }
-
-  return value;
-};
-
 const normalizePublishedAt = (value) => {
   if (!isNonEmptyString(value) || Number.isNaN(Date.parse(value))) fail();
 
@@ -55,36 +32,22 @@ const normalizeSummary = (article) => {
     || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(article.slug)
     || !isNonEmptyString(article.title)
     || !isNonEmptyString(article.excerpt)
-    || !isObject(article.image)
-    || !isPositiveInteger(article.image.width)
-    || !isPositiveInteger(article.image.height)
-    || !isNonEmptyString(article.image.alt)
-    || !nullableString(article.image.credit)
   ) {
     fail();
   }
 
-  const imageUrl = normalizeImageUrl(article.image.url, article.slug);
-  const variants = normalizeResponsiveVariants({
-    variants: article.image.variants,
-    masterUrl: imageUrl,
-    masterPath: `/api/v1/news/${article.slug}/image`,
-  });
-  const safeVariants = variants ?? [];
+  const image = normalizeNewsImage(
+    article.image,
+    (path) => path === `/api/v1/news/${article.slug}/image`,
+  );
+  if (image === null) fail();
 
   return {
     slug: article.slug,
     title: article.title,
     excerpt: article.excerpt,
     published_at: normalizePublishedAt(article.published_at),
-    image: {
-      url: imageUrl,
-      width: article.image.width,
-      height: article.image.height,
-      alt: article.image.alt,
-      credit: article.image.credit,
-      ...(safeVariants.length > 0 ? { variants: safeVariants } : {}),
-    },
+    image,
   };
 };
 
@@ -124,16 +87,24 @@ export const normalizeNewsArticleResponse = (payload) => {
   const summary = normalizeSummary(payload.data);
   if (
     !isNonEmptyString(payload.data.body)
-    || payload.data.body.length > 20000
+    // El servidor cuenta caracteres, no unidades UTF-16: un emoji es un solo carácter.
+    || [...payload.data.body].length > 20000
     || !nullableString(payload.data.seo_title)
     || !nullableString(payload.data.seo_description)
   ) {
     fail();
   }
+  const { url, width, height, alt } = summary.image;
 
   return {
     ...summary,
+    // Sin la versión para redes, o con una API anterior, se comparte la portada.
+    social_image: {
+      ...(normalizeNewsSocialImage(payload.data.social_image, summary.slug) ?? { url, width, height }),
+      alt,
+    },
     body: payload.data.body,
+    blocks: normalizeNewsBlocks(payload.data, summary.slug),
     seo_title: payload.data.seo_title,
     seo_description: payload.data.seo_description,
   };

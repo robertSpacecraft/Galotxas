@@ -145,16 +145,38 @@ publican teléfono privado ni nombres completos de menores. La política no usa
 
 ## 16. Open Graph
 
-Las rutas canónicas indexables reciben `og:type`, `og:site_name`, `og:title`,
-`og:description` y `og:url`. No se inventa `og:image` ni se añade Twitter/X
-Card sin un recurso aprobado y estable.
+Desde N3 (en local, sin desplegar) `frontend/src/seo/socialMetadata.js` define las etiquetas Open Graph y Twitter
+Card para el HTML inicial, el middleware de noticias y React.
+
+| | Páginas generales | Noticia pública |
+| --- | --- | --- |
+| Título | `Club Galotxes Monòver` | título SEO o, si falta, título |
+| Descripción | la general del Club | descripción SEO o, si falta, resumen |
+| `og:type` | `website` | `article`, con `article:published_time` |
+| `og:url` | solo donde React fija un canonical; nunca en `index.html` | la URL pública de la noticia |
+| Imagen | `/media/social/club-galotxes.jpg` | versión JPEG de la portada |
+
+- El `title`, la descripción, robots, canonical, JSON-LD y sitemap de cada página conservan su política. La única
+  descripción que cambia es la de reserva de `index.html`, ahora igual a la general.
+- Las etiquetas sociales también se emiten con la indexación desactivada, sin retirar `noindex`.
+- Sin `VITE_PUBLIC_SITE_URL`, como en local, no se emite la imagen general: Open Graph exige una URL absoluta.
+- La imagen general es la fotografía hero de Home a 1200 × 630 px. Toda sustitución del hero debe actualizar esa variante
+  en el mismo cambio ([ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial)).
 
 ## 17. Limitación de la SPA
 
-Los metadatos se actualizan en cliente. Crawlers o generadores de previews que
-no ejecuten JavaScript pueden ver sólo los fallbacks de `index.html`; por ello
-Open Graph dinámico no se considera una garantía universal. Evaluar metadata
-por respuesta, prerender o SSR queda como decisión de despliegue o post-MVP.
+React actualiza los metadatos en el cliente. Un rastreador que no ejecute JavaScript recibe:
+
+- en las páginas generales, las etiquetas generales de `index.html`;
+- en `/noticias/:slug`, las de la noticia. `frontend/middleware.js`, un Routing Middleware de Vercel, consulta la API
+  pública y sustituye el bloque `galotxas-head` de `index.html`. Se aplica a todas las visitas directas, sin distinguir
+  rastreadores;
+- si la noticia no es pública, o la API falla, tarda más de dos segundos o responde algo inválido, las etiquetas
+  generales. La SPA funciona igual.
+
+Al cargar o navegar, React sustituye el conjunto completo, sin duplicados ni restos de la ruta anterior. El canonical y
+el JSON-LD siguen llegando solo con JavaScript. El middleware no existe en el servidor de desarrollo de Vite. No hay
+SSR general. [ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial).
 
 ## 18. JSON-LD
 
@@ -314,7 +336,7 @@ backups, restore, scheduler, logs, staging y rollback.
 
 ## 41. Riesgos residuales
 
-Permanecen la limitación client-side de metadata/OG, el HTTP real del fallback,
+Permanecen la limitación client-side de canonical y JSON-LD (y de Open Graph fuera de Noticias), el HTTP real del fallback,
 redirects de aliases, dominio e indexación productiva, auditoría automática
 completa de accesibilidad, revisión humana/multibrowser, imágenes y
 consentimientos, paridad CMS entre entornos, export/import, backups y operación.

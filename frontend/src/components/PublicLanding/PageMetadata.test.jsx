@@ -12,6 +12,7 @@ const managedSelector = [
   'meta[name="robots"]',
   'link[rel="canonical"]',
   'meta[property^="og:"]',
+  'meta[name^="twitter:"]',
   'script[data-public-seo-jsonld]',
 ].join(', ');
 
@@ -119,7 +120,7 @@ describe('PageMetadata', () => {
     expect(document.head.querySelector('meta[name="robots"]'))
       .toHaveAttribute('content', 'noindex, nofollow');
     expect(document.head.querySelector('link[rel="canonical"]')).toBeNull();
-    expect(document.head.querySelector('meta[property="og:title"]')).toBeNull();
+    expect(document.head.querySelector('meta[property="og:url"]')).toBeNull();
 
     await user.click(screen.getByRole('link', { name: 'Volver a Competición' }));
 

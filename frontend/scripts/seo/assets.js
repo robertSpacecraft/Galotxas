@@ -1,7 +1,13 @@
 import { joinPublicUrl } from '../../src/seo/seoConfig.js';
 import {
+  createSocialTags,
+  DEFAULT_SOCIAL_DESCRIPTION,
+  replaceHead,
+} from '../../src/seo/socialMetadata.js';
+import {
   getCanonicalSitemapRoutes,
   normalizePublicPathname,
+  PUBLIC_SITE_NAME,
   resolveSeoRoute,
   seoRouteClassifications,
 } from '../../src/seo/seoManifest.js';
@@ -99,7 +105,17 @@ export const renderInitialHtmlSeo = (html, config) => {
     throw new Error('index.html debe contener exactamente un marcador SEO inicial.');
   }
 
-  return parts.join(config.indexingEnabled ? '' : closedInitialRobotsMeta);
+  // Sin `og:url`: este HTML lo reciben todas las rutas.
+  const document = replaceHead(parts.join(config.indexingEnabled ? '' : closedInitialRobotsMeta), {
+    title: PUBLIC_SITE_NAME,
+    description: DEFAULT_SOCIAL_DESCRIPTION,
+    tags: createSocialTags({ siteUrl: config.siteUrl }),
+  });
+  if (document === null) {
+    throw new Error('index.html debe contener exactamente un bloque de metadatos.');
+  }
+
+  return document;
 };
 
 export const createSitemapXml = (config, artifacts) => {

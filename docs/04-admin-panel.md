@@ -832,7 +832,25 @@ si la noticia vuelve a borrador. Una publicación ya efectiva conserva su fecha
 histórica; una programación futura sí puede reajustarse antes de hacerse
 efectiva. Sustituir imagen reinicia alt, crédito, procedencia y confirmación si
 no se aportan de nuevo. No hay preview público de borradores, recuperación de
-eliminadas, HTML, Markdown, bloques, tags, autor público ni roles nuevos.
+eliminadas, HTML, Markdown, tags, autor público ni roles nuevos.
+
+### Editor por bloques (N1)
+
+Lo anterior describe las noticias de texto, que conservan su formulario. **Crear noticia** pide solo título y resumen,
+crea un borrador por bloques y abre su editor, con el contenido a un lado y la publicación, la portada, el slug y el SEO
+al otro. Los bloques se añaden entre los existentes, se duplican, se eliminan y se ordenan arrastrando o con los botones
+Subir y Bajar.
+
+- Requiere JavaScript (`public/js/news-editor.js`, sin dependencias). Guarda con `fetch`: si el servidor rechaza el
+  guardado, el contenido y el archivo de portada elegido siguen en la página.
+- Las imágenes interiores se suben de una en una a `POST /admin/news-articles/{id}/images` y quedan pendientes hasta
+  guardar. Su vista previa usa una ruta administrativa que comprueba a qué noticia pertenecen.
+- Los derechos de una imagen interior se confirman una vez por imagen; los de la portada, en cada guardado como
+  publicada, igual que en las noticias de texto.
+- No hay autoguardado. El navegador avisa antes de salir con cambios sin guardar.
+- **Vista previa** (N3) abre en otra pestaña el último contenido guardado, también en borrador. **Al compartir el enlace**
+  muestra el título, la descripción y la imagen que recibirían las redes. Ambas son orientativas, exigen administrador,
+  usan rutas de `/admin` y no publican nada. Las noticias de texto no las tienen.
 
 ---
 

@@ -41,7 +41,7 @@ abstract class NewsArticleDataRequest extends FormRequest
     {
         return [
             'title' => ['required', 'string', 'max:255'],
-            'slug' => $this->slugRules(),
+            'slug' => ['required', ...$this->slugRules($this->article())],
             'excerpt' => ['required', 'string', 'max:500'],
             'body' => ['required', 'string', 'max:20000'],
             'image' => [
@@ -55,7 +55,7 @@ abstract class NewsArticleDataRequest extends FormRequest
             'image_source' => ['nullable', 'string', 'max:500'],
             'image_rights_confirmed' => ['required', 'boolean'],
             'remove_image' => ['required', 'boolean'],
-            'status' => $this->statusRules(),
+            'status' => ['required', new Enum(NewsArticleStatus::class)],
             'published_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
             'seo_title' => ['nullable', 'string', 'max:255'],
             'seo_description' => ['nullable', 'string', 'max:500'],
@@ -75,14 +75,7 @@ abstract class NewsArticleDataRequest extends FormRequest
     /**
      * @return array<int, mixed>
      */
-    abstract protected function slugRules(): array;
-
-    /**
-     * @return array<int, mixed>
-     */
-    abstract protected function statusRules(): array;
-
-    protected function commonSlugRules(?NewsArticle $article = null): array
+    private function slugRules(?NewsArticle $article): array
     {
         return [
             'string',
@@ -90,11 +83,6 @@ abstract class NewsArticleDataRequest extends FormRequest
             'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/',
             Rule::unique('news_articles', 'slug')->ignore($article?->id),
         ];
-    }
-
-    protected function statusEnumRules(): array
-    {
-        return ['required', new Enum(NewsArticleStatus::class)];
     }
 
     private function validatePlainText(Validator $validator): void
@@ -192,7 +180,7 @@ abstract class NewsArticleDataRequest extends FormRequest
         }
     }
 
-    private function article(): ?NewsArticle
+    protected function article(): ?NewsArticle
     {
         $article = $this->route('news_article');
 

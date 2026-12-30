@@ -1383,6 +1383,75 @@ El correo operativo existente se conserva. Resend sigue siendo la
 infraestructura de entrega para cuando se retome, sin que ello equivalga a un
 sistema funcional completo.
 
+### 14. N — Editor de noticias por bloques
+
+**Estado: N0 cerrado el 2026-12-28. N1 implementado y aceptado manualmente por Roberto en local el 2026-12-29.
+N2 implementado, aceptado manualmente por Roberto y cerrado en local el 2026-12-29. N3 implementado, aceptado
+manualmente por Roberto y cerrado en local el 2026-12-29. N4.1 (regresión integral y
+dependencias) completado en local el 2026-12-29. N4.2 (auditoría global independiente) cerrado en local el
+2026-12-30: los cuatro hallazgos están corregidos y confirmados, y la regresión final pasa. N4.3 sin empezar.
+El bloque N sigue abierto.**
+[Pruebas de N1](05-testing.md#n1--editor-de-noticias-por-bloques), [aceptación de N1](05-testing.md#aceptación-manual-de-n1),
+[pruebas de N2](05-testing.md#n2--api-y-representación-pública-de-las-noticias-por-bloques),
+[aceptación de N2](05-testing.md#aceptación-manual-de-n2),
+[pruebas de N3](05-testing.md#n3--open-graph-y-previsualizaciones) y
+[aceptación de N3](05-testing.md#aceptación-manual-de-n3).
+[Resultados de N4.1](05-testing.md#n41--regresión-integral-y-dependencias),
+[correcciones de N4.2.1](05-testing.md#n421--corrección-de-los-hallazgos-de-la-auditoría) y
+[cierre de N4.2](05-testing.md#n42--regresión-final-y-cierre).
+Bloque aprobado por Roberto fuera del orden del 2026-08-29. Las decisiones están en
+[ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial).
+
+**Alcance:** encabezado H2–H4, texto enriquecido, imagen, galería, lista, botón y documento enlazado. Solo
+para noticias nuevas. Las existentes permanecen intactas, con su formato, su edición y sus reglas actuales.
+
+1. **N1 — Persistencia, multimedia y editor Blade (aceptado en local):**
+   - migración aditiva: formato y versión de edición en `news_articles`, y las tablas `news_blocks` y
+     `news_article_images`;
+   - guardado atómico, validación por tipo y proyección de los bloques en `body`;
+   - imágenes interiores que se añaden, sustituyen y retiran también en noticias publicadas, con limpieza de
+     las que queden sin uso;
+   - alta reducida que crea el borrador y abre el editor. Las noticias tradicionales conservan su formulario;
+   - pruebas: noticias existentes sin cambios, proyección con y sin texto, tipos y límites, enlaces y
+     texto hostiles, guardado desfasado, imágenes ajenas o sin derechos, edición de imágenes en una noticia
+     publicada, compensación y limpieza, y novedades sin duplicados.
+2. **N2 — API, React y compatibilidad (aceptado en local):**
+   - `content_format` y `blocks` en el detalle, con `body` siempre presente. Home y el listado no cambian;
+   - rutas de imagen interior condicionadas a la publicación efectiva y al uso en la noticia;
+   - representación React de ambos formatos;
+   - pruebas: contrato de ambos formatos, 404 de imágenes pendientes o no públicas, bloques desconocidos y E2E.
+3. **N3 — Open Graph y previsualizaciones (aceptado en local):**
+   - etiquetas generales con la fotografía hero en `index.html` y específicas para cada noticia;
+   - versión JPEG de la portada para redes;
+   - vista previa del último contenido guardado y previsualización social orientativa en Blade;
+   - pruebas: HTML inicial sin JavaScript, escapado, API caída o lenta y navegación entre rutas.
+4. **N4 — Cierre (en curso):**
+   - **N4.1**, completado en local: regresión de backend, Vitest y E2E en verde, y `npm audit` sin avisos;
+   - pendiente de decisión: actualizar Laravel a 12.78.0, que exige
+     [reauditar las guardas del calendario](05-testing.md#avisos-de-laravel-sin-corregir). Se recomienda un bloque
+     independiente y prioritario tras desplegar N;
+   - **N4.2**, cerrado en local: auditoría global independiente. N4.2.1 corrige en local sus cuatro hallazgos (lectura pública
+     coherente, longitud de `body`, puertos de los enlaces y procedimiento de despliegue). Confirmados por la revisión
+     independiente N4.2.2, con la regresión final en verde;
+   - staging, con el
+     [funcionamiento real del middleware en Vercel](27-production-readiness-and-deployment-runbook.md#comprobación-de-open-graph-en-vercel-n4-pendiente)
+     y la entrega multimedia mediante S3 real;
+   - previsualizaciones en WhatsApp y Facebook;
+   - despliegue y aceptación en producción.
+
+N1 y N2 se integran juntos: sin el lector nuevo, la web mostraría solo el texto de las noticias por bloques.
+
+**Decidido por Roberto para N3 (2026-12-29):** la imagen general es la fotografía hero de Home, y las páginas que no son
+noticias comparten el título y la descripción generales del Club.
+
+**Despliegue:** migración, backend y frontend, en ese orden. No publicar noticias por bloques hasta que el
+frontend nuevo esté activo. Si hubiera que volver a una versión anterior, esas noticias se verían como texto.
+Mientras dure, no editarlas ni eliminarlas desde el panel, y no revertir la migración.
+
+**Fuera de alcance:** rediseño del CMS, conversión de noticias, biblioteca multimedia, subida de documentos,
+autoguardado, historial, colaboración, columnas, SSR general y remediación SEO general. El diagnóstico de
+Ahrefs está cerrado: Health Score 100, con 488 de 490 URLs sin errores.
+
 ## Gates transversales
 
 ### Gate i18n
@@ -1456,6 +1525,9 @@ avanzada de perfil permanece tras una gate de producto; no se repiten aquí:
 - **aislamiento de lecturas entre pestañas:** en un navegador compartido, una lectura puede mostrar datos de otra
   cuenta bajo la identidad anterior. Riesgo [aceptado, no corregido](43-notifications-strategy.md#1223-cierre-previo-a-producción).
   La solución prevista es vincular las respuestas privadas a la identidad que las pidió;
+- **metadatos en una imagen pública:** `club-instalaciones.jpg` conserva EXIF con ubicación GPS, ya detectado en la
+  [auditoría de privacidad](20-legal-privacy-and-cookies-readiness.md). Actuación independiente del bloque de
+  Noticias, sin fecha: retirar los metadatos del archivo publicado y valorar su presencia en el historial de Git;
 - normalización genérica de envelopes y OpenAPI son P3 no bloqueante y deberán
   dividirse por contratos concretos si se priorizan;
 - `SeasonResource.slug`, la rectificación administrativa y el motivo de

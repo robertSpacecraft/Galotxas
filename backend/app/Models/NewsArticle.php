@@ -4,16 +4,24 @@ namespace App\Models;
 
 use App\Enums\NewsArticlePublicationState;
 use App\Enums\NewsArticleStatus;
+use App\Enums\NewsContentFormat;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class NewsArticle extends Model
 {
     use HasFactory, SoftDeletes;
 
+    protected $attributes = [
+        'content_format' => NewsContentFormat::TEXT->value,
+        'edit_version' => 1,
+    ];
+
+    /** `content_format` and `edit_version` belong to NewsArticleService. */
     protected $fillable = [
         'title',
         'slug',
@@ -43,6 +51,8 @@ class NewsArticle extends Model
     ];
 
     protected $casts = [
+        'content_format' => NewsContentFormat::class,
+        'edit_version' => 'integer',
         'image_width' => 'integer',
         'image_height' => 'integer',
         'image_rights_confirmed_at' => 'immutable_datetime',
@@ -53,6 +63,21 @@ class NewsArticle extends Model
     public function rightsConfirmedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'image_rights_confirmed_by');
+    }
+
+    public function blocks(): HasMany
+    {
+        return $this->hasMany(NewsBlock::class)->orderBy('sort_order');
+    }
+
+    public function images(): HasMany
+    {
+        return $this->hasMany(NewsArticleImage::class);
+    }
+
+    public function usesBlocks(): bool
+    {
+        return $this->content_format === NewsContentFormat::BLOCKS;
     }
 
     public function scopeEffectivelyPublished(Builder $query): Builder

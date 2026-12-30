@@ -131,4 +131,25 @@ describe('newsContract', () => {
       },
     })).meta.current_page).toBe(99);
   });
+
+  it.each([
+    ['https://api.example.test/api/v1/news/cronica-final/social/0123456789abcdef', true],
+    ['https://api.example.test/api/v1/news/otra/social/0123456789abcdef', false],
+    ['https://api.example.test/api/v1/news/cronica-final/social/0123456789abcdef?X-Amz-Signature=x', false],
+    [undefined, false],
+  ])('shares the social cover %s or falls back to the public cover', (url, isValid) => {
+    const article = normalizeNewsArticleResponse({
+      data: {
+        ...summary(),
+        body: 'Cuerpo.',
+        seo_title: null,
+        seo_description: null,
+        ...(url ? { social_image: { url, width: 1200, height: 630 } } : {}),
+      },
+    });
+
+    expect(article.social_image).toEqual(isValid
+      ? { url, width: 1200, height: 630, alt: summary().image.alt }
+      : { url: summary().image.url, width: 1600, height: 900, alt: summary().image.alt });
+  });
 });

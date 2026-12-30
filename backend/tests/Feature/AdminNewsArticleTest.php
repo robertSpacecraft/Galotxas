@@ -48,15 +48,46 @@ class AdminNewsArticleTest extends TestCase
             ->assertSee('Noticias');
     }
 
-    public function test_admin_creates_a_draft_with_generated_unique_slug_and_private_rights_data(): void
+    public function test_admin_creates_a_block_draft_with_generated_unique_slug(): void
     {
         $admin = User::factory()->admin()->create();
         NewsArticle::factory()->create(['slug' => 'jornada-de-galotxas']);
+        NewsArticle::factory()->create(['slug' => 'jornada-de-galotxas-2'])->delete();
 
         $this->actingAs($admin)
-            ->post(route('admin.news-articles.store'), $this->payload([
+            ->post(route('admin.news-articles.store'), ['title' => '', 'excerpt' => '<b>Resumen</b>'])
+            ->assertSessionHasErrors(['title', 'excerpt']);
+        $this->actingAs($admin)
+            ->post(route('admin.news-articles.store'), ['title' => 'T', 'excerpt' => 'R', 'status' => 'published'])
+            ->assertSessionHasErrors('image');
+        $this->actingAs($admin)
+            ->post(route('admin.news-articles.store'), [
                 'title' => 'Jornada de Galotxas',
-                'slug' => '',
+                'excerpt' => 'Resumen editorial.',
+                // Ignored: a new article is always an empty block draft.
+                'slug' => 'otro',
+                'body' => 'Cuerpo',
+                'content_format' => 'text',
+                'published_at' => '2026-01-01T10:00',
+            ])
+            ->assertSessionHasNoErrors();
+
+        $article = NewsArticle::query()->where('slug', 'jornada-de-galotxas-3')->sole();
+        $this->assertTrue($article->usesBlocks());
+        $this->assertSame(1, $article->edit_version);
+        $this->assertSame(NewsArticleStatus::DRAFT, $article->status);
+        $this->assertNull($article->published_at);
+        $this->assertSame('Resumen editorial.', $article->body);
+        $this->assertDatabaseCount('news_blocks', 0);
+    }
+
+    public function test_cover_upload_records_private_rights_data(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $article = NewsArticle::factory()->create();
+
+        $this->actingAs($admin)
+            ->put(route('admin.news-articles.update', $article), $this->payloadFor($article, [
                 'image' => UploadedFile::fake()->image('cover.png', 2400, 1200),
                 'image_alt' => 'Pelota y guantes sobre una pista vacía.',
                 'image_source' => 'Fixture generada sin personas.',
@@ -64,9 +95,7 @@ class AdminNewsArticleTest extends TestCase
             ]))
             ->assertSessionHasNoErrors();
 
-        $article = NewsArticle::query()->where('slug', 'jornada-de-galotxas-2')->sole();
-        $this->assertSame(NewsArticleStatus::DRAFT, $article->status);
-        $this->assertNull($article->published_at);
+        $article->refresh();
         $this->assertSame($admin->id, $article->image_rights_confirmed_by);
         $this->assertSame([1920, 960], [$article->image_width, $article->image_height]);
         Storage::disk('media_local')->assertExists($article->image_key);
@@ -158,14 +187,15 @@ class AdminNewsArticleTest extends TestCase
         $admin = User::factory()->admin()->create();
         $deleted = NewsArticle::factory()->create(['slug' => 'slug-reservado']);
         $deleted->delete();
+        $article = NewsArticle::factory()->create();
 
         $this->actingAs($admin)
-            ->post(route('admin.news-articles.store'), $this->payload([
+            ->put(route('admin.news-articles.update', $article), $this->payloadFor($article, [
                 'slug' => 'slug-reservado',
             ]))
             ->assertSessionHasErrors('slug');
 
-        $this->assertDatabaseCount('news_articles', 1);
+        $this->assertNotSame('slug-reservado', $article->refresh()->slug);
     }
 
     public function test_publication_requires_image_alt_source_and_explicit_rights_confirmation(): void
@@ -193,15 +223,16 @@ class AdminNewsArticleTest extends TestCase
     public function test_admin_rejects_html_oversized_body_and_unsupported_or_forged_images(): void
     {
         $admin = User::factory()->admin()->create();
+        $article = NewsArticle::factory()->create();
 
         $this->actingAs($admin)
-            ->post(route('admin.news-articles.store'), $this->payload([
+            ->put(route('admin.news-articles.update', $article), $this->payloadFor($article, [
                 'body' => '<script>alert(1)</script>',
             ]))
             ->assertSessionHasErrors('body');
 
         $this->actingAs($admin)
-            ->post(route('admin.news-articles.store'), $this->payload([
+            ->put(route('admin.news-articles.update', $article), $this->payloadFor($article, [
                 'body' => str_repeat('a', 20001),
             ]))
             ->assertSessionHasErrors('body');
@@ -213,7 +244,7 @@ class AdminNewsArticleTest extends TestCase
             UploadedFile::fake()->create('photo.avif', 1, 'image/avif'),
         ] as $image) {
             $this->actingAs($admin)
-                ->post(route('admin.news-articles.store'), $this->payload(['image' => $image]))
+                ->put(route('admin.news-articles.update', $article), $this->payloadFor($article, ['image' => $image]))
                 ->assertSessionHasErrors('image');
         }
     }
