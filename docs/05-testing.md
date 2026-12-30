@@ -13279,7 +13279,7 @@ Evaluación de solo lectura de los 29 avisos de `laravel/framework` 12.69.0, ver
 ## N4.2.1 — Corrección de los hallazgos de la auditoría
 
 2026-12-29, en local, sobre `f84ec24`, con los cambios sin consolidar. Laravel 12.69.0, PHP 8.2 con 256 MB y MariaDB 11.4
-aislada. Sin migraciones ni cambios de dependencias. **N4.2 sigue abierto hasta que se revisen las correcciones.** El
+aislada. Sin migraciones ni cambios de dependencias. Las correcciones se confirmaron después en el [cierre de N4.2](#n42--regresión-final-y-cierre). El
 informe de la auditoría no está en el repositorio; los hallazgos proceden del encargo de N4.2.1.
 
 | Hallazgo | Corrección | Evidencia |
@@ -13319,3 +13319,73 @@ que el aislamiento no depende del servidor.
 - S3 real y el middleware en Vercel siguen sin probarse.
 - La regresión completa de N4.1 no se ha repetido.
 - El reloj de WSL volvió a registrar saltos durante la sesión. Hay que comprobarlo antes de la regresión final.
+
+## N4.2 — Regresión final y cierre
+
+2026-12-30, en local, sobre `e2a75f6` con el árbol limpio. Laravel 12.69.0, PHP 8.2 con 256 MB y MariaDB 11.4 aislada.
+**Resultado: PASS. N4.2 cerrado, GO técnico para N4.3.**
+
+La revisión independiente N4.2.2 confirmó sobre `e2a75f6` la resolución de los cuatro hallazgos de la auditoría, según el
+encargo de cierre. Su informe no está en el repositorio.
+
+### Resultados
+
+Una única ejecución, sin repeticiones, con las [particiones](#regresión-backend-completa-por-particiones) y criterios de
+N4.1. `Feature` se divide en los primeros 123 y los 123 archivos restantes de la lista ordenada con `LC_ALL=C`.
+
+| Partición | Clases | PASS | Fallos | Omitidas | Aserciones | Pico (MiB) | Duración (s) | Gate |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Unit | 32 | 830 | 0 | 0 | 3.688 | 108,13 | 18,60 | `result=0 cleanup=0 gate=0` |
+| Feature 1 | 123 | 2.441 | 0 | 0 | 66.752 | 198,92 | 574,26 | `result=0 cleanup=0 gate=0` |
+| Feature 2 | 123 | 2.558 | 0 | 0 | 45.020 | 180,29 | 651,82 | `result=0 cleanup=0 gate=0` |
+| **Total** | **278** | **5.829** | **0** | **0** | **115.460** | **198,92 máx.** | **1.244,68** | **PASS** |
+
+Las clases ejecutadas coinciden con los 278 archivos `*Test.php`, cada una exactamente una vez.
+
+- **Playwright completo:** 101 / 101, PASS, en 5,0 min, sin reintentos ni omisiones.
+- **Se conservan de [N4.2.1](#n421--corrección-de-los-hallazgos-de-la-auditoría):** Vitest, ESLint y build.
+- **Se conservan de [N4.1](#n41--regresión-integral-y-dependencias):** `npm audit` y `composer audit`, porque las
+  dependencias no han cambiado. Siguen abiertos los 29 avisos de Laravel.
+
+### Incidencia del entorno: reloj de WSL inestable
+
+**Resuelta el 2026-12-30, después de la regresión.** El reloj de pared de WSL saltaba hacia delante cada 32 o 33 s, también
+tras reiniciar Windows. Roberto y ChatGPT autorizaron una única regresión en esas condiciones, con los saltos registrados.
+
+**Causa probable:** dos sincronizaciones simultáneas, `systemd-timesyncd` y la implícita de Hyper-V. La primera frenaba el
+reloj y la segunda lo adelantaba a saltos. No se ha reactivado el servicio para confirmarlo.
+**Solución:** Roberto detuvo y deshabilitó `systemd-timesyncd.service` en su WSL y conservó la sincronización de Hyper-V. No
+afecta a la configuración del proyecto.
+
+| Medición | Duración | Saltos | Tamaño |
+| --- | ---: | ---: | --- |
+| Antes de reiniciar Windows | 60 y 90 s | 5 | 0,6 s |
+| Después de reiniciar | 250 s | 8 | 0,9–1,15 s |
+| Durante la regresión | 26 min | 49 | 1,07–1,81 s |
+| Recién detenido el servicio | 302 s | 2, en los primeros 45 s | 2,21 y 1,52 s |
+| Con el servicio deshabilitado | Unos 100 s, con la comprobación dirigida | 0 | — |
+
+- **Relojes:** en la regresión, el monotónico ordinario avanzó un 4,5 % más despacio que el monotónico sin ajustes (71 s en
+  26 min). Este último coincide con el contador de alta precisión de Windows, así que no hay indicios de un fallo del equipo.
+- **Estado final:** con el servicio detenido, la diferencia entre WSL y Windows pasó de −1,85 s a menos de 1 ms, y ambos
+  relojes monotónicos avanzan igual.
+
+**Efecto en la regresión:**
+
+- Los saltos se repartieron así: 0 en `Unit`, 19 en `Feature` 1, 20 en `Feature` 2 y 10 en la E2E.
+- Un salto hacia delante solo acorta plazos. En las pruebas de concurrencia revisadas, agotar un plazo de reloj de pared
+  produce un fallo explícito, no un PASS: exigen haber observado la espera o la barrera.
+- Ningún salto coincidió con `PublicNewsReadConsistencyTest`, que además no depende de esperas.
+- En `GameMatchResultRevisionMigrationTest`, un salto de 1,57 s cayó dentro del caso `league_generation_manifests
+  global_read_lock`, que comprueba una espera de unos 5 s. La prueba duró unos 3,8 s una vez corregido el reloj lento, así
+  que esa espera no quedó acreditada. Los otros cuatro casos equivalentes duraron unos 5,5 s, sin saltos.
+
+**Comprobación dirigida final:** la clase `GameMatchResultRevisionMigrationTest`, repetida aislada sobre `e2a75f6` con el
+reloj estable: 44 pruebas y 391 aserciones, PASS, `result=0 cleanup=0 gate=0`, sin saltos. En los cinco casos, `CREATE`
+esperó 5,00 s y terminó con el error 1205 y un único intento; las pruebas duraron entre 5,26 y 5,29 s. **El caso pendiente
+queda acreditado** y el resto de la regresión se conserva.
+
+### Límites
+
+- La E2E solo usa Chromium. Quedan para las etapas siguientes el middleware en Vercel, S3 real, WhatsApp y Facebook.
+- Se mantienen los límites funcionales registrados en N4.2.1.

@@ -188,15 +188,17 @@ implementado y aceptado manualmente por Roberto en local el 2026-12-29. N2 (API,
 interiores públicas y representación en React) implementado, aceptado manualmente por Roberto y
 cerrado en local el mismo día. N3 (Open Graph y vistas previas) implementado, aceptado manualmente por
 Roberto y cerrado en local el mismo día. N4.1 (regresión integral y dependencias) completado en local el
-2026-12-29, con todo en verde. **N4.2, la auditoría global independiente, sigue abierta:** sus cuatro hallazgos están
-corregidos en local (N4.2.1), pendientes de revisión. N4.3 no ha empezado. El bloque N sigue abierto. N1 y N2 se integran juntos.
+2026-12-29, con todo en verde. **N4.2, la auditoría global independiente, cerrado en local el 2026-12-30:** sus cuatro
+hallazgos están corregidos y confirmados, y la regresión final pasa sobre `e2a75f6`. **Siguiente etapa: N4.3**, sin empezar
+y pendiente de autorización. El bloque N sigue abierto. N1 y N2 se integran juntos.
 
-- **Pendiente de N4:** cierre de la auditoría global, middleware real en Vercel, entrega multimedia mediante S3 real,
+- **Pendiente de N4:** middleware real en Vercel, entrega multimedia mediante S3 real,
   previsualizaciones en WhatsApp y Facebook, y despliegue y aceptación en producción.
 - **Decisión pendiente: actualizar Laravel.** `composer audit` mantiene 29 avisos de `laravel/framework` 12.69.0, la versión
   que ya usa producción. No basta con actualizar: `ScheduleGenerationPrerequisites` bloquearía la generación de calendarios
   hasta reauditar sus huellas. Recomendación técnica: 12.78.0, en un bloque independiente tras desplegar N. [Alcance y análisis](05-testing.md#avisos-de-laravel-sin-corregir).
-- [Resultados de N4.1](05-testing.md#n41--regresión-integral-y-dependencias) y [correcciones de N4.2.1](05-testing.md#n421--corrección-de-los-hallazgos-de-la-auditoría).
+- [Resultados de N4.1](05-testing.md#n41--regresión-integral-y-dependencias), [correcciones de N4.2.1](05-testing.md#n421--corrección-de-los-hallazgos-de-la-auditoría) y [cierre de N4.2](05-testing.md#n42--regresión-final-y-cierre).
+- **Entorno local:** resueltos los saltos del reloj de WSL al deshabilitar `systemd-timesyncd`, que probablemente competía con la sincronización de Hyper-V. Si se reinstala WSL, comprobarlo antes de una regresión. [Alcance](05-testing.md#incidencia-del-entorno-reloj-de-wsl-inestable).
 - Incluye una migración aditiva, `2026_12_29_000000_add_block_content_to_news_articles`, sin aplicar en staging ni producción.
 - [Pruebas de N1](05-testing.md#n1--editor-de-noticias-por-bloques) y [aceptación manual](05-testing.md#aceptación-manual-de-n1), con lo pendiente.
 - [Pruebas y límites de N2](05-testing.md#n2--api-y-representación-pública-de-las-noticias-por-bloques), [aceptación manual](05-testing.md#aceptación-manual-de-n2), con lo pendiente, y [contrato](03-api-contract.md#noticias-por-bloques).

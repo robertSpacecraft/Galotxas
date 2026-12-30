@@ -1388,16 +1388,17 @@ sistema funcional completo.
 **Estado: N0 cerrado el 2026-12-28. N1 implementado y aceptado manualmente por Roberto en local el 2026-12-29.
 N2 implementado, aceptado manualmente por Roberto y cerrado en local el 2026-12-29. N3 implementado, aceptado
 manualmente por Roberto y cerrado en local el 2026-12-29. N4.1 (regresión integral y
-dependencias) completado en local el 2026-12-29. N4.2 (auditoría global independiente) abierta: sus cuatro hallazgos están
-corregidos en local (N4.2.1), pendientes de revisión.
+dependencias) completado en local el 2026-12-29. N4.2 (auditoría global independiente) cerrado en local el
+2026-12-30: los cuatro hallazgos están corregidos y confirmados, y la regresión final pasa. N4.3 sin empezar.
 El bloque N sigue abierto.**
 [Pruebas de N1](05-testing.md#n1--editor-de-noticias-por-bloques), [aceptación de N1](05-testing.md#aceptación-manual-de-n1),
 [pruebas de N2](05-testing.md#n2--api-y-representación-pública-de-las-noticias-por-bloques),
 [aceptación de N2](05-testing.md#aceptación-manual-de-n2),
 [pruebas de N3](05-testing.md#n3--open-graph-y-previsualizaciones) y
 [aceptación de N3](05-testing.md#aceptación-manual-de-n3).
-[Resultados de N4.1](05-testing.md#n41--regresión-integral-y-dependencias) y
-[correcciones de N4.2.1](05-testing.md#n421--corrección-de-los-hallazgos-de-la-auditoría).
+[Resultados de N4.1](05-testing.md#n41--regresión-integral-y-dependencias),
+[correcciones de N4.2.1](05-testing.md#n421--corrección-de-los-hallazgos-de-la-auditoría) y
+[cierre de N4.2](05-testing.md#n42--regresión-final-y-cierre).
 Bloque aprobado por Roberto fuera del orden del 2026-08-29. Las decisiones están en
 [ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial).
 
@@ -1429,8 +1430,9 @@ para noticias nuevas. Las existentes permanecen intactas, con su formato, su edi
    - pendiente de decisión: actualizar Laravel a 12.78.0, que exige
      [reauditar las guardas del calendario](05-testing.md#avisos-de-laravel-sin-corregir). Se recomienda un bloque
      independiente y prioritario tras desplegar N;
-   - **N4.2**, abierta: auditoría global independiente. N4.2.1 corrige en local sus cuatro hallazgos (lectura pública
-     coherente, longitud de `body`, puertos de los enlaces y procedimiento de despliegue). Falta revisar las correcciones;
+   - **N4.2**, cerrado en local: auditoría global independiente. N4.2.1 corrige en local sus cuatro hallazgos (lectura pública
+     coherente, longitud de `body`, puertos de los enlaces y procedimiento de despliegue). Confirmados por la revisión
+     independiente N4.2.2, con la regresión final en verde;
    - staging, con el
      [funcionamiento real del middleware en Vercel](27-production-readiness-and-deployment-runbook.md#comprobación-de-open-graph-en-vercel-n4-pendiente)
      y la entrega multimedia mediante S3 real;

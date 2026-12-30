@@ -1863,7 +1863,9 @@ Solo afectan al detalle. El listado y Home no cambian.
 
 - `content_format`: `text` o `blocks`.
 - `body`: cadena no vacía en ambos formatos. En `blocks` es la proyección textual que genera el servidor, de hasta 20.000
-  unidades UTF-16 (`body.length` en JavaScript), sin cortar ningún carácter.
+  unidades UTF-16 (`body.length` en JavaScript) y siempre en UTF-8 válido. Al recortarla se procura conservar completos los
+  grafemas, como los emojis compuestos o los acentos combinados, salvo que uno solo supere el límite disponible. El
+  contenido original de `blocks` se conserva íntegro.
 - `blocks`: `[]` en `text`. En `blocks`, los bloques en su orden, cada uno con `type` y `data`:
 
 | `type` | `data` |
