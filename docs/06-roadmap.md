@@ -1445,18 +1445,19 @@ Decisión y alcance: [ADR-069](07-decisions.md#adr-069--mantenimiento-tecnológi
 | Checkpoint | Alcance | Estado |
 | --- | --- | --- |
 | M0 y M1 | Análisis y decisiones | Completados |
-| M2.1 | PHP 8.5.14, Composer 2.11.4 y construcción de imágenes, con las dependencias y el código sin cambios | Implementado en local, pendiente de revisión ([evidencias](05-testing.md#m21--php-85-y-plataforma-de-construcción)) |
-| M2.2 | Laravel y reauditoría de las guardas de calendario | Siguiente. Sin empezar y pendiente de autorización |
-| M3 | Regresión integral | Pendiente |
+| M2.1 | PHP 8.5.14, Composer 2.11.4 y construcción de imágenes, con las dependencias y el código sin cambios | Aceptado y consolidado en `dfe21ca` ([evidencias](05-testing.md#m21--php-85-y-plataforma-de-construcción)) |
+| M2.2 | Laravel 12.78.0, con las huellas de calendario originales | Implementado en local, pendiente de revisión. **No desplegable** ([evidencias](05-testing.md#m22--laravel-12780)) |
+| M3 | Reauditoría y sustitución individual de las huellas, revalidación de E6 y regresión integral | Siguiente. Sin empezar y pendiente de autorización |
 
 Lo que sigue abierto hasta completar el bloque:
 
-- **Laravel:** siguen abiertos 29 avisos de `laravel/framework` 12.69.0, 5 de ellos aplicables y 4 potencialmente
-  aplicables. La versión recomendada en la evaluación del 2026-12-29 es la 12.78.0
-  ([análisis](05-testing.md#avisos-de-laravel-sin-corregir)).
-- **Condición:** la actualización bloquea la generación de calendarios hasta
+- **Laravel:** la 12.78.0 deja `composer audit` sin avisos en la rama. Staging y producción siguen con la 12.69.0 y sus 29 avisos, 5
+  aplicables y 4 potencialmente aplicables ([análisis](05-testing.md#avisos-de-laravel-sin-corregir)).
+- **Condición para desplegar:** la rama bloquea la generación de calendarios, y las altas y bajas que los regeneran, hasta
   [reauditar las guardas](39-competitive-history-deletion-guards.md#302-preflight-y-auditoría-del-grafo-real). No basta con
   recalcular las huellas.
+- **Por decidir:** la [deprecación de PHP 8.5 en producción](05-testing.md#deprecaciones-de-php-85) y el
+  [`500` de las altas y bajas](05-testing.md#rechazo-seguro) cuando la guarda rechaza la operación.
 - **Soporte:** PHP 8.2, todavía en staging y producción, deja de recibir correcciones de seguridad el 2026-12-31, y Laravel 12,
   el 2027-02-24.
 

@@ -208,7 +208,10 @@ El código de `/var/www` pertenece a root y no es escribible por PHP-FPM;
 
 ### Construcción de la imagen y requisitos de plataforma
 
-**Preparado en local (M2.1), sin desplegar.** Staging y producción siguen con PHP 8.2 y la construcción anterior. El
+**NO-GO hasta cerrar M3.** La rama incluye Laravel 12.78.0 (M2.2) con las huellas de calendario originales, y desplegarla bloquearía la
+generación de Liga y Copa y las altas y bajas en categorías con calendario ([evidencias](05-testing.md#m22--laravel-12780)).
+
+**Preparado en local, sin desplegar.** Staging y producción siguen con PHP 8.2, Laravel 12.69.0 y la construcción anterior. El
 [diseño](02-architecture.md#runtime-de-php-y-construcción-de-imágenes) cambia el Dockerfile, pero no el arranque, las
 variables, los permisos ni la configuración de Nginx.
 
@@ -224,13 +227,14 @@ Al desplegarlo por primera vez en cada entorno, comprobar en la consola del serv
 ```bash
 # [API]
 php -v
+php artisan --version
 cat /usr/local/share/galotxas/platform-reqs.txt
 php -m | grep -E '^(bcmath|exif|gd|intl|mbstring|mysqlnd|pdo_mysql|zip|Zend OPcache)$' | sort -u
 php -i | grep -E '^(memory_limit|opcache.enable|opcache.validate_timestamps|opcache.jit|opcache.jit_buffer_size) '
 php artisan deploy:check --allow-live-features
 ```
 
-Se espera PHP 8.5.14, `success` en todas las líneas del informe, las nueve extensiones, 256 MB, OPcache activo sin comprobar
+Se espera PHP 8.5.14, Laravel 12.78.0, `success` en todas las líneas del informe, las nueve extensiones, 256 MB, OPcache activo sin comprobar
 cambios y JIT desactivado con búfer 0. En el registro de construcción debe constar que se ejecutó `platform-check`.
 
 **Sin acreditar:** la construcción en Railway, incluida la descarga por digest. Este checkpoint no modifica el esquema. La

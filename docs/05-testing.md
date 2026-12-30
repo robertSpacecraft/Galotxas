@@ -13469,15 +13469,16 @@ incluyen `amd64` y `arm64`; solo se ha construido y ejecutado `amd64`.
 
 Runner oficial, cuatro particiones en serie, con `--fail-on-warning --fail-on-empty-test-suite --fail-on-skipped`.
 
-| Partición | Clases | PASS | Aserciones | Pico (MiB) | Duración (s) | Gate |
+| Partición | Clases | PASS | Aserciones | Memoria máx. (MiB) | Duración (s) | Gate |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| A. E6, PDO y guardas | 14 | 377 | 3.435 | 107,70 | 15,69 | `result=0 cleanup=0 gate=0` |
-| B. Dominio, evidencias y autenticación | 27 | 585 | 4.689 | 116,97 | 82,38 | `result=0 cleanup=0 gate=0` |
-| C. Carreras, locks y persistencia | 12 | 524 | 25.390 | 113,16 | 334,97 | `result=0 cleanup=0 gate=0` |
-| D. Imágenes, media y PDF | 23 | 482 | 5.633 | 159,04 | 89,57 | `result=0 cleanup=0 gate=0` |
-| **Total** | **76** | **1.968** | **39.147** | **159,04 máx.** | **522,61** | **PASS** |
+| A. E6, PDO y guardas | 14 | 377 | 3.435 | 117,58 | 15,69 | `result=0 cleanup=0 gate=0` |
+| B. Dominio, evidencias y autenticación | 27 | 585 | 4.689 | 119,71 | 82,38 | `result=0 cleanup=0 gate=0` |
+| C. Carreras, locks y persistencia | 12 | 524 | 25.390 | 121,80 | 334,97 | `result=0 cleanup=0 gate=0` |
+| D. Imágenes, media y PDF | 23 | 482 | 5.633 | 181,12 | 89,57 | `result=0 cleanup=0 gate=0` |
+| **Total** | **76** | **1.968** | **39.147** | **181,12** | **522,61** | **PASS** |
 
-Sin fallos, omisiones ni advertencias de PHPUnit.
+Sin fallos, omisiones ni advertencias de PHPUnit. La memoria es la mayor registrada en los eventos de PHPUnit. **Corregida en
+M2.2:** antes figuraba la del final de cada partición, con un máximo de 159,04.
 
 - **A:** las nueve clases exigidas (`MonotonicDeadlineTest`, `ConcurrencyDeadlineCompatibilityTest`,
   `ScheduleGenerationPrerequisitesTest`, `CompetitionTransactionTest`, `CompetitionRootBoundaryTest`,
@@ -13530,9 +13531,116 @@ el reloj de pared y el monotónico fue inferior a 0,1 ms.
   proyecto y la guarda impidió empezar. No llegó a ejecutarse PHPUnit. Se recuperó con `reconcile --expected` sobre la sesión
   propia, terminada y sin recursos ([regla](13-docker-environment-isolation.md#imagen-de-php)).
 - **Deprecaciones de PHP 8.5:** ninguna al analizar los 1.142 archivos PHP del backend, al cargar unas 7.200 clases de la
-  aplicación y sus dependencias, ni al generar un PDF e imágenes. `CompetitionOperationExceptionsTest`, no ejecutada, usa
-  `SplObjectStorage::attach()`, obsoleto en 8.5. Laravel silencia estos avisos durante PHPUnit, así que las particiones no
+  aplicación y sus dependencias, ni al generar un PDF e imágenes. Ese análisis no detecta métodos obsoletos. **Corregido en
+  M2.2:** el registro solo citaba una prueba, pero también hay un uso
+  [en código de producción](#deprecaciones-de-php-85). Laravel silencia estos avisos durante PHPUnit, así que las particiones no
   descartan otros en ejecución.
-- **Siguen abiertos** los [29 avisos de Laravel](#avisos-de-laravel-sin-corregir), previstos para M2.2.
+- Los [29 avisos de Laravel](#avisos-de-laravel-sin-corregir) seguían abiertos. Los corrige [M2.2](#m22--laravel-12780).
 - **Sin probar:** regresión integral, Playwright, construcción en Railway, `arm64`, S3 real y carga simultánea.
 - Los paquetes de Alpine no están fijados, y el identificador de la imagen puede variar entre construcciones.
+
+## M2.2 — Laravel 12.78.0
+
+2026-12-30, en local, sobre `dfe21ca` con los cambios sin consolidar. PHP 8.5.14, Composer 2.11.4 y MariaDB aislada 11.4.
+**Resultado: candidato apto para M3, no desplegable.** Las guardas conservan las huellas originales y bloquean la generación de
+calendarios hasta reauditarlas. Las pruebas son focales y **E6 no está revalidada**.
+Decisión: [ADR-069](07-decisions.md#adr-069--mantenimiento-tecnológico-php-85-y-plataforma-de-construcción).
+
+### Dependencias y plataforma
+
+| Comprobación | Resultado |
+| --- | --- |
+| Alcance | Solo `laravel/framework`, de 12.69.0 a 12.78.0. `composer.json` no cambia. Sin altas, bajas ni archivos de proveedores publicados |
+| Paquetes iguales al lock | 127 en desarrollo y 92 en la imagen de producción |
+| Requisitos de plataforma | Todos `success`, desde el lock y sobre lo instalado, en desarrollo y en producción |
+| `composer audit --locked` | De 29 avisos a 0, sin paquetes abandonados |
+| Imagen de producción | Construida desde una copia de Git con el lock nuevo. Sin red ni base de datos: tres cachés generadas y `200` en `/up` y `/admin/login` |
+| Datos privados en la imagen | Ninguno: `storage/app` solo contiene sus `.gitignore`, y no hay `.env`, pruebas ni Composer |
+| Contenedor de desarrollo | Recreado con PHP 8.5.14. La base conserva sus 71 tablas con las mismas sumas de control. Responden la API pública y el acceso de administración |
+
+### Archivos protegidos
+
+De los 38 archivos con huella cambian los dos previstos en M1 y ninguno más:
+
+- **`HasAttributes`:** al resolver una relación anidada durante una carga anticipada, conserva sus restricciones. Además,
+  `asDecimal` rechaza exponentes mayores que 1.000.
+- **`GuardsAttributes`:** `isGuarded` también compara las claves normalizadas.
+
+Cambian además archivos sin huella que recorre la generación y que M3 debe revisar: `Relation` (nuevo estado estático de
+restricciones), `Eloquent\Builder`, `QueriesRelationships`, `BelongsToMany` y `Query\Builder` (operadores nulos y formas de dos
+argumentos). En `Connection` solo cambia un comentario, así que `CompetitionConnection` hereda el mismo código.
+
+### Rechazo seguro
+
+Prueba temporal con MariaDB real, ejecutada con el runner y retirada después. No se conserva porque M3 la invalidará.
+
+| Operación | Servicio | Blade |
+| --- | --- | --- |
+| D07, primera generación y regeneración | Rechazada | Rechazada |
+| D08, primera generación y reemplazo | Rechazada | Rechazada |
+| D09, borrado de Copa | Rechazada | Rechazada |
+| D10, final y tercer puesto | Rechazada | Rechazada |
+
+En todos los casos hay 0 `BEGIN`, 0 `COMMIT`, 0 `ROLLBACK` y ninguna escritura, y todas las tablas conservan sus filas y sumas de
+control. El servicio devuelve `not_started`, causado por «El framework del grafo de calendario requiere reauditoría». Blade
+muestra que el cambio no se ha iniciado.
+
+**El bloqueo es más amplio que D07–D10.** También afecta a las altas y bajas de participantes y equipos en una categoría con
+calendario de Liga, porque lo regeneran. Se comprobó en la baja desde Blade y el alta por API: tampoco escriben, pero **responden
+`500`**, ya que sus controladores no traducen este rechazo. Es un comportamiento anterior a M2.2 que la actualización deja a la vista.
+
+### Pruebas
+
+Las cuatro particiones de M2.1 y una quinta, en serie y con las mismas opciones del runner.
+
+| Partición | PASS | Rechazo de la guarda | Aserciones | Memoria máx. (MiB) | Duración (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A. E6, PDO y guardas | 362 | 15 | 3.394 | 117,84 | 17,30 |
+| B. Dominio, evidencias y autenticación | 319 | 266 | 2.326 | 132,34 | 30,15 |
+| C. Carreras, locks y persistencia | 296 | 228 | 10.457 | 127,75 | 262,48 |
+| D. Imágenes, media y PDF | 482 | 0 | 5.633 | 181,35 | 90,15 |
+| E. Administración, permisos, validación, borrados y archivos | 859 | 26 | 7.812 | 166,88 | 57,89 |
+| **Total** | **2.318** | **535** | **29.622** | **181,35** | **457,97** |
+
+`cleanup=0 gate=0` en todas. D termina con `result=0` y las demás con `result=2` por los rechazos. Sin omisiones ni advertencias de
+PHPUnit. `CompetitionOperationExceptionsTest` pasa antes y después de actualizar.
+
+**Los 535 fallos se atribuyen a la guarda; no se ha detectado ninguna regresión ajena:**
+
+- 485 muestran su mensaje o el punto exacto donde se invoca.
+- 45 solo muestran el error de E6 o el aviso de cambio no iniciado, en llamadas a los mismos generadores.
+- 5 de `VenueOccupancyConcurrencyTest` agotan la espera de una barrera. Al ejecutar aparte su worker, los tres generadores
+  terminan con `not_started` y 0 `BEGIN` antes de alcanzarla.
+
+**Sin cobertura efectiva hasta M3,** porque sus fixtures generan el calendario con el servicio real: `CupProtectedMutationTest`,
+`CupProtectedMutationConcurrencyTest`, `LeagueProtectedMutationConcurrencyTest`, `CupDrawConcurrencyTest` y
+`OfficialResultConcurrencyTest` fallan completas. También casi todas las de generación y mutación de Liga y Copa, y gran parte de la
+oficialización y las evidencias v2.
+
+**E6 sin bloquear:** pasan las otras 13 clases de A, incluidas las de transacción, callbacks, atribución de errores y PDO, y los
+borrados D01–D06 de A, C y E, salvo los casos que necesitan generar un calendario.
+
+**Cambios de Laravel con efecto en Galotxas:**
+
+- **Archivos y texto con el mismo nombre:** si una petición envía ambos, se rechaza con `422`. Comprobado en la foto de perfil.
+- **Sesión:** el acceso guarda ya el resumen de la contraseña, con el formato que espera Sanctum. Pasan
+  `SpaSessionAuthenticationTest`, `AdminActiveSessionTest` y las pruebas de revocación.
+
+**Reloj:** `systemd-timesyncd` sigue inactivo. Sin saltos ni retrocesos en los 240 s previos ni durante las cinco particiones; el
+mayor desvío fue de 0,11 ms.
+
+### Deprecaciones de PHP 8.5
+
+- **Producción:** `DeletionFailureDiagnostics.php:15` usa `SplObjectStorage::contains()`. Interviene al diagnosticar un borrado fallido
+  de categoría, temporada o campeonato. El resultado es correcto y el canal de deprecaciones está desactivado por defecto.
+- **Solo en pruebas:** `contains()` y `attach()` en `CompetitionOperationExceptionsTest`, e `imagedestroy()` en `ResponsiveImageFixtures` e
+  `ImageNormalizerTest`.
+- **Sin corregir,** conforme al alcance. Conviene sustituir la de producción por `offsetExists()` antes de cambiar a una versión de
+  PHP que retire el método.
+
+### Incidencias y límites
+
+- **`vendor` con archivos de `root`:** `composer install` como usuario 1000 no pudo reemplazar `laravel/framework`, instalado antes como
+  `root`. Se instaló desde el lock con el usuario del contenedor, sin cambiar permisos. El comando de `backend/README.md`, que usa
+  `--user`, fallará mientras se conserve esa propiedad.
+- **Sin probar:** regresión integral, Playwright, construcción en Railway, `arm64` y S3 real.

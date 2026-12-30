@@ -3951,7 +3951,7 @@ Consecuencias:
 
 # ADR-069 — Mantenimiento tecnológico: PHP 8.5 y plataforma de construcción
 
-Estado: Aceptada por Roberto y ChatGPT a partir del análisis M1. Primer checkpoint (M2.1) implementado en local, sin desplegar. La actualización de Laravel (M2.2) y la regresión integral (M3) están pendientes.
+Estado: Aceptada por Roberto y ChatGPT a partir del análisis M1. M2.1 está consolidado y M2.2 (Laravel 12.78.0), implementado en local y pendiente de revisión. Nada está desplegado. La reauditoría de las guardas y la regresión integral (M3) están pendientes.
 
 Fecha: 2026-12-30
 
@@ -3976,4 +3976,9 @@ Consecuencias:
 - Las versiones ya no avanzan solas al reconstruir. Los parches de seguridad de PHP, Alpine y Composer exigen cambiar a mano las referencias de los dos Dockerfiles.
 - Los paquetes de Alpine que instala `apk` no están fijados y pueden variar entre construcciones.
 - Desde PHP 8.4, Laravel abre las conexiones con `PDO::connect()` y recibe `Pdo\Mysql`, una subclase de `PDO`. `CompetitionPdoDriverTest` fija ese contrato en la raíz de E6.
-- Los avisos de Laravel siguen abiertos hasta M2.2.
+- Los avisos de Laravel seguían abiertos hasta M2.2.
+
+Decisión efectiva en M2.2:
+- Actualizar solo `laravel/framework`, de 12.69.0 a 12.78.0. `composer.json` y los otros 126 paquetes no cambian. La 12.77.0 también corrige los 29 avisos, pero entre 12.73 y 12.77 un campo de texto puede ocultar un archivo homónimo a la validación.
+- Conservar las huellas originales. Cambian los dos archivos protegidos previstos en M1, `HasAttributes` y `GuardsAttributes`, y la guarda rechaza las operaciones antes de abrir la transacción ([evidencias](05-testing.md#m22--laravel-12780)).
+- Aceptar que el checkpoint no se puede desplegar. Sustituir cada huella exige revisar su archivo y corresponde a M3, junto con la revalidación de E6 y los archivos sin huella que también han cambiado.

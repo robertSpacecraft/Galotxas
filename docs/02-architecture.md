@@ -1393,6 +1393,13 @@ Las correcciones se realizan mediante actualizaciones dirigidas de los paquetes 
 
 Después de modificar un lock son obligatorias una nueva auditoría, la validación del árbol instalado y la regresión completa de la capa afectada. Cuando cambian dependencias de producción de ambas aplicaciones, se ejecutan además la suite Laravel sobre MariaDB aislada y el smoke Playwright del sistema completo.
 
+**Laravel y las guardas de calendario.** La rama local usa `laravel/framework` 12.78.0 (M2.2); staging y producción, 12.69.0.
+`ScheduleGenerationPrerequisites` fija el SHA-256 de 38 archivos: 25 del framework y 13 modelos y clases afines. Por eso, actualizar
+Laravel puede bloquear la generación y el borrado de calendarios, y las altas y bajas que los regeneran. Es deliberado: el bloqueo
+se levanta [reauditando cada archivo](39-competitive-history-deletion-guards.md#302-preflight-y-auditoría-del-grafo-real), no recalculando
+las huellas. Con la 12.78.0 está activo hasta M3, y la rama no se puede desplegar
+([evidencias](05-testing.md#m22--laravel-12780)).
+
 ## Runtime de PHP y construcción de imágenes
 
 Decisión: [ADR-069](07-decisions.md#adr-069--mantenimiento-tecnológico-php-85-y-plataforma-de-construcción).
