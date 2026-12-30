@@ -1393,7 +1393,7 @@ Las correcciones se realizan mediante actualizaciones dirigidas de los paquetes 
 
 Después de modificar un lock son obligatorias una nueva auditoría, la validación del árbol instalado y la regresión completa de la capa afectada. Cuando cambian dependencias de producción de ambas aplicaciones, se ejecutan además la suite Laravel sobre MariaDB aislada y el smoke Playwright del sistema completo.
 
-**Laravel y las guardas de calendario.** La rama local usa `laravel/framework` 12.78.0; staging y producción, 12.69.0.
+**Laravel y las guardas de calendario.** La rama y staging usan `laravel/framework` 12.78.0; producción, 12.69.0.
 `ScheduleGenerationPrerequisites` fija 38 huellas SHA-256 sobre 37 archivos: 25 del framework y 13 de modelos, con `Pivot` en ambas listas. Por eso, actualizar
 Laravel puede bloquear la generación y el borrado de calendarios, y las altas y bajas que los regeneran. Es deliberado: el bloqueo
 se levanta [reauditando cada archivo](39-competitive-history-deletion-guards.md#302-preflight-y-auditoría-del-grafo-real), no recalculando
@@ -1403,7 +1403,7 @@ las huellas. Para la 12.78.0 se levantó en M3, con dos huellas sustituidas
 ## Runtime de PHP y construcción de imágenes
 
 Decisión: [ADR-069](07-decisions.md#adr-069--mantenimiento-tecnológico-php-85-y-plataforma-de-construcción).
-Implementada en local (M2.1), **sin desplegar**: staging y producción siguen con la imagen de PHP 8.2 hasta que se publique.
+En staging desde el 2026-12-30 ([M4.2](05-testing.md#m4--auditoría-staging-y-corrección-del-redondeo)). Producción sigue con la imagen de PHP 8.2.
 
 - **Misma base en todos los entornos:** `backend/docker/app/Dockerfile` (desarrollo, pruebas y E2E) y `backend/Dockerfile`
   (producción) parten de `php:8.5.14-fpm-alpine3.25`, y ambos toman el ejecutable de `composer:2.11.4`.

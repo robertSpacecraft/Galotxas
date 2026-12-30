@@ -13723,3 +13723,74 @@ sus clases en la regresión.
 - **Equipo sin el campo `name`:** responde `500` y revierte. El formulario siempre lo envía. Es anterior a este bloque.
 - **Rechazo de la guarda en altas y bajas:** sigue respondiendo `500` ([deuda](06-roadmap.md#15-mantenimiento-tecnológico)).
 - **Sin probar:** construcción en Railway, `arm64`, S3 real, carga simultánea y navegadores distintos de Chromium.
+
+## M4 — Auditoría, staging y corrección del redondeo
+
+2026-12-30. **M4.1:** auditoría independiente de `dd7395f`, GO sin hallazgos bloqueantes. Los hallazgos H01, H02, H03 y H06 quedan como
+[deuda](06-roadmap.md#15-mantenimiento-tecnológico).
+
+### M4.2 — Primer despliegue en staging
+
+Publicado en `develop` con el merge `c7ec0b6`, con el mismo árbol que `dd7395f`. Verificación de solo lectura:
+
+- **Plataforma:** construcción en Railway correcta, PHP 8.5.14, Laravel 12.78.0, las nueve extensiones, requisitos en `success` y
+  `deploy:check` en OK. Sin migraciones pendientes.
+- **Datos:** 63 tablas, 12 resultados oficiales y 15 rankings internos iguales que antes. **53 de 56 respuestas de la API, idénticas.**
+- **Sesiones:** las tres abiertas antes del despliegue se conservaron. Las pruebas manuales de continuidad fueron satisfactorias según Roberto.
+- **Diferencia:** los rankings de un campeonato, de su temporada y el histórico mostraban 1,72 en vez de 1,73 y 0,7762 en vez de 0,7763.
+
+**Este candidato no se ha aceptado.** D01–D10 no se han iniciado.
+
+### M4.3 — Diagnóstico
+
+Desde PHP 8.4, `round()` y `number_format()` ya no corrigen el error binario antes de redondear. Los valores exactos son 69/40 = 1,725 y
+621/800 = 0,77625, dos empates. De 934 valores de staging contrastados con el cálculo exacto, PHP 8.2 no fallaba en ninguno y PHP 8.5, en 8.
+Solo afectaba a lo mostrado: puntos internos, posiciones y resultados oficiales no cambiaron.
+
+**La regresión de M3 no lo detectó:** ninguna prueba cubría un empate exacto en el redondeo.
+
+### M4.3-R — Corrección
+
+[ADR-070](07-decisions.md#adr-070--redondeo-de-presentación-en-los-rankings-agregados): `RankingDisplayRounding`, usada en dos Resources y tres vistas
+Blade. No cambian los servicios de cálculo, las guardas E6, la base de datos, las dependencias ni el frontend.
+
+- **`RankingDisplayRoundingTest`, nueva, 51 pruebas:** empates, valores contiguos, ceros, límites, los 16 pares de multiplicador y peso, y la escala. Los
+  valores esperados son literales. Falla si cambia un factor vigente.
+- **`RankingServicesTest`, un caso nuevo:** reproduce los dos valores reales y comprueba API y panel, el orden y los puntos internos sin redondear.
+- **Pruebas eficaces:** con el `round()` anterior fallan 6, y con un redondeo previo a cuatro decimales, 9.
+- **Datos de staging:** aplicada a los puntos guardados de las tres respuestas distintas, la clase recupera las huellas exactas anteriores al
+  despliegue, en PHP 8.2 y en 8.5.
+
+### Regresión del candidato
+
+Sobre `dd7395f` con M4.3-R sin consolidar. Mismo runner, particiones y criterios que en M3.
+
+| Partición | Clases | PASS | Fallos | Omitidas | Aserciones | Memoria máx. (MiB) | Duración (s) | Gate |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Unit | 33 | 881 | 0 | 0 | 3.803 | 109,50 | 15,36 | `result=0 cleanup=0 gate=0` |
+| Feature 1 | 123 | 2.438 | 0 | 0 | 66.748 | 201,82 | 572,87 | `result=0 cleanup=0 gate=0` |
+| Feature 2 | 125 | 2.574 | 0 | 0 | 45.245 | 186,66 | 663,31 | `result=0 cleanup=0 gate=0` |
+| **Total** | **281** | **5.893** | **0** | **0** | **115.796** | **201,82** | **1.251,54** | **PASS** |
+
+Las 281 clases se ejecutan una sola vez, sin advertencias. La diferencia con M3, 52 pruebas y 137 aserciones más, corresponde a la clase nueva
+(51 y 115) y al caso de `RankingServicesTest` (1 y 22). Ninguna expectativa anterior ha cambiado. El reloj no tuvo saltos.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Vitest y ESLint | 109 archivos y 1.123 pruebas, PASS. Sin errores |
+| `npm run build` y `knowledge:check` | PASS |
+| Playwright completo, 16 archivos | 101 / 101, PASS, en 5,1 min. Sin reintentos ni omisiones |
+| `npm audit` y `composer audit` (lock e instalado) | 0 avisos |
+| Requisitos de plataforma del lock | Todos `success` |
+| Guardas E6 y diez vectores deportivos | PASS, dentro de la regresión, sin cambios en código, huellas ni fixtures |
+
+**Contenido probado:** árbol Git de `backend` `43ecdc83cc50e8150ab95240d28c96df57840352` y de `frontend` `6c5b11cab0f369e711b8c11fd1e759661c9f4815`,
+calculados antes y después de la ejecución. Tras consolidar, `git rev-parse HEAD:backend` debe devolver el primero. Los registros completos se
+conservan fuera del repositorio, con sus SHA-256.
+
+### Límites
+
+- El nuevo candidato no está desplegado ni aceptado en staging.
+- **Doble redondeo en React:** la media por partido llega con cuatro decimales y se muestra con dos. Puede diferir en una centésima del panel a
+  partir de 50 partidos por jugador. En staging, el máximo es 11 y no afecta a ningún valor.
+- **Orden de empates exactos:** sigue dependiendo de la suma en coma flotante. [Mejora pendiente](06-roadmap.md#precisión-fija-en-puntuaciones-ponderadas).

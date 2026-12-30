@@ -126,7 +126,7 @@
                                     <td>{{ $row['wins'] }}</td>
                                     <td>{{ $row['losses'] }}</td>
                                     <td>{{ number_format($row['raw_points'], 2, ',', '.') }}</td>
-                                    <td>{{ number_format($row['weighted_points'], 2, ',', '.') }}</td>
+                                    <td>{{ number_format(\App\Services\Ranking\RankingDisplayRounding::weightedPoints($row['weighted_points']), 2, ',', '.') }}</td>
                                     <td>{{ number_format($row['games_for'], 2, ',', '.') }}</td>
                                     <td>{{ number_format($row['games_against'], 2, ',', '.') }}</td>
                                     <td>{{ number_format($row['games_diff'], 2, ',', '.') }}</td>

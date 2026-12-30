@@ -322,6 +322,64 @@ class RankingServicesTest extends TestCase
         $this->assertEqualsWithDelta(1.0125, $rows[$awayPlayers[1]->id]['weighted_points'], 0.00001);
     }
 
+    public function test_exact_ties_round_up_for_display_without_changing_internal_values_or_order(): void
+    {
+        $championship = Championship::factory()->publiclyVisible()->create([
+            'season_id' => Season::factory()->publiclyVisible()->create()->id,
+            'type' => 'doubles',
+        ]);
+        $category = Category::factory()->publiclyVisible()->create(['championship_id' => $championship->id, 'level' => 3]);
+        $round = $this->createLeagueRound($category);
+        $teams = [];
+        foreach (['A', 'B', 'C', 'D'] as $name) {
+            [$entry, $players] = $this->createTeamEntryWithPlayers($category, $name);
+            foreach (['front', 'back'] as $index => $role) {
+                $players[$index]->update(['nickname' => $name.' '.$role, 'birth_date' => '1990-01-01']);
+            }
+            $teams[$name] = $entry;
+        }
+        // A beats B twice in five matches and C beats D three times in ten: always 3-0 in base points.
+        foreach ([['A', 'B', 2, 5], ['C', 'D', 3, 10]] as [$home, $away, $wins, $played]) {
+            for ($match = 0; $match < $played; $match++) {
+                $this->createValidatedMatch($round, $teams[$home], $teams[$away], $match < $wins ? 12 : 6, $match < $wins ? 6 : 12);
+            }
+        }
+
+        $internal = app(BuildChampionshipRankingService::class)->build($championship)->pluck('weighted_points', 'name');
+        // Unrounded sums, exact values: 1.725 and 7.7625.
+        $this->assertSame((3 * 1.15) * 0.25 + (3 * 1.15) * 0.25, $internal['A front']);
+        $this->assertLessThan(1.725, $internal['A front']);
+        $this->assertEqualsWithDelta(7.7625, $internal['C back'], 1e-9);
+
+        $order = ['D back', 'B back', 'C back', 'D front', 'A back', 'B front', 'C front', 'A front'];
+        $weighted = [18.11, 7.76, 7.76, 6.04, 5.18, 2.59, 2.59, 1.73];
+        $season = '/api/v1/seasons/'.$championship->season_id.'/ranking';
+        foreach (['/api/v1/championships/'.$championship->id.'/ranking', $season] as $url) {
+            $rows = $this->getJson($url)->assertOk()->json('data');
+            $this->assertSame($order, array_column($rows, 'public_display_name'));
+            $this->assertSame(range(1, 8), array_column($rows, 'position'));
+            $this->assertSame($weighted, array_column($rows, 'weighted_points'));
+        }
+
+        $allTime = collect($this->getJson('/api/v1/rankings/all-time')->assertOk()->json('data'))->keyBy('public_display_name');
+        $this->assertSame([1, 7.76, 0.7763, 30], [
+            $allTime['D back']['position'], $allTime['C back']['weighted_points'],
+            $allTime['C back']['weighted_points_per_match'], $allTime['C back']['win_rate'],
+        ]);
+        $this->assertSame([1.73, 0.345, 40], [
+            $allTime['A front']['weighted_points'], $allTime['A front']['weighted_points_per_match'], $allTime['A front']['win_rate'],
+        ]);
+
+        $this->actingAs(User::factory()->admin()->create(['active' => true]));
+        $this->get('/admin/championships/'.$championship->id)->assertOk()
+            ->assertSeeInOrder(['A front', '<td>1,50</td>', '<td>1,73</td>'], false);
+        $this->get('/admin/seasons/'.$championship->season_id)->assertOk()
+            ->assertSeeInOrder(['A front', '<td>1,50</td>', '<td>1,73</td>'], false);
+        $this->get(route('admin.rankings.history'))->assertOk()
+            ->assertSeeInOrder(['C back', '<td>30,00%</td>', '<td>6,75</td>', '<td>7,76</td>', '<td>0,78</td>'], false)
+            ->assertSeeInOrder(['A front', '<td>40,00%</td>', '<td>1,50</td>', '<td>1,73</td>', '<td>0,35</td>'], false);
+    }
+
     public function test_championship_ranking_accumulates_matches_by_id_so_float_ties_are_stable(): void
     {
         $championship = Championship::factory()->create(['type' => 'singles']);
