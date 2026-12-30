@@ -183,14 +183,27 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**Próximo bloque prioritario: [mantenimiento tecnológico](06-roadmap.md#15-mantenimiento-tecnológico).** Sin empezar y
-pendiente de autorización.
+**Bloque en curso: [mantenimiento tecnológico](06-roadmap.md#15-mantenimiento-tecnológico),** en
+`feature/technology-maintenance`. **M2.1 implementado en local y pendiente de revisión. No está desplegado.** El siguiente
+checkpoint, M2.2 (Laravel), no ha empezado y necesita autorización.
+
+| | Rama local (M2.1) | Staging y producción |
+| --- | --- | --- |
+| PHP | 8.5.14, fijado por digest | 8.2 |
+| Composer de construcción | 2.11.4, sobre el mismo PHP del runtime | `composer:2`, en una imagen aparte |
+| Laravel y demás dependencias | Sin cambios | Laravel 12.69.0 y el mismo lock |
+
+- [Decisión](07-decisions.md#adr-069--mantenimiento-tecnológico-php-85-y-plataforma-de-construcción),
+  [diseño](02-architecture.md#runtime-de-php-y-construcción-de-imágenes) y
+  [evidencias y límites](05-testing.md#m21--php-85-y-plataforma-de-construcción).
+- Las pruebas de M2.1 son focales. La regresión integral corresponde a M3, y **E6 no está revalidada** sobre el futuro Laravel.
+- El contenedor de desarrollo sigue con PHP 8.2 hasta [recrearlo](13-docker-environment-isolation.md#imagen-de-php).
 
 - `composer audit` mantiene 29 avisos de `laravel/framework` 12.69.0, la versión en producción. Recomendación técnica: 12.78.0.
   [Alcance y análisis](05-testing.md#avisos-de-laravel-sin-corregir).
 - No basta con actualizar: `ScheduleGenerationPrerequisites` bloquearía la generación de calendarios hasta reauditar sus
   huellas. Por lo mismo, no modificar `User.php` ni los demás modelos protegidos.
-- PHP 8.2 deja de recibir correcciones de seguridad el 2026-12-31.
+- PHP 8.2, todavía en producción, deja de recibir correcciones de seguridad el 2026-12-31.
 
 **Editor de noticias por bloques (N): bloque cerrado. En producción desde el 2026-12-30 con `52857f3`,** aceptado por Roberto
 en staging y producción. [Evidencias y límites](05-testing.md#n43-y-n44--despliegue-aceptación-y-cierre).

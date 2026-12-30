@@ -1389,9 +1389,40 @@ Navbar, aliases y redirects siguen pendientes.
 
 Las dependencias se auditan distinguiendo el árbol de producción del tooling de desarrollo. `npm audit --omit=dev` delimita la exposición del bundle frontend, mientras que la auditoría completa cubre también Vite, ESLint, Vitest y Playwright. Composer se ejecuta siempre dentro del contenedor oficial y su resultado se clasifica igualmente según el paquete pertenezca a `require` o `require-dev`.
 
-Las correcciones se realizan mediante actualizaciones dirigidas de los paquetes afectados y sus dependencias compatibles. No se regeneran locks manualmente, no se aplican actualizaciones globales ni se fuerzan saltos de versión principal. Cada cambio debe conservar Node 22, React 19, Vite 8, PHP 8.2, Laravel 12 y la infraestructura Docker/MariaDB, salvo que un bloque futuro apruebe expresamente una migración principal.
+Las correcciones se realizan mediante actualizaciones dirigidas de los paquetes afectados y sus dependencias compatibles. No se regeneran locks manualmente, no se aplican actualizaciones globales ni se fuerzan saltos de versión principal. Cada cambio debe conservar Node 22, React 19, Vite 8, la versión de PHP fijada en los Dockerfiles, Laravel 12 y la infraestructura Docker/MariaDB, salvo que un bloque futuro apruebe expresamente una migración principal.
 
 Después de modificar un lock son obligatorias una nueva auditoría, la validación del árbol instalado y la regresión completa de la capa afectada. Cuando cambian dependencias de producción de ambas aplicaciones, se ejecutan además la suite Laravel sobre MariaDB aislada y el smoke Playwright del sistema completo.
+
+## Runtime de PHP y construcción de imágenes
+
+Decisión: [ADR-069](07-decisions.md#adr-069--mantenimiento-tecnológico-php-85-y-plataforma-de-construcción).
+Implementada en local (M2.1), **sin desplegar**: staging y producción siguen con la imagen de PHP 8.2 hasta que se publique.
+
+- **Misma base en todos los entornos:** `backend/docker/app/Dockerfile` (desarrollo, pruebas y E2E) y `backend/Dockerfile`
+  (producción) parten de `php:8.5.14-fpm-alpine3.25`, y ambos toman el ejecutable de `composer:2.11.4`.
+- **Referencias fijadas por etiqueta y digest.** El digest es el del índice multiarquitectura, así que no limita la
+  construcción a `amd64`. Las referencias se cambian siempre a la vez en los dos archivos.
+- **Extensiones que se compilan:** `bcmath`, `exif`, `gd` (JPEG, WebP y FreeType), `intl`, `pdo_mysql` y `zip`. `mbstring`,
+  `mysqlnd` y OPcache ya vienen en la imagen oficial y no se reinstalan.
+- **JIT desactivado de forma explícita** en las dos configuraciones de PHP. En producción, OPcache sigue activo y no comprueba
+  cambios en los archivos.
+
+La imagen de producción se construye por etapas:
+
+| Etapa | Parte de | Función |
+| --- | --- | --- |
+| `php-base` | Imagen oficial de PHP | Extensiones y configuración de producción |
+| `vendor` | `php-base` | Instala las dependencias desde el lock con el mismo PHP que las ejecutará |
+| `runtime` | `php-base` | Nginx, usuario, permisos y aplicación |
+| `platform-check` | `runtime` | `composer check-platform-reqs` sobre el filesystem definitivo |
+| Final | `runtime` | Solo añade el informe `/usr/local/share/galotxas/platform-reqs.txt` |
+
+Si falla un requisito, falla la construcción. Copiar el informe obliga a BuildKit a ejecutar esa etapa, que de otro modo
+omitiría. Composer, Git y los compiladores no llegan a la imagen final.
+
+La comprobación cubre lo que declaran los paquetes, y ninguno exige `gd`, `intl`, `pdo_mysql`, `exif`, `bcmath` ni `zip`. Da
+por satisfechas `mbstring` y `ctype` mediante sus polyfills. La presencia de esas extensiones se comprueba aparte
+([M2.1](05-testing.md#m21--php-85-y-plataforma-de-construcción)).
 
 ---
 

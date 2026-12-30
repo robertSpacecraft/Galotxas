@@ -1439,7 +1439,17 @@ Ahrefs está cerrado: Health Score 100, con 488 de 490 URLs sin errores.
 
 ### 15. Mantenimiento tecnológico
 
-**Estado: próximo bloque prioritario. Sin empezar y pendiente de autorización.**
+**Estado: en curso en `feature/technology-maintenance`, sin desplegar.**
+Decisión y alcance: [ADR-069](07-decisions.md#adr-069--mantenimiento-tecnológico-php-85-y-plataforma-de-construcción).
+
+| Checkpoint | Alcance | Estado |
+| --- | --- | --- |
+| M0 y M1 | Análisis y decisiones | Completados |
+| M2.1 | PHP 8.5.14, Composer 2.11.4 y construcción de imágenes, con las dependencias y el código sin cambios | Implementado en local, pendiente de revisión ([evidencias](05-testing.md#m21--php-85-y-plataforma-de-construcción)) |
+| M2.2 | Laravel y reauditoría de las guardas de calendario | Siguiente. Sin empezar y pendiente de autorización |
+| M3 | Regresión integral | Pendiente |
+
+Lo que sigue abierto hasta completar el bloque:
 
 - **Laravel:** siguen abiertos 29 avisos de `laravel/framework` 12.69.0, 5 de ellos aplicables y 4 potencialmente
   aplicables. La versión recomendada en la evaluación del 2026-12-29 es la 12.78.0
@@ -1447,9 +1457,8 @@ Ahrefs está cerrado: Health Score 100, con 488 de 490 URLs sin errores.
 - **Condición:** la actualización bloquea la generación de calendarios hasta
   [reauditar las guardas](39-competitive-history-deletion-guards.md#302-preflight-y-auditoría-del-grafo-real). No basta con
   recalcular las huellas.
-- **Soporte:** PHP 8.2 deja de recibir correcciones de seguridad el 2026-12-31, y Laravel 12, el 2027-02-24.
-
-El alcance definitivo se fijará al autorizarlo.
+- **Soporte:** PHP 8.2, todavía en staging y producción, deja de recibir correcciones de seguridad el 2026-12-31, y Laravel 12,
+  el 2027-02-24.
 
 ## Gates transversales
 

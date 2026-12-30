@@ -13431,6 +13431,108 @@ sigue vigente para acreditar esos puntos. Ninguno reabre el bloque.
 
 ### Continuidad
 
-- Siguen abiertos los [29 avisos de Laravel](#avisos-de-laravel-sin-corregir). El próximo bloque prioritario es el
-  [mantenimiento tecnológico](06-roadmap.md#15-mantenimiento-tecnológico), sin empezar.
+- Siguen abiertos los [29 avisos de Laravel](#avisos-de-laravel-sin-corregir). El bloque siguiente es el
+  [mantenimiento tecnológico](06-roadmap.md#15-mantenimiento-tecnológico).
 - Lo pendiente de N está en el [roadmap](06-roadmap.md#14-n--editor-de-noticias-por-bloques).
+
+## M2.1 — PHP 8.5 y plataforma de construcción
+
+2026-12-30, en local, sobre `cb7eeb7` con los cambios sin consolidar. Laravel 12.69.0 y MariaDB aislada 11.4.10.
+**Resultado: PASS en las pruebas focales. Candidato local, sin desplegar y pendiente de revisión.** No sustituye la regresión
+integral (M3). Decisión: [ADR-069](07-decisions.md#adr-069--mantenimiento-tecnológico-php-85-y-plataforma-de-construcción).
+
+### Plataforma
+
+Las [referencias y digests](13-docker-environment-isolation.md#imagen-de-php) se contrastaron con Docker Hub. Ambos índices
+incluyen `amd64` y `arm64`; solo se ha construido y ejecutado `amd64`.
+
+| Comprobación | Desarrollo y tests | Producción |
+| --- | --- | --- |
+| PHP CLI y FPM | 8.5.14 | 8.5.14 |
+| Composer | 2.11.4 | Solo durante la construcción; ausente de la imagen final |
+| Requisitos, `--lock` e instalados | Todos `success`, con desarrollo | Todos `success`, `--no-dev` |
+| Paquetes iguales al lock | 127 | 92 |
+| ICU, libzip y GD | 78.3, 1.12.1 y JPEG, WebP y FreeType | Iguales |
+| Memoria y subidas | 256 MB, 10 y 12 MB | Iguales |
+| OPcache | Activo, comprueba cambios | Activo, `validate_timestamps=0` |
+| JIT | Desactivado, búfer 0 | Igual; confirmado también en FPM |
+
+- **Arranque de producción:** sin red, con una clave desechable y sin base de datos. Las tres cachés se generaron, y `/up` y
+  `/admin/login` respondieron `200`. PHP-FPM se ejecuta como `laravel`, puede escribir en `storage` y no en `app`.
+- **Contexto de construcción:** copia de Git con los cuatro archivos modificados. Una primera imagen, hecha con los permisos
+  `0600` del directorio de trabajo, respondía `500`. Git entrega esos archivos con `0644`.
+- **Lock intacto:** `composer.json` y `composer.lock` conservan su contenido, y `vendor` no se ha reinstalado.
+- **ICU sin cambios de alcance:** Alpine sigue incluyendo solo los datos en inglés, así que `NumberFormatter` con `es_ES`
+  usa ese formato.
+
+### Pruebas
+
+Runner oficial, cuatro particiones en serie, con `--fail-on-warning --fail-on-empty-test-suite --fail-on-skipped`.
+
+| Partición | Clases | PASS | Aserciones | Pico (MiB) | Duración (s) | Gate |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| A. E6, PDO y guardas | 14 | 377 | 3.435 | 107,70 | 15,69 | `result=0 cleanup=0 gate=0` |
+| B. Dominio, evidencias y autenticación | 27 | 585 | 4.689 | 116,97 | 82,38 | `result=0 cleanup=0 gate=0` |
+| C. Carreras, locks y persistencia | 12 | 524 | 25.390 | 113,16 | 334,97 | `result=0 cleanup=0 gate=0` |
+| D. Imágenes, media y PDF | 23 | 482 | 5.633 | 159,04 | 89,57 | `result=0 cleanup=0 gate=0` |
+| **Total** | **76** | **1.968** | **39.147** | **159,04 máx.** | **522,61** | **PASS** |
+
+Sin fallos, omisiones ni advertencias de PHPUnit.
+
+- **A:** las nueve clases exigidas (`MonotonicDeadlineTest`, `ConcurrencyDeadlineCompatibilityTest`,
+  `ScheduleGenerationPrerequisitesTest`, `CompetitionTransactionTest`, `CompetitionRootBoundaryTest`,
+  `CompetitionAfterCommitTest`, `CompetitionServiceLifetimeTest`, `CompetitionRollbackAttributionTest` y
+  `CompetitionCleanupOutcomeTest`), `CompetitionPdoDriverTest` (nueva) y las que usan dobles de PDO o atribuyen errores:
+  `CompetitionStatementPreparedAttributionTest`, `CategoryDeletionDiagnosticsTest`, `CategoryProtectedDeletionTest` y
+  `AncestorRaceClockTest`.
+- **B:** generación y mutación protegida (`GenerateLeagueScheduleServiceTest`, `GenerateCupServiceTest`,
+  `LeagueWeekendAllocatorTest`, `CupDrawFromOfficialLeagueTest`, `LeagueProtectedMutationTest`, `CupProtectedMutationTest`);
+  oficialización e históricos v1 y v2 (`LeagueOfficializationTransactionTest`, `LeagueOfficialResultLifecycleTest`,
+  `LeagueOfficialEvidenceV2Test`, `CupOfficialResultLifecycleTest`, `CupOfficialResultV2Test`, `CupOfficialSourceV2Test`,
+  `OfficialResultSourceDigestTest`, `CupOfficialResultSourceDigestTest`, `OfficialResultIdentitySnapshotTest`,
+  `HistoricalEvidenceClockTest`); serialización, fechas y rankings (`ResultRevisionCanonicalJsonTest`,
+  `LeagueCompetitionSnapshotTest`, `CompetitionScheduleDateTimeContractTest`, `CompetitionScheduleDateTimeFormatterTest`,
+  `PublicMatchResourceTest`, `RankingServicesTest`); y autenticación y despliegue (`SpaSessionAuthenticationTest`,
+  `AdminActiveSessionTest`, `AdminLoginRateLimitingTest`, `ApiPasswordResetTest`, `ProductionReadinessTest`).
+- **C:** `LeagueProtectedMutationConcurrencyTest`, `CupProtectedMutationConcurrencyTest`, `CupDrawConcurrencyTest`,
+  `VenueOccupancyConcurrencyTest`, `MatchParticipantConcurrencyTest`, `OfficialResultConcurrencyTest`,
+  `ResultRevisionConcurrencyTest`, `AncestorPhysicalConcurrencyTest`, `CategoryDestructiveWriterConcurrencyTest`,
+  `PublicNewsReadConsistencyTest`, `GameMatchResultRevisionMigrationTest` y `LeagueProvenanceMigrationTest`. Estas dos últimas y
+  `CupProtectedMutationConcurrencyTest` tuvieron incidencias en N4.
+- **D:** las 15 clases de `Unit/Media`, `CompetitionImageTest`, `NewsSocialPreviewTest`, `ProfilePhotoLifecycleTest`,
+  `ResponsiveUploadLifecycleTest`, `ResponsiveMediaTransactionTest`, `MediaStorageProbeTest`,
+  `CategoryCompetitionPdfRendererTest` y `CategoryCompetitionPdfExportTest`.
+
+### PDO y guardas
+
+| Garantía | Evidencia con MariaDB real |
+| --- | --- |
+| Clase de la conexión | `Pdo\Mysql`. E6 usa la misma instancia para leer y escribir |
+| Identidad física y lógica | El mismo `CONNECTION_ID()` antes, durante y después. Laravel recupera su conexión original |
+| `READ COMMITTED` | `INNODB_TRX` lo muestra en la transacción abierta, observada desde otra sesión. La sesión conserva `REPEATABLE READ` |
+| Transacciones y callbacks ajenos | Un callback propio, ejecutado una vez, y gestor vacío al terminar. `CompetitionTransactionTest` y `CompetitionAfterCommitTest` cubren los rechazos |
+| Cardinalidad y atribución de errores | Partición A y las mutaciones protegidas de B y C, sin cambios en sus expectativas |
+| Dobles | Los que extienden `PDO` y los simulados funcionan sin modificarlos |
+| Calendario | Huellas originales. Pasan los casos que admiten el grafo y los que rechazan alteraciones |
+
+Las cuatro primeras filas las acredita `CompetitionPdoDriverTest` (18 aserciones), añadida porque ninguna prueba comprobaba
+la clase de la conexión ni el aislamiento visto por el servidor. Tras un ajuste de estilo se repitió aislada, PASS.
+
+### Reloj
+
+`systemd-timesyncd` inactivo y deshabilitado. Los 76 cambios de reloj del arranque terminan a las 06:31:35, poco después de
+detener el servicio. En 240 s de medición previa y durante las cuatro particiones no hubo saltos: la diferencia máxima entre
+el reloj de pared y el monotónico fue inferior a 0,1 ms.
+
+### Incidencias, deprecaciones y límites
+
+- **Ejecución rechazada por la guarda.** Un contenedor auxiliar creado desde la imagen de tests heredó la etiqueta del
+  proyecto y la guarda impidió empezar. No llegó a ejecutarse PHPUnit. Se recuperó con `reconcile --expected` sobre la sesión
+  propia, terminada y sin recursos ([regla](13-docker-environment-isolation.md#imagen-de-php)).
+- **Deprecaciones de PHP 8.5:** ninguna al analizar los 1.142 archivos PHP del backend, al cargar unas 7.200 clases de la
+  aplicación y sus dependencias, ni al generar un PDF e imágenes. `CompetitionOperationExceptionsTest`, no ejecutada, usa
+  `SplObjectStorage::attach()`, obsoleto en 8.5. Laravel silencia estos avisos durante PHPUnit, así que las particiones no
+  descartan otros en ejecución.
+- **Siguen abiertos** los [29 avisos de Laravel](#avisos-de-laravel-sin-corregir), previstos para M2.2.
+- **Sin probar:** regresión integral, Playwright, construcción en Railway, `arm64`, S3 real y carga simultánea.
+- Los paquetes de Alpine no están fijados, y el identificador de la imagen puede variar entre construcciones.
