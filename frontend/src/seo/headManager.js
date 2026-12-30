@@ -1,14 +1,10 @@
+const socialSelector = 'meta[property^="og:"], meta[property^="article:"], meta[name^="twitter:"]';
+
 const managedSelectors = [
   'meta[name="description"]',
   'meta[name="robots"]',
   'link[rel="canonical"]',
-  'meta[property="og:type"]',
-  'meta[property="og:site_name"]',
-  'meta[property="og:title"]',
-  'meta[property="og:description"]',
-  'meta[property="og:url"]',
-  'meta[property="og:image"]',
-  'meta[property="article:published_time"]',
+  socialSelector,
   'script[data-public-seo-jsonld]',
 ];
 
@@ -35,14 +31,16 @@ const setNamedMeta = (name, content) => setSingleElement(
   },
 );
 
-const setPropertyMeta = (property, content) => setSingleElement(
-  `meta[property="${property}"]`,
-  () => document.createElement('meta'),
-  (element) => {
-    element.setAttribute('property', property);
+// Se reconstruyen completas: no queda ninguna etiqueta de la ruta o la noticia anterior.
+const setSocialTags = (tags) => {
+  removeElements(socialSelector);
+  tags.forEach(({ attribute, key, content }) => {
+    const element = document.createElement('meta');
+    element.setAttribute(attribute, key);
     element.setAttribute('content', content);
-  },
-);
+    document.head.appendChild(element);
+  });
+};
 
 export const applySeoMetadata = (metadata) => {
   const previousTitle = document.title;
@@ -67,35 +65,7 @@ export const applySeoMetadata = (metadata) => {
     removeElements('link[rel="canonical"]');
   }
 
-  if (metadata.openGraph) {
-    setPropertyMeta('og:type', metadata.openGraph.type);
-    setPropertyMeta('og:site_name', metadata.openGraph.siteName);
-    setPropertyMeta('og:title', metadata.openGraph.title);
-    setPropertyMeta('og:description', metadata.openGraph.description);
-    setPropertyMeta('og:url', metadata.openGraph.url);
-    if (metadata.openGraph.image) {
-      setPropertyMeta('og:image', metadata.openGraph.image);
-    } else {
-      removeElements('meta[property="og:image"]');
-    }
-    if (metadata.openGraph.publishedTime) {
-      setPropertyMeta('article:published_time', metadata.openGraph.publishedTime);
-    } else {
-      removeElements('meta[property="article:published_time"]');
-    }
-  } else {
-    for (const property of [
-      'og:type',
-      'og:site_name',
-      'og:title',
-      'og:description',
-      'og:url',
-      'og:image',
-      'article:published_time',
-    ]) {
-      removeElements(`meta[property="${property}"]`);
-    }
-  }
+  setSocialTags(metadata.social);
 
   if (metadata.jsonLd) {
     setSingleElement(

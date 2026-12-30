@@ -52,7 +52,7 @@
                                             <form
                                                 method="POST"
                                                 action="{{ route('admin.news-articles.destroy', $article) }}"
-                                                onsubmit="return confirm('¿Eliminar esta noticia y su imagen? La URL pública dejará de existir.')"
+                                                onsubmit="return confirm('¿Eliminar esta noticia y sus imágenes? La URL pública dejará de existir.')"
                                             >
                                                 @csrf
                                                 @method('DELETE')

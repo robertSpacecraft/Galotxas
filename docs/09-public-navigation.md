@@ -507,7 +507,7 @@ Dashboard; no existe scrollbar oculta ni overflow horizontal local o global.
 - El índice y detalle CMS conservan su actualización directa heredada de `document.title`.
 - `PageMetadata` gestiona en `/competicion` y 404 un título y una meta description únicos, restaura los valores anteriores al salir y no crea una segunda descripción.
 - La 404 aplica `noindex` sólo mientras está montada y lo retira al navegar; no existe una política robots global.
-- El resto de rutas todavía puede heredar títulos anteriores. No hay Open Graph, Twitter Cards, canonical, sitemap ni React Helmet o equivalente.
+- El resto de rutas todavía puede heredar títulos anteriores. No hay Open Graph, Twitter Cards, canonical, sitemap ni React Helmet o equivalente. (Estado de entonces; el actual está en [SEO público](25-public-seo-accessibility-and-indexing.md#16-open-graph).)
 - No existe `robots.txt` en el frontend. `backend/public/robots.txt` permite todo, pero sólo gobierna el host que lo sirve.
 - Existe una 404 global React; la respuesta HTTP 404 coordinada para rutas desconocidas sigue pendiente de hosting.
 

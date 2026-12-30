@@ -943,7 +943,7 @@ Un snapshot del volumen MariaDB no es un backup completo del sistema:
 | Capa | Incluye | No incluye / observaciones |
 |---|---|---|
 | MariaDB | Usuarios, players y tokens; Temporadas, Campeonatos, Categorías, equipos, inscripciones, partidos, resultados y rankings derivados; CMS, bloques y navegación; metadatos de Noticias y Sponsors; Escuela, contacto y autorizaciones; sesiones, password resets, caché y tablas de jobs. | Sólo conserva las object keys de media, no los binarios. Restaurar también puede reintroducir sesiones, tokens o caché antiguos y exige una decisión explícita de invalidación/limpieza antes del cutover. |
-| Bucket privado `media_s3` | Avatares, logos de Sponsors, portadas de Noticias y portadas de Temporadas, Campeonatos y Categorías. | Es independiente del volumen MariaDB. Railway Buckets no ofrece actualmente snapshots/backups, object versioning, object lock ni lifecycle; la ventana de dos días para recuperar un bucket eliminado no recupera un objeto borrado individualmente. |
+| Bucket privado `media_s3` | Avatares, logos de Sponsors, portadas de Noticias, imágenes interiores de Noticias (desde N1) y portadas de Temporadas, Campeonatos y Categorías. | Es independiente del volumen MariaDB. Railway Buckets no ofrece actualmente snapshots/backups, object versioning, object lock ni lifecycle; la ventana de dos días para recuperar un bucket eliminado no recupera un objeto borrado individualmente. |
 | Git y configuración de plataforma | Git conserva código, migraciones, `knowledge/`, `legal/`, docs y ejemplos de configuración sin secrets. | Variables reales, secrets, DNS y ajustes de Vercel/Railway requieren inventario operativo separado y no deben copiarse a Git ni al dump. |
 
 La imagen productiva del backend no instala `mariadb-dump`. El dump lógico no
@@ -2008,6 +2008,47 @@ Un deploy marcado como `SUCCESS` no acredita que la migración se haya
 ejecutado (como evidenció el error 500 inicial por la ausencia de la tabla `news_articles`, resuelto al aplicar `migrate --force`). Este gate y la aceptación humana de 7F.2E se consideran completados.
 La salvedad del backup no reabre la feature, pero permanece dentro del P0
 transversal de recuperación que debe ensayarse antes del Go.
+
+## Comprobación de Open Graph en Vercel (N4, pendiente)
+
+`frontend/middleware.js` se despliega con el frontend. No necesita variables nuevas: usa `VITE_API_BASE_URL` y
+`VITE_PUBLIC_SITE_URL`, que deben estar disponibles también en ejecución, no solo en el build. Requiere Node.js 22 o
+superior en el proyecto. Desplegar antes el backend: sin `social_image`, el middleware no interviene.
+
+Primero en staging, con una noticia de texto y otra por bloques publicadas:
+
+1. En el despliegue, confirmar que aparece el middleware y que el build termina sin avisos sobre él.
+2. Pedir la noticia con un único `GET` y revisar en esa misma respuesta el estado `200`, las cabeceras de seguridad de
+   `vercel.json` y, sin JavaScript, el título, `og:*` y `twitter:*`. No usar `curl -I`: envía `HEAD`, que el middleware no
+   atiende, y sus cabeceras no serían las de la página que recibe el visitante. Con Deployment Protection, añadir la
+   cabecera `x-vercel-protection-bypass` sin registrar su valor:
+
+   ```bash
+   RESPUESTA="$(mktemp -d)"
+   curl -sS -D "$RESPUESTA/cabeceras.txt" -o "$RESPUESTA/pagina.html" "$SITE/noticias/<slug>"
+   grep -iE '^(HTTP/|content-type|x-content-type-options|x-frame-options|referrer-policy|permissions-policy)' \
+     "$RESPUESTA/cabeceras.txt"
+   sed -n '/galotxas-head:start/,/galotxas-head:end/p' "$RESPUESTA/pagina.html"
+   rm -r "$RESPUESTA"
+   ```
+
+3. Comprobar que `og:url` y `og:image` son HTTPS, que la imagen responde `200 image/jpeg` a 1200 × 630 px y menos de
+   600 KB, y que staging conserva `noindex`.
+4. Repetir con Home, `/noticias`, un slug inexistente, un borrador y una programada: etiquetas generales, sin datos de la
+   noticia.
+5. Confirmar en un navegador que la SPA carga y navega.
+6. Sustituir la portada: `og:image` cambia y la URL anterior responde `404`.
+7. Con la API de staging detenida, solo si se autoriza: la página carga con las etiquetas generales en unos dos segundos.
+8. Revisar en los logs de Vercel que no hay errores ni agotamientos de tiempo.
+
+WhatsApp y Facebook necesitan una URL accesible sin protección:
+
+- **Facebook:** pasar la URL por el [depurador de contenido compartido](https://developers.facebook.com/tools/debug/) y
+  pedir una nueva lectura si ya la había guardado.
+- **WhatsApp:** enviar el enlace en un chat propio y revisar título, descripción e imagen. Conserva la vista previa
+  anterior; para repetir la prueba, añadir un parámetro como `?v=2`.
+
+Si el middleware fallara, basta retirarlo del frontend: la web sigue funcionando con las etiquetas generales.
 
 ## Gate de staging de Navegación CMS 7F.2F
 

@@ -443,8 +443,8 @@ Con la evolución del sistema de gestión de contenidos (CMS), deberá manteners
 
 `PublicNewsArticleSummaryResource` es la allowlist del listado: `slug`, `title`,
 `excerpt`, `published_at` e `image` (`url`, `width`, `height`, `alt`, `credit`).
-`PublicNewsArticleResource` amplía esa forma únicamente con `body`, `seo_title`
-y `seo_description`. Ambos reciben sólo modelos ya filtrados por publicación
+`PublicNewsArticleResource` amplía esa forma únicamente con `content_format`, `body`, `blocks`, `seo_title`,
+`seo_description` y `social_image`. Ambos reciben sólo modelos ya filtrados por publicación
 efectiva y nunca serializan Eloquent de forma automática.
 
 Quedan excluidos de ambos contextos `status`, `created_at`, `updated_at`,

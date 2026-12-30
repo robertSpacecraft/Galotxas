@@ -13,6 +13,7 @@ const managedSelector = [
   'meta[name="robots"]',
   'link[rel="canonical"]',
   'meta[property^="og:"]',
+  'meta[name^="twitter:"]',
   'script[data-public-seo-jsonld]',
 ].join(', ');
 

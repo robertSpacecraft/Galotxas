@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Enums\NewsArticleStatus;
+use App\Enums\NewsContentFormat;
 use App\Models\NewsArticle;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -35,6 +36,11 @@ class NewsArticleFactory extends Factory
             'seo_title' => null,
             'seo_description' => null,
         ];
+    }
+
+    public function blocks(): static
+    {
+        return $this->state(fn () => ['content_format' => NewsContentFormat::BLOCKS->value]);
     }
 
     public function withImage(): static

@@ -1,0 +1,152 @@
+.blocks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  max-width: 72ch;
+  color: #354254;
+  font-size: 1.05rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.heading {
+  margin: 0.75rem 0 -0.5rem;
+  color: #003366;
+  line-height: 1.25;
+}
+
+.blocks > :first-child {
+  margin-top: 0;
+}
+
+h2.heading {
+  font-size: clamp(1.5rem, 4vw, 1.9rem);
+}
+
+h3.heading {
+  font-size: clamp(1.25rem, 3vw, 1.5rem);
+}
+
+h4.heading {
+  font-size: 1.15rem;
+}
+
+.text {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.text p {
+  margin: 0;
+  color: inherit;
+  white-space: pre-line;
+}
+
+.text a {
+  color: #005ea8;
+  text-decoration: underline;
+}
+
+.list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding-left: 1.75rem;
+}
+
+ul.list {
+  list-style: disc;
+}
+
+ol.list {
+  list-style: decimal;
+}
+
+.figure {
+  min-width: 0;
+  margin: 0;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 80vh;
+  border-radius: 10px;
+  object-fit: contain;
+  background: #eaf1f8;
+}
+
+.caption {
+  display: grid;
+  gap: 0.15rem;
+  margin-top: 0.5rem;
+  color: #526173;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.credit {
+  font-size: 0.85rem;
+}
+
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.galleryButton {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: #eaf1f8;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.galleryImage {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.button {
+  composes: backLink from './NewsPages.module.css';
+}
+
+.documentLink {
+  width: fit-content;
+  padding: 0.8rem 1rem;
+  border: 2px solid #003366;
+  border-radius: 8px;
+  color: #003366;
+  font-weight: 700;
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.documentLink:hover {
+  text-decoration: underline;
+}
+
+.documentTag {
+  margin-right: 0.35rem;
+  color: #526173;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+}
+
+.text a:focus-visible,
+.galleryButton:focus-visible,
+.documentLink:focus-visible {
+  outline: 3px solid #003366;
+  outline-offset: 4px;
+}

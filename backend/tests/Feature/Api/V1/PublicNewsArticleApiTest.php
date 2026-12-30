@@ -61,6 +61,8 @@ class PublicNewsArticleApiTest extends TestCase
 
         foreach ([
             'body',
+            'content_format',
+            'blocks',
             'status',
             'image_key',
             'image_source',
@@ -139,9 +141,19 @@ class PublicNewsArticleApiTest extends TestCase
                         'alt' => 'Pelota sobre una pista vacía.',
                         'credit' => 'Club Galotxes Monòver',
                     ],
+                    'content_format' => 'text',
                     'body' => "Primer párrafo.\n\nSegundo párrafo.",
+                    'blocks' => [],
                     'seo_title' => 'Final de galotxas',
                     'seo_description' => 'Descripción SEO manual.',
+                    'social_image' => [
+                        'url' => route('api.v1.news.social-image', [
+                            'slug' => 'cronica-final',
+                            'version' => substr(hash('sha256', 'v1:'.$article->image_key), 0, 16),
+                        ]),
+                        'width' => 1200,
+                        'height' => 630,
+                    ],
                 ],
             ]);
 

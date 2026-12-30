@@ -13041,3 +13041,351 @@ fecha de nacimiento. No cubre a quien no la tenga registrada ni a las parejas fu
 formar un nombre con datos de un menor **no está corregido**.
 
 Lo aplazado está en el [roadmap](06-roadmap.md#13-6d--sistema-general-de-correo-y-notificaciones).
+
+## N1 — Editor de noticias por bloques
+
+2026-12-29, en local, sobre `2b9bd71` con los cambios de N1 sin consolidar. MariaDB aislada 11.4.10.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Regresión dirigida de backend: Noticias, CMS, multimedia, backfill, colaboradores, foto, novedades y notificaciones | 1.537 pruebas y 20.139 aserciones, PASS |
+| Playwright: Noticias, CMS, notificaciones y colaboradores | 12 / 12, PASS |
+| Vitest y ESLint | 1.043 pruebas, PASS. Sin errores |
+| Migración en la base de desarrollo | Aplicada solo la incremental. La noticia existente conserva la misma huella SHA-256 |
+
+**Qué acreditan las pruebas nuevas:**
+
+- `NewsBlocksMigrationTest`: las filas existentes no cambian, incluidas las eliminadas. La reversión se niega si hay
+  noticias por bloques.
+- `NewsBlockDocumentTest`: los siete tipos, límites, HTML y enlaces hostiles, y proyección con y sin texto.
+- `AdminNewsBlockEditorTest`: guardado completo y atómico, versión desfasada con `409`, permisos y pertenencia de
+  imágenes, compensación y limpieza, condiciones de publicación, y edición de una noticia publicada sin mover
+  `published_at` ni duplicar novedades. También que las noticias de texto conservan su formulario.
+- `e2e/news.spec.js`: escritura, formato, enlace, pegado sin HTML, subida de imagen, duplicado, orden con botones y
+  arrastre, y conservación de todo lo escrito tras un guardado rechazado.
+
+El alta desde el panel ya no crea noticias de texto. Las pruebas que la usaban crean ahora la noticia con la factoría y
+suben la portada al editarla.
+
+**Límites:** el editor solo se ha probado en Chromium. La galería y el documento enlazado tienen pruebas de servidor, no
+de navegador. No se han probado `media_s3` ni un lector de pantalla. La regresión completa queda para N4.
+
+### Aceptación manual de N1
+
+El 2026-12-29 Roberto validó satisfactoriamente el editor administrativo en local y aprobó la experiencia editorial y el
+diseño. Es una aceptación general: no consta un registro por recorrido, tipo de bloque ni navegador.
+
+**Comprobado también:** la web actual muestra la proyección textual de `body`, sin formato enriquecido, enlaces activos,
+imágenes interiores ni botones. Es el comportamiento esperado hasta N2, no un defecto de N1.
+
+**Pendiente:**
+
+- N2: representación pública de los bloques y entrega pública de las imágenes interiores;
+- N3: vista previa y previsualización social;
+- N4: regresión completa, auditoría global, staging con `media_s3` y producción;
+- sin evidencia específica: otros navegadores y lector de pantalla.
+
+## N2 — API y representación pública de las noticias por bloques
+
+2026-12-29, en local, sobre `8016c61` con los cambios de N2 sin consolidar. MariaDB aislada 11.4.10.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Regresión dirigida de backend: Noticias, CMS, multimedia, colaboradores, foto, novedades, notificaciones, contacto y Escuela | 1.371 pruebas y 19.468 aserciones, PASS |
+| Playwright: Noticias, CMS, notificaciones, Home y navegación, SEO y accesibilidad | 26 / 26, PASS |
+| Vitest y ESLint | 1.078 pruebas, PASS. Sin errores |
+
+**Qué acreditan las pruebas nuevas:**
+
+- `PublicNewsBlocksApiTest`: orden y forma cerrada de los siete tipos, sin datos privados; listado sin cambios; una sola
+  consulta en las noticias de texto y tres en las de bloques; y `404` de la imagen y sus variantes en borradores,
+  programadas, eliminadas, ajenas y pendientes. También objetos ausentes o de otro prefijo, `503` saneado y S3 simulado.
+- `newsBlocksContract.test.js`: contrato anterior sin `content_format`, bloques desconocidos o inválidos, imágenes con URL
+  no estable y enlaces hostiles.
+- `NewsBlocks.test.jsx`: representación de cada tipo, HTML mostrado como texto, imagen responsive y ampliación de galería.
+- `e2e/news.spec.js`: creación en el panel con los siete tipos, `404` de la imagen antes de publicar, API, página pública,
+  galería con teclado y 320 px sin desbordamiento.
+
+La noticia de prueba que conserva Roberto se abrió solo para lectura, a 1280 y 390 px.
+
+**Límites:** solo Chromium. No se han probado `media_s3` real ni un lector de pantalla. La regresión completa y la
+auditoría quedan para N4.
+
+### Aceptación manual de N2
+
+El 2026-12-29 Roberto completó satisfactoriamente la validación manual de N2 en local. Es una aceptación general: no
+consta un registro por recorrido, tipo de bloque ni navegador. N2 queda cerrado en local.
+
+**Pendiente:** N3, sin autorizar; y N4, con la regresión completa, la auditoría global, staging con `media_s3` y
+producción. Siguen sin evidencia específica otros navegadores y el lector de pantalla.
+
+## N3 — Open Graph y previsualizaciones
+
+2026-12-29, en local, sobre `977c33d` con los cambios de N3 sin consolidar. MariaDB aislada 11.4.10.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Regresión dirigida de backend: la misma selección que en N2 | 1.377 pruebas y 19.543 aserciones, PASS |
+| Playwright: Noticias, CMS, Home y navegación, SEO y accesibilidad | 17 de 19 en la primera ejecución; los 2 restantes, PASS tras corregir las pruebas |
+| Vitest y ESLint | 1.110 pruebas, PASS. Sin errores |
+| `vercel build` local (CLI 69.10.0), en una copia y sin desplegar | PASS. El middleware se empaqueta y responde al invocarlo con respuestas simuladas |
+
+Los dos fallos de Playwright eran de las pruebas: un localizador ambiguo y un
+permiso de red local de Chromium. Tras corregirlos se repitió `news.spec.js`, 4 / 4; el resto no se repitió.
+Una ejecución de Vitest simultánea a la suite de backend falló en dos pruebas por la carga: el límite de tiempo del
+middleware, que ya no depende del reloj, y una de Escuela, ajena a N3, que pasó al repetirla.
+
+**Qué acreditan las pruebas nuevas:**
+
+- `NewsSocialPreviewTest`: JPEG de 1200 × 630 px y menos de 600 KB en ambos formatos, también con ruido y en vertical;
+  portada original intacta; URL nueva y `404` de la anterior al sustituirla; `404` en borradores, programadas y
+  eliminadas; `503` saneado; y vista previa solo para administradores, con el contenido escapado.
+- `middleware.test.js`: metadatos de texto y bloques, escapado, y paso sin cambios con la API caída, lenta, inválida o sin
+  configurar, y con noticias no públicas. Las cookies de la visita no llegan a la API.
+- `assets.test.js`: etiquetas generales únicas en `index.html`, sin `og:url`; imagen general ligera y sin EXIF; y aviso si
+  cambia el hero sin revisar su variante.
+- `NewsSeo.test.jsx` y `e2e/news.spec.js`: React conserva las mismas etiquetas que el HTML inicial, sin duplicados, y las
+  sustituye al navegar.
+
+La vista previa y el editor se revisaron a 1280 y 390 px, sin desbordamiento.
+
+**Límites:** el middleware no se ha ejecutado en Vercel; los E2E lo invocan directamente. Solo Chromium. No se han probado
+`media_s3` real, WhatsApp ni Facebook. `npm audit --omit=dev` avisa de `axios`, `follow-redirects`, `react-router` y
+`react-router-dom`, ya presentes antes de N3; el aviso que añadía la dependencia nueva, `cross-spawn`, se corrigió en el lock.
+
+### Aceptación manual de N3
+
+El 2026-12-29 Roberto validó satisfactoriamente las funcionalidades de N3 disponibles en el entorno local. Es una
+aceptación general: no consta un registro por recorrido ni navegador. N3 queda cerrado en local. La aceptación no alcanza
+al middleware en Vercel, que no se ejecuta en local.
+
+**Pendiente de N4:**
+
+- regresión integral;
+- auditoría global independiente;
+- revisión de los avisos de `npm audit`;
+- funcionamiento real del middleware en Vercel
+  ([procedimiento](27-production-readiness-and-deployment-runbook.md#comprobación-de-open-graph-en-vercel-n4-pendiente));
+- entrega multimedia mediante S3 real;
+- previsualizaciones en WhatsApp y Facebook;
+- despliegue y aceptación en producción.
+
+## N4.1 — Regresión integral y dependencias
+
+2026-12-29, en local, sobre `5926cb1` con los cambios de N4.1 sin consolidar. PHP 8.2.32 con 256 MB, MariaDB aislada
+11.4.10 y Laravel 12.69.0. **Resultado: PASS, GO técnico para N4.2,** pendiente de revisión. `Feature` 2 falló en su
+primer intento y se aceptó al repetirla completa con el reloj del equipo estable.
+
+### Ajustes y dependencias
+
+- `frontend/middleware.js`: la petición de `index.html` usa la URL de la visita y rechaza redirecciones, con pruebas
+  sobre servidores HTTP reales para `302` y `307`. Las pruebas fallan sin `redirect: 'error'`.
+- Frontend: `axios`, `follow-redirects`, `react-router`, `vite`, `vitest` y transitivas, sin saltos de versión mayor.
+- Backend: solo `composer.lock`. Symfony 7.4.27, Guzzle, Carbon, CommonMark, `email-validator` y otras. `composer.json` no
+  cambia.
+
+| Auditoría | Antes | Después |
+| --- | --- | --- |
+| `npm audit` | 16 avisos | 0 |
+| `composer audit` | 106 avisos en 20 paquetes | 29, todos de `laravel/framework` |
+
+### Regresión de backend
+
+Según la [regla de particiones](#regresión-backend-completa-por-particiones), con el runner ordinario, los criterios
+estrictos y `--log-events-verbose-text php://stdout`. `Feature` se divide en los primeros 123 y los 122 archivos
+restantes de la lista de rutas ordenada con `LC_ALL=C`.
+
+| Partición | Clases | PASS | Fallos | Omitidas | Aserciones | Pico (MiB) | Duración (s) | Gate |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Unit | 32 | 799 | 0 | 0 | 3.355 | 108,01 | 15,31 | `result=0 cleanup=0 gate=0` |
+| Feature 1 | 123 | 2.441 | 0 | 0 | 66.752 | 198,91 | 551,57 | `result=0 cleanup=0 gate=0` |
+| Feature 2, segundo intento | 122 | 2.545 | 0 | 0 | 44.936 | 179,84 | 655,53 | `result=0 cleanup=0 gate=0` |
+| **Total** | **277** | **5.785** | **0** | **0** | **115.043** | **198,91 máx.** | **1.222,41** | **PASS** |
+
+El primer intento de `Feature` 2 no cuenta como evidencia: 2.543 PASS, 2 fallos y 44.890 aserciones, con `result=2
+cleanup=0 gate=0`. `Unit` y `Feature` 1 no se repitieron, porque el código y las dependencias no cambiaron.
+
+Las clases ejecutadas coinciden con los 277 archivos `*Test.php`, sin omisiones ni duplicidades.
+
+### Fallos del primer intento de Feature 2
+
+Los dos casos pasaron antes en las dos ejecuciones monoproceso descritas abajo. Después, los nueve casos de ambos métodos
+pasaron en tres repeticiones aisladas (9 pruebas y 321 aserciones cada una). Esas repeticiones no convertían la partición
+en válida, y por eso se repitió entera. Ni las pruebas, ni su soporte, ni el código que ejercitan cambian en el bloque N.
+
+| Caso | Diagnóstico |
+| --- | --- |
+| `CupProtectedMutationConcurrencyTest::test_real_cup_lock_timeout_rolls_back_without_replay`, D08 | **Causa: salto del reloj de WSL2.** La espera de InnoDB, de 2 s, expiró con la prueba en 0,66 s monotónicos, antes de que el observador la viera. El worker registró el resultado a las 14:05:46,114 y el sistema un cambio de reloj a las 14:05:46,118. El rollback fue correcto. Materializa el riesgo N3 de [H-1](#e6-d07-d10-b1--h-1-reloj-monotónico-y-cierre-documental-conjunto) |
+| `LeagueProvenanceMigrationTest::test_runner_stops_without_replay_when_killed_before_create_or_after_acknowledged_create`, observaciones antes de `CREATE` | **Causa probable, no demostrada:** `GET_LOCK` sin espera cuando MariaDB aún no ha liberado el bloqueo de una sesión anterior cerrada o eliminada. El mismo mensaje ya constaba en este documento, en otra variante de la prueba |
+
+**Estado del reloj:** el sistema registró entre 122 y 207 cambios por hora durante la mañana. Dos mediciones de unos 50 s
+dieron desfases de 7,2 y 3,6 s entre el reloj de pared y el monotónico. Roberto reinició WSL. Después no hubo ningún salto
+en 240 s de medición previa ni durante `Feature` 2 y la E2E, vigiladas de principio a fin.
+
+**Riesgo abierto:** no se ha corregido ninguna de las dos pruebas. Los saltos pueden volver, y la causa del segundo fallo
+sigue sin demostrarse. Antes de una regresión conviene comprobar el reloj con
+`journalctl -b | grep "Clock change"`.
+
+### Incidente de memoria
+
+- **Desviación del procedimiento:** la primera regresión se lanzó por error en un único proceso, contra la regla de
+  particiones. Agotó los 256 MB en `NewsSocialPreviewTest`, la clase 228 de 277. No cuenta como evidencia.
+- **Diagnóstico:** la repetición con `MemoryProfileBootstrap` agotó la memoria en la misma clase, en
+  `test_noisy_covers_stay_under_the_limit_and_portraits_are_not_cropped`. El proceso pasó de 73,9 a 231,5 MB repartidos
+  entre muchas clases. Las diez de Noticias ejecutadas suman alrededor de 1 MB.
+- **Prueba aislada:** 6 pruebas, 75 aserciones y un pico de 71,4 MB.
+- **Producción:** sin indicios de impacto. Las operaciones de la imagen social alcanzan 43,2 MB con 1920 × 1920 px y
+  liberan la memoria al repetirse. No se probó carga simultánea.
+- **Límite:** no se midió la suite con las dependencias anteriores ni qué objetos quedan retenidos.
+- La huella de memoria de la suite sigue siendo la [deuda no bloqueante](06-roadmap.md#calidad) ya registrada.
+
+### Otras comprobaciones
+
+| Comprobación | Resultado |
+| --- | --- |
+| Vitest y ESLint | 109 archivos y 1.112 pruebas, PASS. Sin errores |
+| `npm ci` limpio, `deploy:build`, `knowledge:check` y `legal:check` | PASS |
+| `vercel build` local (CLI 69.10.0), sin desplegar | PASS |
+| Código de `main` sobre el esquema migrado | 58 pruebas y 853 aserciones, PASS |
+| Frontend de `main` con la API nueva, y al revés | PASS |
+| `composer validate --strict` | PASS |
+| Playwright completo, 16 archivos | 101 / 101, PASS, en 5,1 min. Sin reintentos ni omisiones |
+
+### Avisos de Laravel sin corregir
+
+Evaluación de solo lectura de los 29 avisos de `laravel/framework` 12.69.0, versión que ya usa `main`: 5 aplicables,
+4 potencialmente aplicables y 20 no aplicables. Es un análisis del código, sin pruebas de explotación.
+
+- **Sin autenticación:** GHSA-8h64-cpq2-9h2g (alta, cuerpo JSON manipulado, antes de los límites de peticiones) y
+  GHSA-cvfq-f547-rv2g (media, correos con dominios Unicode enormes). El efecto es la denegación de servicio.
+- **Solo desde administración:** GHSA-c25c-x5r7-2v5m, GHSA-95r9-r7qm-3h5q y GHSA-jrc9-gpx2-4p3r.
+- **El bloque N no añade exposición.** El informe técnico no exige actualizar antes de desplegarlo y recomienda un bloque
+  independiente y prioritario justo después. La decisión corresponde a Roberto y ChatGPT.
+- **Versión propuesta: 12.78.0.** La 12.77.0 corrige los 29 avisos, pero entre 12.73 y 12.77 un campo de texto puede ocultar
+  un archivo homónimo a la validación.
+- **Guarda del calendario:** desde 12.73.0 cambian `HasAttributes` y `GuardsAttributes`, y `ScheduleGenerationPrerequisites`
+  bloquea la generación de Liga y Copa. Exige la reauditoría del
+  [documento 39](39-competitive-history-deletion-guards.md#302-preflight-y-auditoría-del-grafo-real), nunca recalcular las
+  huellas automáticamente.
+- **Soporte:** PHP 8.2 deja de recibir correcciones de seguridad el 2026-12-31, y Laravel 12 el 2027-02-24.
+
+### Límites de N4.1
+
+- La E2E solo usa Chromium. El middleware se invoca directamente, no en Vercel.
+- Sin probar: S3 real, WhatsApp, Facebook, otros navegadores y lector de pantalla.
+- Los 29 avisos de Laravel siguen abiertos.
+- N4.1 no sustituye la auditoría global independiente (N4.2).
+
+## N4.2.1 — Corrección de los hallazgos de la auditoría
+
+2026-12-29, en local, sobre `f84ec24`, con los cambios sin consolidar. Laravel 12.69.0, PHP 8.2 con 256 MB y MariaDB 11.4
+aislada. Sin migraciones ni cambios de dependencias. Las correcciones se confirmaron después en el [cierre de N4.2](#n42--regresión-final-y-cierre). El
+informe de la auditoría no está en el repositorio; los hallazgos proceden del encargo de N4.2.1.
+
+| Hallazgo | Corrección | Evidencia |
+| --- | --- | --- |
+| **1. Lecturas públicas incoherentes.** Publicación, bloques e imágenes se leían en consultas separadas. Un guardado intermedio podía exponer un borrador | `PublishedNewsReader`, compartido por el detalle y las imágenes interiores: una transacción `REPEATABLE READ, READ ONLY`, cerrada antes de usar storage | `PublicNewsReadConsistencyTest` |
+| **2. `body` demasiado largo para el frontend en producción.** El servidor contaba caracteres y aquel cuenta unidades UTF-16 | Límite de 20.000 unidades UTF-16, sin partir caracteres compuestos. Son 60.000 bytes como máximo y caben en la columna. Los bloques no cambian | `NewsBlockDocumentTest` y el contrato de `a426575` |
+| **3. Puertos no válidos en los enlaces** | Solo de 1 a 65535, en `NewsBlockDocument` y `normalizeNewsLink` | `NewsBlockDocumentTest` y `newsBlocksContract.test.js` |
+| **4. Cabeceras comprobadas con `HEAD`,** que el middleware no atiende | Un único `GET` guarda cabeceras y HTML | [Procedimiento](27-production-readiness-and-deployment-runbook.md#comprobación-de-open-graph-en-vercel-n4-pendiente), con el comando ensayado ante un servidor local |
+
+**Concurrencia.** Al terminar una consulta concreta del lector, el servicio real guarda y confirma otra versión desde una
+segunda conexión. No hay esperas ni depende del reloj. La sesión del lector usa `READ COMMITTED` por defecto, para probar
+que el aislamiento no depende del servidor.
+
+- Con el código anterior fallaron los ocho casos de mezcla: el detalle devolvía bloques del borrador o perdía la imagen, y
+  la imagen pendiente citada por primera vez en un borrador se entregaba con `200`, en original y en variante.
+- Con la corrección, el detalle devuelve íntegra la versión publicada, y la imagen pendiente responde `404`.
+- El guardado se confirma con la lectura abierta y una espera máxima de 2 s: el lector no lo bloquea.
+- Storage se consulta con la transacción cerrada.
+
+**Compatibilidad.** El `body` generado antes y después de la corrección se pasó por el `newsContract.js` extraído de
+`a426575`. ASCII, `ñ` y `界` se aceptaban y se aceptan. Emojis simples, familias, banderas y texto mixto se rechazaban
+(de 22.857 a 32.766 unidades) y ahora se aceptan (19.999 o 20.000). Como control, 20.001 letras se rechazan.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Backend dirigido: Noticias, concurrencia, multimedia, contratos y Open Graph | 1.047 pruebas y 13.918 aserciones, PASS. `result=0 cleanup=0 gate=0` |
+| Vitest completo | 109 archivos y 1.123 pruebas, PASS |
+| ESLint y build, con `legal:check` y `seo:check` | PASS |
+| Playwright: `news`, `seo-accessibility` y `mvp-smoke` | 33 / 33, PASS |
+
+**Límites:**
+
+- Una lectura iniciada antes de despublicar puede terminar entregando la versión que era pública, y una URL firmada de S3
+  ya emitida sirve hasta que caduca.
+- Las noticias por bloques ya guardadas en local conservan su `body` hasta el siguiente guardado. En staging y producción
+  no hay ninguna: la migración no se ha aplicado.
+- S3 real y el middleware en Vercel siguen sin probarse.
+- La regresión completa de N4.1 no se ha repetido.
+- El reloj de WSL volvió a registrar saltos durante la sesión. Hay que comprobarlo antes de la regresión final.
+
+## N4.2 — Regresión final y cierre
+
+2026-12-30, en local, sobre `e2a75f6` con el árbol limpio. Laravel 12.69.0, PHP 8.2 con 256 MB y MariaDB 11.4 aislada.
+**Resultado: PASS. N4.2 cerrado, GO técnico para N4.3.**
+
+La revisión independiente N4.2.2 confirmó sobre `e2a75f6` la resolución de los cuatro hallazgos de la auditoría, según el
+encargo de cierre. Su informe no está en el repositorio.
+
+### Resultados
+
+Una única ejecución, sin repeticiones, con las [particiones](#regresión-backend-completa-por-particiones) y criterios de
+N4.1. `Feature` se divide en los primeros 123 y los 123 archivos restantes de la lista ordenada con `LC_ALL=C`.
+
+| Partición | Clases | PASS | Fallos | Omitidas | Aserciones | Pico (MiB) | Duración (s) | Gate |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Unit | 32 | 830 | 0 | 0 | 3.688 | 108,13 | 18,60 | `result=0 cleanup=0 gate=0` |
+| Feature 1 | 123 | 2.441 | 0 | 0 | 66.752 | 198,92 | 574,26 | `result=0 cleanup=0 gate=0` |
+| Feature 2 | 123 | 2.558 | 0 | 0 | 45.020 | 180,29 | 651,82 | `result=0 cleanup=0 gate=0` |
+| **Total** | **278** | **5.829** | **0** | **0** | **115.460** | **198,92 máx.** | **1.244,68** | **PASS** |
+
+Las clases ejecutadas coinciden con los 278 archivos `*Test.php`, cada una exactamente una vez.
+
+- **Playwright completo:** 101 / 101, PASS, en 5,0 min, sin reintentos ni omisiones.
+- **Se conservan de [N4.2.1](#n421--corrección-de-los-hallazgos-de-la-auditoría):** Vitest, ESLint y build.
+- **Se conservan de [N4.1](#n41--regresión-integral-y-dependencias):** `npm audit` y `composer audit`, porque las
+  dependencias no han cambiado. Siguen abiertos los 29 avisos de Laravel.
+
+### Incidencia del entorno: reloj de WSL inestable
+
+**Resuelta el 2026-12-30, después de la regresión.** El reloj de pared de WSL saltaba hacia delante cada 32 o 33 s, también
+tras reiniciar Windows. Roberto y ChatGPT autorizaron una única regresión en esas condiciones, con los saltos registrados.
+
+**Causa probable:** dos sincronizaciones simultáneas, `systemd-timesyncd` y la implícita de Hyper-V. La primera frenaba el
+reloj y la segunda lo adelantaba a saltos. No se ha reactivado el servicio para confirmarlo.
+**Solución:** Roberto detuvo y deshabilitó `systemd-timesyncd.service` en su WSL y conservó la sincronización de Hyper-V. No
+afecta a la configuración del proyecto.
+
+| Medición | Duración | Saltos | Tamaño |
+| --- | ---: | ---: | --- |
+| Antes de reiniciar Windows | 60 y 90 s | 5 | 0,6 s |
+| Después de reiniciar | 250 s | 8 | 0,9–1,15 s |
+| Durante la regresión | 26 min | 49 | 1,07–1,81 s |
+| Recién detenido el servicio | 302 s | 2, en los primeros 45 s | 2,21 y 1,52 s |
+| Con el servicio deshabilitado | Unos 100 s, con la comprobación dirigida | 0 | — |
+
+- **Relojes:** en la regresión, el monotónico ordinario avanzó un 4,5 % más despacio que el monotónico sin ajustes (71 s en
+  26 min). Este último coincide con el contador de alta precisión de Windows, así que no hay indicios de un fallo del equipo.
+- **Estado final:** con el servicio detenido, la diferencia entre WSL y Windows pasó de −1,85 s a menos de 1 ms, y ambos
+  relojes monotónicos avanzan igual.
+
+**Efecto en la regresión:**
+
+- Los saltos se repartieron así: 0 en `Unit`, 19 en `Feature` 1, 20 en `Feature` 2 y 10 en la E2E.
+- Un salto hacia delante solo acorta plazos. En las pruebas de concurrencia revisadas, agotar un plazo de reloj de pared
+  produce un fallo explícito, no un PASS: exigen haber observado la espera o la barrera.
+- Ningún salto coincidió con `PublicNewsReadConsistencyTest`, que además no depende de esperas.
+- En `GameMatchResultRevisionMigrationTest`, un salto de 1,57 s cayó dentro del caso `league_generation_manifests
+  global_read_lock`, que comprueba una espera de unos 5 s. La prueba duró unos 3,8 s una vez corregido el reloj lento, así
+  que esa espera no quedó acreditada. Los otros cuatro casos equivalentes duraron unos 5,5 s, sin saltos.
+
+**Comprobación dirigida final:** la clase `GameMatchResultRevisionMigrationTest`, repetida aislada sobre `e2a75f6` con el
+reloj estable: 44 pruebas y 391 aserciones, PASS, `result=0 cleanup=0 gate=0`, sin saltos. En los cinco casos, `CREATE`
+esperó 5,00 s y terminó con el error 1205 y un único intento; las pruebas duraron entre 5,26 y 5,29 s. **El caso pendiente
+queda acreditado** y el resto de la regresión se conserva.
+
+### Límites
+
+- La E2E solo usa Chromium. Quedan para las etapas siguientes el middleware en Vercel, S3 real, WhatsApp y Facebook.
+- Se mantienen los límites funcionales registrados en N4.2.1.

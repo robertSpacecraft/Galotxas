@@ -100,7 +100,9 @@ championship y category. `ManagedMediaReferenceRegistry` proporciona queries,
 batches por PK ascendente y relectura por PK. News se enumera con soft-deleted
 para excluirlos explícitamente: su lifecycle ya elimina la media. Inactividad,
 borrador, programación, expiración y privacidad no eliminan ownership live.
-CMS Content está excluido porque no dispone de uploader managed.
+CMS Content está excluido porque no dispone de uploader managed. Desde N1, el prefijo `cms/` contiene las imágenes
+interiores de Noticias, que nacen con sus variantes y siguen fuera del backfill. Toda búsqueda futura de objetos
+huérfanos debe consultar `news_article_images`.
 
 La identidad derivada es purpose/UUID, sin extensión. `liveOwners()` busca las
 tres extensiones canónicas en los seis dominios, independientemente de la

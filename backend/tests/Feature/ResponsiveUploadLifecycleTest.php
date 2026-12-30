@@ -610,7 +610,8 @@ class ResponsiveUploadLifecycleTest extends TestCase
     {
         return match ($domain) {
             'avatar' => app(ProfilePhotoService::class)->store(User::factory()->create(), $image),
-            'news' => app(NewsArticleService::class)->create($this->newsAttributes(), $image, User::factory()->admin()->create()),
+            // Covers are only uploaded while editing: creating an article opens an empty draft.
+            'news' => $this->update(NewsArticle::factory()->create(), $image),
             'sponsor' => app(SponsorService::class)->create(['name' => 'Sponsor'], $image),
             'season' => app(SeasonService::class)->create(['name' => 'Season', 'status' => 'planned', 'is_public' => true], $image),
             'championship' => app(ChampionshipMutationService::class)->create([

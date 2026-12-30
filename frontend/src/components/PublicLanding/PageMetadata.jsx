@@ -14,6 +14,7 @@ export const PageMetadata = ({
   const articleHeadline = article?.headline;
   const articlePublishedAt = article?.publishedAt;
   const articleImage = article?.image;
+  const articleSocialImage = article?.socialImage;
 
   useEffect(() => registerOverride(location.pathname, {
     title,
@@ -25,12 +26,14 @@ export const PageMetadata = ({
         headline: articleHeadline,
         publishedAt: articlePublishedAt,
         image: articleImage,
+        socialImage: articleSocialImage,
       },
     } : {}),
   }), [
     articleHeadline,
     articleImage,
     articlePublishedAt,
+    articleSocialImage,
     canonicalPath,
     classification,
     description,

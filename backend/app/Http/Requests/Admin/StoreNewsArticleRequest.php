@@ -2,28 +2,13 @@
 
 namespace App\Http\Requests\Admin;
 
-use App\Enums\NewsArticleStatus;
-use Illuminate\Validation\Rule;
+use Illuminate\Support\Arr;
 
+/** Reduced form: it only opens a draft; everything else is edited afterwards. */
 class StoreNewsArticleRequest extends NewsArticleDataRequest
 {
-    protected function slugRules(): array
+    public function rules(): array
     {
-        return ['nullable', ...$this->commonSlugRules()];
-    }
-
-    protected function statusRules(): array
-    {
-        return [
-            ...$this->statusEnumRules(),
-            Rule::in([NewsArticleStatus::DRAFT->value]),
-        ];
-    }
-
-    public function messages(): array
-    {
-        return [
-            'status.in' => 'Las noticias nuevas deben guardarse primero como borrador.',
-        ];
+        return Arr::only(parent::rules(), ['title', 'excerpt']);
     }
 }
