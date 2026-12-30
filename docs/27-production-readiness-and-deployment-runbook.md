@@ -208,10 +208,10 @@ El código de `/var/www` pertenece a root y no es escribible por PHP-FPM;
 
 ### Construcción de la imagen y requisitos de plataforma
 
-**NO-GO para producción** hasta desplegar y aceptar en staging el candidato con la
-[corrección del redondeo](05-testing.md#m4--auditoría-staging-y-corrección-del-redondeo). **No desplegar en producción `dd7395f`:** cambia valores publicados de los rankings. **No desplegar `ec16e8b` ni otro commit anterior a M3:** bloquearían la generación de Liga y Copa.
+**Producción: pendiente de autorizar M5.** El candidato `175651d`, con la corrección del redondeo, superó la
+[aceptación en staging](05-testing.md#m43--aceptación-funcional-en-staging). **No desplegar en producción `dd7395f`:** cambia valores publicados de los rankings. **No desplegar `ec16e8b` ni otro commit anterior a M3:** bloquearían la generación de Liga y Copa.
 
-**Staging** ejecuta PHP 8.5.14 y Laravel 12.78.0 desde el 2026-12-30, con el primer candidato. Producción sigue con PHP 8.2, Laravel 12.69.0 y la construcción anterior. El
+**Staging** ejecuta PHP 8.5.14 y Laravel 12.78.0 desde el 2026-12-30, ahora con `175651d`. Producción sigue con PHP 8.2, Laravel 12.69.0 y la construcción anterior. El
 [diseño](02-architecture.md#runtime-de-php-y-construcción-de-imágenes) cambia el Dockerfile, pero no el arranque, las
 variables, los permisos ni la configuración de Nginx.
 
@@ -249,9 +249,24 @@ En **producción**, comprobar que `php artisan --version` da 12.78.0 y que los 1
 
 **Los rankings se comparan antes y después de cada despliegue, tanto los valores internos como las respuestas de la API.** Las posiciones y los
 totales internos pueden coincidir y aun así cambiar un valor mostrado: así ocurrió en el primer despliegue en staging. Toda diferencia
-detiene la aceptación hasta explicarla. En staging, el nuevo candidato debe recuperar la referencia anterior a ese despliegue, tomada con PHP 8.2.
+detiene la aceptación hasta explicarla. En staging, `175651d` recuperó la referencia tomada con PHP 8.2.
 
-**Acreditado en staging:** la construcción en Railway, incluida la descarga por digest. Este checkpoint no modifica el esquema. La
+#### Medición de latencia en M5
+
+En staging las consultas fueron lentas e irregulares, sin causa determinada y sin una medida anterior con la que comparar. En producción, medir
+**antes y después** del despliegue, con el mismo método, a una hora parecida y sin carga añadida:
+
+1. conexión TCP de la aplicación a MariaDB y una consulta mínima, con mediana, mínimo y máximo de unas 40 muestras;
+2. la carga del detalle de una misma categoría en el panel, tres veces, y su número de consultas;
+3. una lectura pública de la API, tres veces.
+
+La medición solo lee y no es una prueba de carga. Si los valores empeoran con claridad, detenerse e informar.
+
+#### Escrituras con respuesta incierta
+
+Si una operación del panel agota la espera, se desconecta o devuelve `5xx`, no repetirla. Comprobar antes en los registros HTTP y en la aplicación si se completó.
+
+**Acreditado en staging:** la construcción en Railway, incluida la descarga por digest, y las cinco comprobaciones anteriores. Este checkpoint no modifica el esquema. La
 vuelta a la imagen anterior sigue sujeta a los [límites de rollback](#runbook-de-rollback-y-maintenance).
 
 **Construcción local:** usar una copia limpia de Git. `.dockerignore` no excluye los archivos locales de `storage/app`, como

@@ -13739,7 +13739,7 @@ Publicado en `develop` con el merge `c7ec0b6`, con el mismo árbol que `dd7395f`
 - **Sesiones:** las tres abiertas antes del despliegue se conservaron. Las pruebas manuales de continuidad fueron satisfactorias según Roberto.
 - **Diferencia:** los rankings de un campeonato, de su temporada y el histórico mostraban 1,72 en vez de 1,73 y 0,7762 en vez de 0,7763.
 
-**Este candidato no se ha aceptado.** D01–D10 no se han iniciado.
+**Este candidato no se aceptó.** D01–D10 no se iniciaron con él.
 
 ### M4.3 — Diagnóstico
 
@@ -13790,7 +13790,93 @@ conservan fuera del repositorio, con sus SHA-256.
 
 ### Límites
 
-- El nuevo candidato no está desplegado ni aceptado en staging.
+- Esta regresión es local. La aceptación en staging figura en el [apartado siguiente](#m43--aceptación-funcional-en-staging).
 - **Doble redondeo en React:** la media por partido llega con cuatro decimales y se muestra con dos. Puede diferir en una centésima del panel a
   partir de 50 partidos por jugador. En staging, el máximo es 11 y no afecta a ningún valor.
 - **Orden de empates exactos:** sigue dependiendo de la suma en coma flotante. [Mejora pendiente](06-roadmap.md#precisión-fija-en-puntuaciones-ponderadas).
+
+## M4.3 — Aceptación funcional en staging
+
+2026-12-30. **Resultado: PASS. Aceptación en staging cerrada, con GO para preparar M5**, que necesita su propia autorización. Producción no ha cambiado.
+
+### Candidato
+
+`175651d`, publicado en `develop` y desplegado en Railway (`e2cf6ba4`) y Vercel. Árbol de `backend` `43ecdc83…`, de `frontend` `6c5b11ca…`: los mismos
+de la regresión anterior. PHP 8.5.14, Laravel 12.78.0, 68 migraciones y ninguna pendiente. Tras desplegar, las 56 respuestas de la API recuperaron la
+referencia tomada con PHP 8.2.
+
+### Método
+
+Un navegador recorrió por HTTPS los formularios reales del panel, la API con sesión de la SPA y la web. No hubo SQL de escritura, seeders, migraciones ni
+restauraciones. Roberto creó en el panel la única cuenta de administrador temporal. El recorrido se ensayó antes en una base desechable, salvo las vistas de React.
+
+255 comprobaciones registradas, todas correctas, y 18 de 18 en la acción `evidence` de `acceptance-scenario.php`, que solo lee.
+
+### D01–D10
+
+| Operación | Admitido | Rechazado |
+| --- | --- | --- |
+| D01 y D02, categoría | Vacía, en el panel y por API (`204`) | Con resultado oficial y con historia de archivo. API: `409`, `401` sin sesión y `404` inexistente |
+| D03 y D04, campeonato | Vacío, en el panel y por API (`204`) | Con resultado oficial y con historia de archivo. API: `409` y `401` |
+| D05 y D06, temporada | Vacía, en el panel y por API (`204`) | Con historia. API: `409` y `401` |
+| D07, Liga | Generar, regenerar intacta y con otra categoría archivada | Con resultados y con historia de archivo |
+| D08, Copa | Generar y regenerar intacta | Sin Liga oficial, con dos parejas y con semifinales jugadas |
+| D09, Copa | Eliminar intacta y volver a generar | Con semifinales jugadas |
+| D10, finales y tercer puesto | Generar y regenerar intactas | Con la final jugada y con una retirada en el tercer puesto |
+
+También se comprobó:
+
+- **Altas y bajas con calendario:** en individual, 6 → 10 → 6 partidos; en dobles, 3 → 6 → 3. Con resultados, la composición queda cerrada.
+- **Resultados:** introducción por una jugadora, discrepancia de la rival, revisión en el panel y vuelta al calendario.
+- **Retiradas:** individual, de pareja y de Copa, con dos incidencias resueltas y una previsualización caducada rechazada.
+- **Oficialización y reapertura:** Liga y Copa, con la versión 1 reabierta y la 2 vigente. Sin motivo o con Copa generada, se rechaza.
+- **Archivo:** archivar, rechazar un alta y reactivar.
+
+### Infraestructura, medios y rankings
+
+- **HTTPS y sesión:** redirección a HTTPS, cookies `Secure`, CORS limitado a la web de staging y URLs correctas aunque se envíen otros `X-Forwarded-Proto` o
+  `X-Forwarded-Host`. La continuidad y la revocación de sesiones se probaron antes, tras el primer despliegue.
+- **`X-Forwarded-Prefix`:** Railway lo deja pasar, y un prefijo inocuo aparece en las URLs de esa respuesta. No se ha encontrado efecto en caché: las
+  respuestas con URLs llevan `no-store` o `private`, y la caché de la aplicación no guarda ninguna. Tampoco se guardan en la base de datos, salvo la última URL
+  visitada, que Laravel conserva en la sesión de quien envía la cabecera. Aceptado provisionalmente como observación no bloqueante.
+- **S3:** noticia por bloques con portada, imagen interior, variantes y tarjeta social; URLs firmadas de 300 s; borrador oculto; reemplazo y borrado, con `404`
+  posterior en todas las direcciones. La foto privada solo la recibe su titular.
+- **Rankings:** Blade, React y API coinciden, con 1,73 y 0,7763 (0,78 con dos decimales).
+
+### Integridad posterior
+
+| Referencia | Resultado |
+| --- | --- |
+| Filas preexistentes, con huella por fila | 867 iguales, ninguna alterada ni ausente. La referencia tenía 868: la restante es la cuenta de administrador temporal, que solo cambió al desactivarla |
+| Resultados oficiales anteriores | 12, iguales |
+| Rankings internos de categoría y campeonato | 15, iguales |
+| Respuestas públicas de la API, tras ocultar lo sintético | 56 de 56, idénticas |
+| Medios en S3 | 33 objetos, idénticos |
+| Vistas de rankings, antes y después | Cinco idénticas. El histórico del panel añade seis jugadoras de prueba y conserva las filas originales |
+
+Las filas de cachés y sesiones, que cambian con el uso, quedan fuera de la comparación.
+
+### Datos sintéticos
+
+- **Eliminados desde la aplicación:** la categoría, el campeonato y la temporada vacíos, en el panel y por API, los medios y la foto. La noticia queda como borrado
+  lógico, que es el comportamiento normal.
+- **Conservados por diseño:** temporadas 8 y 10, campeonatos 14–16, 18 y 19, categorías 25–28, 30 y 31, con el prefijo `[M4-1]`, y ocho jugadoras. E6 protege su
+  historia: también rechazó borrar las categorías 30 y 31, que solo tienen el calendario intacto. **No restaurar ni borrar por SQL.**
+- **Ocultos y desactivados:** las dos temporadas no son públicas (`404` en la API) y las ocho cuentas están inactivas y sin sesiones.
+- Los 89 avisos internos fueron solo para esas jugadoras.
+- **Administrador temporal:** Roberto desactivó `admin@m4.example.test` en el panel. Comprobado después en modo lectura: cuenta inactiva y sus 18 sesiones revocadas.
+  Ninguna de las nueve cuentas de M4 está activa ni conserva sesiones o tokens. La comparación final repitió los resultados anteriores.
+- **Cuentas de prueba anteriores a M4:** siguen activas 28 con dominios de prueba, sin sesiones ni tokens y sin rol de administrador. 15 son de G0.5e. Este
+  bloque no las creó ni las ha modificado.
+
+### Observaciones de la aceptación
+
+- **Consultas lentas en staging:** entre 4 y 225 ms por consulta, con medianas de 9 a 32 ms. Aplicación y base de datos están en la misma región y MariaDB no tenía
+  carga apreciable ni consultas lentas. **La causa no está determinada**, y no hay medidas comparables anteriores a la actualización.
+- **Muchas consultas en el detalle de categoría:** unas 600 con 15 partidos, porque repite lecturas por partido. El bloque no ha modificado ese código. Con la
+  latencia anterior, la página tardó entre 2 y 26 s.
+- **Una espera agotada:** al oficializar con incidencias, el navegador de prueba superó sus 30 s. Antes de seguir se comprobó que el servidor había respondido en 9,4 s
+  y que no había cambiado ninguna fila. La operación se repitió y se rechazó, como estaba previsto. No hubo respuestas `5xx` en los registros consultados.
+- **Alta por API admitida (`201`):** no se probó en staging. Exige una inscripción sin participante, un estado que el panel no permite crear en individual. La cubre
+  `LeagueProvenanceOperationalTest` en local. En staging se comprobó el `422`, sin cambios en la Liga.
+- La API no envía `Strict-Transport-Security`; la web, sí. No bloquea.

@@ -3951,7 +3951,7 @@ Consecuencias:
 
 # ADR-069 — Mantenimiento tecnológico: PHP 8.5 y plataforma de construcción
 
-Estado: Aceptada por Roberto y ChatGPT a partir del análisis M1. M2.1, M2.2 y M3 están consolidados y la auditoría independiente M4.1 dio GO. El primer despliegue en staging mostró un cambio de redondeo, que corrige [ADR-070](#adr-070--redondeo-de-presentación-en-los-rankings-agregados). Producción no ha cambiado.
+Estado: Aceptada por Roberto y ChatGPT a partir del análisis M1. M2.1, M2.2 y M3 están consolidados y la auditoría independiente M4.1 dio GO. El primer despliegue en staging mostró un cambio de redondeo, que corrige [ADR-070](#adr-070--redondeo-de-presentación-en-los-rankings-agregados). El segundo, `175651d`, superó la [aceptación funcional](05-testing.md#m43--aceptación-funcional-en-staging). Producción no ha cambiado.
 
 Fecha: 2026-12-30
 
@@ -3991,7 +3991,7 @@ Decisión efectiva en M3:
 
 # ADR-070 — Redondeo de presentación en los rankings agregados
 
-Estado: Regla ratificada por Roberto el 2026-12-30. Implementada en local (M4.3-R), pendiente de revisión y de desplegar.
+Estado: Regla ratificada por Roberto el 2026-12-30. Consolidada en `49b509a` y comprobada en staging. Pendiente de producción.
 
 Fecha: 2026-12-30
 

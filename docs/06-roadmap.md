@@ -1442,7 +1442,7 @@ Ahrefs está cerrado: Health Score 100, con 488 de 490 URLs sin errores.
 
 ### 15. Mantenimiento tecnológico
 
-**Estado: en curso en `feature/technology-maintenance`. Primer candidato en staging, sin aceptar. Producción no ha cambiado.**
+**Estado: candidato `175651d` en staging, con la aceptación funcional cerrada. M5, pendiente de autorización. Producción no ha cambiado.**
 Decisiones: [ADR-069](07-decisions.md#adr-069--mantenimiento-tecnológico-php-85-y-plataforma-de-construcción) y [ADR-070](07-decisions.md#adr-070--redondeo-de-presentación-en-los-rankings-agregados).
 
 | Checkpoint | Alcance | Estado |
@@ -1453,16 +1453,22 @@ Decisiones: [ADR-069](07-decisions.md#adr-069--mantenimiento-tecnológico-php-85
 | M3 | Sustitución individual de las dos huellas, revalidación de E6 y regresión integral | Aceptado y consolidado en `dd7395f` ([evidencias](05-testing.md#m3--revalidación-de-e6-y-regresión-integral)) |
 | M4.1 | Auditoría independiente | GO, sin hallazgos bloqueantes |
 | M4.2 | Primer despliegue en staging | Desplegado con `c7ec0b6`. Detectado un cambio de redondeo |
-| M4.3 | Diagnóstico y corrección del redondeo | Implementado en local, pendiente de revisión ([evidencias](05-testing.md#m4--auditoría-staging-y-corrección-del-redondeo)) |
-| — | Desplegar el nuevo candidato en staging y aceptarlo, con D01–D10 | Siguiente. Pendiente de autorización |
-| M5 | Producción | Pendiente de la aceptación en staging |
+| M4.3-R | Diagnóstico y corrección del redondeo | Aceptado y consolidado en `49b509a` ([evidencias](05-testing.md#m4--auditoría-staging-y-corrección-del-redondeo)) |
+| M4.3 | Segundo despliegue en staging (`175651d`) y aceptación, con D01–D10 | Cerrado. PASS y GO para preparar M5 ([evidencias](05-testing.md#m43--aceptación-funcional-en-staging)) |
+| M5 | Producción, con medición de latencia antes y después | Pendiente de autorización |
 
 Lo que sigue abierto hasta completar el bloque:
 
 - **Laravel:** la 12.78.0 deja `composer audit` sin avisos en la rama y en staging. Producción sigue con la 12.69.0 y sus 29 avisos, 5
   aplicables y 4 potencialmente aplicables ([análisis](05-testing.md#avisos-de-laravel-sin-corregir)).
-- **Condición para producción:** desplegar el nuevo candidato en staging, comprobar que los rankings coinciden con la referencia previa y
-  aceptarlo.
+- **Condición para producción:** autorizar M5, que debe
+  [medir la latencia](27-production-readiness-and-deployment-runbook.md#medición-de-latencia-en-m5) antes y después del despliegue.
+- **Observaciones no bloqueantes de M4.3** ([detalle](05-testing.md#observaciones-de-la-aceptación)):
+  - **Latencia en staging:** consultas de 4 a 225 ms, sin causa determinada.
+  - **Detalle de categoría en el panel:** unas 600 consultas con 15 partidos. Valorar agrupar las lecturas en un bloque propio, porque pasan por las
+    comprobaciones de escritura y retirada.
+  - **`X-Forwarded-Prefix`:** Railway lo deja pasar. Aceptado provisionalmente.
+  - **Cuentas de prueba anteriores a M4 en staging:** 28 siguen activas, sin rol de administrador. Valorar desactivarlas desde el panel.
 - **Deuda técnica, no bloqueante (H03 de M4.1):** si la guarda de calendario rechaza un alta o una baja, `CategoryRegistrationController`,
   `CategoryTeamController` y la API de inscripciones responden `500` en vez de un mensaje controlado, como el que ya da la generación.
   No escriben nada. Puede reaparecer si cambia un archivo protegido, por ejemplo al actualizar Laravel, o si falla otro

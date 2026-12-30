@@ -32,7 +32,8 @@ mismo día ([G0.5f](#g05f--cierre-de-e6-integrada)).
 **E6 integrada está VALIDATED** en ese alcance. Las menciones **NOT_VALIDATED** de los
 apartados siguientes describen el estado en su fecha.
 **Candidato con Laravel 12.78.0 y PHP 8.5.14:** revalidado en el nivel 1 el 2026-12-30
-([M3](#m3--revalidación-sobre-laravel-12780)). Los niveles 3 y 4 se acreditaron con Laravel 12.69.0 y PHP 8.2, y faltan para el candidato.
+([M3](#m3--revalidación-sobre-laravel-12780)) y en el nivel 3, staging, el mismo día
+([M4.3](#m43--aceptación-de-nivel-3-del-candidato)). El nivel 4 se acreditó con Laravel 12.69.0 y PHP 8.2, y falta para el candidato.
 §29 contiene DP-1…DP-8, §32 el alcance de Copa y §33 el
 de Liga.
 Los diagnósticos de los primeros apartados describen sus baselines históricos.
@@ -5861,4 +5862,17 @@ exige el rechazo antes de `BEGIN`.
   es genérica. Con las huellas vigentes no ocurre. [Deuda técnica](06-roadmap.md#15-mantenimiento-tecnológico).
 - Las huellas no cubren todas las dependencias transitivas. Cada actualización de Laravel, Sanctum o PHP exige repetir esta
   revisión, también en los archivos sin huella.
-- El candidato no se ha probado en staging ni en producción.
+- En la fecha de M3, el candidato no se había probado en staging ni en producción. Staging se acreditó después, en M4.3.
+
+## M4.3 — Aceptación de nivel 3 del candidato
+
+2026-12-30, en staging, con `175651d`, Laravel 12.78.0 y PHP 8.5.14. **Las garantías D01–D10 se conservan sobre la infraestructura real.** No cambian el
+alcance, las huellas ni las decisiones pendientes.
+
+- Cada operación se probó en su caso admitido y en sus rechazos principales, por el panel y, en D02, D04 y D06, por la API.
+  [Matriz y límites](05-testing.md#m43--aceptación-funcional-en-staging).
+- La acción `evidence` dio 18 de 18: procedencia, manifests, versiones oficiales, cuadros sucesivos de Copa, retiradas y rankings históricos.
+- Las 868 filas preexistentes no cambiaron.
+- Una Liga generada, aunque siga intacta, ya impide borrar su categoría.
+
+**Sin acreditar en staging:** el alta por API admitida (`201`), cubierta en local. **Pendiente:** el nivel 4, producción.
