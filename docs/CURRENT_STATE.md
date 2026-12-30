@@ -183,31 +183,30 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**Bloque en curso: editor de noticias por bloques (N).** N1 (persistencia, imágenes interiores y editor Blade)
-implementado y aceptado manualmente por Roberto en local el 2026-12-29. N2 (API, imágenes
-interiores públicas y representación en React) implementado, aceptado manualmente por Roberto y
-cerrado en local el mismo día. N3 (Open Graph y vistas previas) implementado, aceptado manualmente por
-Roberto y cerrado en local el mismo día. N4.1 (regresión integral y dependencias) completado en local el
-2026-12-29, con todo en verde. **N4.2, la auditoría global independiente, cerrado en local el 2026-12-30:** sus cuatro
-hallazgos están corregidos y confirmados, y la regresión final pasa sobre `e2a75f6`. **Siguiente etapa: N4.3**, sin empezar
-y pendiente de autorización. El bloque N sigue abierto. N1 y N2 se integran juntos.
+**Próximo bloque prioritario: [mantenimiento tecnológico](06-roadmap.md#15-mantenimiento-tecnológico).** Sin empezar y
+pendiente de autorización.
 
-- **Pendiente de N4:** middleware real en Vercel, entrega multimedia mediante S3 real,
-  previsualizaciones en WhatsApp y Facebook, y despliegue y aceptación en producción.
-- **Decisión pendiente: actualizar Laravel.** `composer audit` mantiene 29 avisos de `laravel/framework` 12.69.0, la versión
-  que ya usa producción. No basta con actualizar: `ScheduleGenerationPrerequisites` bloquearía la generación de calendarios
-  hasta reauditar sus huellas. Recomendación técnica: 12.78.0, en un bloque independiente tras desplegar N. [Alcance y análisis](05-testing.md#avisos-de-laravel-sin-corregir).
-- [Resultados de N4.1](05-testing.md#n41--regresión-integral-y-dependencias), [correcciones de N4.2.1](05-testing.md#n421--corrección-de-los-hallazgos-de-la-auditoría) y [cierre de N4.2](05-testing.md#n42--regresión-final-y-cierre).
-- **Entorno local:** resueltos los saltos del reloj de WSL al deshabilitar `systemd-timesyncd`, que probablemente competía con la sincronización de Hyper-V. Si se reinstala WSL, comprobarlo antes de una regresión. [Alcance](05-testing.md#incidencia-del-entorno-reloj-de-wsl-inestable).
-- Incluye una migración aditiva, `2026_12_29_000000_add_block_content_to_news_articles`, sin aplicar en staging ni producción.
-- [Pruebas de N1](05-testing.md#n1--editor-de-noticias-por-bloques) y [aceptación manual](05-testing.md#aceptación-manual-de-n1), con lo pendiente.
-- [Pruebas y límites de N2](05-testing.md#n2--api-y-representación-pública-de-las-noticias-por-bloques), [aceptación manual](05-testing.md#aceptación-manual-de-n2), con lo pendiente, y [contrato](03-api-contract.md#noticias-por-bloques).
-- [Pruebas y límites de N3](05-testing.md#n3--open-graph-y-previsualizaciones), [aceptación manual](05-testing.md#aceptación-manual-de-n3), [contrato de metadatos](25-public-seo-accessibility-and-indexing.md#16-open-graph) y
-  [comprobación pendiente en Vercel](27-production-readiness-and-deployment-runbook.md#comprobación-de-open-graph-en-vercel-n4-pendiente). Quien cambie la foto hero de Home debe actualizar su variante social.
-- [Plan por etapas y pendientes](06-roadmap.md#14-n--editor-de-noticias-por-bloques).
-- [Decisiones: ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial).
-- No modificar `User.php` ni los demás modelos protegidos por huella en `ScheduleGenerationPrerequisites`:
-  bloquearía la generación de calendarios.
+- `composer audit` mantiene 29 avisos de `laravel/framework` 12.69.0, la versión en producción. Recomendación técnica: 12.78.0.
+  [Alcance y análisis](05-testing.md#avisos-de-laravel-sin-corregir).
+- No basta con actualizar: `ScheduleGenerationPrerequisites` bloquearía la generación de calendarios hasta reauditar sus
+  huellas. Por lo mismo, no modificar `User.php` ni los demás modelos protegidos.
+- PHP 8.2 deja de recibir correcciones de seguridad el 2026-12-31.
+
+**Editor de noticias por bloques (N): bloque cerrado. En producción desde el 2026-12-30 con `52857f3`,** aceptado por Roberto
+en staging y producción. [Evidencias y límites](05-testing.md#n43-y-n44--despliegue-aceptación-y-cierre).
+
+- **Sin evidencia específica:** middleware en Vercel, imágenes en S3 real y vistas previas en WhatsApp y Facebook.
+  [Procedimiento](27-production-readiness-and-deployment-runbook.md#comprobación-de-open-graph-en-vercel).
+- **Si se vuelve a una versión anterior,** no editar ni eliminar noticias por bloques, ni revertir la migración.
+  [Límite](27-production-readiness-and-deployment-runbook.md#despliegue-de-las-noticias-por-bloques-n).
+- Quien cambie la foto hero de Home debe actualizar su variante social.
+- Referencias: [ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial),
+  [contrato](03-api-contract.md#noticias-por-bloques), [metadatos](25-public-seo-accessibility-and-indexing.md#16-open-graph) y
+  [pendientes](06-roadmap.md#14-n--editor-de-noticias-por-bloques).
+
+**Entorno local:** los saltos del reloj de WSL quedaron resueltos al deshabilitar `systemd-timesyncd`, que probablemente
+competía con la sincronización de Hyper-V. Si se reinstala WSL, comprobarlo antes de una regresión.
+[Alcance](05-testing.md#incidencia-del-entorno-reloj-de-wsl-inestable).
 
 **Notificaciones (6.D): bloque cerrado. En producción desde el 2026-12-28 con `fc64be7`,** aceptado por Roberto.
 [Evidencias y límites](05-testing.md#6d-g8--despliegue-en-producción-y-cierre-de-6d) y

@@ -3891,7 +3891,7 @@ Ampliación, 2026-12-28 (AUTH-2), por el hallazgo bloqueante G2-B1 de la
 
 # ADR-068 — Noticias por bloques y Open Graph en el HTML inicial
 
-Estado: Aceptada por Roberto y ChatGPT el 2026-12-28, con las puntualizaciones de cierre de N0 incorporadas. Persistencia, imágenes y editor (N1), API y React (N2), y Open Graph y vistas previas (N3), implementados y aceptados en local. Regresión integral (N4.1) superada en local. Auditoría global (N4.2) cerrada en local el 2026-12-30, con sus cuatro hallazgos corregidos, confirmados por revisión independiente y la regresión final superada. Pendientes de N4: las comprobaciones externas: middleware en Vercel, S3 real, WhatsApp y Facebook, staging y producción.
+Estado: Aceptada por Roberto y ChatGPT el 2026-12-28, con las puntualizaciones de cierre de N0 incorporadas. Persistencia, imágenes y editor (N1), API y React (N2), y Open Graph y vistas previas (N3), implementados. Auditoría global (N4.2) cerrada, con sus cuatro hallazgos corregidos, confirmados por revisión independiente y la regresión final superada. Desplegada en producción el 2026-12-30 con `52857f3` y aceptada por Roberto en staging y producción. Sin evidencia específica del middleware en Vercel, S3 real, WhatsApp ni Facebook ([límites](05-testing.md#n43-y-n44--despliegue-aceptación-y-cierre)).
 
 Fecha: 2026-12-28
 
@@ -3908,7 +3908,7 @@ Decisión sobre el contenido:
 - Reservar los bloques a las noticias nuevas. Las existentes quedan en `text`, con su contenido, sus imágenes, su formulario y sus reglas actuales. No reciben conversión, proyección ni restricciones nuevas.
 - Guardar los bloques en `news_blocks`, propia de Noticias, con tipo, orden y datos JSON. No compartir motor con el CMS ni modificarlo.
 - Enviar el documento completo en un único campo JSON y sustituir sus bloques en la misma transacción que la noticia. Un cambio a medias nunca llega a ser público.
-- Tratar los bloques como única fuente editorial de las noticias nuevas. En cada guardado, el servidor genera a partir de ellos una proyección en texto plano y la conserva en la columna `body` existente. No se puede editar, no se lee para reconstruir bloques y no supera 20.000 unidades UTF-16, que es lo que mide el frontend en producción. Si los bloques no contienen texto, usa el resumen, que es obligatorio.
+- Tratar los bloques como única fuente editorial de las noticias nuevas. En cada guardado, el servidor genera a partir de ellos una proyección en texto plano y la conserva en la columna `body` existente. No se puede editar, no se lee para reconstruir bloques y no supera 20.000 unidades UTF-16, que es lo que medía el frontend anterior a N. Si los bloques no contienen texto, usa el resumen, que es obligatorio.
 - En las noticias por bloques, rechazar un guardado hecho sobre una versión anterior. Sin esa comprobación, una pestaña antigua podría retirar imágenes en uso.
 - Representar el texto enriquecido como párrafos con fragmentos de texto, negrita, cursiva y enlace. No se guarda ni se interpreta HTML: el servidor valida una lista cerrada, y Blade y React crean los elementos.
 - Admitir solo enlaces `http(s)`, `mailto` y rutas internas. Rechazar `//`, barras invertidas, caracteres de control y puertos fuera de 1–65535.

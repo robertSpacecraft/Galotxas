@@ -2075,7 +2075,7 @@ de identidad deportiva. Actividades, galerías y documentos siguen siendo
 arquitectura objetivo. La matriz de fuentes y el flujo editorial se detallan
 en `10-content-governance.md`.
 
-### Noticias por bloques (N1 y N2, implementados en local)
+### Noticias por bloques
 
 Las noticias nuevas usan bloques; las anteriores conservan el formato de texto y sus reglas.
 [ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial).

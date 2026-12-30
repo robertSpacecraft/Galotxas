@@ -13165,7 +13165,7 @@ al middleware en Vercel, que no se ejecuta en local.
 - auditoría global independiente;
 - revisión de los avisos de `npm audit`;
 - funcionamiento real del middleware en Vercel
-  ([procedimiento](27-production-readiness-and-deployment-runbook.md#comprobación-de-open-graph-en-vercel-n4-pendiente));
+  ([procedimiento](27-production-readiness-and-deployment-runbook.md#comprobación-de-open-graph-en-vercel));
 - entrega multimedia mediante S3 real;
 - previsualizaciones en WhatsApp y Facebook;
 - despliegue y aceptación en producción.
@@ -13222,7 +13222,8 @@ en válida, y por eso se repitió entera. Ni las pruebas, ni su soporte, ni el c
 dieron desfases de 7,2 y 3,6 s entre el reloj de pared y el monotónico. Roberto reinició WSL. Después no hubo ningún salto
 en 240 s de medición previa ni durante `Feature` 2 y la E2E, vigiladas de principio a fin.
 
-**Riesgo abierto:** no se ha corregido ninguna de las dos pruebas. Los saltos pueden volver, y la causa del segundo fallo
+**Riesgo abierto:** no se ha corregido ninguna de las dos pruebas. Los saltos del reloj se
+[resolvieron después](#incidencia-del-entorno-reloj-de-wsl-inestable) en el entorno local, y la causa del segundo fallo
 sigue sin demostrarse. Antes de una regresión conviene comprobar el reloj con
 `journalctl -b | grep "Clock change"`.
 
@@ -13287,7 +13288,7 @@ informe de la auditoría no está en el repositorio; los hallazgos proceden del 
 | **1. Lecturas públicas incoherentes.** Publicación, bloques e imágenes se leían en consultas separadas. Un guardado intermedio podía exponer un borrador | `PublishedNewsReader`, compartido por el detalle y las imágenes interiores: una transacción `REPEATABLE READ, READ ONLY`, cerrada antes de usar storage | `PublicNewsReadConsistencyTest` |
 | **2. `body` demasiado largo para el frontend en producción.** El servidor contaba caracteres y aquel cuenta unidades UTF-16 | Límite de 20.000 unidades UTF-16, sin partir caracteres compuestos. Son 60.000 bytes como máximo y caben en la columna. Los bloques no cambian | `NewsBlockDocumentTest` y el contrato de `a426575` |
 | **3. Puertos no válidos en los enlaces** | Solo de 1 a 65535, en `NewsBlockDocument` y `normalizeNewsLink` | `NewsBlockDocumentTest` y `newsBlocksContract.test.js` |
-| **4. Cabeceras comprobadas con `HEAD`,** que el middleware no atiende | Un único `GET` guarda cabeceras y HTML | [Procedimiento](27-production-readiness-and-deployment-runbook.md#comprobación-de-open-graph-en-vercel-n4-pendiente), con el comando ensayado ante un servidor local |
+| **4. Cabeceras comprobadas con `HEAD`,** que el middleware no atiende | Un único `GET` guarda cabeceras y HTML | [Procedimiento](27-production-readiness-and-deployment-runbook.md#comprobación-de-open-graph-en-vercel), con el comando ensayado ante un servidor local |
 
 **Concurrencia.** Al terminar una consulta concreta del lector, el servicio real guarda y confirma otra versión desde una
 segunda conexión. No hay esperas ni depende del reloj. La sesión del lector usa `READ COMMITTED` por defecto, para probar
@@ -13389,3 +13390,47 @@ queda acreditado** y el resto de la regresión se conserva.
 
 - La E2E solo usa Chromium. Quedan para las etapas siguientes el middleware en Vercel, S3 real, WhatsApp y Facebook.
 - Se mantienen los límites funcionales registrados en N4.2.1.
+
+## N4.3 y N4.4 — Despliegue, aceptación y cierre
+
+**Bloque N cerrado el 2026-12-30: desplegado en producción y aceptado por Roberto en staging y producción.** Bloque
+documental, sin repetir pruebas ni acceder a los entornos remotos. La aceptación es la comunicada por Roberto. Las listas de
+pendientes de los registros anteriores de N describen el estado en su fecha.
+
+### Evidencias consolidadas
+
+| Etapa | Commit | Evidencia |
+| --- | --- | --- |
+| Diseño (N0) | `2b9bd71` | [ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial) |
+| Editor e imágenes (N1) | `8016c61` | [Pruebas](#n1--editor-de-noticias-por-bloques) y [aceptación local](#aceptación-manual-de-n1) |
+| API y React (N2) | `977c33d` | [Pruebas](#n2--api-y-representación-pública-de-las-noticias-por-bloques) y [aceptación local](#aceptación-manual-de-n2) |
+| Open Graph y vistas previas (N3) | `5926cb1` | [Pruebas](#n3--open-graph-y-previsualizaciones) y [aceptación local](#aceptación-manual-de-n3) |
+| Regresión y dependencias (N4.1) | `f84ec24` | [Resultados](#n41--regresión-integral-y-dependencias) |
+| Hallazgos de la auditoría (N4.2.1) | `e2a75f6` | [Cuatro corregidos](#n421--corrección-de-los-hallazgos-de-la-auditoría), confirmados en N4.2.2 |
+| Regresión final (N4.2) | `63674a7` | [5.829 pruebas de backend y 101 E2E](#n42--regresión-final-y-cierre) sobre `e2a75f6`, con 1.123 de Vitest de N4.2.1 |
+| Integración en `develop` | `3ff2693` | Mismo árbol que `main` |
+| Producción | `52857f3` | Aceptación general de Roberto |
+
+Entre `e2a75f6`, el código validado, y `52857f3` solo cambia documentación. La
+[incidencia del reloj de WSL](#incidencia-del-entorno-reloj-de-wsl-inestable) quedó resuelta antes del despliegue.
+
+### Alcance de la aceptación
+
+Es una aceptación general de staging y producción, sin un registro por recorrido, tipo de bloque ni navegador.
+
+| Comprobación | Acreditado | Sin evidencia específica |
+| --- | --- | --- |
+| Middleware de Open Graph | Pruebas con servidores HTTP y `vercel build` en local | Etiquetas servidas por Vercel en staging o producción |
+| Imágenes en S3 | Pruebas con S3 simulado | Subida, entrega y limpieza con el bucket real |
+| WhatsApp y Facebook | Etiquetas e imagen según el contrato | Vista previa real en cada plataforma |
+| Despliegue | Commits integrados y aceptación de Roberto | Identificadores, copia previa, salida de la migración y `deploy:check` |
+| Navegadores y accesibilidad | Chromium | Otros navegadores y lector de pantalla |
+
+El [procedimiento de Vercel, WhatsApp y Facebook](27-production-readiness-and-deployment-runbook.md#comprobación-de-open-graph-en-vercel)
+sigue vigente para acreditar esos puntos. Ninguno reabre el bloque.
+
+### Continuidad
+
+- Siguen abiertos los [29 avisos de Laravel](#avisos-de-laravel-sin-corregir). El próximo bloque prioritario es el
+  [mantenimiento tecnológico](06-roadmap.md#15-mantenimiento-tecnológico), sin empezar.
+- Lo pendiente de N está en el [roadmap](06-roadmap.md#14-n--editor-de-noticias-por-bloques).
