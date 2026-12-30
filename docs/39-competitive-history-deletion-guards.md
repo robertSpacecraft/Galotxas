@@ -31,6 +31,8 @@ staging, está acreditado para D01–D10 desde el 2026-12-25
 mismo día ([G0.5f](#g05f--cierre-de-e6-integrada)).
 **E6 integrada está VALIDATED** en ese alcance. Las menciones **NOT_VALIDATED** de los
 apartados siguientes describen el estado en su fecha.
+**Candidato con Laravel 12.78.0 y PHP 8.5.14:** revalidado en el nivel 1 el 2026-12-30
+([M3](#m3--revalidación-sobre-laravel-12780)). Los niveles 3 y 4 se acreditaron con Laravel 12.69.0 y PHP 8.2, y faltan para el candidato.
 §29 contiene DP-1…DP-8, §32 el alcance de Copa y §33 el
 de Liga.
 Los diagnósticos de los primeros apartados describen sus baselines históricos.
@@ -4633,6 +4635,7 @@ callbacks son detalles internos. Las huellas rechazan cambios en los archivos
 sellados, pero no cubren todas las dependencias transitivas del framework.
 Versiones verificadas: Laravel 12.69.0, Sanctum 4.3.1; ejecución Docker PHP
 8.2.32/MariaDB 11.4.10; lint local PHP 8.3.6.
+Reauditado en [M3](#m3--revalidación-sobre-laravel-12780): Laravel 12.78.0, Sanctum 4.3.1 y PHP 8.5.14.
 
 ### 30.3 Contratos de persistencia todavía no usados por los generadores
 
@@ -5788,3 +5791,74 @@ falta de producción. DE-1, DR-1, DE-2, DM-1 y DM-3 siguen pendientes.
   destructiva**, así que ninguna de D01–D10 se ha probado allí.
 - **Decisiones pendientes:** DE-1, DR-1, DE-2, DM-1 y DM-3. VALIDATED no las
   aprueba. Los casos de DE-1, DR-1 y DE-2 conservan el rechazo provisional vigente.
+
+## M3 — Revalidación sobre Laravel 12.78.0
+
+2026-12-30, en local. **Resultado: las garantías D01–D10 se conservan en el nivel 1** (PHPUnit, MariaDB desechable y datos
+sintéticos). No cambian el alcance, las decisiones pendientes ni la matriz de G0.5a.
+[Ejecuciones](05-testing.md#m3--revalidación-de-e6-y-regresión-integral).
+
+### Inventario
+
+`ScheduleGenerationPrerequisites` tiene **38 huellas sobre 37 archivos**: 25 entradas de framework y 13 de modelos. `Pivot`
+figura en las dos listas con la misma huella. De ahí la diferencia entre los 37 archivos de M1 y los 38 de M2.2.
+
+`laravel/framework` se comparó con una instalación nueva desde el lock, que coincide con la etiqueta oficial `v12.78.0`
+(`ad0d93eb`): 1.751 archivos idénticos. Solo dos archivos protegidos difieren de la 12.69.0.
+
+### Huellas sustituidas
+
+| Archivo | Huella anterior | Huella nueva | Cambio y efecto en el grafo |
+| --- | --- | --- | --- |
+| `HasAttributes` | `2c9a5f7b…c42c0d` | `d8c06e47…04387e` | Al leer una relación como atributo mientras Laravel prepara una carga anticipada, conserva sus restricciones. Ningún método de relación de Galotxas lee otra relación. Además, `asDecimal` rechaza exponentes extremos, y ningún modelo usa el cast `decimal` |
+| `GuardsAttributes` | `0ffecda6…719010` | `472ec54e…50113b` | `isGuarded` también compara la clave normalizada, así que solo puede proteger más. En el grafo, `PublicIdentityAuthorization` es el único modelo con `$guarded`, y ninguna de sus columnas coincide con `id` o `approval_slot` al normalizarla |
+
+Las otras 36 entradas no cambian. No se ha añadido ninguna excepción ni se ha retirado ninguna comprobación.
+
+### Archivos sin huella
+
+- **`Relation` y `Eloquent\Builder`:** un nuevo estado estático indica si las relaciones anidadas conservan sus restricciones.
+  Lo restaura un `finally`, igual que el que ya existía, y no admite callbacks de la aplicación.
+- **`BelongsToMany`, `QueriesRelationships`, `HasOneOrManyThrough` y `Query\Builder`:** corrigen las formas de dos argumentos y
+  el operador nulo. Galotxas no usa los métodos afectados ni pasa operadores nulos.
+- **`Connection`:** solo cambia un comentario.
+- **Sin cambios, byte a byte:** `Model`, `HasEvents`, `AsPivot`, `ManagesTransactions`, el gestor de transacciones, las conexiones
+  MySQL y MariaDB, sus gramáticas, los detectores de concurrencia y desconexión, el dispatcher, el contenedor, `RateLimiter`,
+  `Cache\Repository`, `QueueManager` y el renderer de diagnóstico. Son los internos de los que dependen E6 y los
+  prerrequisitos de categoría y ancestros (LOW-8).
+
+### Transición
+
+Con MariaDB real y una prueba temporal, retirada después. En cada estado se ejecutaron D07 y D08 (primera generación y
+reemplazo), D09 y D10, por servicio y por Blade, más una baja por Blade y un alta por API.
+
+| Estado | Resultado |
+| --- | --- |
+| Las dos huellas antiguas | Todo rechazado |
+| Solo `HasAttributes` actualizada | Todo rechazado |
+| Solo `GuardsAttributes` actualizada | Todo rechazado |
+| Las dos actualizadas | Operaciones admitidas |
+
+En los tres primeros hay 0 `BEGIN`, 0 `COMMIT`, 0 `ROLLBACK`, ninguna escritura, y todas las tablas conservan sus filas y sumas de
+control. Queda una prueba permanente en `ScheduleGenerationPrerequisitesTest`: altera por separado cada una de las 38 huellas y
+exige el rechazo antes de `BEGIN`.
+
+### Garantías
+
+| Garantía | Evidencia sobre el candidato |
+| --- | --- |
+| D01–D06, históricos y media | Borrado directo y ancestral, HTTP y carreras |
+| D07–D10 | Generación, reemplazo, borrado, finales y tercer puesto, con recuentos exactos y rollback |
+| Raíz exclusiva, PDO y `READ COMMITTED` | `CompetitionPdoDriverTest`, `CompetitionTransactionTest` y `CompetitionRootBoundaryTest` |
+| Locks, atribución de errores y limpieza | Clases de concurrencia, `CompetitionRollbackAttributionTest` y `CompetitionCleanupOutcomeTest` |
+| Oficialización, evidencias v1 y v2, retiradas, dobles y rankings | Sus clases completas |
+| Diez vectores deportivos | Mismos bytes, reproducidos por sus pruebas |
+| Altas y bajas con calendario | Por servicio y, desde M3, por las cinco rutas de Blade y API |
+
+### Límites
+
+- El rechazo de la guarda en altas y bajas sigue respondiendo `500`. No escribe y, con `APP_DEBUG=false`, la respuesta
+  es genérica. Con las huellas vigentes no ocurre. [Deuda técnica](06-roadmap.md#15-mantenimiento-tecnológico).
+- Las huellas no cubren todas las dependencias transitivas. Cada actualización de Laravel, Sanctum o PHP exige repetir esta
+  revisión, también en los archivos sin huella.
+- El candidato no se ha probado en staging ni en producción.

@@ -206,6 +206,53 @@ No ejecuta migraciones, seeders, workers ni scheduler.
 El código de `/var/www` pertenece a root y no es escribible por PHP-FPM;
 `storage` y `bootstrap/cache` pertenecen a `laravel` para los datos temporales.
 
+### Construcción de la imagen y requisitos de plataforma
+
+**NO-GO hasta superar la auditoría M4.** M3 ha revalidado en local las guardas de calendario con Laravel 12.78.0
+([evidencias](05-testing.md#m3--revalidación-de-e6-y-regresión-integral)). **No desplegar `ec16e8b` ni otro commit anterior a M3:** bloquearían la generación de Liga y Copa.
+
+**Preparado en local, sin desplegar.** Staging y producción siguen con PHP 8.2, Laravel 12.69.0 y la construcción anterior. El
+[diseño](02-architecture.md#runtime-de-php-y-construcción-de-imágenes) cambia el Dockerfile, pero no el arranque, las
+variables, los permisos ni la configuración de Nginx.
+
+La construcción se detiene si falla `composer check-platform-reqs`:
+
+- con `--lock --no-dev`, antes de instalar y sobre el filesystem definitivo;
+- con `--no-dev`, sobre los paquetes instalados en ese filesystem.
+
+No usar `--ignore-platform-reqs` ni `config.platform` para superar un fallo.
+
+Al desplegarlo por primera vez en cada entorno, comprobar en la consola del servicio:
+
+```bash
+# [API]
+php -v
+php artisan --version
+cat /usr/local/share/galotxas/platform-reqs.txt
+php -m | grep -E '^(bcmath|exif|gd|intl|mbstring|mysqlnd|pdo_mysql|zip|Zend OPcache)$' | sort -u
+php -i | grep -E '^(memory_limit|opcache.enable|opcache.validate_timestamps|opcache.jit|opcache.jit_buffer_size) '
+php artisan deploy:check --allow-live-features
+```
+
+Se espera PHP 8.5.14, Laravel 12.78.0, `success` en todas las líneas del informe, las nueve extensiones, 256 MB, OPcache activo sin comprobar
+cambios y JIT desactivado con búfer 0. En el registro de construcción debe constar que se ejecutó `platform-check`.
+
+En **staging**, antes de producción, comprobar además con datos sintéticos:
+
+1. D01–D10: generar, regenerar y borrar calendarios de Liga y Copa, finales y tercer puesto, y los borrados permitidos y bloqueados.
+2. Un alta y una baja en una categoría con calendario.
+3. Acceso, cierre de sesión y cambio de contraseña en React y en Blade. El efecto sobre las sesiones ya abiertas no está ensayado.
+4. Subida de una imagen a S3 y su lectura.
+5. HTTPS y cookies `Secure` a través del proxy real, y si Railway deja pasar `X-Forwarded-Prefix`.
+
+En **producción**, comprobar que `php artisan --version` da 12.78.0 y que los 18 resultados oficiales y los rankings no cambian.
+
+**Sin acreditar:** la construcción en Railway, incluida la descarga por digest. Este checkpoint no modifica el esquema. La
+vuelta a la imagen anterior sigue sujeta a los [límites de rollback](#runbook-de-rollback-y-maintenance).
+
+**Construcción local:** usar una copia limpia de Git. `.dockerignore` no excluye los archivos locales de `storage/app`, como
+las imágenes subidas en desarrollo, que una construcción desde el directorio de trabajo incluiría en la imagen.
+
 Las configuraciones PHP de producción y desarrollo/pruebas desactivan
 `session.upload_progress.enabled`. Galotxas no utiliza el seguimiento nativo
 de progreso en sesión; las subidas multipart conservan sus límites existentes.

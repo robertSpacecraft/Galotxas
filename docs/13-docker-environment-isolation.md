@@ -49,6 +49,27 @@ El runner admite un proyecto vacío. Etiqueta los contenedores y la red con
 la sesión del gate, comprueba el destino antes de PHPUnit y retira por ID
 los recursos acreditados de esa sesión, incluso si la suite falla.
 
+### Imagen de PHP
+
+Desarrollo, tests y E2E construyen la misma imagen, `backend/docker/app/Dockerfile`. Desde M2.1:
+
+| Componente | Referencia |
+| --- | --- |
+| PHP | `php:8.5.14-fpm-alpine3.25@sha256:5773ad51c021843cfb14c27c52b65ac090eb246ff49e46431379dee1b4cefe9c` |
+| Composer | `composer:2.11.4@sha256:e9b7acaf51666397cca0df2e570b7e1bf01a3bb8154737244025b6e215baaa0e` |
+| Configuración | `backend/docker/app/php.ini`: 256 MB, subidas de 10 y 12 MB, y JIT desactivado |
+
+- El usuario `laravel` conserva el UID y el GID 1000. Las guardas, los montajes y las redes no cambian.
+- Son los digests de los índices multiarquitectura. Al cambiarlos, actualizar también `backend/Dockerfile`
+  ([diseño](02-architecture.md#runtime-de-php-y-construcción-de-imágenes)).
+- **El runner reconstruye la imagen de tests en cada ejecución. El contenedor de desarrollo no:** conserva su versión de PHP hasta
+  recrearlo con el [comando de desarrollo](#10-comandos-permitidos), `up -d --build`, que conserva el volumen de la base.
+- **No crear contenedores auxiliares desde `galotxas-test-test` durante una ejecución.** Heredan de la imagen la etiqueta del
+  proyecto Compose. La guarda los trata como recursos ajenos, rechaza la ejecución y deja el gate pendiente de `reconcile`.
+- **Ejecutar Composer siempre con `--user`,** como en [`backend/README.md`](../backend/README.md#recuperar-una-instalación-local-existente).
+  Si `vendor` tiene archivos de `root`, ese comando no puede reemplazarlos. Se corrige solo la propiedad, y solo en `vendor`:
+  `docker exec galotxas-app-1 find /var/www/vendor -xdev -user root -exec chown -h 1000:1000 {} +`.
+
 ## 5. Proyecto E2E
 
 `docker-compose.e2e.yml` declara `name: galotxas-e2e`. `frontend/scripts/run-e2e.sh` fija el mismo proyecto, valida la configuración, levanta el stack, migra y siembra sólo la base efímera, ejecuta Playwright y desmonta exclusivamente ese proyecto.

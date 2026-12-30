@@ -13431,6 +13431,295 @@ sigue vigente para acreditar esos puntos. Ninguno reabre el bloque.
 
 ### Continuidad
 
-- Siguen abiertos los [29 avisos de Laravel](#avisos-de-laravel-sin-corregir). El próximo bloque prioritario es el
-  [mantenimiento tecnológico](06-roadmap.md#15-mantenimiento-tecnológico), sin empezar.
+- Siguen abiertos los [29 avisos de Laravel](#avisos-de-laravel-sin-corregir). El bloque siguiente es el
+  [mantenimiento tecnológico](06-roadmap.md#15-mantenimiento-tecnológico).
 - Lo pendiente de N está en el [roadmap](06-roadmap.md#14-n--editor-de-noticias-por-bloques).
+
+## M2.1 — PHP 8.5 y plataforma de construcción
+
+2026-12-30, en local, sobre `cb7eeb7` con los cambios sin consolidar. Laravel 12.69.0 y MariaDB aislada 11.4.10.
+**Resultado: PASS en las pruebas focales. Candidato local, sin desplegar y pendiente de revisión.** No sustituye la regresión
+integral (M3). Decisión: [ADR-069](07-decisions.md#adr-069--mantenimiento-tecnológico-php-85-y-plataforma-de-construcción).
+
+### Plataforma
+
+Las [referencias y digests](13-docker-environment-isolation.md#imagen-de-php) se contrastaron con Docker Hub. Ambos índices
+incluyen `amd64` y `arm64`; solo se ha construido y ejecutado `amd64`.
+
+| Comprobación | Desarrollo y tests | Producción |
+| --- | --- | --- |
+| PHP CLI y FPM | 8.5.14 | 8.5.14 |
+| Composer | 2.11.4 | Solo durante la construcción; ausente de la imagen final |
+| Requisitos, `--lock` e instalados | Todos `success`, con desarrollo | Todos `success`, `--no-dev` |
+| Paquetes iguales al lock | 127 | 92 |
+| ICU, libzip y GD | 78.3, 1.12.1 y JPEG, WebP y FreeType | Iguales |
+| Memoria y subidas | 256 MB, 10 y 12 MB | Iguales |
+| OPcache | Activo, comprueba cambios | Activo, `validate_timestamps=0` |
+| JIT | Desactivado, búfer 0 | Igual; confirmado también en FPM |
+
+- **Arranque de producción:** sin red, con una clave desechable y sin base de datos. Las tres cachés se generaron, y `/up` y
+  `/admin/login` respondieron `200`. PHP-FPM se ejecuta como `laravel`, puede escribir en `storage` y no en `app`.
+- **Contexto de construcción:** copia de Git con los cuatro archivos modificados. Una primera imagen, hecha con los permisos
+  `0600` del directorio de trabajo, respondía `500`. Git entrega esos archivos con `0644`.
+- **Lock intacto:** `composer.json` y `composer.lock` conservan su contenido, y `vendor` no se ha reinstalado.
+- **ICU sin cambios de alcance:** Alpine sigue incluyendo solo los datos en inglés, así que `NumberFormatter` con `es_ES`
+  usa ese formato.
+
+### Pruebas
+
+Runner oficial, cuatro particiones en serie, con `--fail-on-warning --fail-on-empty-test-suite --fail-on-skipped`.
+
+| Partición | Clases | PASS | Aserciones | Memoria máx. (MiB) | Duración (s) | Gate |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| A. E6, PDO y guardas | 14 | 377 | 3.435 | 117,58 | 15,69 | `result=0 cleanup=0 gate=0` |
+| B. Dominio, evidencias y autenticación | 27 | 585 | 4.689 | 119,71 | 82,38 | `result=0 cleanup=0 gate=0` |
+| C. Carreras, locks y persistencia | 12 | 524 | 25.390 | 121,80 | 334,97 | `result=0 cleanup=0 gate=0` |
+| D. Imágenes, media y PDF | 23 | 482 | 5.633 | 181,12 | 89,57 | `result=0 cleanup=0 gate=0` |
+| **Total** | **76** | **1.968** | **39.147** | **181,12** | **522,61** | **PASS** |
+
+Sin fallos, omisiones ni advertencias de PHPUnit. La memoria es la mayor registrada en los eventos de PHPUnit. **Corregida en
+M2.2:** antes figuraba la del final de cada partición, con un máximo de 159,04.
+
+- **A:** las nueve clases exigidas (`MonotonicDeadlineTest`, `ConcurrencyDeadlineCompatibilityTest`,
+  `ScheduleGenerationPrerequisitesTest`, `CompetitionTransactionTest`, `CompetitionRootBoundaryTest`,
+  `CompetitionAfterCommitTest`, `CompetitionServiceLifetimeTest`, `CompetitionRollbackAttributionTest` y
+  `CompetitionCleanupOutcomeTest`), `CompetitionPdoDriverTest` (nueva) y las que usan dobles de PDO o atribuyen errores:
+  `CompetitionStatementPreparedAttributionTest`, `CategoryDeletionDiagnosticsTest`, `CategoryProtectedDeletionTest` y
+  `AncestorRaceClockTest`.
+- **B:** generación y mutación protegida (`GenerateLeagueScheduleServiceTest`, `GenerateCupServiceTest`,
+  `LeagueWeekendAllocatorTest`, `CupDrawFromOfficialLeagueTest`, `LeagueProtectedMutationTest`, `CupProtectedMutationTest`);
+  oficialización e históricos v1 y v2 (`LeagueOfficializationTransactionTest`, `LeagueOfficialResultLifecycleTest`,
+  `LeagueOfficialEvidenceV2Test`, `CupOfficialResultLifecycleTest`, `CupOfficialResultV2Test`, `CupOfficialSourceV2Test`,
+  `OfficialResultSourceDigestTest`, `CupOfficialResultSourceDigestTest`, `OfficialResultIdentitySnapshotTest`,
+  `HistoricalEvidenceClockTest`); serialización, fechas y rankings (`ResultRevisionCanonicalJsonTest`,
+  `LeagueCompetitionSnapshotTest`, `CompetitionScheduleDateTimeContractTest`, `CompetitionScheduleDateTimeFormatterTest`,
+  `PublicMatchResourceTest`, `RankingServicesTest`); y autenticación y despliegue (`SpaSessionAuthenticationTest`,
+  `AdminActiveSessionTest`, `AdminLoginRateLimitingTest`, `ApiPasswordResetTest`, `ProductionReadinessTest`).
+- **C:** `LeagueProtectedMutationConcurrencyTest`, `CupProtectedMutationConcurrencyTest`, `CupDrawConcurrencyTest`,
+  `VenueOccupancyConcurrencyTest`, `MatchParticipantConcurrencyTest`, `OfficialResultConcurrencyTest`,
+  `ResultRevisionConcurrencyTest`, `AncestorPhysicalConcurrencyTest`, `CategoryDestructiveWriterConcurrencyTest`,
+  `PublicNewsReadConsistencyTest`, `GameMatchResultRevisionMigrationTest` y `LeagueProvenanceMigrationTest`. Estas dos últimas y
+  `CupProtectedMutationConcurrencyTest` tuvieron incidencias en N4.
+- **D:** las 15 clases de `Unit/Media`, `CompetitionImageTest`, `NewsSocialPreviewTest`, `ProfilePhotoLifecycleTest`,
+  `ResponsiveUploadLifecycleTest`, `ResponsiveMediaTransactionTest`, `MediaStorageProbeTest`,
+  `CategoryCompetitionPdfRendererTest` y `CategoryCompetitionPdfExportTest`.
+
+### PDO y guardas
+
+| Garantía | Evidencia con MariaDB real |
+| --- | --- |
+| Clase de la conexión | `Pdo\Mysql`. E6 usa la misma instancia para leer y escribir |
+| Identidad física y lógica | El mismo `CONNECTION_ID()` antes, durante y después. Laravel recupera su conexión original |
+| `READ COMMITTED` | `INNODB_TRX` lo muestra en la transacción abierta, observada desde otra sesión. La sesión conserva `REPEATABLE READ` |
+| Transacciones y callbacks ajenos | Un callback propio, ejecutado una vez, y gestor vacío al terminar. `CompetitionTransactionTest` y `CompetitionAfterCommitTest` cubren los rechazos |
+| Cardinalidad y atribución de errores | Partición A y las mutaciones protegidas de B y C, sin cambios en sus expectativas |
+| Dobles | Los que extienden `PDO` y los simulados funcionan sin modificarlos |
+| Calendario | Huellas originales. Pasan los casos que admiten el grafo y los que rechazan alteraciones |
+
+Las cuatro primeras filas las acredita `CompetitionPdoDriverTest` (18 aserciones), añadida porque ninguna prueba comprobaba
+la clase de la conexión ni el aislamiento visto por el servidor. Tras un ajuste de estilo se repitió aislada, PASS.
+
+### Reloj
+
+`systemd-timesyncd` inactivo y deshabilitado. Los 76 cambios de reloj del arranque terminan a las 06:31:35, poco después de
+detener el servicio. En 240 s de medición previa y durante las cuatro particiones no hubo saltos: la diferencia máxima entre
+el reloj de pared y el monotónico fue inferior a 0,1 ms.
+
+### Incidencias, deprecaciones y límites
+
+- **Ejecución rechazada por la guarda.** Un contenedor auxiliar creado desde la imagen de tests heredó la etiqueta del
+  proyecto y la guarda impidió empezar. No llegó a ejecutarse PHPUnit. Se recuperó con `reconcile --expected` sobre la sesión
+  propia, terminada y sin recursos ([regla](13-docker-environment-isolation.md#imagen-de-php)).
+- **Deprecaciones de PHP 8.5:** ninguna al analizar los 1.142 archivos PHP del backend, al cargar unas 7.200 clases de la
+  aplicación y sus dependencias, ni al generar un PDF e imágenes. Ese análisis no detecta métodos obsoletos. **Corregido en
+  M2.2:** el registro solo citaba una prueba, pero también hay un uso
+  [en código de producción](#deprecaciones-de-php-85). Laravel silencia estos avisos durante PHPUnit, así que las particiones no
+  descartan otros en ejecución.
+- Los [29 avisos de Laravel](#avisos-de-laravel-sin-corregir) seguían abiertos. Los corrige [M2.2](#m22--laravel-12780).
+- **Sin probar:** regresión integral, Playwright, construcción en Railway, `arm64`, S3 real y carga simultánea.
+- Los paquetes de Alpine no están fijados, y el identificador de la imagen puede variar entre construcciones.
+
+## M2.2 — Laravel 12.78.0
+
+2026-12-30, en local, sobre `dfe21ca` con los cambios sin consolidar. PHP 8.5.14, Composer 2.11.4 y MariaDB aislada 11.4.
+**Resultado: candidato apto para M3, no desplegable.** Las guardas conservan las huellas originales y bloquean la generación de
+calendarios hasta reauditarlas. Las pruebas son focales y **E6 no está revalidada**.
+Decisión: [ADR-069](07-decisions.md#adr-069--mantenimiento-tecnológico-php-85-y-plataforma-de-construcción).
+
+### Dependencias y plataforma
+
+| Comprobación | Resultado |
+| --- | --- |
+| Alcance | Solo `laravel/framework`, de 12.69.0 a 12.78.0. `composer.json` no cambia. Sin altas, bajas ni archivos de proveedores publicados |
+| Paquetes iguales al lock | 127 en desarrollo y 92 en la imagen de producción |
+| Requisitos de plataforma | Todos `success`, desde el lock y sobre lo instalado, en desarrollo y en producción |
+| `composer audit --locked` | De 29 avisos a 0, sin paquetes abandonados |
+| Imagen de producción | Construida desde una copia de Git con el lock nuevo. Sin red ni base de datos: tres cachés generadas y `200` en `/up` y `/admin/login` |
+| Datos privados en la imagen | Ninguno: `storage/app` solo contiene sus `.gitignore`, y no hay `.env`, pruebas ni Composer |
+| Contenedor de desarrollo | Recreado con PHP 8.5.14. La base conserva sus 71 tablas con las mismas sumas de control. Responden la API pública y el acceso de administración |
+
+### Archivos protegidos
+
+De los 38 archivos con huella cambian los dos previstos en M1 y ninguno más:
+
+- **`HasAttributes`:** al resolver una relación anidada durante una carga anticipada, conserva sus restricciones. Además,
+  `asDecimal` rechaza exponentes mayores que 1.000.
+- **`GuardsAttributes`:** `isGuarded` también compara las claves normalizadas.
+
+Cambian además archivos sin huella que recorre la generación y que M3 debe revisar: `Relation` (nuevo estado estático de
+restricciones), `Eloquent\Builder`, `QueriesRelationships`, `BelongsToMany` y `Query\Builder` (operadores nulos y formas de dos
+argumentos). En `Connection` solo cambia un comentario, así que `CompetitionConnection` hereda el mismo código.
+
+### Rechazo seguro
+
+Prueba temporal con MariaDB real, ejecutada con el runner y retirada después. No se conserva porque M3 la invalidará.
+
+| Operación | Servicio | Blade |
+| --- | --- | --- |
+| D07, primera generación y regeneración | Rechazada | Rechazada |
+| D08, primera generación y reemplazo | Rechazada | Rechazada |
+| D09, borrado de Copa | Rechazada | Rechazada |
+| D10, final y tercer puesto | Rechazada | Rechazada |
+
+En todos los casos hay 0 `BEGIN`, 0 `COMMIT`, 0 `ROLLBACK` y ninguna escritura, y todas las tablas conservan sus filas y sumas de
+control. El servicio devuelve `not_started`, causado por «El framework del grafo de calendario requiere reauditoría». Blade
+muestra que el cambio no se ha iniciado.
+
+**El bloqueo es más amplio que D07–D10.** También afecta a las altas y bajas de participantes y equipos en una categoría con
+calendario de Liga, porque lo regeneran. Se comprobó en la baja desde Blade y el alta por API: tampoco escriben, pero **responden
+`500`**, ya que sus controladores no traducen este rechazo. Es un comportamiento anterior a M2.2 que la actualización deja a la vista.
+
+### Pruebas
+
+Las cuatro particiones de M2.1 y una quinta, en serie y con las mismas opciones del runner.
+
+| Partición | PASS | Rechazo de la guarda | Aserciones | Memoria máx. (MiB) | Duración (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A. E6, PDO y guardas | 362 | 15 | 3.394 | 117,84 | 17,30 |
+| B. Dominio, evidencias y autenticación | 319 | 266 | 2.326 | 132,34 | 30,15 |
+| C. Carreras, locks y persistencia | 296 | 228 | 10.457 | 127,75 | 262,48 |
+| D. Imágenes, media y PDF | 482 | 0 | 5.633 | 181,35 | 90,15 |
+| E. Administración, permisos, validación, borrados y archivos | 859 | 26 | 7.812 | 166,88 | 57,89 |
+| **Total** | **2.318** | **535** | **29.622** | **181,35** | **457,97** |
+
+`cleanup=0 gate=0` en todas. D termina con `result=0` y las demás con `result=2` por los rechazos. Sin omisiones ni advertencias de
+PHPUnit. `CompetitionOperationExceptionsTest` pasa antes y después de actualizar.
+
+**Los 535 fallos se atribuyen a la guarda; no se ha detectado ninguna regresión ajena:**
+
+- 485 muestran su mensaje o el punto exacto donde se invoca.
+- 45 solo muestran el error de E6 o el aviso de cambio no iniciado, en llamadas a los mismos generadores.
+- 5 de `VenueOccupancyConcurrencyTest` agotan la espera de una barrera. Al ejecutar aparte su worker, los tres generadores
+  terminan con `not_started` y 0 `BEGIN` antes de alcanzarla.
+
+**Sin cobertura efectiva hasta M3,** porque sus fixtures generan el calendario con el servicio real: `CupProtectedMutationTest`,
+`CupProtectedMutationConcurrencyTest`, `LeagueProtectedMutationConcurrencyTest`, `CupDrawConcurrencyTest` y
+`OfficialResultConcurrencyTest` fallan completas. También casi todas las de generación y mutación de Liga y Copa, y gran parte de la
+oficialización y las evidencias v2.
+
+**E6 sin bloquear:** pasan las otras 13 clases de A, incluidas las de transacción, callbacks, atribución de errores y PDO, y los
+borrados D01–D06 de A, C y E, salvo los casos que necesitan generar un calendario.
+
+**Cambios de Laravel con efecto en Galotxas:**
+
+- **Archivos y texto con el mismo nombre:** si una petición envía ambos, se rechaza con `422`. Comprobado en la foto de perfil.
+- **Sesión:** el acceso guarda ya el resumen de la contraseña, con el formato que espera Sanctum. Pasan
+  `SpaSessionAuthenticationTest`, `AdminActiveSessionTest` y las pruebas de revocación.
+
+**Reloj:** `systemd-timesyncd` sigue inactivo. Sin saltos ni retrocesos en los 240 s previos ni durante las cinco particiones; el
+mayor desvío fue de 0,11 ms.
+
+### Deprecaciones de PHP 8.5
+
+- **Producción:** `DeletionFailureDiagnostics.php:15` usa `SplObjectStorage::contains()`. Interviene al diagnosticar un borrado fallido
+  de categoría, temporada o campeonato. El resultado es correcto y el canal de deprecaciones está desactivado por defecto.
+- **Solo en pruebas:** `contains()` y `attach()` en `CompetitionOperationExceptionsTest`, e `imagedestroy()` en `ResponsiveImageFixtures` e
+  `ImageNormalizerTest`.
+- **Sin corregir,** conforme al alcance. Conviene sustituir la de producción por `offsetExists()` antes de cambiar a una versión de
+  PHP que retire el método.
+
+### Incidencias y límites
+
+- **`vendor` con archivos de `root`:** `composer install` como usuario 1000 no pudo reemplazar `laravel/framework`, instalado antes como
+  `root`. Se instaló desde el lock con el usuario del contenedor, sin cambiar permisos. El comando de `backend/README.md`, que usa
+  `--user`, fallará mientras se conserve esa propiedad. **Resuelto en [M3](#m3--revalidación-de-e6-y-regresión-integral).**
+- **Sin probar:** regresión integral, Playwright, construcción en Railway, `arm64` y S3 real.
+
+## M3 — Revalidación de E6 y regresión integral
+
+2026-12-30, en local, sobre `ec16e8b` con los cambios de M3 sin consolidar. PHP 8.5.14, Laravel 12.78.0, 256 MB y MariaDB aislada
+11.4. **Resultado: PASS. Las garantías de E6 se conservan en local y el candidato es apto para la auditoría independiente (M4).** Sin desplegar.
+[Revalidación de las guardas](39-competitive-history-deletion-guards.md#m3--revalidación-sobre-laravel-12780).
+
+### Cambios
+
+- **Código:** las dos huellas de `ScheduleGenerationPrerequisites` y `offsetExists()` en `DeletionFailureDiagnostics`.
+- **Pruebas:** deprecaciones de `CompetitionOperationExceptionsTest`, `ImageNormalizerTest` y `ResponsiveImageFixtures`; un caso nuevo en
+  `ScheduleGenerationPrerequisitesTest` (cada huella por separado) y otro en `LeagueProvenanceOperationalTest` (altas y bajas por
+  HTTP con calendario); y `FrameworkInputHardeningTest`, nueva.
+- **Equivalencia de `offsetExists()`:** mismo resultado que `contains()` en cinco grafos de excepciones, con referencias repetidas y
+  fallos de limpieza, y sin avisos de deprecación.
+
+### Regresión de backend
+
+Según la [regla de particiones](#regresión-backend-completa-por-particiones), con el runner y los criterios estrictos de N4.2.
+`Feature` se divide en los primeros 123 y los 125 archivos restantes de la lista ordenada con `LC_ALL=C`.
+
+| Partición | Clases | PASS | Fallos | Omitidas | Aserciones | Memoria máx. (MiB) | Memoria final (MiB) | Duración (s) | Gate |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Unit | 32 | 830 | 0 | 0 | 3.688 | 109,40 | 68,49 | 16,24 | `result=0 cleanup=0 gate=0` |
+| Feature 1 | 123 | 2.438 | 0 | 0 | 66.748 | 201,82 | 168,02 | 577,94 | `result=0 cleanup=0 gate=0` |
+| Feature 2 | 125 | 2.573 | 0 | 0 | 45.223 | 186,55 | 186,55 | 662,25 | `result=0 cleanup=0 gate=0` |
+| **Total** | **280** | **5.841** | **0** | **0** | **115.659** | **201,82** | — | **1.256,43** | **PASS** |
+
+La memoria máxima es la mayor registrada en los eventos de PHPUnit, no la del final. Las clases ejecutadas coinciden con los 280
+archivos `*Test.php`, cada una exactamente una vez, sin advertencias.
+
+**Diferencias con [N4.2](#n42--regresión-final-y-cierre)** (278 clases, 5.829 pruebas y 115.460 aserciones):
+
+| Origen | Clases | Pruebas | Aserciones |
+| --- | ---: | ---: | ---: |
+| `CompetitionPdoDriverTest` (M2.1) | +1 | +1 | +18 |
+| `FrameworkInputHardeningTest` | +1 | +9 | +43 |
+| Cada huella por separado | — | +1 | +116 |
+| Altas y bajas por HTTP | — | +1 | +22 |
+| **Total** | **+2** | **+12** | **+199** |
+
+**Los 535 rechazos de M2.2 pasan todos,** cotejados uno a uno por identificador. No se ha excluido ninguna prueba ni ha cambiado
+ninguna expectativa.
+
+### Otras comprobaciones
+
+| Comprobación | Resultado |
+| --- | --- |
+| Vitest y ESLint | 109 archivos y 1.123 pruebas, PASS. Sin errores |
+| `npm ci` limpio, `deploy:build`, `knowledge:check` y `legal:check` | PASS |
+| Playwright completo, 16 archivos | 101 / 101, PASS, en 5,1 min. Sin reintentos ni omisiones |
+| `npm audit` y `composer audit` (lock e instalado) | 0 avisos |
+| Requisitos de plataforma, lock e instalado | Todos `success`, en desarrollo y en producción |
+| Paquetes iguales al lock | 127 en desarrollo y 92 en producción |
+| Reloj | Sin saltos ni retrocesos en los 26 min de `Feature` y Playwright, ni durante `Unit`. Desvío máximo, 0,12 ms |
+
+### Seguridad
+
+`FrameworkInputHardeningTest` fija las entradas que Laravel 12.69.0 no acotaba y que alcanzan rutas de Galotxas:
+
+- **JSON con claves muy anidadas, sin cuenta:** `413`. Sobre la imagen de producción, en 0,02 s y con el servicio operativo después.
+- **Correos enormes con dominio Unicode:** `422` en acceso, registro, recuperación y contacto.
+- **Listas grandes, duplicadas o con claves inválidas:** acotadas y rechazadas.
+- **Archivo y texto con el mismo nombre:** `422`.
+- **Proxy:** conserva HTTPS y descarta un `X-Forwarded-Prefix` hostil.
+
+**Sobre la imagen de producción,** sin red ni base de datos: cookies `Secure`, formularios con HTTPS y token, `419` sin CSRF, y todas
+las vistas Blade compiladas y válidas. La sesión, la revocación, los límites de peticiones, las subidas y el almacenamiento los cubren
+sus clases en la regresión.
+
+### Incidencias y límites
+
+- **`vendor`:** se cambió solo la propiedad de sus 6.214 entradas de `root`, sin tocar contenido ni permisos. `composer install` con
+  `--user` vuelve a funcionar ([procedimiento](13-docker-environment-isolation.md#imagen-de-php)).
+- **Exponentes extremos en niveles escolares:** Laravel corta el cálculo y responde `500`, sin escribir. Solo se alcanza con una
+  petición manipulada desde administración.
+- **Equipo sin el campo `name`:** responde `500` y revierte. El formulario siempre lo envía. Es anterior a este bloque.
+- **Rechazo de la guarda en altas y bajas:** sigue respondiendo `500` ([deuda](06-roadmap.md#15-mantenimiento-tecnológico)).
+- **Sin probar:** construcción en Railway, `arm64`, S3 real, carga simultánea y navegadores distintos de Chromium.

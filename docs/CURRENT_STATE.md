@@ -183,14 +183,29 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**Próximo bloque prioritario: [mantenimiento tecnológico](06-roadmap.md#15-mantenimiento-tecnológico).** Sin empezar y
-pendiente de autorización.
+**Bloque en curso: [mantenimiento tecnológico](06-roadmap.md#15-mantenimiento-tecnológico),** en
+`feature/technology-maintenance`. M2.1 y M2.2 están consolidados en `dfe21ca` y `ec16e8b`. **M3 está implementado en local y pendiente
+de revisión. Nada está desplegado.** El siguiente checkpoint, la auditoría independiente M4, no ha empezado y necesita autorización.
 
-- `composer audit` mantiene 29 avisos de `laravel/framework` 12.69.0, la versión en producción. Recomendación técnica: 12.78.0.
-  [Alcance y análisis](05-testing.md#avisos-de-laravel-sin-corregir).
-- No basta con actualizar: `ScheduleGenerationPrerequisites` bloquearía la generación de calendarios hasta reauditar sus
-  huellas. Por lo mismo, no modificar `User.php` ni los demás modelos protegidos.
-- PHP 8.2 deja de recibir correcciones de seguridad el 2026-12-31.
+**No desplegar antes de M4.** Nunca desplegar `ec16e8b`: conserva las huellas antiguas y bloquea la generación de calendarios.
+
+| | Candidato local (M3) | Staging y producción |
+| --- | --- | --- |
+| PHP | 8.5.14, fijado por digest | 8.2 |
+| Composer de construcción | 2.11.4, sobre el mismo PHP del runtime | `composer:2`, en una imagen aparte |
+| Laravel | 12.78.0, sin avisos en `composer audit` | 12.69.0, con 29 avisos |
+| Demás dependencias | Sin cambios | Las mismas |
+| Generación de calendarios | Operativa, con dos huellas sustituidas | Operativa |
+
+- [Decisión](07-decisions.md#adr-069--mantenimiento-tecnológico-php-85-y-plataforma-de-construcción),
+  [diseño](02-architecture.md#runtime-de-php-y-construcción-de-imágenes) y evidencias de
+  [M2.1](05-testing.md#m21--php-85-y-plataforma-de-construcción), [M2.2](05-testing.md#m22--laravel-12780) y M3.
+- **[M3](05-testing.md#m3--revalidación-de-e6-y-regresión-integral): 5.841 pruebas de backend, 1.123 de Vitest y 101 de Playwright, PASS, y los 535 rechazos de M2.2 resueltos.** E6 está
+  [revalidada en local](39-competitive-history-deletion-guards.md#m3--revalidación-sobre-laravel-12780) sobre el candidato. Falta staging.
+- Deuda: las altas y bajas responden [`500`](06-roadmap.md#15-mantenimiento-tecnológico) si la guarda de calendario las rechaza.
+- No modificar `User.php` ni los demás modelos protegidos.
+- [Avisos de Laravel que siguen en producción](05-testing.md#avisos-de-laravel-sin-corregir).
+- PHP 8.2, todavía en producción, deja de recibir correcciones de seguridad el 2026-12-31.
 
 **Editor de noticias por bloques (N): bloque cerrado. En producción desde el 2026-12-30 con `52857f3`,** aceptado por Roberto
 en staging y producción. [Evidencias y límites](05-testing.md#n43-y-n44--despliegue-aceptación-y-cierre).
