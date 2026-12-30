@@ -3951,7 +3951,7 @@ Consecuencias:
 
 # ADR-069 — Mantenimiento tecnológico: PHP 8.5 y plataforma de construcción
 
-Estado: Aceptada por Roberto y ChatGPT a partir del análisis M1. M2.1 y M2.2 están consolidados. M3 está implementado en local y pendiente de revisión. Nada está desplegado, y la auditoría independiente (M4) está pendiente.
+Estado: Aceptada por Roberto y ChatGPT a partir del análisis M1. M2.1, M2.2 y M3 están consolidados y la auditoría independiente M4.1 dio GO. El primer despliegue en staging mostró un cambio de redondeo, que corrige [ADR-070](#adr-070--redondeo-de-presentación-en-los-rankings-agregados). Producción no ha cambiado.
 
 Fecha: 2026-12-30
 
@@ -3988,3 +3988,32 @@ Decisión efectiva en M3:
 - Considerarlos compatibles porque Galotxas no usa los comportamientos que cambian y porque la regresión integral pasa sin modificar ninguna expectativa deportiva.
 - No añadir huellas a los archivos sin proteger que también cambian. Se han revisado a mano, y ampliar el inventario sería otra decisión.
 - Dejar como deuda el `500` de las altas y bajas cuando la guarda rechaza: no escribe, y corregirlo cambiaría el contrato de tres controladores.
+
+# ADR-070 — Redondeo de presentación en los rankings agregados
+
+Estado: Regla ratificada por Roberto el 2026-12-30. Implementada en local (M4.3-R), pendiente de revisión y de desplegar.
+
+Fecha: 2026-12-30
+
+Contexto:
+- Los puntos ponderados se suman en coma flotante. El valor exacto 1,725 se guarda como 1,72499999999999986….
+- Hasta PHP 8.3, `round()` y `number_format()` corregían ese error antes de redondear. PHP 8.4 lo eliminó. Con PHP 8.5, 1,725 pasó a mostrarse como 1,72 y 0,77625, como 0,7762.
+- PHP 8.5 no aplica otra regla coherente: el resultado de un empate depende de si el número cae por encima o por debajo en binario. El dominio no definía qué hacer con los empates.
+
+Decisión:
+- Redondear al valor más próximo y resolver los empates exactos hacia arriba. Solo se aplica a la presentación.
+- Recuperar el valor exacto como un entero de unidades de 1/400 y redondear con aritmética entera. La escala no es una aproximación: puntos enteros × multiplicadores en centésimas × pesos en cuartos siempre dan un múltiplo de 1/400.
+- Calcular la media desde el total exacto y el porcentaje desde los partidos ganados y jugados, sin redondeos intermedios.
+- Reunirlo en `App\Services\Ranking\RankingDisplayRounding`, que usan los Resources y las vistas Blade.
+- Conservar los servicios de cálculo, el orden, la precisión y los tipos de la API.
+
+Alternativas descartadas:
+- Aceptar los valores de PHP 8.5: son incorrectos y cambian datos publicados sin motivo deportivo.
+- Sumar un epsilon: su tamaño sería arbitrario.
+- Redondear antes a más decimales: vale para los puntos, pero falla en la media. Al dividir entre 107 partidos, 0,34498 acabaría en 0,35.
+- Calcular todo con precisión fija: puede cambiar posiciones publicadas y es [otra decisión](06-roadmap.md#precisión-fija-en-puntuaciones-ponderadas).
+
+Consecuencias:
+- Los valores coinciden con los que mostraba PHP 8.2 en staging.
+- Un multiplicador con más de dos decimales, o un peso que no sea múltiplo de 0,25, exige cambiar la escala. Una prueba falla si cambia alguno de los factores vigentes.
+- Los campos que son múltiplos de 0,25 (`raw_points` y juegos) y `games_diff_per_match` conservan `round()`: no presentaban errores.

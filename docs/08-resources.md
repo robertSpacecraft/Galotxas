@@ -63,7 +63,7 @@ Recibe una estructura explícita preparada por `BuildMyRankingsService` y expone
 
 `CategoryRankingResource` serializa la clasificación de una categoría para individuales y equipos. Expone posición, identidad visible de la entrada y estadísticas calculadas por `BuildCategoryRankingService`; el Resource no recalcula desempates.
 
-`ChampionshipRankingResource` se utiliza en los rankings agregados de campeonato y temporada y redondea los valores ponderados sin alterar el orden preparado por sus Services.
+`ChampionshipRankingResource` se utiliza en los rankings agregados de campeonato y temporada y redondea los valores ponderados sin alterar el orden preparado por sus Services. El redondeo, igual en `AllTimeRankingResource` y en las vistas Blade, está en `RankingDisplayRounding` ([ADR-070](07-decisions.md#adr-070--redondeo-de-presentación-en-los-rankings-agregados)).
 
 `AllTimeRankingResource` serializa el ranking histórico. El campo `win_rate` es numérico, se redondea a dos decimales y representa un porcentaje en escala `0–100`. Un consumidor debe mostrar `50` como `50 %`, sin volver a multiplicarlo por `100`.
 

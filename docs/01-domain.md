@@ -615,6 +615,14 @@ campeonato, temporada e histórico. Semifinal, Final, tercer puesto y título de
 campeón no conceden bonus: se conserva exactamente el reparto base, la
 contribución individual o de dobles y el multiplicador de nivel ya definidos.
 
+### Redondeo de presentación
+
+En los rankings agregados, los puntos ponderados, su media por partido y el porcentaje de victorias se muestran **redondeados al valor más próximo; un empate exacto se resuelve hacia arriba**. Así, 1,725 se muestra como 1,73 y 0,77625, con cuatro decimales, como 0,7763.
+
+La regla solo afecta a lo que se muestra. Posiciones, desempates y cálculos usan los valores sin redondear, y los resultados oficiales no intervienen.
+
+Se redondea una sola vez, desde el valor exacto. Es posible porque los puntos base son enteros, los multiplicadores de nivel tienen dos decimales y los pesos son cuartos: todo total ponderado es un múltiplo exacto de 1/400. **Un multiplicador o un peso con más precisión exige revisar esa escala** ([ADR-070](07-decisions.md#adr-070--redondeo-de-presentación-en-los-rankings-agregados)).
+
 La generación de semifinales de copa consume el orden actual del ranking de categoría. Los cruces ya generados están persistidos y no se vuelven a sembrar automáticamente cuando cambia el cálculo; cualquier regeneración debe ser una decisión operativa explícita.
 
 ### Clasificación desde la Liga oficial (G0.3-B4.1)

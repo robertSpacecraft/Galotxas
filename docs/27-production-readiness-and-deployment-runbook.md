@@ -208,10 +208,10 @@ El código de `/var/www` pertenece a root y no es escribible por PHP-FPM;
 
 ### Construcción de la imagen y requisitos de plataforma
 
-**NO-GO hasta superar la auditoría M4.** M3 ha revalidado en local las guardas de calendario con Laravel 12.78.0
-([evidencias](05-testing.md#m3--revalidación-de-e6-y-regresión-integral)). **No desplegar `ec16e8b` ni otro commit anterior a M3:** bloquearían la generación de Liga y Copa.
+**NO-GO para producción** hasta desplegar y aceptar en staging el candidato con la
+[corrección del redondeo](05-testing.md#m4--auditoría-staging-y-corrección-del-redondeo). **No desplegar en producción `dd7395f`:** cambia valores publicados de los rankings. **No desplegar `ec16e8b` ni otro commit anterior a M3:** bloquearían la generación de Liga y Copa.
 
-**Preparado en local, sin desplegar.** Staging y producción siguen con PHP 8.2, Laravel 12.69.0 y la construcción anterior. El
+**Staging** ejecuta PHP 8.5.14 y Laravel 12.78.0 desde el 2026-12-30, con el primer candidato. Producción sigue con PHP 8.2, Laravel 12.69.0 y la construcción anterior. El
 [diseño](02-architecture.md#runtime-de-php-y-construcción-de-imágenes) cambia el Dockerfile, pero no el arranque, las
 variables, los permisos ni la configuración de Nginx.
 
@@ -241,13 +241,17 @@ En **staging**, antes de producción, comprobar además con datos sintéticos:
 
 1. D01–D10: generar, regenerar y borrar calendarios de Liga y Copa, finales y tercer puesto, y los borrados permitidos y bloqueados.
 2. Un alta y una baja en una categoría con calendario.
-3. Acceso, cierre de sesión y cambio de contraseña en React y en Blade. El efecto sobre las sesiones ya abiertas no está ensayado.
+3. Acceso, cierre de sesión y cambio de contraseña en React y en Blade. En el primer despliegue en staging, las sesiones abiertas se conservaron y Roberto dio por satisfactorias sus pruebas manuales.
 4. Subida de una imagen a S3 y su lectura.
 5. HTTPS y cookies `Secure` a través del proxy real, y si Railway deja pasar `X-Forwarded-Prefix`.
 
 En **producción**, comprobar que `php artisan --version` da 12.78.0 y que los 18 resultados oficiales y los rankings no cambian.
 
-**Sin acreditar:** la construcción en Railway, incluida la descarga por digest. Este checkpoint no modifica el esquema. La
+**Los rankings se comparan antes y después de cada despliegue, tanto los valores internos como las respuestas de la API.** Las posiciones y los
+totales internos pueden coincidir y aun así cambiar un valor mostrado: así ocurrió en el primer despliegue en staging. Toda diferencia
+detiene la aceptación hasta explicarla. En staging, el nuevo candidato debe recuperar la referencia anterior a ese despliegue, tomada con PHP 8.2.
+
+**Acreditado en staging:** la construcción en Railway, incluida la descarga por digest. Este checkpoint no modifica el esquema. La
 vuelta a la imagen anterior sigue sujeta a los [límites de rollback](#runbook-de-rollback-y-maintenance).
 
 **Construcción local:** usar una copia limpia de Git. `.dockerignore` no excluye los archivos locales de `storage/app`, como

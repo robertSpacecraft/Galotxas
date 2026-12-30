@@ -781,6 +781,16 @@ Los endpoints de categoría, campeonato, temporada, histórico y Mi Panel conser
 
 `points` representa el resultado de categoría. En los agregados, `raw_points` parte de ese mismo reparto y `weighted_points` aplica después las contribuciones de jugador y el multiplicador de nivel existentes. Los Services calculan estos valores dinámicamente desde los partidos; los Resources únicamente los serializan y React sólo los presenta.
 
+Precisión de los valores derivados, con la [regla de redondeo del dominio](01-domain.md#redondeo-de-presentación):
+
+| Campo | Rankings | Decimales |
+| --- | --- | ---: |
+| `weighted_points` | Campeonato, temporada e histórico | 2 |
+| `weighted_points_per_match` | Histórico | 4 |
+| `win_rate` | Histórico | 2 |
+
+Son números JSON, no cadenas: los ceros finales no aparecen (`40`, `0.345`). Con cero partidos valen `0`. **Son valores de presentación:** el orden correcto es el de la respuesta y `position`, porque dos filas con el mismo `weighted_points` pueden diferir antes de redondear.
+
 El alcance de rondas es deliberadamente distinto: la clasificación de
 categoría considera sólo `Round.type=league`, mientras campeonato, temporada e
 histórico consideran todos los partidos validados de su ámbito, incluidos los
@@ -905,7 +915,7 @@ El campo `win_rate` utiliza escala `0–100`, no una fracción `0–1`:
 }
 ```
 
-Los consumidores deben añadir únicamente el formato visual del porcentaje. No deben multiplicar el valor por `100`. El Resource redondea `win_rate` a dos decimales y mantiene valores numéricos válidos.
+Los consumidores deben añadir únicamente el formato visual del porcentaje. No deben multiplicar el valor por `100`. El Resource lo obtiene de `wins` y `played`, con dos decimales, y mantiene valores numéricos válidos.
 
 ---
 
