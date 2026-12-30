@@ -1385,27 +1385,15 @@ sistema funcional completo.
 
 ### 14. N — Editor de noticias por bloques
 
-**Estado: N0 cerrado el 2026-12-28. N1 implementado y aceptado manualmente por Roberto en local el 2026-12-29.
-N2 implementado, aceptado manualmente por Roberto y cerrado en local el 2026-12-29. N3 implementado, aceptado
-manualmente por Roberto y cerrado en local el 2026-12-29. N4.1 (regresión integral y
-dependencias) completado en local el 2026-12-29. N4.2 (auditoría global independiente) cerrado en local el
-2026-12-30: los cuatro hallazgos están corregidos y confirmados, y la regresión final pasa. N4.3 sin empezar.
-El bloque N sigue abierto.**
-[Pruebas de N1](05-testing.md#n1--editor-de-noticias-por-bloques), [aceptación de N1](05-testing.md#aceptación-manual-de-n1),
-[pruebas de N2](05-testing.md#n2--api-y-representación-pública-de-las-noticias-por-bloques),
-[aceptación de N2](05-testing.md#aceptación-manual-de-n2),
-[pruebas de N3](05-testing.md#n3--open-graph-y-previsualizaciones) y
-[aceptación de N3](05-testing.md#aceptación-manual-de-n3).
-[Resultados de N4.1](05-testing.md#n41--regresión-integral-y-dependencias),
-[correcciones de N4.2.1](05-testing.md#n421--corrección-de-los-hallazgos-de-la-auditoría) y
-[cierre de N4.2](05-testing.md#n42--regresión-final-y-cierre).
+**Estado: CERRADO el 2026-12-30. Desplegado en producción con `52857f3` y aceptado por Roberto en staging y producción.**
+[Evidencias y límites del cierre](05-testing.md#n43-y-n44--despliegue-aceptación-y-cierre).
 Bloque aprobado por Roberto fuera del orden del 2026-08-29. Las decisiones están en
 [ADR-068](07-decisions.md#adr-068--noticias-por-bloques-y-open-graph-en-el-html-inicial).
 
 **Alcance:** encabezado H2–H4, texto enriquecido, imagen, galería, lista, botón y documento enlazado. Solo
 para noticias nuevas. Las existentes permanecen intactas, con su formato, su edición y sus reglas actuales.
 
-1. **N1 — Persistencia, multimedia y editor Blade (aceptado en local):**
+1. **N1 — Persistencia, multimedia y editor Blade (cerrado):**
    - migración aditiva: formato y versión de edición en `news_articles`, y las tablas `news_blocks` y
      `news_article_images`;
    - guardado atómico, validación por tipo y proyección de los bloques en `body`;
@@ -1415,42 +1403,53 @@ para noticias nuevas. Las existentes permanecen intactas, con su formato, su edi
    - pruebas: noticias existentes sin cambios, proyección con y sin texto, tipos y límites, enlaces y
      texto hostiles, guardado desfasado, imágenes ajenas o sin derechos, edición de imágenes en una noticia
      publicada, compensación y limpieza, y novedades sin duplicados.
-2. **N2 — API, React y compatibilidad (aceptado en local):**
+2. **N2 — API, React y compatibilidad (cerrado):**
    - `content_format` y `blocks` en el detalle, con `body` siempre presente. Home y el listado no cambian;
    - rutas de imagen interior condicionadas a la publicación efectiva y al uso en la noticia;
    - representación React de ambos formatos;
    - pruebas: contrato de ambos formatos, 404 de imágenes pendientes o no públicas, bloques desconocidos y E2E.
-3. **N3 — Open Graph y previsualizaciones (aceptado en local):**
+3. **N3 — Open Graph y previsualizaciones (cerrado):**
    - etiquetas generales con la fotografía hero en `index.html` y específicas para cada noticia;
    - versión JPEG de la portada para redes;
    - vista previa del último contenido guardado y previsualización social orientativa en Blade;
    - pruebas: HTML inicial sin JavaScript, escapado, API caída o lenta y navegación entre rutas.
-4. **N4 — Cierre (en curso):**
-   - **N4.1**, completado en local: regresión de backend, Vitest y E2E en verde, y `npm audit` sin avisos;
-   - pendiente de decisión: actualizar Laravel a 12.78.0, que exige
-     [reauditar las guardas del calendario](05-testing.md#avisos-de-laravel-sin-corregir). Se recomienda un bloque
-     independiente y prioritario tras desplegar N;
-   - **N4.2**, cerrado en local: auditoría global independiente. N4.2.1 corrige en local sus cuatro hallazgos (lectura pública
-     coherente, longitud de `body`, puertos de los enlaces y procedimiento de despliegue). Confirmados por la revisión
-     independiente N4.2.2, con la regresión final en verde;
-   - staging, con el
-     [funcionamiento real del middleware en Vercel](27-production-readiness-and-deployment-runbook.md#comprobación-de-open-graph-en-vercel-n4-pendiente)
-     y la entrega multimedia mediante S3 real;
-   - previsualizaciones en WhatsApp y Facebook;
-   - despliegue y aceptación en producción.
-
-N1 y N2 se integran juntos: sin el lector nuevo, la web mostraría solo el texto de las noticias por bloques.
+4. **N4 — Cierre (cerrado):**
+   - **N4.1:** [regresión integral y dependencias](05-testing.md#n41--regresión-integral-y-dependencias);
+   - **N4.2:** auditoría global independiente, con cuatro hallazgos
+     [corregidos en N4.2.1](05-testing.md#n421--corrección-de-los-hallazgos-de-la-auditoría), confirmados en N4.2.2 y con la
+     [regresión final](05-testing.md#n42--regresión-final-y-cierre) en verde;
+   - **N4.3:** integración en `develop` (`3ff2693`) y `main` (`52857f3`), y aceptación de staging y producción;
+   - **N4.4:** cierre documental.
 
 **Decidido por Roberto para N3 (2026-12-29):** la imagen general es la fotografía hero de Home, y las páginas que no son
 noticias comparten el título y la descripción generales del Club.
 
-**Despliegue:** migración, backend y frontend, en ese orden. No publicar noticias por bloques hasta que el
-frontend nuevo esté activo. Si hubiera que volver a una versión anterior, esas noticias se verían como texto.
-Mientras dure, no editarlas ni eliminarlas desde el panel, y no revertir la migración.
+**Vuelta atrás:** en una versión anterior, las noticias por bloques se verían como texto. Mientras dure, no editarlas ni
+eliminarlas desde el panel, y no revertir la migración.
+
+**Pendiente tras el cierre, sin bloque ni fecha:**
+
+- acreditar de forma específica el [middleware en Vercel](27-production-readiness-and-deployment-runbook.md#comprobación-de-open-graph-en-vercel),
+  la entrega de imágenes desde S3 real y las vistas previas en WhatsApp y Facebook;
+- probar el editor y la web en otros navegadores y con un lector de pantalla.
 
 **Fuera de alcance:** rediseño del CMS, conversión de noticias, biblioteca multimedia, subida de documentos,
 autoguardado, historial, colaboración, columnas, SSR general y remediación SEO general. El diagnóstico de
 Ahrefs está cerrado: Health Score 100, con 488 de 490 URLs sin errores.
+
+### 15. Mantenimiento tecnológico
+
+**Estado: próximo bloque prioritario. Sin empezar y pendiente de autorización.**
+
+- **Laravel:** siguen abiertos 29 avisos de `laravel/framework` 12.69.0, 5 de ellos aplicables y 4 potencialmente
+  aplicables. La versión recomendada en la evaluación del 2026-12-29 es la 12.78.0
+  ([análisis](05-testing.md#avisos-de-laravel-sin-corregir)).
+- **Condición:** la actualización bloquea la generación de calendarios hasta
+  [reauditar las guardas](39-competitive-history-deletion-guards.md#302-preflight-y-auditoría-del-grafo-real). No basta con
+  recalcular las huellas.
+- **Soporte:** PHP 8.2 deja de recibir correcciones de seguridad el 2026-12-31, y Laravel 12, el 2027-02-24.
+
+El alcance definitivo se fijará al autorizarlo.
 
 ## Gates transversales
 
@@ -1574,6 +1573,10 @@ avanzada de perfil permanece tras una gate de producto; no se repiten aquí:
   ([regla](05-testing.md#regresión-backend-completa-por-particiones)).
   Reducir la huella de memoria de la suite es deuda no bloqueante. No se
   resuelve subiendo el límite ni cambiando el runner sin una decisión propia.
+- Dos pruebas de concurrencia fallaron una vez en N4.1 y pasaron al repetir su partición: una por un salto del reloj, ya resuelto
+  en el entorno local, y otra por un `GET_LOCK` sin causa demostrada
+  ([registro](05-testing.md#fallos-del-primer-intento-de-feature-2)). Varias pruebas siguen usando plazos de reloj de pared.
+  No bloquea.
 - No se adopta una métrica porcentual genérica de cobertura ni una expansión
   genérica de smoke como deuda. Navegadores o escenarios nuevos exigirán un
   riesgo concreto que justifique su bloque.

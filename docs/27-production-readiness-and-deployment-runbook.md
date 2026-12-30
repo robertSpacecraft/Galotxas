@@ -2009,13 +2009,28 @@ ejecutado (como evidenció el error 500 inicial por la ausencia de la tabla `new
 La salvedad del backup no reabre la feature, pero permanece dentro del P0
 transversal de recuperación que debe ensayarse antes del Go.
 
-## Comprobación de Open Graph en Vercel (N4, pendiente)
+## Despliegue de las noticias por bloques (N)
+
+**En producción desde el 2026-12-30.** `develop` en `3ff2693` y `main` en `52857f3`, con árboles idénticos. Roberto comunicó
+la aceptación de staging y de producción. [Evidencias y límites](05-testing.md#n43-y-n44--despliegue-aceptación-y-cierre).
+
+- **Sin registro en el repositorio:** identificadores de los despliegues, copia previa, salida de la migración y
+  `deploy:check`.
+- **Migración:** `2026_12_29_000000_add_block_content_to_news_articles`, aditiva. No revertirla. La reversión se niega si hay
+  noticias por bloques.
+- **Vuelta atrás:** una versión anterior mostraría las noticias por bloques como texto. Mientras dure, no editarlas ni
+  eliminarlas desde el panel.
+
+## Comprobación de Open Graph en Vercel
+
+**Sin evidencia específica de su ejecución.** La aceptación general de Roberto no detalla estos pasos. Sigue siendo el
+procedimiento para acreditarlos o repetirlos tras un cambio del middleware.
 
 `frontend/middleware.js` se despliega con el frontend. No necesita variables nuevas: usa `VITE_API_BASE_URL` y
 `VITE_PUBLIC_SITE_URL`, que deben estar disponibles también en ejecución, no solo en el build. Requiere Node.js 22 o
 superior en el proyecto. Desplegar antes el backend: sin `social_image`, el middleware no interviene.
 
-Primero en staging, con una noticia de texto y otra por bloques publicadas:
+Con cambios nuevos, primero en staging, con una noticia de texto y otra por bloques publicadas:
 
 1. En el despliegue, confirmar que aparece el middleware y que el build termina sin avisos sobre él.
 2. Pedir la noticia con un único `GET` y revisar en esa misma respuesta el estado `200`, las cabeceras de seguridad de

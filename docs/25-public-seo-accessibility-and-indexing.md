@@ -145,7 +145,7 @@ publican teléfono privado ni nombres completos de menores. La política no usa
 
 ## 16. Open Graph
 
-Desde N3 (en local, sin desplegar) `frontend/src/seo/socialMetadata.js` define las etiquetas Open Graph y Twitter
+Desde N3 (en producción desde el 2026-12-30) `frontend/src/seo/socialMetadata.js` define las etiquetas Open Graph y Twitter
 Card para el HTML inicial, el middleware de noticias y React.
 
 | | Páginas generales | Noticia pública |
