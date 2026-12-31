@@ -74,7 +74,7 @@ en una raíz transaccional propia.
 
 | Operación | Archivar | Reactivar |
 | --- | --- | --- |
-| Precondiciones | Categoría viva no archivada. Sin partidos en `submitted`/`under_review`, reportes pendientes o en conflicto ni reprogramaciones `submitted`: se resuelven antes por los flujos existentes. | Categoría archivada. Campeonato y temporada vivos. |
+| Precondiciones | Categoría viva no archivada. Sin partidos en `submitted`/`under_review`, [reportes sin resolver](#reportes-históricos-y-trabajo-pendiente) ni reprogramaciones `submitted`: se resuelven antes por los flujos existentes. | Categoría archivada. Campeonato y temporada vivos. |
 | Efecto | Fija `archived_at` y escribe el evento. Aplaza el conjunto de partidos futuros `scheduled` sin historia que impida el cambio y libera su ocupación mediante el índice existente. Un impedimento rechaza el archivo completo. | Limpia `archived_at` y escribe el evento. No restaura automáticamente partidos liberados: se reprograman por la edición administrativa, que vuelve a adquirir ocupación. |
 | Locks | Prefijo E6 y locks de competición. Después se bloquean en orden las pistas de los partidos a aplazar y se valida el actor. La liberación usa el índice de ocupación vigente. | Mismo prefijo de competición. La reactivación no toma locks de pista. |
 
@@ -83,6 +83,28 @@ del partido. El archivo usa los locks ordenados del servicio de ocupación
 para que adquisición y liberación compartan la misma disciplina. Tras
 bloquear las pistas, la captura adicional de revisiones lee las filas de
 competición que la raíz ya bloqueó y verifica su contexto en READ COMMITTED.
+
+### Reportes históricos y trabajo pendiente
+
+Un reporte `submitted` o `conflict` impide archivar salvo en dos casos:
+
+- su partido está `validated`: el resultado ya lo resuelve, con la misma regla que
+  la retirada y las [incidencias de Liga](42-league-incidents-and-withdrawal-administration.md);
+- lo cerró una [resolución de incidencia](#interacción-con-g04).
+
+Ambos estados son normales en un partido validado. Tras resolver una discrepancia,
+los dos reportes siguen en `conflict`. Si la organización valida un partido con un
+solo reporte sin respuesta, este sigue en `submitted`. No se exige que coincidan
+los tanteos ni que exista una revisión, porque hay resultados legítimos anteriores
+al diario. El archivo no modifica ningún reporte.
+
+El estado del partido se lee bajo los bloqueos de la operación y forma parte de la
+huella. Si el partido deja de estar validado tras la previsualización, la
+confirmación se rechaza. Los reportes sin cerrar de partidos `scheduled`,
+`postponed` o `cancelled` siguen impidiendo el archivo.
+
+Hasta A1, el criterio miraba solo el estado del reporte y bloqueaba categorías ya
+terminadas. [Defecto y pruebas](05-testing.md#a1--archivo-de-categorías-con-reportes-ya-resueltos).
 
 ### Guardas mientras la categoría está archivada
 
@@ -139,7 +161,7 @@ Sobre MariaDB desechable con datos sintéticos:
 5. E6: categoría archivada con evidencia rechazada en D01–D06. Sin evidencia,
    el borrado sigue la política vigente.
 6. Precondiciones: reportes pendientes, conflictos y reprogramaciones
-   `submitted` impiden archivar.
+   `submitted` impiden archivar. Los reportes de partidos validados no.
 7. Carreras en ambos órdenes contra reporte de jugador, edición administrativa,
    confirmación de retirada, D07, D08, borrado de categoría y la operación
    inversa.

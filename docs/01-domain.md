@@ -1293,6 +1293,16 @@ abierta impide el archivo. La reactivación conserva las fechas, pistas y
 estados resultantes. La corrección deportiva vuelve a estar disponible con las
 guardas vigentes después de reactivar.
 
+**Cuándo un reporte es trabajo pendiente para el archivo.** Lo decide el partido,
+no solo el estado del reporte. Un reporte `submitted` o `conflict` está pendiente
+mientras su partido no esté `validated` ni una resolución de incidencia lo haya
+cerrado. Un resultado validado resuelve sus reportes, que se conservan sin cambios
+como historia, aunque su tanteo no coincida con el del resultado o el partido sea
+anterior al diario de revisiones. Si el partido vuelve a otro estado, sus reportes
+sin cerrar vuelven a impedir el archivo. Un partido `submitted` o `under_review`
+lo impide siempre, y una reprogramación abierta también, aunque el resultado esté
+validado.
+
 El archivo es independiente de `CategoryStatus` e `is_public`. Las categorías
 visibles siguen consultables como historia. Los recorridos de participación
 activa las excluyen. La historia de archivo impide el borrado ordinario

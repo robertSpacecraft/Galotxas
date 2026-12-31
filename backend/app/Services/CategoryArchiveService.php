@@ -154,7 +154,11 @@ final class CategoryArchiveService
         }
 
         if ($action === self::ARCHIVE) {
-            if ($reports->whereIn('status', ['submitted', 'conflict'])->reject(fn ($row) => in_array((int) $row->id, $closedReports, true))->isNotEmpty()
+            // A validated result already settles its immutable reports, whatever
+            // their status or score. Any other fixture keeps them pending.
+            $settledMatches = $fixtures->filter(fn (GameMatch $match) => $match->status === GameMatchStatus::VALIDATED)->modelKeys();
+            if ($reports->whereIn('status', ['submitted', 'conflict'])->reject(fn ($row) => in_array((int) $row->id, $closedReports, true)
+                    || in_array((int) $row->game_match_id, $settledMatches, true))->isNotEmpty()
                 || $fixtures->contains(fn (GameMatch $match) => in_array($match->status, [GameMatchStatus::SUBMITTED, GameMatchStatus::UNDER_REVIEW], true))) {
                 $blockers[] = 'Hay reportes pendientes o conflictos de resultado. Resuélvelos antes de archivar.';
             }

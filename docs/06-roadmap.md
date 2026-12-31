@@ -1501,6 +1501,17 @@ No bloqueante. H01, H02, H03 y H06 proceden de la auditoría M4.1.
 - **Cobertura:** el alta admitida por API en una categoría con calendario está acreditada en local, no en staging. Es una inscripción, no la creación de una
   cuenta.
 
+### 16. A1 — Archivo de categorías con reportes ya resueltos
+
+**Estado: implementado y validado en local el 2026-12-31. Pendiente de consolidar y de aceptar en staging.** Corrección independiente del mantenimiento
+tecnológico.
+
+El archivo tomaba por pendientes los reportes históricos de partidos ya validados y bloqueaba siete categorías de producción. El cambio se limita a ese
+criterio, sin migraciones ni cambios en los datos. [Defecto, pruebas y límites](05-testing.md#a1--archivo-de-categorías-con-reportes-ya-resueltos).
+
+Falta, con autorización de Roberto: consolidar, integrar en `develop`, aceptar en staging, desplegar y comprobar en producción la previsualización de las
+categorías afectadas. Archivarlas es una decisión administrativa aparte.
+
 ## Gates transversales
 
 ### Gate i18n
