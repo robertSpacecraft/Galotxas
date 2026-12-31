@@ -13955,3 +13955,70 @@ Mismo método antes y después, sin carga añadida. Las dos primeras filas se mi
 - **Sesiones guardadas:** pasaron de 7 a 2 al desplegar. Es compatible con la limpieza de sesiones caducadas, aunque no se registró su antigüedad.
 
 Las evidencias se conservan fuera del repositorio, en `~/galotxas-ventanas/m5-prod`, con sus SHA-256.
+
+## A1 — Archivo de categorías con reportes ya resueltos
+
+2026-12-31, en local, sobre `e6469a5` con los cambios sin consolidar. Corrección funcional independiente del mantenimiento tecnológico, que sigue cerrado.
+**Resultado: PASS. Apto para staging.** Sin desplegar.
+
+### Defecto
+
+En producción, Juvenil tenía la Liga y la Copa oficiales y todos sus partidos validados, pero el archivo la rechazaba por reportes pendientes o
+conflictos. `CategoryArchiveService` miraba solo el estado del reporte, desde la implementación de DM-2 (`e275fd5`), sin tener en cuenta que un resultado
+validado ya lo resuelve.
+
+Diagnóstico de solo lectura en producción (`53f3cc2`), el mismo día:
+
+| Dato | Valor |
+| --- | --- |
+| Categorías bloqueadas | 7 de 9 |
+| Reportes que bloqueaban | 21, de 20 partidos, todos `validated` |
+| Reportes en `submitted` | 19: la organización validó el partido con un solo reporte |
+| Reportes en `conflict` | 2, de una discrepancia resuelta |
+| Tanteo oficial distinto del reportado | 7 de los 19 partidos con un solo reporte, siempre con el mismo ganador |
+| Revisiones de resultado | Ninguna: los partidos son anteriores al diario |
+
+Ningún mecanismo ordinario los cerraba: la resolución de conflictos exige `under_review` y la de incidencias rechaza los partidos validados.
+
+### Corrección
+
+El criterio excluye los reportes de partidos `validated`. Se conservan la exclusión de los cerrados por incidencia y las demás precondiciones, bloqueos y
+huella. Sin cambios de esquema, datos, frontend ni guardas E6. [Regla](40-category-administrative-archive.md#reportes-históricos-y-trabajo-pendiente).
+
+### Pruebas
+
+En `CategoryArchiveTest`, con diez casos nuevos y dos pruebas ampliadas. Antes de corregir el servicio, 14 de sus 32 casos fallaban por este bloqueo.
+
+| Garantía | Prueba |
+| --- | --- |
+| Archivo tras resolver una discrepancia o validar con un reporte `submitted`. La huella previsualizada es la confirmada, y solo cambian la categoría y el evento | `test_a_validated_result_settles_its_historical_reports` |
+| Reportes sin diario y con otro tanteo, con y sin Liga y Copa oficiales. Evidencias y ranking intactos | `test_archive_preserves_validated_results_and_official_aggregates_exactly`, ampliada |
+| Rechazo si el partido deja de estar validado (`scheduled`, `postponed`, `cancelled`, `submitted` o `under_review`), también con la huella anterior y con otro partido resuelto en la categoría | `test_results_and_reports_without_a_validated_result_still_block` |
+| Una reprogramación abierta sigue bloqueando con el resultado validado | `test_open_rescheduling_and_conflict_block_archive`, ampliada |
+| Reportes sin resultado: bloquean hasta cerrarlos como incidencia | `test_reports_closed_as_an_incident_remain_settled_without_a_result` |
+
+Las 72 clases relacionadas (archivo, oficialización, resultados, retiradas, incidencias, rankings e histórico competitivo) pasan: 1.975 pruebas y 73.773
+aserciones, `result=0 cleanup=0 gate=0`.
+
+### Regresión de backend
+
+Según la [regla de particiones](#regresión-backend-completa-por-particiones), con el runner, los criterios y las listas de la
+[regresión del candidato](#regresión-del-candidato). PHP 8.5.14, 256 MB y MariaDB aislada 11.4.
+
+| Partición | Clases | PASS | Fallos | Omitidas | Aserciones | Memoria máx. (MiB) | Duración (s) | Gate |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Unit | 33 | 881 | 0 | 0 | 3.803 | 109,50 | 15,55 | `result=0 cleanup=0 gate=0` |
+| Feature 1 | 123 | 2.448 | 0 | 0 | 66.962 | 202,09 | 576,41 | `result=0 cleanup=0 gate=0` |
+| Feature 2 | 125 | 2.574 | 0 | 0 | 45.245 | 186,67 | 664,37 | `result=0 cleanup=0 gate=0` |
+| **Total** | **281** | **5.903** | **0** | **0** | **116.010** | **202,09** | **1.256,33** | **PASS** |
+
+Las 281 clases se ejecutan una sola vez, sin advertencias. Las 10 pruebas y 214 aserciones más que en M4 están en `Feature` 1, la partición de
+`CategoryArchiveTest`. `php -l` y Pint, PASS en los dos archivos. No se repitieron Vitest ni Playwright, porque el frontend no cambia.
+
+**Contenido probado:** árbol Git de `backend` `e7b2f0d5cef9bef5408429146be86772ae0d4a12`, igual antes y después. Tras consolidar,
+`git rev-parse HEAD:backend` debe devolverlo.
+
+### Límites
+
+- Los casos usan datos sintéticos. En producción solo se han leído datos: falta comprobar la previsualización de las categorías afectadas tras desplegar.
+- Los partidos anulados por una retirada (`legacy_annulled`) con reportes sin cerrar siguen impidiendo el archivo, como antes. En producción no hay ninguno.

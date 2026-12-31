@@ -183,7 +183,10 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**No hay ningún bloque en curso.** El siguiente lo deciden Roberto y ChatGPT.
+**En curso: A1, corrección del archivo de categorías.** Validada en local el 2026-12-31, en `feature/category-archive-resolved-reports`. Pendiente de
+consolidar y de aceptar en staging. Los reportes de partidos ya validados dejan de impedir el archivo.
+[Regla](40-category-administrative-archive.md#reportes-históricos-y-trabajo-pendiente),
+[pruebas](05-testing.md#a1--archivo-de-categorías-con-reportes-ya-resueltos) y [pasos pendientes](06-roadmap.md#16-a1--archivo-de-categorías-con-reportes-ya-resueltos).
 
 **Mantenimiento tecnológico: bloque cerrado. En producción desde el 2026-12-31 con `53f3cc2`,** aceptado por Roberto.
 [Evidencias y límites](05-testing.md#m5--producción-y-cierre-del-mantenimiento).

@@ -8,6 +8,7 @@ use App\Exceptions\CompetitionScopeIntegrityException;
 use App\Exceptions\ScheduleGenerationException;
 use App\Exceptions\VenueOccupancyConflictException;
 use App\Models\GameMatch;
+use App\Models\MatchResultReport;
 use App\Models\User;
 use App\Services\CategoryArchiveService;
 use App\Services\CategoryEntryService;
@@ -15,6 +16,7 @@ use App\Services\CategoryEntryWithdrawalService;
 use App\Services\GameMatchResultRevisionWriter;
 use App\Services\GenerateCupService;
 use App\Services\GenerateLeagueScheduleService;
+use App\Services\LeagueIncident\LeagueIncidentResolutionService;
 use App\Services\MatchRescheduleRequestService;
 use App\Services\MatchResultReportService;
 use App\Services\MatchResultService;
@@ -46,6 +48,8 @@ class CategoryArchiveTest extends TestCase
     use CreatesOfficialCupFixture;
     use CreatesWithdrawalWriterFixtures;
     use DatabaseTruncation;
+
+    private const PENDING_RESULTS = 'Hay reportes pendientes o conflictos de resultado. Resuélvelos antes de archivar.';
 
     public function test_preview_lifecycle_and_events_protect_reactivated_categories_and_ancestors(): void
     {
@@ -147,10 +151,20 @@ class CategoryArchiveTest extends TestCase
             app(OfficializeCupResultService::class)->officialize($f['category'], $f['admin']);
             $changes = [...$changes, 'category_archive_event_matches', 'game_match_result_revisions', 'game_matches'];
         }
+        // Results older than the journal keep their original reports, whose score may differ from the official one.
+        foreach (array_filter([$f['matches']->first(), $f['finalMatch'] ?? null]) as $match) {
+            $this->historicalReport($match, 'home', 'submitted');
+        }
+        foreach (['home', 'away'] as $side) {
+            $this->historicalReport($f['matches']->last(), $side, 'conflict');
+        }
+        $this->assertDatabaseCount('game_match_result_revisions', 0);
         $fixtures = DB::table('game_matches')->orderBy('id')->get()->map(fn ($row) => (array) $row)->all();
         $ranking = app(BuildCategoryRankingService::class)->build($f['category']);
         $before = $this->provenanceSnapshot();
-        $this->confirm($f);
+        $preview = $this->preview($f);
+        $this->assertSame([], $preview['blockers']);
+        $this->confirm($f, digest: $preview['digest']);
         $after = $this->provenanceSnapshot();
         foreach (array_diff(array_keys($before), $changes) as $table) {
             $this->assertSame($before[$table], $after[$table], $table);
@@ -297,8 +311,92 @@ class CategoryArchiveTest extends TestCase
         $service = app(MatchResultReportService::class);
         $service->submitReport($f['match'], $f['players'][0]->user, 10, 2, confirmed: true);
         $service->disputeResult($f['match'], $f['players'][1]->user, 3, 10);
-        $this->assertContains('Hay reportes pendientes o conflictos de resultado. Resuélvelos antes de archivar.', $this->preview($f)['blockers']);
+        $this->assertContains(self::PENDING_RESULTS, $this->preview($f)['blockers']);
+        // The result settles its reports, never an open rescheduling request.
+        $this->resolveConflict($f);
+        $this->assertSame(['Hay solicitudes de reprogramación abiertas.'], $this->preview($f)['blockers']);
         $this->assertDatabaseCount('category_archive_events', 0);
+    }
+
+    #[DataProvider('settledReports')]
+    public function test_a_validated_result_settles_its_historical_reports(string $origin): void
+    {
+        $f = $this->writerFixture();
+        $this->settle($f, $origin);
+        $this->assertSame([$origin], MatchResultReport::query()->toBase()->distinct()->pluck('status')->all());
+        $ranking = app(BuildCategoryRankingService::class)->build($f['category']);
+        $before = $this->provenanceSnapshot();
+
+        $preview = $this->preview($f);
+        $this->assertSame([[], []], [$preview['blockers'], $preview['releases']]);
+        $this->assertSame($before, $this->provenanceSnapshot(), 'Preview must be read only');
+        $this->confirm($f, digest: $preview['digest']);
+
+        $after = $this->provenanceSnapshot();
+        foreach (array_diff(array_keys($before), ['category_archive_events', 'categories']) as $table) {
+            $this->assertSame($before[$table], $after[$table], $table);
+        }
+        $this->assertSame($preview['digest'], DB::table('category_archive_events')->sole()->confirmed_digest);
+        $this->assertNotNull($f['category']->fresh()->archived_at);
+        $this->assertEquals($ranking, app(BuildCategoryRankingService::class)->build($f['category']->fresh()));
+    }
+
+    public static function settledReports(): array
+    {
+        return ['discrepancia resuelta' => ['conflict'], 'reporte sin respuesta y validación administrativa' => ['submitted']];
+    }
+
+    #[DataProvider('unsettledStates')]
+    public function test_results_and_reports_without_a_validated_result_still_block(string $status, bool $withReports): void
+    {
+        $f = $this->writerFixture();
+        // A settled fixture of the same category never covers a pending one.
+        $other = $f;
+        $other['match'] = GameMatch::factory()->create([
+            'round_id' => $f['match']->round_id, 'home_entry_id' => $f['entries'][2]->id, 'away_entry_id' => $f['entries'][3]->id,
+            'venue_id' => $f['venue']->id, 'scheduled_date' => '2027-07-02 18:00:00',
+        ]);
+        $other['players'] = [$f['players'][2], $f['players'][3]];
+        $this->settle($other, 'conflict');
+        $withReports ? $this->settle($f, 'submitted') : $this->edit($f, 'validated', 10, 4);
+        $preview = $this->preview($f);
+        $this->assertSame([], $preview['blockers']);
+
+        $this->edit($f, $status, ...($status === 'submitted' ? [10, 4] : []));
+        $before = $this->provenanceSnapshot();
+        $this->assertContains(self::PENDING_RESULTS, $this->preview($f)['blockers']);
+        $this->assertRejected(InvalidArgumentException::class, fn () => $this->confirm($f, digest: $preview['digest']));
+        $this->assertRejected(InvalidArgumentException::class, fn () => $this->confirm($f));
+        $this->assertSame($before, $this->provenanceSnapshot());
+    }
+
+    public static function unsettledStates(): array
+    {
+        return [
+            'devuelto a programado con reporte' => ['scheduled', true], 'aplazado con reporte' => ['postponed', true],
+            'cancelado con reporte' => ['cancelled', true], 'provisional con reporte' => ['submitted', true],
+            'en revisión con reporte' => ['under_review', true], 'provisional sin reportes' => ['submitted', false],
+            'en revisión sin reportes' => ['under_review', false],
+        ];
+    }
+
+    public function test_reports_closed_as_an_incident_remain_settled_without_a_result(): void
+    {
+        $f = $this->writerFixture();
+        $this->settle($f, 'submitted');
+        $this->edit($f, 'postponed');
+        $this->assertSame([self::PENDING_RESULTS], $this->preview($f)['blockers']);
+        $service = app(LeagueIncidentResolutionService::class);
+        $incident = $service->preview($f['category']->id, $f['match']->id, 'result_report');
+        $service->resolve($f['category']->id, $f['match']->id, 'result_report', $f['admin'], 'Sin acuerdo', $incident['digest'], $incident['open_ids']);
+
+        $before = $this->provenanceSnapshot();
+        $this->assertSame([], $this->preview($f)['blockers']);
+        $this->confirm($f);
+        $after = $this->provenanceSnapshot();
+        foreach (['match_result_reports', 'league_incident_resolutions', 'game_matches', 'game_match_result_revisions'] as $table) {
+            $this->assertSame($before[$table], $after[$table], $table);
+        }
     }
 
     public function test_projection_mismatch_is_rejected(): void
@@ -434,6 +532,45 @@ class CategoryArchiveTest extends TestCase
     {
         app(CategoryArchiveService::class)->confirm($f['category'], $action, $f['admin'], 'Cambio de planificación',
             $digest ?? $this->preview($f, $action)['digest']);
+    }
+
+    /** Validates the match through the ordinary routes and leaves its reports in the given state. */
+    private function settle(array $f, string $origin): void
+    {
+        if ($origin === 'submitted') {
+            LegacyResultFlow::report($f['match'], $f['players'][0]->user, 10, 2);
+            $this->edit($f, 'validated', 10, 4);
+
+            return;
+        }
+        $service = app(MatchResultReportService::class);
+        $service->submitReport($f['match'], $f['players'][0]->user, 10, 2, confirmed: true);
+        $service->disputeResult($f['match'], $f['players'][1]->user, 3, 10);
+        $this->resolveConflict($f);
+    }
+
+    private function resolveConflict(array $f): void
+    {
+        app(MatchResultService::class)->resolveConflict($f['match'], 10, 5, $f['admin'],
+            AdministrativeMatchPrecondition::for($f['match']->fresh()));
+    }
+
+    private function edit(array $f, string $status, ?int $home = null, ?int $away = null): void
+    {
+        $match = $f['match']->fresh();
+        app(MatchResultService::class)->updateFromAdmin($match, $f['category']->id, CarbonImmutable::parse($match->scheduled_date),
+            $f['venue']->id, $status, $home, $away, $f['admin'], AdministrativeMatchPrecondition::for($match));
+    }
+
+    private function historicalReport(GameMatch $match, string $side, string $status): void
+    {
+        $player = ($side === 'home' ? $match->homeEntry : $match->awayEntry)->player;
+        $scores = $side === 'home' ? [10, 9] : [9, 10];
+        $this->assertNotSame([$match->fresh()->home_score, $match->fresh()->away_score], $scores);
+        MatchResultReport::query()->create([
+            'game_match_id' => $match->id, 'user_id' => $player->user_id, 'player_id' => $player->id, 'side' => $side,
+            'home_score' => $scores[0], 'away_score' => $scores[1], 'status' => $status,
+        ]);
     }
 
     private function assertRejected(string $expected, callable $operation): void
