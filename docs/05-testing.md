@@ -13254,6 +13254,9 @@ sigue sin demostrarse. Antes de una regresión conviene comprobar el reloj con
 
 ### Avisos de Laravel sin corregir
 
+**Corregidos: Laravel 12.78.0 está en producción desde el 2026-12-31** ([M5](#m5--producción-y-cierre-del-mantenimiento)). Lo que sigue es la
+evaluación en su fecha.
+
 Evaluación de solo lectura de los 29 avisos de `laravel/framework` 12.69.0, versión que ya usa `main`: 5 aplicables,
 4 potencialmente aplicables y 20 no aplicables. Es un análisis del código, sin pruebas de explotación.
 
@@ -13797,7 +13800,8 @@ conservan fuera del repositorio, con sus SHA-256.
 
 ## M4.3 — Aceptación funcional en staging
 
-2026-12-30. **Resultado: PASS. Aceptación en staging cerrada, con GO para preparar M5**, que necesita su propia autorización. Producción no ha cambiado.
+2026-12-30. **Resultado: PASS. Aceptación en staging cerrada, con GO para preparar M5**, que se cerró
+[al día siguiente](#m5--producción-y-cierre-del-mantenimiento).
 
 ### Candidato
 
@@ -13877,6 +13881,77 @@ Las filas de cachés y sesiones, que cambian con el uso, quedan fuera de la comp
   latencia anterior, la página tardó entre 2 y 26 s.
 - **Una espera agotada:** al oficializar con incidencias, el navegador de prueba superó sus 30 s. Antes de seguir se comprobó que el servidor había respondido en 9,4 s
   y que no había cambiado ninguna fila. La operación se repitió y se rechazó, como estaba previsto. No hubo respuestas `5xx` en los registros consultados.
-- **Alta por API admitida (`201`):** no se probó en staging. Exige una inscripción sin participante, un estado que el panel no permite crear en individual. La cubre
+- **Alta admitida por API (`201`) en una categoría con calendario:** es inscribir a un participante, no crear una cuenta. No se probó en staging. Exige una inscripción sin participante, un estado que el panel no permite crear en individual. La cubre
   `LeagueProvenanceOperationalTest` en local. En staging se comprobó el `422`, sin cambios en la Liga.
 - La API no envía `Strict-Transport-Security`; la web, sí. No bloquea.
+
+## M5 — Producción y cierre del mantenimiento
+
+**Bloque cerrado. Desplegado en producción y aceptado por Roberto el 2026-12-31, a las 06:09 CET.** La verificación técnica fue de solo lectura. No se
+repitió la regresión: los árboles desplegados son los de la [regresión del candidato](#regresión-del-candidato), 5.893 pruebas de backend, 1.123 de
+Vitest y 101 de Playwright.
+
+### Identidad
+
+| Elemento | Valor |
+| --- | --- |
+| Commit en `main` | `53f3cc27c7b0b1d8964f0d320b40c0a9c05c3b9e`, con el mismo árbol completo que `develop` en `beba664` |
+| Árbol de `backend` | `43ecdc83cc50e8150ab95240d28c96df57840352` |
+| Árbol de `frontend` | `6c5b11cab0f369e711b8c11fd1e759661c9f4815`, sin cambios respecto al anterior |
+| Railway | `e076c74a-cb6d-401e-a376-2d3a70bcb1b8`, SUCCESS, activo desde las 06:03 CET |
+| Vercel | Publicado desde el mismo commit, según el estado registrado en GitHub |
+| Versión sustituida | Railway `5023abed-53dd-42c1-b51e-bb3b18cfef21`, de `52857f3`, con PHP 8.2.37 y Laravel 12.69.0 |
+
+### Copia previa
+
+Verificada por Roberto antes del despliegue. Repositorio Restic `65327d40`, snapshot `b9a55c96`, de `2026-12-31T03:03:24Z`, posterior a la última
+migración. El SHA-256 del volcado coincide con el del manifiesto y `restic check` terminó con `no errors were found`. Contiene 202 medios, 5.754.666 bytes.
+Entre la copia y el despliegue no cambió ningún dato deportivo ni editorial. No se hizo una nueva restauración.
+
+SHA-256 del volcado: `df65898595857a8d1095adc1be3ea4e81f54ebfba354dab24f82dbfd34cd1b4c`.
+
+### Comprobaciones
+
+La referencia se tomó el día 30 y se repitió el 31 a las 05:56 CET, antes de integrar. Se comparó tras desplegar y otra vez después de las pruebas manuales.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Runtime | PHP 8.5.14 en CLI y FPM, Laravel 12.78.0, requisitos en `success`, las nueve extensiones, 256 MB y JIT desactivado |
+| Salud | `deploy:check`, 24 comprobaciones OK. 68 migraciones aplicadas y ninguna pendiente |
+| Datos, con huella por fila | 2.184 filas iguales, ninguna nueva ni alterada. Excluye cachés y sesiones |
+| Resultados oficiales | 18, iguales e íntegros: 9 de Liga y 9 de Copa, todos v1 |
+| Rankings internos y respuestas de la API | 10 y 59, iguales |
+| Medios en S3 | 202 objetos, iguales |
+| ADR-070 | 390 valores contrastados con la regla exacta, sin diferencias. Ningún empate exacto ni caso de doble redondeo |
+| Cuentas y límite de correo | 84 cuentas válidas. El correo más largo ocupa 35 bytes, y el límite es de 254 |
+
+**Aceptación manual de Roberto:** satisfactoria, incluida la continuidad de las sesiones abiertas antes del despliegue. Es una aceptación general, sin un
+registro por recorrido. Los registros muestran una salida y una entrada correctas en la web y en el panel.
+
+### Rendimiento
+
+Mismo método antes y después, sin carga añadida. Las dos primeras filas se miden dentro del contenedor.
+
+| Medida | PHP 8.2 y Laravel 12.69.0 | PHP 8.5 y Laravel 12.78.0 |
+| --- | --- | --- |
+| Consulta mínima, mediana de 40 | 0,97–1,12 ms | 0,79–0,82 ms |
+| Detalle de una categoría con 49 partidos | 0,86–1,15 s, 641 consultas | 0,79–0,94 s, 641 consultas |
+| Ranking histórico por la API, desde fuera | 0,24–0,28 s, más una lectura de 1,27 s | 0,26–0,30 s |
+
+- **No hay indicios de empeoramiento,** pero son pocas muestras y no demuestran una mejora.
+- **Consultas del detalle:** en las categorías con resultados oficiales v1, 12 por partido más 53. En staging, con el mismo número de partidos y los
+  resultados reabiertos, son 1.323.
+- **La latencia de staging no aparece en producción.** Su causa sigue sin determinar.
+- **Lecturas aisladas de 1,0 a 1,4 s:** en rutas que suelen tardar menos de 0,3 s, con la versión anterior y con la nueva. Sin causa determinada.
+
+### Límites
+
+- **Observación: seis minutos y 245 peticiones,** incluidas las de la propia verificación. No hubo respuestas `5xx` ni excepciones. Hubo dos `499`, canceladas
+  por el navegador. **No demuestra estabilidad a largo plazo.** El [seguimiento](06-roadmap.md#seguimiento-tras-el-cierre) está en el roadmap.
+- **D01–D10 no se han ejecutado en producción,** ni otra operación deportiva. Se acreditan en local y en staging
+  ([niveles](39-competitive-history-deletion-guards.md#m5--aceptación-de-nivel-4-del-candidato)).
+- **El alta admitida por API en una categoría con calendario** solo está acreditada en local.
+- **La vuelta a la versión anterior** estaba disponible, pero no se ensayó.
+- **Sesiones guardadas:** pasaron de 7 a 2 al desplegar. Es compatible con la limpieza de sesiones caducadas, aunque no se registró su antigüedad.
+
+Las evidencias se conservan fuera del repositorio, en `~/galotxas-ventanas/m5-prod`, con sus SHA-256.

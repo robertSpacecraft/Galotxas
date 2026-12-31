@@ -3951,7 +3951,7 @@ Consecuencias:
 
 # ADR-069 — Mantenimiento tecnológico: PHP 8.5 y plataforma de construcción
 
-Estado: Aceptada por Roberto y ChatGPT a partir del análisis M1. M2.1, M2.2 y M3 están consolidados y la auditoría independiente M4.1 dio GO. El primer despliegue en staging mostró un cambio de redondeo, que corrige [ADR-070](#adr-070--redondeo-de-presentación-en-los-rankings-agregados). El segundo, `175651d`, superó la [aceptación funcional](05-testing.md#m43--aceptación-funcional-en-staging). Producción no ha cambiado.
+Estado: **Aceptada y aplicada en producción el 2026-12-31**, con `53f3cc2` ([evidencias](05-testing.md#m5--producción-y-cierre-del-mantenimiento)). El primer candidato mostró en staging un cambio de redondeo, que corrigió [ADR-070](#adr-070--redondeo-de-presentación-en-los-rankings-agregados).
 
 Fecha: 2026-12-30
 
@@ -3991,7 +3991,7 @@ Decisión efectiva en M3:
 
 # ADR-070 — Redondeo de presentación en los rankings agregados
 
-Estado: Regla ratificada por Roberto el 2026-12-30. Consolidada en `49b509a` y comprobada en staging. Pendiente de producción.
+Estado: **Aceptada y aplicada en producción el 2026-12-31**, con `53f3cc2`. Regla ratificada por Roberto el 2026-12-30 y consolidada en `49b509a`.
 
 Fecha: 2026-12-30
 
@@ -4014,6 +4014,6 @@ Alternativas descartadas:
 - Calcular todo con precisión fija: puede cambiar posiciones publicadas y es [otra decisión](06-roadmap.md#precisión-fija-en-puntuaciones-ponderadas).
 
 Consecuencias:
-- Los valores coinciden con los que mostraba PHP 8.2 en staging.
+- Los valores coinciden con los que mostraba PHP 8.2 en staging y en producción.
 - Un multiplicador con más de dos decimales, o un peso que no sea múltiplo de 0,25, exige cambiar la escala. Una prueba falla si cambia alguno de los factores vigentes.
 - Los campos que son múltiplos de 0,25 (`raw_points` y juegos) y `games_diff_per_match` conservan `round()`: no presentaban errores.

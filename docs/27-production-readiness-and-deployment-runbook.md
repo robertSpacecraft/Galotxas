@@ -208,10 +208,10 @@ El código de `/var/www` pertenece a root y no es escribible por PHP-FPM;
 
 ### Construcción de la imagen y requisitos de plataforma
 
-**Producción: pendiente de autorizar M5.** El candidato `175651d`, con la corrección del redondeo, superó la
-[aceptación en staging](05-testing.md#m43--aceptación-funcional-en-staging). **No desplegar en producción `dd7395f`:** cambia valores publicados de los rankings. **No desplegar `ec16e8b` ni otro commit anterior a M3:** bloquearían la generación de Liga y Copa.
+**Producción y staging** ejecutan PHP 8.5.14 y Laravel 12.78.0. Producción, desde el 2026-12-31 con `53f3cc2`
+([registro](#ejecución-del-31-de-diciembre-de-2026)); staging, desde el 2026-12-30.
 
-**Staging** ejecuta PHP 8.5.14 y Laravel 12.78.0 desde el 2026-12-30, ahora con `175651d`. Producción sigue con PHP 8.2, Laravel 12.69.0 y la construcción anterior. El
+**No desplegar `dd7395f`:** cambia valores publicados de los rankings. **No desplegar `ec16e8b`:** bloquea la generación de Liga y Copa. El
 [diseño](02-architecture.md#runtime-de-php-y-construcción-de-imágenes) cambia el Dockerfile, pero no el arranque, las
 variables, los permisos ni la configuración de Nginx.
 
@@ -222,7 +222,7 @@ La construcción se detiene si falla `composer check-platform-reqs`:
 
 No usar `--ignore-platform-reqs` ni `config.platform` para superar un fallo.
 
-Al desplegarlo por primera vez en cada entorno, comprobar en la consola del servicio:
+Tras cambiar el runtime o el framework, comprobar en la consola del servicio:
 
 ```bash
 # [API]
@@ -234,7 +234,7 @@ php -i | grep -E '^(memory_limit|opcache.enable|opcache.validate_timestamps|opca
 php artisan deploy:check --allow-live-features
 ```
 
-Se espera PHP 8.5.14, Laravel 12.78.0, `success` en todas las líneas del informe, las nueve extensiones, 256 MB, OPcache activo sin comprobar
+Se esperan las versiones fijadas en el commit desplegado, ahora PHP 8.5.14 y Laravel 12.78.0, `success` en todas las líneas del informe, las nueve extensiones, 256 MB, OPcache activo sin comprobar
 cambios y JIT desactivado con búfer 0. En el registro de construcción debe constar que se ejecutó `platform-check`.
 
 En **staging**, antes de producción, comprobar además con datos sintéticos:
@@ -245,29 +245,64 @@ En **staging**, antes de producción, comprobar además con datos sintéticos:
 4. Subida de una imagen a S3 y su lectura.
 5. HTTPS y cookies `Secure` a través del proxy real, y si Railway deja pasar `X-Forwarded-Prefix`.
 
-En **producción**, comprobar que `php artisan --version` da 12.78.0 y que los 18 resultados oficiales y los rankings no cambian.
+En **producción**, comparar con una referencia **tomada justo antes del despliegue**: filas, resultados oficiales, rankings, respuestas de la API y
+medios. No usar recuentos de registros anteriores, porque cambian con el uso. Tampoco ejecutar allí las comprobaciones destructivas de staging.
 
 **Los rankings se comparan antes y después de cada despliegue, tanto los valores internos como las respuestas de la API.** Las posiciones y los
 totales internos pueden coincidir y aun así cambiar un valor mostrado: así ocurrió en el primer despliegue en staging. Toda diferencia
 detiene la aceptación hasta explicarla. En staging, `175651d` recuperó la referencia tomada con PHP 8.2.
 
-#### Medición de latencia en M5
+#### Medición de latencia
 
-En staging las consultas fueron lentas e irregulares, sin causa determinada y sin una medida anterior con la que comparar. En producción, medir
-**antes y después** del despliegue, con el mismo método, a una hora parecida y sin carga añadida:
+En un cambio de runtime o de framework, medir en producción **antes y después** del despliegue, con el mismo método, a una hora parecida y sin carga
+añadida ([medidas de M5](05-testing.md#rendimiento)):
 
 1. conexión TCP de la aplicación a MariaDB y una consulta mínima, con mediana, mínimo y máximo de unas 40 muestras;
 2. la carga del detalle de una misma categoría en el panel, tres veces, y su número de consultas;
 3. una lectura pública de la API, tres veces.
 
-La medición solo lee y no es una prueba de carga. Si los valores empeoran con claridad, detenerse e informar.
+La medición solo lee y no es una prueba de carga. Si los valores empeoran con claridad, detenerse e informar. En M5, el criterio fue superar 2 s de forma
+repetida: motivo para investigar, no para volver atrás automáticamente.
+
+#### Revisión mensual de imágenes y dependencias
+
+Una vez al mes, y además cuando un aviso de seguridad relevante afecte a algo de esta lista:
+
+- **Imágenes y digests:** las de PHP y Composer están fijadas y no avanzan solas. Comprobar si hay parches de PHP, Alpine o Composer.
+- **Dependencias:** `composer audit` en backend, `npm audit` en frontend y las versiones nuevas dentro de los rangos admitidos.
+- **MariaDB en Railway:** consultar la versión efectiva con `SELECT VERSION();` en staging y en producción, y anotarla. Usa la etiqueta móvil
+  `mariadb:11.4`, así que un redespliegue puede traer otro parche.
+
+**La revisión no actualiza nada.** Solo informa. Cada actualización se decide aparte, con su regresión y su aceptación en staging. Para cambiar una imagen
+fijada, modificar a la vez la etiqueta y el digest en `backend/Dockerfile` y `backend/docker/app/Dockerfile`.
 
 #### Escrituras con respuesta incierta
 
 Si una operación del panel agota la espera, se desconecta o devuelve `5xx`, no repetirla. Comprobar antes en los registros HTTP y en la aplicación si se completó.
 
-**Acreditado en staging:** la construcción en Railway, incluida la descarga por digest, y las cinco comprobaciones anteriores. Este checkpoint no modifica el esquema. La
-vuelta a la imagen anterior sigue sujeta a los [límites de rollback](#runbook-de-rollback-y-maintenance).
+**Acreditado en staging:** la construcción en Railway, incluida la descarga por digest, y las cinco comprobaciones anteriores.
+
+#### Ejecución del 31 de diciembre de 2026
+
+Mantenimiento tecnológico, aceptado por Roberto. Sin migraciones ni modo mantenimiento. [Evidencias](05-testing.md#m5--producción-y-cierre-del-mantenimiento).
+
+| Paso | Registro |
+| --- | --- |
+| 1. Copia | Repositorio Restic `65327d40`, snapshot `b9a55c96`, de `2026-12-31T03:03:24Z`. Roberto comprobó el SHA-256 del volcado y `restic check`, sin errores |
+| 2. Referencia | Repetida antes de integrar, sin cambios desde la copia |
+| 3. Integración | `develop` en `beba664`; `main` en `53f3cc27c7b0b1d8964f0d320b40c0a9c05c3b9e`. Los dos árboles son idénticos |
+| 4. Despliegue | Railway `e076c74a-cb6d-401e-a376-2d3a70bcb1b8`, SUCCESS. Vercel, publicado desde el mismo commit |
+| 5. Comprobación | Runtime, `deploy:check`, datos, API, medios, registros y rendimiento, sin diferencias |
+| 6. Aceptación | A las 06:09 CET, con las sesiones anteriores conservadas |
+
+**Recuperación.** Si aparece un fallo grave atribuible a la actualización:
+
+1. Con autorización de Roberto, volver en Railway a `5023abed-53dd-42c1-b51e-bb3b18cfef21` (`52857f3`). Es compatible: M5 no cambió el esquema ni el
+   formato de los datos, y es posterior al [límite de `9dcc672`](#runbook-de-rollback-y-maintenance). Comprobar antes que Railway lo sigue ofreciendo.
+2. Usarlo solo de forma temporal: recupera PHP 8.2, sin soporte, y los 29 avisos de Laravel 12.69.0. Esta vuelta atrás no se ha ensayado.
+3. Restaurar la copia solo si hay datos dañados, primero en un destino aislado. Se perdería lo escrito después de ella.
+
+Esta compatibilidad vale mientras no se despliegue otro cambio de esquema o de formato.
 
 **Construcción local:** usar una copia limpia de Git. `.dockerignore` no excluye los archivos locales de `storage/app`, como
 las imágenes subidas en desarrollo, que una construcción desde el directorio de trabajo incluiría en la imagen.

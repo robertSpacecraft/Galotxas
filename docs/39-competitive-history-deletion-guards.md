@@ -31,9 +31,9 @@ staging, está acreditado para D01–D10 desde el 2026-12-25
 mismo día ([G0.5f](#g05f--cierre-de-e6-integrada)).
 **E6 integrada está VALIDATED** en ese alcance. Las menciones **NOT_VALIDATED** de los
 apartados siguientes describen el estado en su fecha.
-**Candidato con Laravel 12.78.0 y PHP 8.5.14:** revalidado en el nivel 1 el 2026-12-30
-([M3](#m3--revalidación-sobre-laravel-12780)) y en el nivel 3, staging, el mismo día
-([M4.3](#m43--aceptación-de-nivel-3-del-candidato)). El nivel 4 se acreditó con Laravel 12.69.0 y PHP 8.2, y falta para el candidato.
+**Vigente con Laravel 12.78.0 y PHP 8.5.14,** en producción desde el 2026-12-31: revalidado en el nivel 1
+([M3](#m3--revalidación-sobre-laravel-12780)), en el nivel 3, staging ([M4.3](#m43--aceptación-de-nivel-3-del-candidato)), y en el nivel 4,
+producción, solo con lecturas ([M5](#m5--aceptación-de-nivel-4-del-candidato)). El nivel 2 no se ha repetido con estas versiones.
 §29 contiene DP-1…DP-8, §32 el alcance de Copa y §33 el
 de Liga.
 Los diagnósticos de los primeros apartados describen sus baselines históricos.
@@ -5872,7 +5872,21 @@ alcance, las huellas ni las decisiones pendientes.
 - Cada operación se probó en su caso admitido y en sus rechazos principales, por el panel y, en D02, D04 y D06, por la API.
   [Matriz y límites](05-testing.md#m43--aceptación-funcional-en-staging).
 - La acción `evidence` dio 18 de 18: procedencia, manifests, versiones oficiales, cuadros sucesivos de Copa, retiradas y rankings históricos.
-- Las 868 filas preexistentes no cambiaron.
+- Las filas preexistentes no cambiaron, salvo la cuenta de administrador temporal, que se desactivó al terminar.
 - Una Liga generada, aunque siga intacta, ya impide borrar su categoría.
 
-**Sin acreditar en staging:** el alta por API admitida (`201`), cubierta en local. **Pendiente:** el nivel 4, producción.
+**Sin acreditar en staging:** el alta admitida por API (`201`) en una categoría con calendario, cubierta en local.
+
+## M5 — Aceptación de nivel 4 del candidato
+
+2026-12-31, en producción, con `53f3cc2`, Laravel 12.78.0 y PHP 8.5.14. **E6 integrada sigue VALIDATED** en el
+[alcance definido](05-testing.md#alcance-de-e6-validated). [Registro](05-testing.md#m5--producción-y-cierre-del-mantenimiento).
+
+| Nivel | Evidencia con las versiones vigentes | Qué no acredita |
+| --- | --- | --- |
+| 1. Local | [Regresión del candidato](05-testing.md#regresión-del-candidato): D01–D10, rollback, carreras y cada una de las 38 huellas, con datos sintéticos | Infraestructura real |
+| 2. Copia real aislada | No se ha repetido. La de G0.5c se hizo con Laravel 12.69.0 y PHP 8.2 | Relaciones reales con las versiones vigentes |
+| 3. Staging | [M4.3](#m43--aceptación-de-nivel-3-del-candidato): D01–D10 reales, admitidas y rechazadas, con datos sintéticos | El alta admitida por API en una categoría con calendario |
+| 4. Producción | Despliegue, histórico intacto (2.184 filas, 18 resultados oficiales y 10 rankings iguales) y lecturas | **Ninguna de D01–D10 se ha ejecutado allí** |
+
+El código, las huellas y las decisiones pendientes no cambian respecto a M4.3.
