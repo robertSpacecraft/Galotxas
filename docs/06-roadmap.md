@@ -1077,6 +1077,9 @@ exacto puede decidirse por el redondeo. Evaluar una aritmética de precisión fi
 - **conserve los resultados históricos**: puede cambiar posiciones ya publicadas, y
   hay que medirlo y decidirlo antes. Los resultados oficiales no se recalculan.
 
+El diagnóstico M4.3 encontró en staging un caso real: dos jugadores empatados a 19,2 puntos exactos, separados por el error de la suma.
+[ADR-070](07-decisions.md#adr-070--redondeo-de-presentación-en-los-rankings-agregados) solo corrige la presentación, no este orden.
+
 #### 5.7-F — Contrato implementado y cierre productivo
 
 Los commits funcionales son F1 `ace03f4`, F2 `343ee8f`, F3 `0d4e367`,
@@ -1439,17 +1442,45 @@ Ahrefs está cerrado: Health Score 100, con 488 de 490 URLs sin errores.
 
 ### 15. Mantenimiento tecnológico
 
-**Estado: próximo bloque prioritario. Sin empezar y pendiente de autorización.**
+**Estado: candidato `175651d` en staging, con la aceptación funcional cerrada. M5, pendiente de autorización. Producción no ha cambiado.**
+Decisiones: [ADR-069](07-decisions.md#adr-069--mantenimiento-tecnológico-php-85-y-plataforma-de-construcción) y [ADR-070](07-decisions.md#adr-070--redondeo-de-presentación-en-los-rankings-agregados).
 
-- **Laravel:** siguen abiertos 29 avisos de `laravel/framework` 12.69.0, 5 de ellos aplicables y 4 potencialmente
-  aplicables. La versión recomendada en la evaluación del 2026-12-29 es la 12.78.0
-  ([análisis](05-testing.md#avisos-de-laravel-sin-corregir)).
-- **Condición:** la actualización bloquea la generación de calendarios hasta
-  [reauditar las guardas](39-competitive-history-deletion-guards.md#302-preflight-y-auditoría-del-grafo-real). No basta con
-  recalcular las huellas.
-- **Soporte:** PHP 8.2 deja de recibir correcciones de seguridad el 2026-12-31, y Laravel 12, el 2027-02-24.
+| Checkpoint | Alcance | Estado |
+| --- | --- | --- |
+| M0 y M1 | Análisis y decisiones | Completados |
+| M2.1 | PHP 8.5.14, Composer 2.11.4 y construcción de imágenes, con las dependencias y el código sin cambios | Aceptado y consolidado en `dfe21ca` ([evidencias](05-testing.md#m21--php-85-y-plataforma-de-construcción)) |
+| M2.2 | Laravel 12.78.0, con las huellas de calendario originales | Aceptado y consolidado en `ec16e8b` ([evidencias](05-testing.md#m22--laravel-12780)) |
+| M3 | Sustitución individual de las dos huellas, revalidación de E6 y regresión integral | Aceptado y consolidado en `dd7395f` ([evidencias](05-testing.md#m3--revalidación-de-e6-y-regresión-integral)) |
+| M4.1 | Auditoría independiente | GO, sin hallazgos bloqueantes |
+| M4.2 | Primer despliegue en staging | Desplegado con `c7ec0b6`. Detectado un cambio de redondeo |
+| M4.3-R | Diagnóstico y corrección del redondeo | Aceptado y consolidado en `49b509a` ([evidencias](05-testing.md#m4--auditoría-staging-y-corrección-del-redondeo)) |
+| M4.3 | Segundo despliegue en staging (`175651d`) y aceptación, con D01–D10 | Cerrado. PASS y GO para preparar M5 ([evidencias](05-testing.md#m43--aceptación-funcional-en-staging)) |
+| M5 | Producción, con medición de latencia antes y después | Pendiente de autorización |
 
-El alcance definitivo se fijará al autorizarlo.
+Lo que sigue abierto hasta completar el bloque:
+
+- **Laravel:** la 12.78.0 deja `composer audit` sin avisos en la rama y en staging. Producción sigue con la 12.69.0 y sus 29 avisos, 5
+  aplicables y 4 potencialmente aplicables ([análisis](05-testing.md#avisos-de-laravel-sin-corregir)).
+- **Condición para producción:** autorizar M5, que debe
+  [medir la latencia](27-production-readiness-and-deployment-runbook.md#medición-de-latencia-en-m5) antes y después del despliegue.
+- **Observaciones no bloqueantes de M4.3** ([detalle](05-testing.md#observaciones-de-la-aceptación)):
+  - **Latencia en staging:** consultas de 4 a 225 ms, sin causa determinada.
+  - **Detalle de categoría en el panel:** unas 600 consultas con 15 partidos. Valorar agrupar las lecturas en un bloque propio, porque pasan por las
+    comprobaciones de escritura y retirada.
+  - **`X-Forwarded-Prefix`:** Railway lo deja pasar. Aceptado provisionalmente.
+  - **Cuentas de prueba anteriores a M4 en staging:** 28 siguen activas, sin rol de administrador. Valorar desactivarlas desde el panel.
+- **Deuda técnica, no bloqueante (H03 de M4.1):** si la guarda de calendario rechaza un alta o una baja, `CategoryRegistrationController`,
+  `CategoryTeamController` y la API de inscripciones responden `500` en vez de un mensaje controlado, como el que ya da la generación.
+  No escriben nada. Puede reaparecer si cambia un archivo protegido, por ejemplo al actualizar Laravel, o si falla otro
+  requisito del entorno.
+- **Otros hallazgos no bloqueantes de M4.1,** aceptados como deuda y anteriores a la corrección del redondeo:
+  - **H01:** un exponente extremo en la edad de un nivel escolar responde `500` en vez de un error de validación, al crear o al editar. No
+    escribe. La actualización de Laravel evita el cálculo desproporcionado, pero puede haber introducido este `500`.
+  - **H02:** crear un equipo sin enviar el campo `name` responde `500` y no guarda nada. Es anterior al bloque, y el formulario siempre lo envía.
+  - **H06:** `backend/.dockerignore` no excluye los medios locales, las cachés ni otros archivos ignorados por Git. Hasta corregirlo,
+    construir solo [desde una copia limpia](27-production-readiness-and-deployment-runbook.md#construcción-de-la-imagen-y-requisitos-de-plataforma).
+- **Soporte:** PHP 8.2, todavía en producción, deja de recibir correcciones de seguridad el 2026-12-31, y Laravel 12,
+  el 2027-02-24.
 
 ## Gates transversales
 

@@ -12,7 +12,7 @@ final class DeletionFailureDiagnostics
     public static function value(mixed $value, SplObjectStorage $seen): mixed
     {
         if ($value instanceof Throwable) {
-            if ($seen->contains($value)) {
+            if ($seen->offsetExists($value)) {
                 return ['exception_ref' => $seen[$value]];
             }
             $seen[$value] = count($seen) + 1;

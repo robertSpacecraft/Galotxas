@@ -38,7 +38,6 @@ trait ResponsiveImageFixtures
             'webp' => imagewebp($image, null, IMG_WEBP_LOSSLESS),
         };
         $bytes = ob_get_clean();
-        imagedestroy($image);
 
         return $bytes;
     }

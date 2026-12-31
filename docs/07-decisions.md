@@ -3948,3 +3948,72 @@ Consecuencias:
 - Cada carga directa de una noticia ejecuta el middleware y una consulta a la API, y espera como máximo dos segundos si la API no responde.
 - El middleware usa `@vercel/functions`, la vía documentada por Vercel para continuar sin intervenir.
 - Las versiones anteriores muestran las noticias por bloques como texto, sin imágenes, enlaces ni formato. Tampoco deben editarlas ni eliminarlas: cambiarían solo la proyección o dejarían imágenes sin limpiar. El [roadmap](06-roadmap.md#14-n--editor-de-noticias-por-bloques) fija el orden de despliegue y el límite de vuelta atrás.
+
+# ADR-069 — Mantenimiento tecnológico: PHP 8.5 y plataforma de construcción
+
+Estado: Aceptada por Roberto y ChatGPT a partir del análisis M1. M2.1, M2.2 y M3 están consolidados y la auditoría independiente M4.1 dio GO. El primer despliegue en staging mostró un cambio de redondeo, que corrige [ADR-070](#adr-070--redondeo-de-presentación-en-los-rankings-agregados). El segundo, `175651d`, superó la [aceptación funcional](05-testing.md#m43--aceptación-funcional-en-staging). Producción no ha cambiado.
+
+Fecha: 2026-12-30
+
+Contexto:
+- PHP 8.2 deja de recibir correcciones de seguridad el 2026-12-31.
+- `laravel/framework` 12.69.0 acumula 29 avisos, y actualizarlo exige reauditar las guardas de calendario.
+- Las imágenes seguían etiquetas móviles (`php:8.2-fpm-alpine`, `composer:2`), y las dependencias de producción se instalaban con un PHP distinto del que las ejecuta.
+
+Decisión:
+- Separar los dos cambios: primero PHP y la construcción, sin tocar dependencias ni código, y después Laravel. Así, un fallo se puede atribuir a uno de ellos.
+- Usar PHP 8.5.14 sobre Alpine 3.25 y Composer 2.11.4 en desarrollo, pruebas y producción, fijados por etiqueta y digest.
+- Instalar y comprobar las dependencias de producción sobre la misma base que las ejecuta ([diseño](02-architecture.md#runtime-de-php-y-construcción-de-imágenes)).
+- Mantener el límite de 256 MB y desactivar JIT de forma explícita.
+- Conservar en este checkpoint Laravel 12.69.0, Sanctum 4.3.1, PHPUnit 11.5.55, MariaDB 11.4, los 127 paquetes del lock y las huellas de calendario.
+
+Alternativas descartadas:
+- PHP 8.4.29 queda como contingencia. Cambiar a ella exige una decisión expresa.
+- Actualizar PHP y Laravel a la vez: mezclaría sus incidencias.
+- Ignorar o simular requisitos de plataforma en Composer: ocultaría incompatibilidades.
+
+Consecuencias:
+- Las versiones ya no avanzan solas al reconstruir. Los parches de seguridad de PHP, Alpine y Composer exigen cambiar a mano las referencias de los dos Dockerfiles.
+- Los paquetes de Alpine que instala `apk` no están fijados y pueden variar entre construcciones.
+- Desde PHP 8.4, Laravel abre las conexiones con `PDO::connect()` y recibe `Pdo\Mysql`, una subclase de `PDO`. `CompetitionPdoDriverTest` fija ese contrato en la raíz de E6.
+- Los avisos de Laravel seguían abiertos hasta M2.2.
+
+Decisión efectiva en M2.2:
+- Actualizar solo `laravel/framework`, de 12.69.0 a 12.78.0. `composer.json` y los otros 126 paquetes no cambian. La 12.77.0 también corrige los 29 avisos, pero entre 12.73 y 12.77 un campo de texto puede ocultar un archivo homónimo a la validación.
+- Conservar las huellas originales. Cambian los dos archivos protegidos previstos en M1, `HasAttributes` y `GuardsAttributes`, y la guarda rechaza las operaciones antes de abrir la transacción ([evidencias](05-testing.md#m22--laravel-12780)).
+- Aceptar que el checkpoint no se puede desplegar. Sustituir cada huella exige revisar su archivo y corresponde a M3, junto con la revalidación de E6 y los archivos sin huella que también han cambiado.
+
+Decisión efectiva en M3:
+- Sustituir solo las huellas de `HasAttributes` y `GuardsAttributes`, tras revisar cada cambio y comprobar que cada huella antigua basta para impedir las operaciones ([revalidación](39-competitive-history-deletion-guards.md#m3--revalidación-sobre-laravel-12780)).
+- Considerarlos compatibles porque Galotxas no usa los comportamientos que cambian y porque la regresión integral pasa sin modificar ninguna expectativa deportiva.
+- No añadir huellas a los archivos sin proteger que también cambian. Se han revisado a mano, y ampliar el inventario sería otra decisión.
+- Dejar como deuda el `500` de las altas y bajas cuando la guarda rechaza: no escribe, y corregirlo cambiaría el contrato de tres controladores.
+
+# ADR-070 — Redondeo de presentación en los rankings agregados
+
+Estado: Regla ratificada por Roberto el 2026-12-30. Consolidada en `49b509a` y comprobada en staging. Pendiente de producción.
+
+Fecha: 2026-12-30
+
+Contexto:
+- Los puntos ponderados se suman en coma flotante. El valor exacto 1,725 se guarda como 1,72499999999999986….
+- Hasta PHP 8.3, `round()` y `number_format()` corregían ese error antes de redondear. PHP 8.4 lo eliminó. Con PHP 8.5, 1,725 pasó a mostrarse como 1,72 y 0,77625, como 0,7762.
+- PHP 8.5 no aplica otra regla coherente: el resultado de un empate depende de si el número cae por encima o por debajo en binario. El dominio no definía qué hacer con los empates.
+
+Decisión:
+- Redondear al valor más próximo y resolver los empates exactos hacia arriba. Solo se aplica a la presentación.
+- Recuperar el valor exacto como un entero de unidades de 1/400 y redondear con aritmética entera. La escala no es una aproximación: puntos enteros × multiplicadores en centésimas × pesos en cuartos siempre dan un múltiplo de 1/400.
+- Calcular la media desde el total exacto y el porcentaje desde los partidos ganados y jugados, sin redondeos intermedios.
+- Reunirlo en `App\Services\Ranking\RankingDisplayRounding`, que usan los Resources y las vistas Blade.
+- Conservar los servicios de cálculo, el orden, la precisión y los tipos de la API.
+
+Alternativas descartadas:
+- Aceptar los valores de PHP 8.5: son incorrectos y cambian datos publicados sin motivo deportivo.
+- Sumar un epsilon: su tamaño sería arbitrario.
+- Redondear antes a más decimales: vale para los puntos, pero falla en la media. Al dividir entre 107 partidos, 0,34498 acabaría en 0,35.
+- Calcular todo con precisión fija: puede cambiar posiciones publicadas y es [otra decisión](06-roadmap.md#precisión-fija-en-puntuaciones-ponderadas).
+
+Consecuencias:
+- Los valores coinciden con los que mostraba PHP 8.2 en staging.
+- Un multiplicador con más de dos decimales, o un peso que no sea múltiplo de 0,25, exige cambiar la escala. Una prueba falla si cambia alguno de los factores vigentes.
+- Los campos que son múltiplos de 0,25 (`raw_points` y juegos) y `games_diff_per_match` conservan `round()`: no presentaban errores.

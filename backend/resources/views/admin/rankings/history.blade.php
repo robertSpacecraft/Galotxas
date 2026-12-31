@@ -73,12 +73,12 @@
                                     <td>{{ $row['played'] }}</td>
                                     <td>{{ $row['wins'] }}</td>
                                     <td>{{ $row['losses'] }}</td>
-                                    <td>{{ number_format($row['win_rate'], 2, ',', '.') }}%</td>
+                                    <td>{{ number_format(\App\Services\Ranking\RankingDisplayRounding::winRate($row['wins'], $row['played']), 2, ',', '.') }}%</td>
                                     <td>{{ $row['played_singles'] }}</td>
                                     <td>{{ $row['played_doubles'] }}</td>
                                     <td>{{ number_format($row['raw_points'], 2, ',', '.') }}</td>
-                                    <td>{{ number_format($row['weighted_points'], 2, ',', '.') }}</td>
-                                    <td>{{ number_format($row['weighted_points_per_match'], 2, ',', '.') }}</td>
+                                    <td>{{ number_format(\App\Services\Ranking\RankingDisplayRounding::weightedPoints($row['weighted_points']), 2, ',', '.') }}</td>
+                                    <td>{{ number_format(\App\Services\Ranking\RankingDisplayRounding::weightedPointsPerMatch($row['weighted_points'], $row['played'], 2), 2, ',', '.') }}</td>
                                     <td>{{ number_format($row['games_for'], 2, ',', '.') }}</td>
                                     <td>{{ number_format($row['games_against'], 2, ',', '.') }}</td>
                                     <td>{{ number_format($row['games_diff_per_match'], 2, ',', '.') }}</td>

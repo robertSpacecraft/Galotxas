@@ -206,6 +206,72 @@ No ejecuta migraciones, seeders, workers ni scheduler.
 El código de `/var/www` pertenece a root y no es escribible por PHP-FPM;
 `storage` y `bootstrap/cache` pertenecen a `laravel` para los datos temporales.
 
+### Construcción de la imagen y requisitos de plataforma
+
+**Producción: pendiente de autorizar M5.** El candidato `175651d`, con la corrección del redondeo, superó la
+[aceptación en staging](05-testing.md#m43--aceptación-funcional-en-staging). **No desplegar en producción `dd7395f`:** cambia valores publicados de los rankings. **No desplegar `ec16e8b` ni otro commit anterior a M3:** bloquearían la generación de Liga y Copa.
+
+**Staging** ejecuta PHP 8.5.14 y Laravel 12.78.0 desde el 2026-12-30, ahora con `175651d`. Producción sigue con PHP 8.2, Laravel 12.69.0 y la construcción anterior. El
+[diseño](02-architecture.md#runtime-de-php-y-construcción-de-imágenes) cambia el Dockerfile, pero no el arranque, las
+variables, los permisos ni la configuración de Nginx.
+
+La construcción se detiene si falla `composer check-platform-reqs`:
+
+- con `--lock --no-dev`, antes de instalar y sobre el filesystem definitivo;
+- con `--no-dev`, sobre los paquetes instalados en ese filesystem.
+
+No usar `--ignore-platform-reqs` ni `config.platform` para superar un fallo.
+
+Al desplegarlo por primera vez en cada entorno, comprobar en la consola del servicio:
+
+```bash
+# [API]
+php -v
+php artisan --version
+cat /usr/local/share/galotxas/platform-reqs.txt
+php -m | grep -E '^(bcmath|exif|gd|intl|mbstring|mysqlnd|pdo_mysql|zip|Zend OPcache)$' | sort -u
+php -i | grep -E '^(memory_limit|opcache.enable|opcache.validate_timestamps|opcache.jit|opcache.jit_buffer_size) '
+php artisan deploy:check --allow-live-features
+```
+
+Se espera PHP 8.5.14, Laravel 12.78.0, `success` en todas las líneas del informe, las nueve extensiones, 256 MB, OPcache activo sin comprobar
+cambios y JIT desactivado con búfer 0. En el registro de construcción debe constar que se ejecutó `platform-check`.
+
+En **staging**, antes de producción, comprobar además con datos sintéticos:
+
+1. D01–D10: generar, regenerar y borrar calendarios de Liga y Copa, finales y tercer puesto, y los borrados permitidos y bloqueados.
+2. Un alta y una baja en una categoría con calendario.
+3. Acceso, cierre de sesión y cambio de contraseña en React y en Blade. En el primer despliegue en staging, las sesiones abiertas se conservaron y Roberto dio por satisfactorias sus pruebas manuales.
+4. Subida de una imagen a S3 y su lectura.
+5. HTTPS y cookies `Secure` a través del proxy real, y si Railway deja pasar `X-Forwarded-Prefix`.
+
+En **producción**, comprobar que `php artisan --version` da 12.78.0 y que los 18 resultados oficiales y los rankings no cambian.
+
+**Los rankings se comparan antes y después de cada despliegue, tanto los valores internos como las respuestas de la API.** Las posiciones y los
+totales internos pueden coincidir y aun así cambiar un valor mostrado: así ocurrió en el primer despliegue en staging. Toda diferencia
+detiene la aceptación hasta explicarla. En staging, `175651d` recuperó la referencia tomada con PHP 8.2.
+
+#### Medición de latencia en M5
+
+En staging las consultas fueron lentas e irregulares, sin causa determinada y sin una medida anterior con la que comparar. En producción, medir
+**antes y después** del despliegue, con el mismo método, a una hora parecida y sin carga añadida:
+
+1. conexión TCP de la aplicación a MariaDB y una consulta mínima, con mediana, mínimo y máximo de unas 40 muestras;
+2. la carga del detalle de una misma categoría en el panel, tres veces, y su número de consultas;
+3. una lectura pública de la API, tres veces.
+
+La medición solo lee y no es una prueba de carga. Si los valores empeoran con claridad, detenerse e informar.
+
+#### Escrituras con respuesta incierta
+
+Si una operación del panel agota la espera, se desconecta o devuelve `5xx`, no repetirla. Comprobar antes en los registros HTTP y en la aplicación si se completó.
+
+**Acreditado en staging:** la construcción en Railway, incluida la descarga por digest, y las cinco comprobaciones anteriores. Este checkpoint no modifica el esquema. La
+vuelta a la imagen anterior sigue sujeta a los [límites de rollback](#runbook-de-rollback-y-maintenance).
+
+**Construcción local:** usar una copia limpia de Git. `.dockerignore` no excluye los archivos locales de `storage/app`, como
+las imágenes subidas en desarrollo, que una construcción desde el directorio de trabajo incluiría en la imagen.
+
 Las configuraciones PHP de producción y desarrollo/pruebas desactivan
 `session.upload_progress.enabled`. Galotxas no utiliza el seguimiento nativo
 de progreso en sesión; las subidas multipart conservan sus límites existentes.

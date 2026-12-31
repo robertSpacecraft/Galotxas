@@ -243,6 +243,48 @@ class ScheduleGenerationPrerequisitesTest extends TestCase
         $this->prerequisites()->assertSupported();
     }
 
+    public function test_every_single_stale_fingerprint_is_enough_to_reject_before_begin(): void
+    {
+        // Same guard source with exactly one altered fingerprint. No file, constant or check is relaxed.
+        $path = (new ReflectionClass(ScheduleGenerationPrerequisites::class))->getFileName();
+        $source = file_get_contents($path);
+        $guard = function (string $suffix, string $code): object {
+            $name = 'ScheduleGenerationPrerequisites'.$suffix;
+            eval(substr(str_replace('final class ScheduleGenerationPrerequisites', "final class {$name}", $code), strlen('<?php')));
+
+            return new ("App\\Services\\CompetitionHistory\\{$name}");
+        };
+        $guard('Unaltered', $source)->assertSupported();
+
+        $messages = [
+            'FRAMEWORK_SOURCES' => 'El framework del grafo de calendario requiere reauditoría.',
+            'MODEL_SOURCES' => 'La definición del grafo de calendario requiere reauditoría.',
+        ];
+        $files = $counts = [];
+        foreach ($messages as $list => $message) {
+            $hashes = (new ReflectionClass(ScheduleGenerationPrerequisites::class))->getConstant($list);
+            $counts[$list] = count($hashes);
+            foreach ($hashes as $class => $hash) {
+                $files[] = (new ReflectionClass($class))->getFileName();
+                $offset = strpos($source, $hash, strpos($source, "const {$list}"));
+                $altered = $guard('Stale'.count($files), substr_replace($source, str_repeat('0', 64), $offset, 64));
+                $observed = null;
+                $this->rejectedBeforeBegin(function () use ($altered, &$observed): void {
+                    try {
+                        $altered->assertSupported();
+                    } catch (LogicException $failure) {
+                        $observed = $failure->getMessage();
+                        throw $failure;
+                    }
+                });
+                $this->assertSame($message, $observed, $class);
+            }
+        }
+        // Pivot is sealed in both lists: 38 fingerprints over 37 files.
+        $this->assertSame(['FRAMEWORK_SOURCES' => 25, 'MODEL_SOURCES' => 13], $counts);
+        $this->assertCount(37, array_unique($files));
+    }
+
     public static function ambient(): array
     {
         return [['laravel'], ['pdo']];
