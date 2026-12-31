@@ -304,6 +304,19 @@ Mantenimiento tecnológico, aceptado por Roberto. Sin migraciones ni modo manten
 
 Esta compatibilidad vale mientras no se despliegue otro cambio de esquema o de formato.
 
+#### Corrección del archivo de categorías (A3)
+
+2026-12-31, aceptada por Roberto. `main` en `5d0f4ab`, Railway `2bbbe607-1c53-4113-b4dd-09a9db3aca51`. Sin migraciones ni copia nueva: se mantuvo la referencia de
+`b9a55c96`. [Evidencias](05-testing.md#a3--producción-y-cierre-del-archivo-de-categorías).
+
+**Recuperación.** Ante un fallo grave atribuible a esta corrección:
+
+1. Con autorización de Roberto, volver en Railway a `e076c74a-cb6d-401e-a376-2d3a70bcb1b8` (`53f3cc2`). Conserva PHP 8.5 y Laravel 12.78.0. Es compatible: no
+   cambian el esquema ni el formato de los datos, y las categorías siguen archivadas. Solo vuelve el falso bloqueo por reportes. No se ha ensayado.
+   Comprobar antes que Railway lo sigue ofreciendo.
+2. **No restaurar `b9a55c96` sin valorar la pérdida:** es de las 03:03 UTC, anterior al archivo de las nueve categorías y a sus eventos. Usar una copia posterior si
+   está verificada.
+
 **Construcción local:** usar una copia limpia de Git. `.dockerignore` no excluye los archivos locales de `storage/app`, como
 las imágenes subidas en desarrollo, que una construcción desde el directorio de trabajo incluiría en la imagen.
 

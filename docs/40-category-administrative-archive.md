@@ -6,7 +6,7 @@
 | --- | --- |
 | Producto | Dirección aprobada el 2026-12-14. D1, D2 y D3 aprobadas el 2026-12-15 ([registro](07-decisions.md#dm-2--decisiones-finales-de-archivo-administrativo)). |
 | Implementación | Archivo y reactivación operacionales, desplegados en producción. |
-| Aceptación | **PASS local de DM-2 y Gate H-1.** [Evidencia](05-testing.md#dm-2--archivo-administrativo-de-categorías). Aceptado en staging, [nivel 3](05-testing.md#g05e--migración-y-aceptación-en-staging), y desplegado en producción, [nivel 4](05-testing.md#g05f--despliegue-y-cierre-en-producción), donde no se ha archivado ninguna categoría de prueba. |
+| Aceptación | **PASS local de DM-2 y Gate H-1.** [Evidencia](05-testing.md#dm-2--archivo-administrativo-de-categorías). Aceptado en staging, [nivel 3](05-testing.md#g05e--migración-y-aceptación-en-staging), y desplegado en producción, [nivel 4](05-testing.md#g05f--despliegue-y-cierre-en-producción), donde no se ha archivado ninguna categoría de prueba. Las nueve categorías reales se archivaron el 2026-12-31, ocho de ellas tras [A3](05-testing.md#a3--producción-y-cierre-del-archivo-de-categorías). |
 
 Contrato de partida: [documento 39 §8](39-competitive-history-deletion-guards.md#8-reconciliación-de-adr-063-y-manifests),
 caso B4 y comparación de mecanismos, y su tabla de decisiones de §12.
@@ -105,6 +105,7 @@ confirmación se rechaza. Los reportes sin cerrar de partidos `scheduled`,
 
 Hasta A1, el criterio miraba solo el estado del reporte y bloqueaba categorías ya
 terminadas. [Defecto y pruebas](05-testing.md#a1--archivo-de-categorías-con-reportes-ya-resueltos).
+La corrección está en producción desde el 2026-12-31.
 
 ### Guardas mientras la categoría está archivada
 

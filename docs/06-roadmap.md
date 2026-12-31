@@ -1487,8 +1487,9 @@ No bloqueante. H01, H02, H03 y H06 proceden de la auditoría M4.1.
   cambia un archivo protegido, por ejemplo al actualizar Laravel, o si falla otro requisito del entorno.
 - **H06:** `backend/.dockerignore` no excluye los medios locales, las cachés ni otros archivos ignorados por Git. Hasta corregirlo,
   construir solo [desde una copia limpia](27-production-readiness-and-deployment-runbook.md#construcción-de-la-imagen-y-requisitos-de-plataforma).
-- **Consultas del detalle de categoría en el panel:** crecen con los partidos, 641 con 49 en producción. Allí tarda alrededor de 1 s; en staging, hasta 26 s.
-  Valorar agrupar las lecturas en un bloque propio, porque pasan por las comprobaciones de escritura y retirada.
+- **Consultas del detalle de categoría en el panel:** crecen con los partidos, 641 con 49 en producción. Allí tardaba alrededor de 1 s, medido dentro
+  del contenedor; en staging, hasta 26 s. Valorar agrupar las lecturas en el [bloque de rendimiento](#17-rendimiento-general), porque pasan por las
+  comprobaciones de escritura y retirada.
 - **Latencia irregular en staging:** entre 4 y 225 ms por consulta, [sin causa demostrada](05-testing.md#observaciones-de-la-aceptación). No aparece en
   [producción](05-testing.md#rendimiento).
 - **Puntuaciones y empates exactos:** el orden puede depender de la suma en coma flotante. Está en
@@ -1503,15 +1504,26 @@ No bloqueante. H01, H02, H03 y H06 proceden de la auditoría M4.1.
 
 ### 16. A1 — Archivo de categorías con reportes ya resueltos
 
-**Estado: validado en local y aceptado en staging el 2026-12-31. Pendiente de desplegar en producción.** Corrección independiente del mantenimiento
-tecnológico.
+**Bloque cerrado. Desplegado en producción y aceptado por Roberto el 2026-12-31,** con `5d0f4ab`. Corrección independiente del mantenimiento tecnológico.
 
 El archivo tomaba por pendientes los reportes históricos de partidos ya validados y bloqueaba siete categorías de producción. El cambio se limita a ese
 criterio, sin migraciones ni cambios en los datos. [Defecto, pruebas y límites](05-testing.md#a1--archivo-de-categorías-con-reportes-ya-resueltos).
 
 - **A2, aceptación en staging:** PASS, con `764fb2e`. [Evidencias y nivel de acreditación](05-testing.md#a2--aceptación-del-archivo-de-categorías-en-staging).
-- **A3, producción:** pendiente de autorización de Roberto. Incluye integrar en `main`, desplegar y comprobar la previsualización de las siete categorías
-  afectadas. Archivarlas es una decisión administrativa aparte.
+- **A3, producción:** PASS. Roberto archivó desde el panel las ocho categorías que seguían activas, así que las nueve están archivadas. Solo cambiaron
+  `archived_at` y los eventos de archivo. [Evidencias y límites](05-testing.md#a3--producción-y-cierre-del-archivo-de-categorías).
+
+Sin trabajo pendiente en este bloque. La copia automática del 2027-01-01, ya prevista en el [seguimiento](#seguimiento-tras-el-cierre), debería ser la primera
+que incluya las nueve categorías archivadas.
+
+### 17. Rendimiento general
+
+**Pendiente. Sin iniciar ni autorizar.** Bloque independiente, con una auditoría arquitectónica y optimizaciones ordenadas por prioridad.
+
+- **Observación de partida, sin diagnosticar:** Roberto percibe entre 3 y 5 segundos desde que pulsa «Ver» hasta que aparece el detalle de una categoría en el
+  panel. No se atribuye a A1 ni es una [regresión acreditada](05-testing.md#observación-de-rendimiento).
+- **Referencia de M5:** 641 consultas con 49 partidos, y 0,80–0,84 s en las tres últimas muestras, [medidos dentro del contenedor](05-testing.md#rendimiento).
+- **Relacionado:** las [consultas del detalle de categoría](#deuda-técnica-del-mantenimiento), que crecen con los partidos.
 
 ## Gates transversales
 
