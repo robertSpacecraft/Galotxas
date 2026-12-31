@@ -1503,14 +1503,15 @@ No bloqueante. H01, H02, H03 y H06 proceden de la auditoría M4.1.
 
 ### 16. A1 — Archivo de categorías con reportes ya resueltos
 
-**Estado: implementado y validado en local el 2026-12-31. Pendiente de consolidar y de aceptar en staging.** Corrección independiente del mantenimiento
+**Estado: validado en local y aceptado en staging el 2026-12-31. Pendiente de desplegar en producción.** Corrección independiente del mantenimiento
 tecnológico.
 
 El archivo tomaba por pendientes los reportes históricos de partidos ya validados y bloqueaba siete categorías de producción. El cambio se limita a ese
 criterio, sin migraciones ni cambios en los datos. [Defecto, pruebas y límites](05-testing.md#a1--archivo-de-categorías-con-reportes-ya-resueltos).
 
-Falta, con autorización de Roberto: consolidar, integrar en `develop`, aceptar en staging, desplegar y comprobar en producción la previsualización de las
-categorías afectadas. Archivarlas es una decisión administrativa aparte.
+- **A2, aceptación en staging:** PASS, con `764fb2e`. [Evidencias y nivel de acreditación](05-testing.md#a2--aceptación-del-archivo-de-categorías-en-staging).
+- **A3, producción:** pendiente de autorización de Roberto. Incluye integrar en `main`, desplegar y comprobar la previsualización de las siete categorías
+  afectadas. Archivarlas es una decisión administrativa aparte.
 
 ## Gates transversales
 
