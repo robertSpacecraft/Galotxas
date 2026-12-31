@@ -183,10 +183,18 @@ delimitan la evidencia y sus incertidumbres.
 
 ## Siguiente paso
 
-**En curso: corrección del archivo de categorías (A).** Los reportes de partidos ya validados dejan de impedir el archivo. Validada en local (A1) y
-aceptada en staging (A2) el 2026-12-31, con `764fb2e` en `develop`. **Falta A3, producción**, que requiere autorización de Roberto.
-[Regla](40-category-administrative-archive.md#reportes-históricos-y-trabajo-pendiente),
-[pruebas](05-testing.md#a1--archivo-de-categorías-con-reportes-ya-resueltos), [aceptación](05-testing.md#a2--aceptación-del-archivo-de-categorías-en-staging) y [pasos pendientes](06-roadmap.md#16-a1--archivo-de-categorías-con-reportes-ya-resueltos).
+**No hay ningún bloque en curso.**
+
+**Corrección del archivo de categorías (A): bloque cerrado. En producción desde el 2026-12-31 con `5d0f4ab`,** aceptado por Roberto. Los reportes de partidos
+ya validados no impiden el archivo. [Regla](40-category-administrative-archive.md#reportes-históricos-y-trabajo-pendiente) y
+[evidencias y límites](05-testing.md#a3--producción-y-cierre-del-archivo-de-categorías).
+
+- **Las nueve categorías de producción están archivadas.** Es una acción administrativa de Roberto, reversible desde el panel. Los datos deportivos no cambiaron.
+- **Recuperación:** se puede volver a `53f3cc2`, sin ensayar. La copia `b9a55c96` es anterior a los nueve archivos, y restaurarla los perdería.
+  [Procedimiento](27-production-readiness-and-deployment-runbook.md#corrección-del-archivo-de-categorías-a3).
+
+**Rendimiento: pendiente de diagnóstico, sin bloque iniciado.** Roberto percibe entre 3 y 5 segundos al abrir el detalle de una categoría en el panel. No es una
+regresión acreditada. [Alcance previsto](06-roadmap.md#17-rendimiento-general).
 
 **Mantenimiento tecnológico: bloque cerrado. En producción desde el 2026-12-31 con `53f3cc2`,** aceptado por Roberto.
 [Evidencias y límites](05-testing.md#m5--producción-y-cierre-del-mantenimiento).

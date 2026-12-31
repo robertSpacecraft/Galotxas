@@ -13959,7 +13959,8 @@ Las evidencias se conservan fuera del repositorio, en `~/galotxas-ventanas/m5-pr
 ## A1 — Archivo de categorías con reportes ya resueltos
 
 2026-12-31, en local, sobre `e6469a5` con los cambios sin consolidar. Corrección funcional independiente del mantenimiento tecnológico, que sigue cerrado.
-**Resultado: PASS. Apto para staging**, donde se aceptó [el mismo día](#a2--aceptación-del-archivo-de-categorías-en-staging).
+**Resultado: PASS.** Aceptado el mismo día en [staging](#a2--aceptación-del-archivo-de-categorías-en-staging) y en
+[producción](#a3--producción-y-cierre-del-archivo-de-categorías).
 
 ### Defecto
 
@@ -14020,12 +14021,13 @@ Las 281 clases se ejecutan una sola vez, sin advertencias. Las 10 pruebas y 214 
 
 ### Límites
 
-- Los casos usan datos sintéticos. En producción solo se han leído datos: falta comprobar la previsualización de las categorías afectadas tras desplegar.
+- Los casos usan datos sintéticos. El comportamiento con los datos reales se acredita en [A3](#a3--producción-y-cierre-del-archivo-de-categorías).
 - Los partidos anulados por una retirada (`legacy_annulled`) con reportes sin cerrar siguen impidiendo el archivo, como antes. En producción no hay ninguno.
 
 ## A2 — Aceptación del archivo de categorías en staging
 
-2026-12-31. **Resultado: PASS. GO para producción**, que requiere autorización de Roberto. Todas las comprobaciones fueron de solo lectura: no se archivó ninguna
+2026-12-31. **Resultado: PASS. GO para producción**, donde se aceptó en [A3](#a3--producción-y-cierre-del-archivo-de-categorías).
+Todas las comprobaciones fueron de solo lectura: no se archivó ninguna
 categoría ni se crearon datos. No se repitió la regresión, porque el árbol desplegado es el probado en [A1](#a1--archivo-de-categorías-con-reportes-ya-resueltos).
 
 ### Identidad
@@ -14066,7 +14068,7 @@ En las 14, la huella de la reactivación es la misma. La de archivo solo cambia 
 | Medios en S3 | 33 objetos, iguales |
 | Registros tras desplegar | Sin errores, excepciones ni respuestas `5xx`. Solo cubren los primeros minutos y las peticiones de la verificación |
 
-**Producción, sin cambios por este bloque:** sigue en `53f3cc2`, con el despliegue `e076c74a` y el servicio anterior. Frente al cierre de M5, 2.183 filas son
+**Producción, sin cambios durante A2:** seguía en `53f3cc2`, con el despliegue `e076c74a` y el servicio anterior. Frente al cierre de M5, 2.183 filas son
 iguales. Las únicas diferencias son la categoría 1 y su evento, por el archivo administrativo de Primera a las 07:22 UTC, anterior a A1.
 
 ### Nivel de acreditación
@@ -14087,8 +14089,110 @@ iguales. Las únicas diferencias son la categoría 1 y su evento, por el archivo
 
 ### Límites
 
-- En producción, 19 de los 21 reportes que bloqueaban están en `submitted`, el caso sin datos en staging. Tras desplegar hay que previsualizar las siete categorías
-  afectadas. Es una lectura.
+- En producción, 19 de los 21 reportes que bloqueaban están en `submitted`, el caso sin datos en staging. Se acreditó
+  después en [A3](#a3--producción-y-cierre-del-archivo-de-categorías).
 - La previsualización se comprobó con el servicio. No se abrió la pantalla del panel, que A1 no modifica.
 
 Las evidencias se conservan fuera del repositorio, en `~/galotxas-ventanas/a2-staging`, con sus SHA-256.
+
+## A3 — Producción y cierre del archivo de categorías
+
+**Bloque cerrado. Desplegado en producción y aceptado por Roberto el 2026-12-31.** Archivó desde el panel las ocho categorías que seguían activas, incluidas
+las siete que el defecto bloqueaba. La verificación técnica fue de solo lectura. No se repitió la regresión, porque el árbol de `backend` es el probado en
+[A1](#a1--archivo-de-categorías-con-reportes-ya-resueltos) y aceptado en [A2](#a2--aceptación-del-archivo-de-categorías-en-staging).
+
+### Identidad
+
+| Elemento | Valor |
+| --- | --- |
+| Commit en `main` | `5d0f4abb5551914c42d72bffa0228216df6e0710`, con el mismo árbol completo que `develop` en `d48526f`: `f67453160b43aff92058d9dcaf27a193531f8146` |
+| Cambios desde lo aceptado en staging (`764fb2e`) | Solo documentación |
+| Árbol de `backend` | `e7b2f0d5cef9bef5408429146be86772ae0d4a12`, el de A1 y A2. El servicio desplegado tiene la huella prevista |
+| Árbol de `frontend` | `6c5b11cab0f369e711b8c11fd1e759661c9f4815`, sin cambios |
+| Railway | `2bbbe607-1c53-4113-b4dd-09a9db3aca51`, SUCCESS, activo desde las 12:09 UTC. Sustituye a `e076c74a`, de `53f3cc2` |
+| Vercel | Producción, publicado desde el mismo commit según GitHub |
+| Runtime | PHP 8.5.14 y Laravel 12.78.0. 68 migraciones y ninguna pendiente. `deploy:check --allow-live-features` correcto; `/up` y la web responden `200` |
+
+### Momentos de la comprobación
+
+| Hora UTC del día 31 | Hecho |
+| --- | --- |
+| 07:22 | Roberto archiva Primera, con el servicio anterior. No tenía reportes sin cerrar |
+| 12:05 | Referencia de A3.1: datos, API, medios y previsualizaciones de las nueve categorías, con el servicio anterior |
+| 12:09 | Se activa el despliegue de A1 |
+| 14:32–14:35 | Roberto archiva las otras ocho categorías |
+| 14:43 | Verificación final, comparada con la referencia de las 12:05 |
+
+**No hay una toma entre el despliegue y el archivo.** Las siete categorías no se previsualizaron por separado con el servicio nuevo antes de archivarlas, así que
+la comparación abarca el despliegue y el archivo juntos. Lo que acredita la corrección es el propio archivo: el servicio repite la inspección al confirmar y
+rechaza la operación si queda algún impedimento.
+
+### Archivo de las categorías
+
+| Categoría | Reportes sin cerrar | A las 12:05 | Archivada (UTC) |
+| --- | ---: | --- | --- |
+| 1, Primera | 0 | Ya archivada | 07:22:23 |
+| 2, Segunda | 2 | Bloqueada por reportes | 14:33:23 |
+| 3, Tercera | 3 | Bloqueada por reportes | 14:34:14 |
+| 4, Cuarta | 2 | Bloqueada por reportes | 14:34:39 |
+| 5, Quinta | 2 | Bloqueada por reportes | 14:35:05 |
+| 6, Primera Femenina | 2 | Bloqueada por reportes | 14:32:55 |
+| 7, Juvenil | 5, dos de ellos en `conflict` | Bloqueada por reportes | 14:32:30 |
+| 8, Sexta | 5 | Bloqueada por reportes | 14:35:33 |
+| 9, Segunda Femenina | 0 | Sin impedimentos | 14:33:43 |
+
+- **Eventos:** nueve, uno por categoría, todos de archivo y con operaciones distintas. La misma cuenta administradora firma los nueve. Cada fecha coincide con
+  `archived_at`, y todos tienen motivo y huella.
+- **Reportes históricos:** los 21, de 20 partidos `validated`, siguen igual: 19 en `submitted` y 2 en `conflict`.
+- **Reservas:** ninguna liberada.
+- **Reactivación:** la previsualización no muestra impedimentos en ninguna de las nueve. No se ejecutó.
+- **Segunda Femenina:** la huella confirmada es la que se previsualizó a las 12:05, con el servicio anterior.
+
+### Integridad
+
+| Referencia de las 12:05 UTC | Resultado |
+| --- | --- |
+| 2.185 filas, con huella por fila y sin cachés ni sesiones | 2.177 iguales. Las otras 8 son las categorías archivadas |
+| Las 8 categorías modificadas | Solo cambia `archived_at`: al anularlo, cada fila recupera su huella anterior |
+| Filas nuevas | 8, los eventos de archivo |
+| Resultados oficiales, reportes y partidos | 18, 565 y 347, iguales |
+| Revisiones de resultado | Ninguna, antes y después |
+| Rankings internos | 10, iguales |
+| API | 59 respuestas `200`. 49 iguales y 10 distintas, solo por `archived_at`: las ocho categorías, `/championships` y `/championships/1` |
+| Medios en S3 | 202 objetos, iguales |
+| Registros, de 12:09 a 14:44 UTC | Sin errores, excepciones ni respuestas `5xx`. Incluyen el archivo de las ocho categorías y las peticiones de la verificación |
+
+No hay ninguna diferencia sin explicar.
+
+### Nivel de acreditación
+
+| Caso | Local | Staging | Producción |
+| --- | --- | --- | --- |
+| Reportes `submitted` de un partido validado no bloquean | Sí | Sin datos | Sí, 19 reportes en siete categorías |
+| Reportes `conflict` de un partido validado no bloquean | Sí | Sí | Sí, en Juvenil |
+| Confirmar el archivo conserva reportes, resultados, evidencias y rankings | Sí | No ejecutado con A1 | Sí, en ocho categorías |
+| Una reserva protegida por un resultado oficial bloquea | Sí | Sí | Sin datos |
+| Los reportes y solicitudes cerrados como incidencia no bloquean | Sí | Sí | Sin datos |
+| Un partido `submitted` o `under_review` bloquea | Sí | Sin datos | Sin datos |
+| Los reportes sin cerrar de un partido no validado bloquean | Sí | Sin datos | Sin datos |
+| Una reprogramación abierta bloquea | Sí | Sin datos | Sin datos |
+| Una huella caducada se rechaza | Sí | No ejecutado con A1 | No ejecutado |
+
+### Límites
+
+- **Los impedimentos legítimos no se han comprobado en producción,** porque ninguna categoría los tenía. Se acreditan en local y, en parte, en staging.
+- **La aceptación de Roberto es general,** sin un registro por pantalla.
+- **La vuelta a la versión anterior** estaba disponible, pero no se ensayó.
+- **La copia `b9a55c96` es anterior a los nueve archivos.**
+  [Recuperación](27-production-readiness-and-deployment-runbook.md#corrección-del-archivo-de-categorías-a3).
+
+### Observación de rendimiento
+
+Roberto percibe entre 3 y 5 segundos desde que pulsa «Ver» hasta que aparece el detalle de una categoría en el panel. **Pendiente de diagnóstico.** No se atribuye
+a A1 ni es una regresión acreditada: no hay una medida anterior equivalente, y en este bloque no se hicieron mediciones.
+
+En [M5](#rendimiento), una categoría con 49 partidos hizo 641 consultas y tardó entre 0,79 y 0,94 s; las tres últimas muestras, entre 0,80 y 0,84 s. Se
+midió dentro del contenedor, sin red ni navegador, así que no es comparable con lo que percibe Roberto. Se estudiará en un
+[bloque propio](06-roadmap.md#17-rendimiento-general).
+
+Las evidencias se conservan fuera del repositorio, en `~/galotxas-ventanas/a3-prod`, con sus SHA-256.
